@@ -7,6 +7,7 @@ import {
   Building2,
   Compass,
   Landmark,
+  LayoutGrid,
   Mountain,
   MountainSnow,
   Plane,
@@ -156,10 +157,10 @@ export const CATEGORIES: Array<{
   Icon?: LucideIcon
   iconClass?: string
 }> = [
-    { key: 'all', label: 'All' },
-    { key: 'cities', label: 'Cities', Icon: Building2, iconClass: 'text-[#475569]' },
-    { key: 'deserts', label: 'Deserts', Icon: Mountain, iconClass: 'text-[#b45309]' },
-    { key: 'mountains', label: 'Mountains', Icon: MountainSnow, iconClass: 'text-[#3b82f6]' },
+    { key: 'all', label: 'All', Icon: LayoutGrid, iconClass: 'text-[#475569]' },
+    { key: 'cities', label: 'Cities', Icon: Landmark, iconClass: 'text-[#475569]' },
+    { key: 'deserts', label: 'Deserts', Icon: Sun, iconClass: 'text-[#b45309]' },
+    { key: 'mountains', label: 'Mountains', Icon: Mountain, iconClass: 'text-[#3b82f6]' },
     { key: 'coast', label: 'Coast', Icon: Waves, iconClass: 'text-[#3b82f6]' },
   ]
 
@@ -186,6 +187,18 @@ const CATEGORY_ICON_CLASSES: Record<string, string> = {
 }
 
 /**
+ * The icon each filter wears. The admin's icon name is a generic shape (a mountain, a
+ * wave), which cannot tell Deserts from Mountains, so the filters we know by slug get the
+ * icon that says what they actually filter; anything else keeps the admin's icon.
+ */
+const CATEGORY_ICON_BY_SLUG: Record<string, { Icon: LucideIcon; iconClass: string }> = {
+  cities: { Icon: Landmark, iconClass: 'text-[#475569]' },
+  deserts: { Icon: Sun, iconClass: 'text-[#b45309]' },
+  mountains: { Icon: Mountain, iconClass: 'text-[#3b82f6]' },
+  coast: { Icon: Waves, iconClass: 'text-[#3b82f6]' },
+}
+
+/**
  * Filter pills built from the categories table (managed in admin). Falls back to the
  * built-in list when the API returned nothing so the explorer keeps working offline.
  */
@@ -197,13 +210,16 @@ export function buildCategoryPills(categories: CategoryRow[]): Array<{
 }> {
   if (categories.length === 0) return CATEGORIES
   return [
-    { key: 'all', label: 'All' },
-    ...categories.map((category) => ({
-      key: category.slug,
-      label: category.name,
-      Icon: CATEGORY_ICON_GLYPHS[category.icon],
-      iconClass: CATEGORY_ICON_CLASSES[category.icon],
-    })),
+    { key: 'all', label: 'All', Icon: LayoutGrid, iconClass: 'text-[#475569]' },
+    ...categories.map((category) => {
+      const known = CATEGORY_ICON_BY_SLUG[category.slug]
+      return {
+        key: category.slug,
+        label: category.name,
+        Icon: known?.Icon ?? CATEGORY_ICON_GLYPHS[category.icon],
+        iconClass: known?.iconClass ?? CATEGORY_ICON_CLASSES[category.icon],
+      }
+    }),
   ]
 }
 

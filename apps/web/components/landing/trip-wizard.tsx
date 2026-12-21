@@ -519,7 +519,10 @@ export function TripWizard({
                       className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#a1a5b3]"
                     />
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  {/* Phone: one row that slides off the edge instead of wrapping, with a
+                      fade so the row reads as scrollable. Desktop keeps wrapping. */}
+                  <div className="relative mt-3">
+                    <div className="flex flex-wrap gap-2 max-sm:-mx-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
                       <button
                         key={key}
@@ -527,7 +530,7 @@ export function TripWizard({
                         onClick={() => setCategory(key)}
                         aria-pressed={category === key}
                         className={cn(
-                          'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all',
+                          'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all',
                           category === key ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
                         )}
                       >
@@ -535,6 +538,8 @@ export function TripWizard({
                         {st(label)}
                       </button>
                     ))}
+                    </div>
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 w-10 bg-gradient-to-l from-white to-transparent sm:hidden" />
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -861,8 +866,11 @@ export function TripWizard({
               <MapCityCard city={mapCity} onDetails={() => setDetailsOpen(true)} className="mt-3 max-sm:mt-2.5 sm:hidden" />
             </div>
 
+            {/* On a phone the bar is Back on the left and Continue on the right, with the
+                total between them; the wrapper dissolves so the two buttons are the ends of
+                the bar. On a desktop it keeps its order: total on the left, buttons right. */}
             <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4">
-              <p className="min-w-0 text-[12px] leading-tight text-[#6b7280]" aria-live="polite">
+              <p className="min-w-0 text-[12px] leading-tight text-[#6b7280] max-sm:order-2 max-sm:flex-1 max-sm:px-1 max-sm:text-center" aria-live="polite">
                 {estimate > 0 && (
                   <>
                     {st('Estimated total')}
@@ -871,7 +879,7 @@ export function TripWizard({
                   </>
                 )}
               </p>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 items-center gap-2 max-sm:contents">
                 {step > 1 ? (
                   <button
                     type="button"
@@ -880,14 +888,14 @@ export function TripWizard({
                       setStep((step - 1) as Step)
                     }}
                     aria-label={st('Back')}
-                    className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c] max-sm:h-10 max-sm:w-10"
+                    className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c] max-sm:order-1 max-sm:h-10 max-sm:w-10"
                   >
                     <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   </button>
                 ) : (
-                  <span aria-hidden="true" className="inline-block h-12 w-12 max-sm:h-10 max-sm:w-10" />
+                  <span aria-hidden="true" className="inline-block h-12 w-12 max-sm:order-1 max-sm:h-10 max-sm:w-10" />
                 )}
-                <button type="submit" disabled={busy} className={cn(PRIMARY_BUTTON, 'max-sm:h-11 max-sm:px-5')}>
+                <button type="submit" disabled={busy} className={cn(PRIMARY_BUTTON, 'max-sm:order-3 max-sm:h-11 max-sm:px-5')}>
                   {busy ? st('Building your plan…') : step === LAST_STEP ? st('Create my plan') : st('Continue')}
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />}
                 </button>
