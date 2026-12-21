@@ -24,14 +24,19 @@ import {
   MapPin,
   MessageCircle,
   Minus,
+  Pencil,
   Plane,
   Plus,
+  Send,
+  Star,
+  Users,
   Sparkles,
   Search,
   UserRound,
   X,
   type LucideIcon,
 } from 'lucide-react'
+import { TripScene } from './trip-scene'
 import {
   type GeoPlaceDto,
   arrivalTimeOf,
@@ -488,6 +493,44 @@ export function TripWizard({
     }
   }
 
+  // The phone's step rail: a thin warm hairline threaded through the circles. A step you
+  // have passed is soft orange with a check, the step you are on is the solid orange disc
+  // carrying that step's own icon, and the ones still ahead are quiet.
+  const stepRail = () => (
+    <ol className="relative flex items-center justify-between px-1.5">
+      <span aria-hidden="true" className="absolute inset-x-6 top-1/2 h-px -translate-y-1/2 bg-[#f2d6c2]" />
+      {STEPS.map(({ title, Icon }, index) => {
+        const number = (index + 1) as Step
+        const active = step === number
+        const done = step > number
+        return (
+          <li key={title} className="relative z-10">
+            <button
+              type="button"
+              onClick={() => goTo(number)}
+              aria-current={active ? 'step' : undefined}
+              aria-label={st(title)}
+              className={cn(
+                'flex h-9 w-9 items-center justify-center rounded-full transition-colors',
+                active
+                  ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_10px_20px_-10px_rgba(234,88,12,0.95)]'
+                  : done
+                    ? 'bg-[#f8c7a4] text-white'
+                    : 'bg-[#fdf3ea] text-[#c8ab95] ring-1 ring-[#f2d6c2]',
+              )}
+            >
+              {done ? (
+                <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+              ) : (
+                <Icon className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </li>
+        )
+      })}
+    </ol>
+  )
+
   // The step tabs: above the card on a desktop, the top row of the sheet on a phone.
   const stepTabs = (className?: string) => (
     <ol className={cn('flex gap-1 rounded-[22px]', className)}>
@@ -594,11 +637,19 @@ export function TripWizard({
     <section id="start-planner" className="vv-panel relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:mt-0 max-sm:h-[100dvh] max-sm:p-0 sm:px-6 lg:px-8">
       {/* Phone: the step indicators ride at the top of the screen over the map, small,
           leaving the sheet to hold nothing but the step. */}
-      <div className="pointer-events-none absolute inset-x-2 top-2 z-30 sm:hidden">
-        <div className="pointer-events-auto">
-          {stepTabs('bg-[#fdf1e8]/95 p-1 shadow-[0_14px_26px_-20px_rgba(30,33,57,0.6)] backdrop-blur')}
+      <div className="pointer-events-none absolute inset-x-3 top-2 z-30 sm:hidden">
+        <div className="pointer-events-auto py-1.5">
+          {stepRail()}
         </div>
       </div>
+
+      {/* Phone: the steps with no map carry the warm scene above the sheet instead of flat
+          cream. It sits under the rail and behind the sheet, and needs no asset to load. */}
+      {!mapOnPhone && (
+        <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden sm:hidden">
+          <TripScene />
+        </div>
+      )}
 
       {/* Phone: the search lives over the map, in its own panel under the indicators,
           so the sheet keeps only what the step needs. */}
@@ -704,6 +755,8 @@ export function TripWizard({
                 'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
                 // The sheet rises into place on a step change; reduced motion gets it flat.
                 'max-sm:will-change-transform',
+                // The review step floats its card on the scene: no white sheet behind it.
+                step === 7 && 'max-sm:bg-transparent max-sm:shadow-none',
                 // Keyboard up on a search step: the sheet steps aside completely.
                 keyboardOpen && (step === 2 || (step === 4 && stayMode === 'booked')) && 'max-sm:hidden',
                 // With the map behind it the sheet stops short of the top; on the steps
@@ -720,7 +773,10 @@ export function TripWizard({
               )}
             >
             {/* Phone sheet: the grab handle, then the step itself. */}
-            <div aria-hidden="true" className="mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden" />
+            <div
+              aria-hidden="true"
+              className={cn('mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden', step === 7 && 'max-sm:hidden')}
+            />
             <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3">
               {step === 1 && (
                 <>
@@ -1194,31 +1250,43 @@ export function TripWizard({
                   with a quiet way back to the step that owns it. */}
               {step === 7 && (
                 <>
-                  <StepTitle>{st('Check your trip')}</StepTitle>
-                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('One last look. You can change anything before we build it.')}</p>
-                  <ul className="mt-4 divide-y divide-[#f3e9e1] overflow-hidden rounded-2xl border border-[#f0e4da] bg-white max-sm:mt-3">
-                    <ReviewRow label={st('Arrival')} value={airport ? `${airport.name} · ${airport.code}` : '–'} onEdit={() => setStep(1)} editLabel={st('Change arrival')} />
-                    <ReviewRow label={st('Cities')} value={city.name} onEdit={() => setStep(2)} editLabel={st('Change cities')} />
+                  {/* On a phone the headline sits on the scene above the card, so it takes the
+                      mock's larger serif; the desktop card keeps its own type scale. */}
+                  <div className="max-sm:px-2 max-sm:pb-0.5 max-sm:pt-2.5">
+                    <h2 className="font-serif text-[23px] font-bold leading-tight sm:text-[26px] max-sm:text-[34px] max-sm:leading-[1.06]">
+                      {st('Check your trip')}
+                    </h2>
+                    <p className="mt-1.5 text-[13px] text-[#6b7280] max-sm:mt-2.5 max-sm:text-[15px] max-sm:leading-snug">
+                      {st('One last look. You can change anything before we build it.')}
+                    </p>
+                  </div>
+                  <ul className="mt-4 divide-y divide-[#f3e9e1] overflow-hidden rounded-2xl border border-[#f0e4da] bg-white max-sm:mt-5 max-sm:rounded-[26px] max-sm:border-0 max-sm:shadow-[0_22px_46px_-32px_rgba(30,33,57,0.6)]">
+                    <ReviewRow Icon={Plane} label={st('Arrival')} value={airport ? `${airport.name} · ${airport.code}` : '–'} onEdit={() => setStep(1)} editLabel={st('Change arrival')} />
+                    <ReviewRow Icon={Building2} label={st('Cities')} value={city.name} onEdit={() => setStep(2)} editLabel={st('Change cities')} />
                     <ReviewRow
+                      Icon={CalendarDays}
                       label={st('Dates')}
                       value={validDate ? `${longDate(startDate)}, ${arrivalClock} → ${longDate(addDaysIso(startDate, nights))}` : '–'}
                       onEdit={() => setStep(3)}
                       editLabel={st('Change dates')}
                     />
-                    <ReviewRow label={st('Travellers')} value={`${people} · ${st(PACE_INFO[pace].label)}`} onEdit={() => setStep(3)} editLabel={st('Change travellers')} />
+                    <ReviewRow Icon={Users} label={st('Travellers')} value={`${people} · ${st(PACE_INFO[pace].label)}`} onEdit={() => setStep(3)} editLabel={st('Change travellers')} />
                     <ReviewRow
+                      Icon={Star}
                       label={st('Your stay')}
                       value={stayMode === 'booked' ? stayName : st(STAY_CHOICES.find((choice) => choice.kind === stayKind)?.label ?? 'Best match')}
                       onEdit={() => setStep(4)}
                       editLabel={st('Change stay')}
                     />
                     <ReviewRow
+                      Icon={Heart}
                       label={st('Interests')}
                       value={interests.length > 0 ? interests.map((i) => st(INTEREST_INFO[i].label)).join(', ') : '–'}
                       onEdit={() => setStep(5)}
                       editLabel={st('Change interests')}
                     />
                     <ReviewRow
+                      Icon={Send}
                       label={st('We send it to')}
                       value={[name, askPhone ? whatsapp : whatsapp, email].filter(Boolean).join(' · ')}
                       onEdit={() => setStep(6)}
@@ -1241,7 +1309,12 @@ export function TripWizard({
             {/* On a phone the bar is Back on the left and Continue on the right, with the
                 total between them; the wrapper dissolves so the two buttons are the ends of
                 the bar. On a desktop it keeps its order: total on the left, buttons right. */}
-            <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4">
+            <div
+              className={cn(
+                'flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4',
+                step === 7 && 'max-sm:bg-transparent max-sm:px-0.5 max-sm:pb-1 max-sm:pt-3',
+              )}
+            >
               <p className="min-w-0 text-[12px] leading-tight text-[#6b7280] max-sm:order-2 max-sm:flex-1 max-sm:px-1 max-sm:text-center" aria-live="polite">
                 {estimate > 0 && (
                   <>
@@ -1260,7 +1333,10 @@ export function TripWizard({
                       setStep((step - 1) as Step)
                     }}
                     aria-label={st('Back')}
-                    className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c] max-sm:order-1 max-sm:h-10 max-sm:w-10"
+                    className={cn(
+                      'inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c] max-sm:order-1 max-sm:h-10 max-sm:w-10',
+                      step === 7 && 'max-sm:border-[#f7e6da] max-sm:shadow-[0_10px_22px_-16px_rgba(30,33,57,0.55)]',
+                    )}
                   >
                     <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   </button>
@@ -1425,19 +1501,24 @@ function Choice({ on, onClick, className, children }: { on: boolean; onClick: ()
   )
 }
 
-function ReviewRow({ label, value, onEdit, editLabel }: { label: string; value: string; onEdit: () => void; editLabel: string }) {
+function ReviewRow({ Icon, label, value, onEdit, editLabel }: { Icon: LucideIcon; label: string; value: string; onEdit: () => void; editLabel: string }) {
   return (
-    <li className="flex items-start gap-3 px-4 py-3 max-sm:px-3.5 max-sm:py-2.5">
+    <li className="flex items-start gap-3 px-4 py-3 max-sm:items-center max-sm:gap-3 max-sm:px-3.5 max-sm:py-3">
+      {/* The icon tile is the phone's treatment; the desktop card keeps its plain rows. */}
+      <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-[15px] bg-[#fdeadd] text-[#f97316] max-sm:flex">
+        <Icon className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+      </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#9aa0ae]">{label}</span>
-        <span className="mt-0.5 block truncate text-[13.5px] font-bold text-[#1e2139]">{value}</span>
+        <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#9aa0ae] max-sm:font-bold max-sm:tracking-[0.06em] max-sm:text-[#a9a4a1]">{label}</span>
+        <span className="mt-0.5 block truncate text-[13.5px] font-bold text-[#1e2139] max-sm:mt-1 max-sm:whitespace-normal max-sm:text-[14.5px] max-sm:font-extrabold max-sm:leading-snug">{value}</span>
       </span>
       <button
         type="button"
         onClick={onEdit}
         aria-label={editLabel}
-        className="mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6]"
+        className="mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6] max-sm:mt-0 max-sm:flex max-sm:items-center max-sm:gap-1 max-sm:px-1 max-sm:text-[13px] max-sm:text-[#ea580c]"
       >
+        <Pencil className="hidden max-sm:block" size={14} strokeWidth={2.4} aria-hidden="true" />
         Edit
       </button>
     </li>
