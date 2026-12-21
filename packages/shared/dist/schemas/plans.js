@@ -17,6 +17,8 @@ const planFields = z.object({
     // Optional WhatsApp number, used by partners to reach the traveller about their plan.
     whatsapp: whatsappNumber.optional(),
     city: z.string().trim().min(1).max(120),
+    // Ordered cities of the trip; `city` above stays the arrival city for older callers.
+    cities: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
     startDate: dateString,
     nights: z.number().int().min(1).max(60),
     people: z.number().int().min(1).max(20),

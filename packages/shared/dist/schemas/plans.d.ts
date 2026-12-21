@@ -19,6 +19,7 @@ export declare const createPlanSchema: z.ZodObject<{
     travellerContact: z.ZodString;
     whatsapp: z.ZodOptional<z.ZodString>;
     city: z.ZodString;
+    cities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     startDate: z.ZodString;
     nights: z.ZodNumber;
     people: z.ZodNumber;
