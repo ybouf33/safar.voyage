@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from 'fastify'
 import { adminModule } from './modules/admin/index.js'
 import { authModule } from './modules/auth/index.js'
 import { catalogModule } from './modules/catalog/index.js'
+import { geoModule } from './modules/geo/index.js'
 import { healthModule } from './modules/health/index.js'
 import { mediaModule } from './modules/media/index.js'
 import { meModule } from './modules/me/index.js'
@@ -33,6 +34,7 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await app.register(authModule, { prefix: '/v1' })
   await app.register(meModule, { prefix: '/v1' })
   await app.register(catalogModule, { prefix: '/v1' })
+  await app.register(geoModule, { prefix: '/v1' })
   await app.register(mediaModule, { prefix: '/v1' })
   await app.register(plansModule, { prefix: '/v1' })
   await app.register(partnerModule, { prefix: '/v1' })

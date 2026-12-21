@@ -311,6 +311,17 @@ export type AdminCityDto = CityDto & {
  * `city` is the city name (kept for the existing landing consumers) and
  * `serviceCount` is the number of active services in that city.
  */
+/** One place from the free-text geocoder (OpenStreetMap Nominatim, proxied by the API). */
+export type GeoPlaceDto = {
+  id: string
+  name: string
+  address: string
+  lat: number
+  lon: number
+  /** Google's price level as a short label (€ to €€€€), never a room price. */
+  priceLevel: string | null
+}
+
 export type CatalogCityDto = {
   city: string
   serviceCount: number
