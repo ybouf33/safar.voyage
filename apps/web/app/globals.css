@@ -2133,11 +2133,12 @@ html.lang-switching::view-transition-new(root) {
   white-space: nowrap;
   box-shadow: 0 6px 14px -4px rgba(30, 33, 57, 0.6), 0 0 0 2px #fff;
 }
-.cm-point__title { display: none; margin-inline-start: 6px; }
-/* A phone never hovers, so the stay's name rides on the pin: it reads as a place, not a price. */
+/* A phone shows many of these at once: small pills, price only. */
 @media (max-width: 639px) {
-  .cm-point__title { display: inline-block; max-width: 128px; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+  .cm-point { padding: 2px 7px; font-size: 11px; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.55), 0 0 0 1.5px #fff; }
+  .cm-point__title { display: none; }
 }
+.cm-point__title { display: none; margin-inline-start: 6px; }
 .cm-point:hover { z-index: 9; background: #ea580c; }
 .cm-point:hover .cm-point__title { display: inline; }
 .has-points .cm-pin { display: none; }

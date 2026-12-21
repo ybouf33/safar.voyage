@@ -50,6 +50,7 @@ export function CityMap({
   airport = null,
   points = NO_POINTS,
   bottomInset = 0,
+  onPointClick,
 }: {
   destinations: Destination[]
   activeKey: string
@@ -59,6 +60,8 @@ export function CityMap({
   points?: MapPoint[]
   /** Phone: how many pixels of the map the step sheet covers at the bottom. */
   bottomInset?: number
+  /** A phone taps a pin to open its detail instead of hovering it. */
+  onPointClick?: (point: { id: string; title: string; price: string; lat: number; lon: number }) => void
 }) {
   const st = useSt()
   const boxRef = useRef<HTMLDivElement>(null)
@@ -197,6 +200,7 @@ export function CityMap({
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
+    const elements: Array<{ el: HTMLDivElement; lat: number; lon: number }> = []
     const markers = points.map((point) => {
       const el = document.createElement('div')
       el.className = 'cm-point'
@@ -207,9 +211,34 @@ export function CityMap({
       const price = document.createElement('strong')
       price.textContent = point.price
       el.append(price, title)
+      el.addEventListener('click', (event) => {
+        event.stopPropagation()
+        onPointClick?.(point)
+      })
+      elements.push({ el, lat: point.lat, lon: point.lon })
       return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([point.lon, point.lat]).addTo(map)
     })
-    return () => markers.forEach((marker) => marker.remove())
+
+    // Prices in a medina sit on top of each other. Keep the first pill and hide any that
+    // would land within a pill's width of one already placed; moving the map re-runs it.
+    const declutter = () => {
+      const placed: Array<{ x: number; y: number }> = []
+      for (const { el, lat, lon } of elements) {
+        const { x, y } = map.project([lon, lat])
+        const clash = placed.some((other) => Math.abs(other.x - x) < 46 && Math.abs(other.y - y) < 26)
+        el.style.visibility = clash ? 'hidden' : 'visible'
+        if (!clash) placed.push({ x, y })
+      }
+    }
+    declutter()
+    map.on('moveend', declutter)
+    map.on('zoomend', declutter)
+    return () => {
+      map.off('moveend', declutter)
+      map.off('zoomend', declutter)
+      markers.forEach((marker) => marker.remove())
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, mapReady])
 
   // Highlight + fly to the selected city.

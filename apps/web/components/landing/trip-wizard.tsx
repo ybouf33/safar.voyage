@@ -175,6 +175,8 @@ export function TripWizard({
   const [geoPick, setGeoPick] = useState<GeoPlaceDto | null>(null)
   // Third-party rates for geocoded places, only where the server actually got one.
   const [geoRates, setGeoRates] = useState<Record<string, { provider: string; amount: number; currency: string }>>({})
+  // A stay pin opens its own detail instead of hovering, which a phone cannot do.
+  const [stayDetail, setStayDetail] = useState<{ id: string; title: string; price: string; lat: number; lon: number } | null>(null)
   // Phone: the map only sits behind the sheet on the steps where it earns the space,
   // and on the stay step when he has already booked and is placing his riad on the map.
   const mapOnPhone = step === 1 || step === 2 || step === 4
@@ -938,7 +940,7 @@ export function TripWizard({
                           key={mode}
                           on={stayMode === mode}
                           onClick={() => { setStayMode(mode); setError(null) }}
-                          className="flex items-center gap-3 p-2.5 text-start sm:flex-col sm:items-start sm:p-4"
+                          className="flex items-center gap-3 p-2.5 text-start max-sm:gap-2 max-sm:p-2 sm:flex-col sm:items-start sm:p-4"
                         >
                           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white max-sm:h-9 max-sm:w-9 max-sm:rounded-[10px]">
                             <Icon className="h-5 w-5 max-sm:h-4 max-sm:w-4" aria-hidden="true" />
@@ -1017,9 +1019,36 @@ export function TripWizard({
                     </div>
                   ) : (
                     <>
-                      <div role="radiogroup" aria-label={st('What do you prefer?')} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                      {/* A phone gets one scrolling line of small chips; a desktop keeps the grid. */}
+                      <div
+                        role="radiogroup"
+                        aria-label={st('What do you prefer?')}
+                        className="mt-1 flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] sm:hidden [&::-webkit-scrollbar]:hidden"
+                      >
                         {STAY_CHOICES.map(({ kind, label, Icon }) => (
-                          <Choice key={label} on={stayKind === kind} onClick={() => setStayKind(kind)} className="flex flex-col items-center gap-1.5 px-2 py-3 text-[13px] font-bold">
+                          <Choice
+                            key={label}
+                            on={stayKind === kind}
+                            onClick={() => setStayKind(kind)}
+                            className="flex w-auto shrink-0 flex-row items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold"
+                          >
+                            <Icon className="h-4 w-4 text-[#ea580c]" aria-hidden="true" />
+                            {st(label)}
+                          </Choice>
+                        ))}
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label={st('What do you prefer?')}
+                        className="grid grid-cols-2 gap-2 max-sm:hidden sm:grid-cols-4"
+                      >
+                        {STAY_CHOICES.map(({ kind, label, Icon }) => (
+                          <Choice
+                            key={label}
+                            on={stayKind === kind}
+                            onClick={() => setStayKind(kind)}
+                            className="flex flex-col items-center gap-1.5 px-2 py-3 text-[13px] font-bold"
+                          >
                             <Icon className="h-5 w-5 text-[#ea580c]" aria-hidden="true" />
                             {st(label)}
                           </Choice>
@@ -1195,6 +1224,7 @@ export function TripWizard({
               airport={step === 1 ? (airport ?? null) : null}
               points={mapPoints}
               bottomInset={sheetInset}
+              onPointClick={(point) => setStayDetail(point)}
             />
             <MapCityCard
               city={mapCity}
@@ -1204,6 +1234,70 @@ export function TripWizard({
           </div>
         </div>
       </div>
+
+      {stayDetail && (
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center bg-[#1e2139]/50 p-4 backdrop-blur-sm sm:items-center"
+          onClick={() => setStayDetail(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={stayDetail.title}
+            onClick={(event) => event.stopPropagation()}
+            className="w-full max-w-md overflow-hidden rounded-[28px] bg-white p-5 sm:rounded-[24px]"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h3 className="truncate font-serif text-xl font-bold text-[#1e2139]">{stayDetail.title}</h3>
+                <p className="mt-0.5 text-[12px] text-[#6b7280]">
+                  {stayMode === 'booked' ? st('Your booked stay') : st(STAY_CHOICES.find((choice) => choice.kind === stayKind)?.label ?? 'Best match')}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStayDetail(null)}
+                aria-label={st('Close')}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#f3f4f7] text-[#6b7280] transition-colors hover:bg-red-600 hover:text-white"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            {stayDetail.price && (
+              <p className="mt-3 text-[15px] font-extrabold text-[#c2410c]">
+                {stayDetail.price} <span className="text-[12px] font-medium text-[#6b7280]">{st('per night')}</span>
+              </p>
+            )}
+            {geoRates[stayDetail.id] && (
+              <p className="mt-1 text-[11.5px] text-[#6b7280]">
+                {st('Third-party rate')}: {geoRates[stayDetail.id].provider}{' '}
+                <span className="font-bold text-[#1e2139]">
+                  {new Intl.NumberFormat('en-GB', { style: 'currency', currency: geoRates[stayDetail.id].currency, maximumFractionDigits: 0 }).format(geoRates[stayDetail.id].amount)}
+                </span>
+              </p>
+            )}
+
+            <div className="mt-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setStayName(stayDetail.title)
+                  setGeoPick(null)
+                  setError(null)
+                  setStayDetail(null)
+                }}
+                className={cn(PRIMARY_BUTTON, 'h-11 flex-1 justify-center text-[13.5px]')}
+              >
+                {st('Choose this stay')}
+              </button>
+              <button type="button" onClick={() => setStayDetail(null)} className="h-11 shrink-0 rounded-full border border-[#f3e6dc] px-4 text-[13px] font-bold text-[#6b7280]">
+                {st('Close')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {detailsOpen && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#1e2139]/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setDetailsOpen(false)}>
