@@ -66,7 +66,6 @@ export const es: Partial<DashDictionary> = {
   'auth.login.noAccount': '¿Es tu primera vez en Safar?',
   'auth.login.createLink': 'Crear una cuenta de viajero',
   'auth.login.forgotLink': '¿Has olvidado tu contraseña?',
-  'auth.login.demoHint': 'Las cuentas de demostración locales están en el README.',
   'auth.register.title': 'Crea tu cuenta',
   'auth.register.subtitle': 'Guarda tus planes de viaje y sigue su estado en un solo lugar.',
   'auth.register.name': 'Nombre completo',

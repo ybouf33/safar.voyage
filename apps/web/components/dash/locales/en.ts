@@ -65,7 +65,6 @@ export const en = {
   'auth.login.noAccount': 'New to Safar?',
   'auth.login.createLink': 'Create a traveller account',
   'auth.login.forgotLink': 'Forgot your password?',
-  'auth.login.demoHint': 'Local demo accounts are listed in the README.',
   'auth.register.title': 'Create your account',
   'auth.register.subtitle': 'Keep your trip plans and follow their status in one place.',
   'auth.register.name': 'Full name',

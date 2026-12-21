@@ -67,7 +67,6 @@ export const fr: DashDictionary = {
   'auth.login.noAccount': 'Nouveau sur Safar ?',
   'auth.login.createLink': 'Créer un compte voyageur',
   'auth.login.forgotLink': 'Mot de passe oublié ?',
-  'auth.login.demoHint': 'Les comptes de démonstration locaux sont listés dans le README.',
   'auth.register.title': 'Créer votre compte',
   'auth.register.subtitle': 'Conservez vos plans de voyage et suivez leur statut au même endroit.',
   'auth.register.name': 'Nom complet',

@@ -75,7 +75,6 @@ export default function PartnerRegisterPage() {
           <input
             type="email"
             required
-            placeholder="partner@riad.ma"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="h-11 w-full rounded-xl border border-dash-line bg-white pe-4 ps-10 text-sm outline-none focus:border-safar-clay"

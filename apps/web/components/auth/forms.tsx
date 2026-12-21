@@ -98,7 +98,6 @@ export function LoginForm() {
             {t('auth.login.createLink')}
           </Link>
         </p>
-        <p className="text-xs text-dash-faint">{t('auth.login.demoHint')}</p>
       </div>
     </AuthCard>
   )

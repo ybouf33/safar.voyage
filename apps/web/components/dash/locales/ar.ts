@@ -67,7 +67,6 @@ export const ar: DashDictionary = {
   'auth.login.noAccount': 'جديد على سفر؟',
   'auth.login.createLink': 'إنشاء حساب مسافر',
   'auth.login.forgotLink': 'نسيت كلمة المرور؟',
-  'auth.login.demoHint': 'حسابات العرض التجريبية المحلية مدرجة في ملف README.',
   'auth.register.title': 'أنشئ حسابك',
   'auth.register.subtitle': 'احفظ خطط رحلاتك وتابع حالتها في مكان واحد.',
   'auth.register.name': 'الاسم الكامل',

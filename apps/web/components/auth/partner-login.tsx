@@ -134,7 +134,6 @@ export function PartnerLogin() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="partner@riad.ma"
                   className="h-11 w-full rounded-xl border border-[#dfd3c7] bg-white pe-4 ps-10 text-sm outline-none transition focus:border-safar-clay"
                 />
               </div>
@@ -157,7 +156,6 @@ export function PartnerLogin() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
                   className="h-11 w-full rounded-xl border border-[#dfd3c7] bg-white pe-10 ps-10 text-sm outline-none transition focus:border-safar-clay"
                 />
                 <button
