@@ -270,10 +270,15 @@ export function TripWizard({
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    return destinations
-      .filter((dest) => category === 'all' || dest.category === category)
+    const inCategory = destinations.filter((dest) => category === 'all' || dest.category === category)
+    const matches = inCategory
       .filter((dest) => `${dest.name} ${dest.tagline}`.toLowerCase().includes(needle))
       .sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
+    // The coming-soon cities stay on the row whatever is typed, after the ones you can
+    // pick, so a search never makes the strip look like the catalogue shrank to one card.
+    const pickable = matches.filter((dest) => !dest.comingSoon)
+    const soon = inCategory.filter((dest) => dest.comingSoon)
+    return [...pickable, ...soon]
   }, [destinations, category, query])
 
   const fitting = useMemo(() => (services ?? []).filter((s) => s.capacity >= people), [services, people])
@@ -772,6 +777,9 @@ export function TripWizard({
                 'max-sm:will-change-transform',
                 // The review step floats its card on the scene: no white sheet behind it.
                 step === 7 && 'max-sm:bg-transparent max-sm:shadow-none',
+                // The cities row is full-bleed, so the sheet and the step give up their
+                // side padding here; the step's own blocks carry the inset instead.
+                step === 2 && 'max-sm:px-0',
                 // Keyboard up on a search step: the sheet steps aside completely.
                 keyboardOpen && (step === 2 || (step === 4 && stayMode === 'booked')) && 'max-sm:hidden',
                 // With the map behind it the sheet stops short of the top; on the steps
@@ -792,7 +800,7 @@ export function TripWizard({
               aria-hidden="true"
               className={cn('mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden', step === 7 && 'max-sm:hidden')}
             />
-            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3">
+            <div key={step} className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3', step === 2 && 'max-sm:px-0')}>
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
@@ -829,7 +837,7 @@ export function TripWizard({
 
               {step === 2 && (
                 <>
-                  <div className="flex items-start gap-2.5 max-sm:gap-2.5">
+                  <div className="flex items-start gap-2.5 max-sm:gap-2.5 max-sm:px-3.5">
                     <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fff1e6] text-[#f97316] max-sm:flex">
                       <PinGlyph className="h-5 w-5" />
                     </span>
@@ -851,7 +859,7 @@ export function TripWizard({
                   </div>
                   {/* Phone: one row that slides off the edge instead of wrapping, with a
                       fade so the row reads as scrollable. Desktop keeps wrapping. */}
-                  <div className="relative mt-3">
+                  <div className="relative mt-3 max-sm:px-3.5">
                     <div className="flex flex-wrap gap-2 max-sm:-mx-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
                       <button
@@ -872,7 +880,7 @@ export function TripWizard({
                     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 w-10 bg-gradient-to-l from-white to-transparent sm:hidden" />
                   </div>
 
-                  <div ref={cityRowRef} className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-2.5 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:pb-1 max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
+                  <div ref={cityRowRef} className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-2.5 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-3.5 max-sm:pb-0.5 max-sm:scroll-px-3.5 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
                     {visible.map((dest) => {
                       const on = dest.key === cityKey
                       const soon = Boolean(dest.comingSoon)
@@ -886,7 +894,7 @@ export function TripWizard({
                           data-city-selected={on ? 'true' : undefined}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[145px] max-sm:w-[148px] max-sm:shrink-0 max-sm:rounded-[22px]',
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[145px] max-sm:w-[148px] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-[22px]',
                             on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
