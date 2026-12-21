@@ -79,8 +79,8 @@ const CityMap = dynamic(() => import('./city-map').then((m) => m.CityMap), {
 
 export type TripPrefill = { city?: string; start?: string; nights?: number; people?: number; budget?: number }
 
-type Step = 1 | 2 | 3 | 4 | 5 | 6
-const LAST_STEP: Step = 6
+type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7
+const LAST_STEP: Step = 7
 const STEPS: Array<{ title: string; Icon: LucideIcon }> = [
   { title: 'Arrival', Icon: Plane },
   { title: 'Cities', Icon: MapPin },
@@ -88,6 +88,7 @@ const STEPS: Array<{ title: string; Icon: LucideIcon }> = [
   { title: 'Your stay', Icon: BedDouble },
   { title: 'Interests', Icon: Heart },
   { title: 'Your details', Icon: UserRound },
+  { title: 'Review', Icon: CheckCircle2 },
 ]
 const BUDGETS = [500, 900, 1500, 3000]
 const PACE_INFO: Record<Pace, { label: string; hint: string }> = {
@@ -393,7 +394,7 @@ export function TripWizard({
     }
     if (target === 4 && stayMode === 'booked' && stayName.trim().length < 2) return st('Enter the name or address of your riad or hotel.')
     if (target === 5 && interests.length === 0) return st('Choose at least one interest.')
-    if (target === LAST_STEP) {
+    if (target === 6 || target === 7) {
       if (name.trim().length < 2) return st('Enter your full name.')
       if (!isWhatsappNumber(whatsapp))
         return st('Enter your WhatsApp number with the country code, for example +212.')
@@ -1151,7 +1152,7 @@ export function TripWizard({
                 </>
               )}
 
-              {step === LAST_STEP && (
+              {step === 6 && (
                 <>
                   <StepTitle>{st('Where do we send your plan?')}</StepTitle>
                   <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('You get your trip link on WhatsApp, then the timeline once you confirm it.')}</p>
@@ -1177,17 +1178,44 @@ export function TripWizard({
                       <input id="tw-email" type="email" autoComplete="email" dir="ltr" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} className={cn(FIELD_INPUT, 'ps-11 rtl:text-right')} />
                     </Field>}
                   </div>
-                  <dl className="mt-4 grid gap-x-4 gap-y-2.5 rounded-2xl bg-[#fdf6f1] p-4 text-[13px] max-sm:mt-2.5 max-sm:gap-y-2 max-sm:p-3 sm:grid-cols-2">
-                    <Fact label={st('Arrival')}>{airport ? `${airport.name} · ${airport.code}` : '–'}</Fact>
-                    <Fact label={st('Cities')}>{city.name}</Fact>
-                    <Fact label={st('Dates')}>{validDate ? `${longDate(startDate)}, ${arrivalClock} → ${longDate(addDaysIso(startDate, nights))}` : '–'}</Fact>
-                    <Fact label={st('Travellers')}>{people}</Fact>
-                    <Fact label={st('Budget')}>{budgetMode === 'set' ? money(budgetValue * 100) : st('Calculated for you')}</Fact>
-                    <Fact label={st('Level')}>{st(LEVEL_INFO[level].label)}</Fact>
-                    <Fact label={st('Your stay')}>{stayMode === 'booked' ? stayName : st(STAY_CHOICES.find((choice) => choice.kind === stayKind)!.label)}</Fact>
-                    <Fact label={st('Pace')}>{st(PACE_INFO[pace].label)}</Fact>
-                    <Fact label={st('Interests')}>{interests.map((i) => st(INTEREST_INFO[i].label)).join(', ')}</Fact>
-                  </dl>
+                </>
+              )}
+
+              {/* The last step is the review: what he is about to create, one line each,
+                  with a quiet way back to the step that owns it. */}
+              {step === 7 && (
+                <>
+                  <StepTitle>{st('Check your trip')}</StepTitle>
+                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('One last look. You can change anything before we build it.')}</p>
+                  <ul className="mt-4 divide-y divide-[#f3e9e1] overflow-hidden rounded-2xl border border-[#f0e4da] bg-white max-sm:mt-3">
+                    <ReviewRow label={st('Arrival')} value={airport ? `${airport.name} · ${airport.code}` : '–'} onEdit={() => setStep(1)} editLabel={st('Change arrival')} />
+                    <ReviewRow label={st('Cities')} value={city.name} onEdit={() => setStep(2)} editLabel={st('Change cities')} />
+                    <ReviewRow
+                      label={st('Dates')}
+                      value={validDate ? `${longDate(startDate)}, ${arrivalClock} → ${longDate(addDaysIso(startDate, nights))}` : '–'}
+                      onEdit={() => setStep(3)}
+                      editLabel={st('Change dates')}
+                    />
+                    <ReviewRow label={st('Travellers')} value={`${people} · ${st(PACE_INFO[pace].label)}`} onEdit={() => setStep(3)} editLabel={st('Change travellers')} />
+                    <ReviewRow
+                      label={st('Your stay')}
+                      value={stayMode === 'booked' ? stayName : st(STAY_CHOICES.find((choice) => choice.kind === stayKind)?.label ?? 'Best match')}
+                      onEdit={() => setStep(4)}
+                      editLabel={st('Change stay')}
+                    />
+                    <ReviewRow
+                      label={st('Interests')}
+                      value={interests.length > 0 ? interests.map((i) => st(INTEREST_INFO[i].label)).join(', ') : '–'}
+                      onEdit={() => setStep(5)}
+                      editLabel={st('Change interests')}
+                    />
+                    <ReviewRow
+                      label={st('We send it to')}
+                      value={[name, askPhone ? whatsapp : whatsapp, email].filter(Boolean).join(' · ')}
+                      onEdit={() => setStep(6)}
+                      editLabel={st('Change contact')}
+                    />
+                  </ul>
                 </>
               )}
 
@@ -1385,6 +1413,25 @@ function Choice({ on, onClick, className, children }: { on: boolean; onClick: ()
     >
       {children}
     </button>
+  )
+}
+
+function ReviewRow({ label, value, onEdit, editLabel }: { label: string; value: string; onEdit: () => void; editLabel: string }) {
+  return (
+    <li className="flex items-start gap-3 px-4 py-3 max-sm:px-3.5 max-sm:py-2.5">
+      <span className="min-w-0 flex-1">
+        <span className="block text-[10.5px] font-semibold uppercase tracking-wide text-[#9aa0ae]">{label}</span>
+        <span className="mt-0.5 block truncate text-[13.5px] font-bold text-[#1e2139]">{value}</span>
+      </span>
+      <button
+        type="button"
+        onClick={onEdit}
+        aria-label={editLabel}
+        className="mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6]"
+      >
+        Edit
+      </button>
+    </li>
   )
 }
 
