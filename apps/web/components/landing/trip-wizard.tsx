@@ -142,6 +142,10 @@ export function TripWizard({
   // A phone draws the keyboard over the page, so the sheet has to step aside while it is
   // up: the search and its results take the visible area, and the sheet comes back after.
   const [keyboardOpen, setKeyboardOpen] = useState(false)
+  // The sheet lands from below on every step change: the map is visible for a beat first.
+  const [sheetIn, setSheetIn] = useState(true)
+  // Whether this device wants the entrance at all, and whether we are on a phone.
+  const [sheetMotion, setSheetMotion] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const [cityKey, setCityKey] = useState(() => {
     const live = destinations.filter((dest) => !dest.comingSoon)
@@ -516,6 +520,21 @@ export function TripWizard({
   )
 
   useEffect(() => {
+    if (typeof window === 'undefined') return
+    const phone = window.matchMedia('(max-width: 639px)').matches
+    const wantsMotion = window.matchMedia('(prefers-reduced-motion: no-preference)').matches
+    setSheetMotion(phone && wantsMotion)
+    if (!phone || !wantsMotion) {
+      setSheetIn(true)
+      return
+    }
+    setSheetIn(false)
+    // A short beat so the map is seen before the sheet covers it.
+    const timer = window.setTimeout(() => setSheetIn(true), 90)
+    return () => window.clearTimeout(timer)
+  }, [step])
+
+  useEffect(() => {
     const viewport = window.visualViewport
     const read = () => {
       const visible = viewport ? viewport.height : window.innerHeight
@@ -661,11 +680,20 @@ export function TripWizard({
         <div className="mt-3 grid gap-3 max-sm:contents lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
           <form
               ref={formRef}
+              style={
+                sheetMotion && !sheetIn
+                  ? { transform: 'translateY(100%)', transition: 'none' }
+                  : sheetMotion
+                    ? { transform: 'translateY(0)', transition: 'transform 300ms ease-out' }
+                    : undefined
+              }
               onSubmit={submit}
               onFocus={keepFocusInView}
               noValidate
               className={cn(
                 'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
+                // The sheet rises into place on a step change; reduced motion gets it flat.
+                'max-sm:will-change-transform',
                 // Keyboard up on a search step: the sheet steps aside completely.
                 keyboardOpen && (step === 2 || (step === 4 && stayMode === 'booked')) && 'max-sm:hidden',
                 // With the map behind it the sheet stops short of the top; on the steps
