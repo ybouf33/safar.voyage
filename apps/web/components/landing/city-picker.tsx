@@ -234,7 +234,7 @@ export function CityPicker({
   }
 
   const searchField = (
-    <div className="flex h-11 w-full shrink-0 items-center gap-2 rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-3 transition-colors focus-within:border-[#f97316] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f97316]/10">
+    <div className="flex h-11 w-full shrink-0 items-center gap-2 rounded-[16px] border border-[#f0e4da] bg-[#fffdfb] px-3 transition-colors focus-within:border-[#f97316] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f97316]/10">
       <Search className="h-4 w-4 shrink-0 text-[#9aa0ae]" aria-hidden="true" />
       <input
         ref={searchRef}
@@ -298,7 +298,7 @@ export function CityPicker({
             onMouseEnter={() => setActiveIndex(index)}
             onClick={() => choose(option)}
             className={cn(
-              'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm',
+              'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-[20px] px-3 py-2.5 text-sm',
               isSelected && 'bg-[#fdece0]',
               isActive && !isSelected && 'bg-[#f6f7fa]',
               option.comingSoon && 'cursor-not-allowed bg-[#f7f7f8] text-[#9aa0ae]',
@@ -353,7 +353,7 @@ export function CityPicker({
             openPanel()
           }
         }}
-        className="flex h-12 w-full items-center gap-2.5 rounded-xl border border-[#f97316] bg-[#fff6ef] px-3.5 text-start text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-[#f97316]/20 max-sm:h-11 max-sm:px-3"
+        className="flex h-12 w-full items-center gap-2.5 rounded-[20px] border border-[#f97316] bg-[#fff6ef] px-3.5 text-start text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-[#f97316]/20 max-sm:h-11 max-sm:px-3"
       >
         <PinGlyph className="h-5 w-5 shrink-0 text-[#f97316]" />
         <span

@@ -36,7 +36,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { TripScene } from './trip-scene'
+import { FooterSkyline, TripScene } from './trip-scene'
 import {
   type GeoPlaceDto,
   arrivalTimeOf,
@@ -153,6 +153,7 @@ export function TripWizard({
   // Whether this device wants the entrance at all, and whether we are on a phone.
   const [sheetMotion, setSheetMotion] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
+  const cityRowRef = useRef<HTMLDivElement>(null)
   const [cityKey, setCityKey] = useState(() => {
     const live = destinations.filter((dest) => !dest.comingSoon)
     const wanted = prefill.city?.toLowerCase()
@@ -572,6 +573,15 @@ export function TripWizard({
     </ol>
   )
 
+  // On a phone the cards are one row that scrolls: open the step with the chosen city in view.
+  useEffect(() => {
+    if (step !== 2) return
+    const row = cityRowRef.current
+    if (!row || !window.matchMedia('(max-width: 639px)').matches) return
+    const card = row.querySelector<HTMLElement>('[data-city-selected="true"]')
+    if (card) row.scrollLeft = Math.max(0, card.offsetLeft - 10)
+  }, [step, cityKey])
+
   useEffect(() => {
     if (typeof window === 'undefined') return
     const phone = window.matchMedia('(max-width: 639px)').matches
@@ -857,7 +867,7 @@ export function TripWizard({
                     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 w-10 bg-gradient-to-l from-white to-transparent sm:hidden" />
                   </div>
 
-                  <div className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-2.5 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:pb-1 max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
+                  <div ref={cityRowRef} className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-2.5 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:pb-1 max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
                     {visible.map((dest) => {
                       const on = dest.key === cityKey
                       const soon = Boolean(dest.comingSoon)
@@ -868,6 +878,7 @@ export function TripWizard({
                           onClick={() => chooseCity(dest.key)}
                           disabled={soon}
                           aria-pressed={on}
+                          data-city-selected={on ? 'true' : undefined}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
                             'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[164px] max-sm:w-[148px] max-sm:shrink-0 max-sm:rounded-[22px]',
@@ -1260,7 +1271,7 @@ export function TripWizard({
                 <>
                   {/* On a phone the headline sits on the scene above the card, so it takes the
                       mock's larger serif; the desktop card keeps its own type scale. */}
-                  <div className="max-sm:px-2 max-sm:pb-0.5 max-sm:pt-2.5">
+                  <div className="max-sm:max-w-[268px] max-sm:px-2 max-sm:pb-0.5 max-sm:pt-2.5">
                     <h2 className="font-serif text-[23px] font-bold leading-tight sm:text-[26px] max-sm:text-[34px] max-sm:leading-[1.06]">
                       {st('Check your trip')}
                     </h2>
@@ -1317,10 +1328,16 @@ export function TripWizard({
             {/* On a phone the bar is Back on the left and Continue on the right, with the
                 total between them; the wrapper dissolves so the two buttons are the ends of
                 the bar. On a desktop it keeps its order: total on the left, buttons right. */}
+            {step === 2 && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-0 hidden h-[112px] max-sm:block">
+                <FooterSkyline />
+              </div>
+            )}
             <div
               className={cn(
                 'flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4',
                 step === 7 && 'max-sm:bg-transparent max-sm:px-0.5 max-sm:pb-1 max-sm:pt-3',
+                step === 2 && 'max-sm:relative max-sm:z-10 max-sm:bg-transparent max-sm:pb-3',
               )}
             >
               <p className="min-w-0 text-[12px] leading-tight text-[#6b7280] max-sm:order-2 max-sm:flex-1 max-sm:px-1 max-sm:text-center" aria-live="polite">
@@ -1502,7 +1519,7 @@ function Choice({ on, onClick, className, children }: { on: boolean; onClick: ()
       role="radio"
       aria-checked={on}
       onClick={onClick}
-      className={cn('rounded-2xl border transition-all active:scale-[0.98]', on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]', className)}
+      className={cn('rounded-[20px] border transition-all active:scale-[0.98]', on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]', className)}
     >
       {children}
     </button>
