@@ -203,6 +203,10 @@ export function TripWizard({
   // The arrival step is one city: where the traveller lands. Several cities belong to the
   // "which cities do you want to visit" step, which is a separate control.
   const arrivalName = arrival?.name ?? city.name
+  // The map and the card under it show the city the traveller is working with. On the
+  // arrival step that is where they land, so picking Agadir does not leave a Marrakech card
+  // next to an Agadir airport. From the Cities step on, it is the destination.
+  const mapCity = step === 1 && arrival ? destinations.find((dest) => dest.name === arrival.name) ?? city : city
   const airport = arrival?.airports.find((a) => a.code === airportCode) ?? arrival?.airports[0]
 
   useEffect(() => {
@@ -315,6 +319,17 @@ export function TripWizard({
   function chooseCity(key: string) {
     if (destinations.find((dest) => dest.key === key)?.comingSoon) return
     setCityKey(key)
+    setError(null)
+  }
+
+  /** A pin on the map means the same thing as the control on the step in front of it. */
+  function selectOnMap(key: string) {
+    if (step !== 1) return chooseCity(key)
+    const destination = destinations.find((dest) => dest.key === key)
+    const landed = destination && arrivals.find((row) => row.open && row.name === destination.name)
+    if (!landed) return
+    setArrivalCity(landed.name)
+    setAirportCode(null)
     setError(null)
   }
 
@@ -824,15 +839,15 @@ export function TripWizard({
 
           {/* Map */}
           <div className="relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] lg:min-h-[560px]">
-            <CityMap destinations={destinations} activeKey={city.key} onSelect={chooseCity} airport={airport ?? null} points={mapPoints} />
+            <CityMap destinations={destinations} activeKey={mapCity.key} onSelect={selectOnMap} airport={airport ?? null} points={mapPoints} />
             <div className="absolute inset-x-3 bottom-8 z-10 flex items-center gap-3 rounded-[20px] bg-white/90 p-2.5 shadow-[0_20px_38px_-20px_rgba(30,33,57,0.6)] backdrop-blur sm:inset-x-auto sm:start-3 sm:w-[340px]">
               <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl">
-                <Image src={city.image} alt="" fill sizes="48px" className="object-cover" style={{ objectPosition: city.focus }} />
+                <Image src={mapCity.image} alt="" fill sizes="48px" className="object-cover" style={{ objectPosition: mapCity.focus }} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-bold leading-tight">{city.name}</p>
+                <p className="truncate text-[14px] font-bold leading-tight">{mapCity.name}</p>
                 <p className="flex items-center gap-1 truncate text-[11.5px] text-[#6b7280]">
-                  <span className="truncate">{city.tagline}</span>
+                  <span className="truncate">{mapCity.tagline}</span>
                 </p>
               </div>
               <button type="button" onClick={() => setDetailsOpen(true)} className="h-9 shrink-0 rounded-full border border-[#f97316] px-3 text-[11px] font-bold text-[#ea580c] transition-colors hover:bg-[#fff4ec]">
@@ -845,17 +860,17 @@ export function TripWizard({
 
       {detailsOpen && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#1e2139]/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setDetailsOpen(false)}>
-          <div role="dialog" aria-modal="true" aria-label={city.name} onClick={(e) => e.stopPropagation()} className="tw-step relative w-full max-w-md overflow-hidden rounded-[28px] bg-white">
+          <div role="dialog" aria-modal="true" aria-label={mapCity.name} onClick={(e) => e.stopPropagation()} className="tw-step relative w-full max-w-md overflow-hidden rounded-[28px] bg-white">
             <div className="relative h-44">
-              <Image src={city.image} alt="" fill sizes="448px" className="object-cover" style={{ objectPosition: city.focus }} />
+              <Image src={mapCity.image} alt="" fill sizes="448px" className="object-cover" style={{ objectPosition: mapCity.focus }} />
               <button type="button" onClick={() => setDetailsOpen(false)} aria-label={st('Close city details')} className="absolute end-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 transition-colors hover:bg-red-600 hover:text-white">
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
             <div className="p-5">
-              <h3 className="font-serif text-2xl font-bold">{city.name}</h3>
-              <p className="text-xs text-[#6b7280]">{st(categoryLabelFor(city.category, categories))} · {city.tagline}</p>
-              <p className="mt-3 text-sm leading-relaxed text-[#4b5563]">{city.description}</p>
+              <h3 className="font-serif text-2xl font-bold">{mapCity.name}</h3>
+              <p className="text-xs text-[#6b7280]">{st(categoryLabelFor(mapCity.category, categories))} · {mapCity.tagline}</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#4b5563]">{mapCity.description}</p>
             </div>
           </div>
         </div>
