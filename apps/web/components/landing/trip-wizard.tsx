@@ -27,6 +27,7 @@ import {
   Plane,
   Plus,
   Sparkles,
+  Search,
   UserRound,
   X,
   type LucideIcon,
@@ -63,6 +64,7 @@ import {
   FIELD_LABEL,
   PRIMARY_BUTTON,
   PinGlyph,
+  buildCategoryPills,
   categoryLabelFor,
   type Destination,
 } from './start-trip-page'
@@ -139,6 +141,8 @@ export function TripWizard({
       destinations[0].key
     )
   })
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [startDate, setStartDate] = useState(prefill.start ?? '')
   const [minDate, setMinDate] = useState('')
@@ -194,8 +198,11 @@ export function TripWizard({
       .sort((a, b) => Number(b.open) - Number(a.open))
   }, [destinations])
   const [arrivalCity, setArrivalCity] = useState<string | null>(null)
+  // The arrival step takes several cities: the first one is where the traveller lands.
+  const [arrivalCities, setArrivalCities] = useState<string[]>([])
   const [airportCode, setAirportCode] = useState<string | null>(null)
   const arrival = arrivals.find((row) => row.open && row.name === (arrivalCity ?? city.name)) ?? arrivals.find((row) => row.open)
+  const chosenArrivals = arrivalCities.length > 0 ? arrivalCities : arrival ? [arrival.name] : []
   const airport = arrival?.airports.find((a) => a.code === airportCode) ?? arrival?.airports[0]
 
   useEffect(() => {
@@ -223,6 +230,14 @@ export function TripWizard({
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [detailsOpen])
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return destinations
+      .filter((dest) => category === 'all' || dest.category === category)
+      .filter((dest) => `${dest.name} ${dest.tagline}`.toLowerCase().includes(needle))
+      .sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
+  }, [destinations, category, query])
 
   const fitting = useMemo(() => (services ?? []).filter((s) => s.capacity >= people), [services, people])
   const activities = fitting.filter((s) => s.type === 'activity')
@@ -316,7 +331,7 @@ export function TripWizard({
         travellerName: name,
         travellerContact: email.trim() || phone,
         whatsapp: phone,
-        city: city.name,
+        city: chosenArrivals[0] ?? city.name,
         startDate,
         nights,
         people,
@@ -390,36 +405,19 @@ export function TripWizard({
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
-                  <p className={cn(FIELD_LABEL, 'mt-4')}>{st('Arrival city')}</p>
-                  <div role="radiogroup" aria-label={st('Arrival city')} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {arrivals.map((row) => {
-                      const on = row.name === arrival?.name
-                      return (
-                        <button
-                          key={row.name}
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          disabled={!row.open}
-                          onClick={() => {
-                            setArrivalCity(row.name)
-                            setAirportCode(null)
-                            setError(null)
-                          }}
-                          className={cn(
-                            'flex min-h-[52px] items-center gap-2.5 rounded-2xl border px-3 py-2 text-start transition-all disabled:cursor-not-allowed',
-                            on ? 'border-[#f97316] bg-[#fff4ec]' : row.open ? 'border-[#f3ece6] hover:border-[#f7c7a4]' : 'border-[#f1eeec] bg-[#faf9f8]',
-                          )}
-                        >
-                          <MapPin className={cn('h-4 w-4 shrink-0', row.open ? 'text-[#ea580c]' : 'text-[#9ca3af]')} aria-hidden="true" />
-                          <span className="min-w-0 flex-1">
-                            <span className={cn('block truncate text-[13px] font-bold', !row.open && 'text-[#6b7280]')}>{row.name}</span>
-                            {!row.open && <span className="block text-[11px] text-[#6b7280]">{st('Coming soon')}</span>}
-                          </span>
-                          {on && <Check className="h-4 w-4 shrink-0 text-[#ea580c]" strokeWidth={3} aria-hidden="true" />}
-                        </button>
-                      )
-                    })}
+                  <div className="mt-4">
+                    <CityPicker
+                      label={st('Arrival city')}
+                      multiple
+                      options={arrivals.map((row) => ({ key: row.name, name: row.name, comingSoon: !row.open }))}
+                      value={chosenArrivals}
+                      onChange={(names) => {
+                        setArrivalCities(names)
+                        setArrivalCity(names[0] ?? null)
+                        setAirportCode(null)
+                        setError(null)
+                      }}
+                    />
                   </div>
                   {arrival && (
                     <div role="radiogroup" aria-label={st('Arrival airport')} className="mt-5">
@@ -443,13 +441,96 @@ export function TripWizard({
               {step === 2 && (
                 <>
                   <StepTitle>{st('Which cities do you want to visit?')}</StepTitle>
-                  <div className="mt-4">
-                    <CityPicker
-                      label={st('Arrival city')}
-                      options={destinations}
-                      value={cityKey}
-                      onChange={chooseCity}
+                  <div className="mt-3 flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 transition-colors focus-within:border-[#f97316]">
+                    <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
+                    <input
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+                      placeholder={st('Search for a destination...')}
+                      aria-label={st('Search destinations')}
+                      className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#a1a5b3]"
                     />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setCategory(key)}
+                        aria-pressed={category === key}
+                        className={cn(
+                          'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all',
+                          category === key ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
+                        )}
+                      >
+                        {Icon && <Icon className={cn('h-3.5 w-3.5', category === key ? 'text-white' : iconClass)} aria-hidden="true" />}
+                        {st(label)}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {visible.map((dest) => {
+                      const on = dest.key === cityKey
+                      const soon = Boolean(dest.comingSoon)
+                      return (
+                        <button
+                          key={dest.key}
+                          type="button"
+                          onClick={() => chooseCity(dest.key)}
+                          disabled={soon}
+                          aria-pressed={on}
+                          aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
+                          className={cn(
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed',
+                            on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
+                          )}
+                        >
+                          <Image
+                            src={dest.image}
+                            alt=""
+                            fill
+                            sizes="(min-width: 1024px) 220px, 45vw"
+                            className={cn('object-cover transition-transform duration-500', soon ? 'brightness-[0.8] grayscale-[0.85]' : 'group-hover:scale-105')}
+                            style={{ objectPosition: dest.focus }}
+                          />
+                          <span className="absolute inset-0 bg-gradient-to-t from-[#0f1424]/90 via-[#0f1424]/15 to-transparent" aria-hidden="true" />
+                          {soon && (
+                            <span className="absolute start-2.5 top-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#c2410c]">
+                              {st('Coming soon')}
+                            </span>
+                          )}
+                          {on && (
+                            <span className="absolute end-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#f97316] text-white">
+                              <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
+                            </span>
+                          )}
+                          <span className="absolute inset-x-3 bottom-2.5 text-white">
+                            <span className="flex items-center gap-1.5 text-[13px] font-bold">
+                              <PinGlyph className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{dest.name}</span>
+                            </span>
+                            <span className="block truncate text-[11px] text-white/80">{dest.tagline}</span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                    {visible.length === 0 && (
+                      <div className="col-span-full rounded-[18px] border border-dashed border-[#f3e2d6] bg-[#fffaf6] px-4 py-10 text-center">
+                        <p className="text-sm font-bold">{st('No destinations found')}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery('')
+                            setCategory('all')
+                          }}
+                          className="mt-1 text-xs font-bold text-[#ea580c] hover:underline"
+                        >
+                          {st('Clear filters')}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </>
               )}

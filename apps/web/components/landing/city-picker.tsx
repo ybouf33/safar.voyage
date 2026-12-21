@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, Search } from 'lucide-react'
+import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSt } from './start-i18n'
 import { FIELD_LABEL, PinGlyph } from './start-trip-page'
@@ -31,11 +31,15 @@ export function CityPicker({
   value,
   onChange,
   label,
+  multiple = false,
 }: {
   options: CityOption[]
-  value: string | null
-  onChange: (key: string) => void
+  /** Selected keys, in the order the traveller picked them. */
+  value: string[]
+  onChange: (next: string[]) => void
   label: string
+  /** Several cities at once, shown as removable chips under the control. */
+  multiple?: boolean
 }) {
   const st = useSt()
   const baseId = useId()
@@ -63,12 +67,15 @@ export function CityPicker({
     return ordered.filter((option) => option.name.toLowerCase().includes(needle))
   }, [ordered, query])
 
-  const selected = ordered.find((option) => option.key === value) ?? null
+  const chosen = value
+    .map((key) => ordered.find((option) => option.key === key))
+    .filter((option): option is CityOption => Boolean(option))
+  const selected = chosen[0] ?? null
   const active = filtered[activeIndex]
   const activeId = active ? optionId(active.key) : undefined
 
   function openPanel() {
-    const index = filtered.findIndex((option) => option.key === value && !option.comingSoon)
+    const index = filtered.findIndex((option) => option.key === value[0] && !option.comingSoon)
     setQuery('')
     setActiveIndex(index >= 0 ? index : 0)
     setOpen(true)
@@ -82,8 +89,13 @@ export function CityPicker({
 
   function choose(option: CityOption | undefined) {
     if (!option || option.comingSoon) return
-    onChange(option.key)
-    closePanel()
+    if (!multiple) {
+      onChange([option.key])
+      closePanel()
+      return
+    }
+    // Several cities: toggle, keep the panel open so the next one is one click away.
+    onChange(value.includes(option.key) ? value.filter((key) => key !== option.key) : [...value, option.key])
   }
 
   // Focus the search field as soon as the panel opens.
@@ -175,11 +187,36 @@ export function CityPicker({
         >
           {selected ? selected.name : st('Choose a city...')}
         </span>
+        {chosen.length > 1 && (
+          <span className="shrink-0 rounded-full bg-[#f97316] px-2 py-0.5 text-[11px] font-bold text-white">
+            +{chosen.length - 1}
+          </span>
+        )}
         <ChevronDown
           className={cn('h-5 w-5 shrink-0 text-[#f97316] transition-transform', open && 'rotate-180')}
           aria-hidden="true"
         />
       </button>
+
+      {multiple && chosen.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5">
+          {chosen.map((option) => (
+            <li key={option.key}>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f6d3bd] bg-[#fff4ec] py-1 pe-1 ps-3 text-[12px] font-semibold text-[#c2410c]">
+                {option.name}
+                <button
+                  type="button"
+                  onClick={() => onChange(value.filter((key) => key !== option.key))}
+                  aria-label={st('Remove {city}', { city: option.name })}
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-[#c2410c] transition-colors hover:bg-[#f97316] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]"
+                >
+                  <X className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
+                </button>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {open && (
         <div className="absolute inset-x-0 top-full z-40 mt-2 rounded-2xl border border-[#f1e4d9] bg-white p-2 shadow-[0_24px_50px_-24px_rgba(30,33,57,0.35)]">
@@ -210,11 +247,12 @@ export function CityPicker({
             ref={listRef}
             id={listId}
             role="listbox"
+            aria-multiselectable={multiple || undefined}
             aria-labelledby={labelId}
             className="mt-2 max-h-72 overflow-y-auto overscroll-contain"
           >
             {filtered.map((option, index) => {
-              const isSelected = option.key === value
+              const isSelected = value.includes(option.key)
               const isActive = index === activeIndex
               return (
                 <li

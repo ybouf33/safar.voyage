@@ -229,6 +229,7 @@ export const START_ES: Record<string, string> = {
   'Arrival city': 'Ciudad de llegada',
   'Choose a city...': 'Elegir una ciudad…',
   'Search a city...': 'Buscar una ciudad…',
+  'Remove {city}': 'Quitar {city}',
   'Which cities do you want to visit?': '¿Qué ciudades quieres visitar?',
   'Choose your arrival airport.': 'Elige tu aeropuerto de llegada.',
   'Choose a city to visit.': 'Elige una ciudad para visitar.',
