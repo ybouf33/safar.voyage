@@ -378,10 +378,10 @@ export function TripWizard({
   }
 
   return (
-    <section id="start-planner" className="relative z-10 -mt-4 scroll-mt-28 px-3 sm:px-6 lg:px-8">
-      <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] sm:p-4">
+    <section id="start-planner" className="relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:h-[calc(100dvh-7rem)] max-sm:p-0 sm:px-6 lg:px-8">
+      <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4">
         {/* Progress tabs */}
-        <ol className="flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5">
+        <ol className="flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5 max-sm:absolute max-sm:inset-x-3 max-sm:top-3 max-sm:z-30 max-sm:bg-[#fdf1e8]/95 max-sm:shadow-[0_16px_30px_-18px_rgba(30,33,57,0.45)] max-sm:backdrop-blur">
           {STEPS.map(({ title, Icon }, index) => {
             const number = (index + 1) as Step
             const active = step === number
@@ -415,9 +415,13 @@ export function TripWizard({
           })}
         </ol>
 
-        <div className="mt-3 grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
-          <form onSubmit={submit} noValidate className="flex min-w-0 flex-col">
-            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 sm:px-3">
+        <div className="mt-3 grid gap-3 max-sm:contents lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
+          <form
+              onSubmit={submit}
+              noValidate
+              className="flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:max-h-[calc(100%-4.5rem)] max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-2 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]"
+            >
+            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain sm:px-3">
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
@@ -803,9 +807,12 @@ export function TripWizard({
                   {error}
                 </p>
               )}
+
+              {/* On a phone the city card lives in the sheet, since the map is behind it. */}
+              <MapCityCard city={mapCity} onDetails={() => setDetailsOpen(true)} className="mt-3 sm:hidden" />
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 sm:px-4">
+            <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 sm:px-4">
               <p className="min-w-0 text-[12px] leading-tight text-[#6b7280]" aria-live="polite">
                 {estimate > 0 && (
                   <>
@@ -838,22 +845,13 @@ export function TripWizard({
           </form>
 
           {/* Map */}
-          <div className="relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] lg:min-h-[560px]">
+          <div className="relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]">
             <CityMap destinations={destinations} activeKey={mapCity.key} onSelect={selectOnMap} airport={airport ?? null} points={mapPoints} />
-            <div className="absolute inset-x-3 bottom-8 z-10 flex items-center gap-3 rounded-[20px] bg-white/90 p-2.5 shadow-[0_20px_38px_-20px_rgba(30,33,57,0.6)] backdrop-blur sm:inset-x-auto sm:start-3 sm:w-[340px]">
-              <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl">
-                <Image src={mapCity.image} alt="" fill sizes="48px" className="object-cover" style={{ objectPosition: mapCity.focus }} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[14px] font-bold leading-tight">{mapCity.name}</p>
-                <p className="flex items-center gap-1 truncate text-[11.5px] text-[#6b7280]">
-                  <span className="truncate">{mapCity.tagline}</span>
-                </p>
-              </div>
-              <button type="button" onClick={() => setDetailsOpen(true)} className="h-9 shrink-0 rounded-full border border-[#f97316] px-3 text-[11px] font-bold text-[#ea580c] transition-colors hover:bg-[#fff4ec]">
-                {st('View details')}
-              </button>
-            </div>
+            <MapCityCard
+              city={mapCity}
+              onDetails={() => setDetailsOpen(true)}
+              className="absolute inset-x-3 bottom-8 z-10 max-sm:hidden sm:inset-x-auto sm:start-3 sm:w-[340px]"
+            />
           </div>
         </div>
       </div>
@@ -876,6 +874,27 @@ export function TripWizard({
         </div>
       )}
     </section>
+  )
+}
+
+/** The city the map is showing, as a card: over the map on a desktop, in the sheet on a phone. */
+function MapCityCard({ city, onDetails, className }: { city: Destination; onDetails: () => void; className?: string }) {
+  const st = useSt()
+  return (
+    <div className={cn('flex items-center gap-3 rounded-[20px] bg-white/90 p-2.5 shadow-[0_20px_38px_-20px_rgba(30,33,57,0.6)] backdrop-blur', className)}>
+      <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl">
+        <Image src={city.image} alt="" fill sizes="48px" className="object-cover" style={{ objectPosition: city.focus }} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14px] font-bold leading-tight">{city.name}</p>
+        <p className="flex items-center gap-1 truncate text-[11.5px] text-[#6b7280]">
+          <span className="truncate">{city.tagline}</span>
+        </p>
+      </div>
+      <button type="button" onClick={onDetails} className="h-9 shrink-0 rounded-full border border-[#f97316] px-3 text-[11px] font-bold text-[#ea580c] transition-colors hover:bg-[#fff4ec]">
+        {st('View details')}
+      </button>
+    </div>
   )
 }
 
