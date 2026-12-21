@@ -8,6 +8,7 @@ import { mediaModule } from './modules/media/index.js'
 import { meModule } from './modules/me/index.js'
 import { partnerModule } from './modules/partner/index.js'
 import { plansModule } from './modules/plans/index.js'
+import { ratesModule } from './modules/rates/index.js'
 import { operationsModule } from './modules/operations/index.js'
 import { partnersModule } from './modules/partners/index.js'
 import { whatsappModule } from './modules/whatsapp/index.js'
@@ -35,6 +36,7 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await app.register(meModule, { prefix: '/v1' })
   await app.register(catalogModule, { prefix: '/v1' })
   await app.register(geoModule, { prefix: '/v1' })
+  await app.register(ratesModule, { prefix: '/v1' })
   await app.register(mediaModule, { prefix: '/v1' })
   await app.register(plansModule, { prefix: '/v1' })
   await app.register(partnerModule, { prefix: '/v1' })
