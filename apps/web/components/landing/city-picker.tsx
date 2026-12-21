@@ -51,11 +51,19 @@ export function CityPicker({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  // How tall the list may be, measured from the field so the panel never runs past the
+  // bottom of the screen and the list scrolls inside itself instead of moving the page.
+  const [listMax, setListMax] = useState(288)
 
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
+  // A tap that turns into a scroll must not pick a city: remember where the finger went down.
+  const tapRef = useRef<{ key: string; x: number; y: number } | null>(null)
+  // A finger opens the panel without the keyboard: the search field is focused only when
+  // something other than touch opened it, so the on-screen keyboard never covers the list.
+  const openedByTouch = useRef(false)
 
   // Live cities first, then the ones that are not bookable yet.
   const ordered = useMemo(
@@ -74,8 +82,26 @@ export function CityPicker({
   const active = filtered[activeIndex]
   const activeId = active ? optionId(active.key) : undefined
 
+  /**
+   * How tall the list may be.
+   *
+   * The panel always opens under the field, on every screen size. The room between the
+   * field and the bottom of the screen decides the list height, so the panel never runs
+   * past the viewport; the list itself scrolls, so the page underneath never moves.
+   */
+  function measure() {
+    // The panel is anchored to the whole field (label, control, chips), not to the button,
+    // so the room it has is measured from the field's own box.
+    const box = rootRef.current?.getBoundingClientRect()
+    if (!box) return
+    const chrome = 76 // the search field plus the panel's padding
+    const below = window.innerHeight - box.bottom - 12
+    setListMax(Math.max(132, Math.min(288, below - chrome)))
+  }
+
   function openPanel() {
     const index = filtered.findIndex((option) => option.key === value[0] && !option.comingSoon)
+    measure()
     setQuery('')
     setActiveIndex(index >= 0 ? index : 0)
     setOpen(true)
@@ -84,7 +110,8 @@ export function CityPicker({
   function closePanel(refocus = true) {
     setOpen(false)
     setQuery('')
-    if (refocus) triggerRef.current?.focus()
+    // preventScroll: closing on a phone must not jump the page back to the control.
+    if (refocus) triggerRef.current?.focus({ preventScroll: true })
   }
 
   function choose(option: CityOption | undefined) {
@@ -98,9 +125,17 @@ export function CityPicker({
     onChange(value.includes(option.key) ? value.filter((key) => key !== option.key) : [...value, option.key])
   }
 
-  // Focus the search field as soon as the panel opens.
+  // Focus the search field as soon as the panel opens, unless a finger opened it.
   useEffect(() => {
-    if (open) searchRef.current?.focus()
+    if (open && !openedByTouch.current) searchRef.current?.focus({ preventScroll: true })
+  }, [open])
+
+  // Rotating the phone or resizing the window changes the room under the trigger.
+  useEffect(() => {
+    if (!open) return
+    const onResize = () => measure()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
   }, [open])
 
   // Outside click closes the panel.
@@ -114,10 +149,16 @@ export function CityPicker({
   }, [open])
 
   // Keep the highlighted option visible while walking the list with the keyboard.
+  // Only the list scrolls: scrollIntoView would move the page under the panel.
   useEffect(() => {
     if (!open || !activeId) return
-    const node = listRef.current?.querySelector<HTMLElement>(`[id="${activeId}"]`)
-    node?.scrollIntoView({ block: 'nearest' })
+    const list = listRef.current
+    const node = list?.querySelector<HTMLElement>(`[id="${activeId}"]`)
+    if (!list || !node) return
+    const row = node.getBoundingClientRect()
+    const box = list.getBoundingClientRect()
+    if (row.top < box.top) list.scrollTop -= box.top - row.top
+    else if (row.bottom > box.bottom) list.scrollTop += row.bottom - box.bottom
   }, [open, activeId])
 
   /** Arrow keys skip the cities that cannot be chosen. */
@@ -169,10 +210,15 @@ export function CityPicker({
         aria-expanded={open}
         aria-controls={listId}
         aria-labelledby={`${labelId} ${triggerId}`}
+        onPointerDown={(event) => {
+          openedByTouch.current = event.pointerType === 'touch'
+        }}
         onClick={() => (open ? closePanel(false) : openPanel())}
         onKeyDown={(event) => {
           if (!open && (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault()
+            // A key opened it, so the search field takes the focus even after a finger did.
+            openedByTouch.current = false
             openPanel()
           }
         }}
@@ -238,7 +284,7 @@ export function CityPicker({
               }}
               onKeyDown={onKeyDown}
               placeholder={st('Search a city...')}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1e2139] outline-none placeholder:text-[#9aa0ae]"
+              className="h-full min-w-0 flex-1 bg-transparent text-base text-[#1e2139] outline-none placeholder:text-[#9aa0ae] sm:text-sm"
               autoComplete="off"
             />
           </div>
@@ -249,7 +295,8 @@ export function CityPicker({
             role="listbox"
             aria-multiselectable={multiple || undefined}
             aria-labelledby={labelId}
-            className="mt-2 max-h-72 overflow-y-auto overscroll-contain"
+            className="mt-2 touch-pan-y overflow-y-auto overscroll-contain"
+            style={{ maxHeight: `${listMax}px`, WebkitOverflowScrolling: 'touch' }}
           >
             {filtered.map((option, index) => {
               const isSelected = value.includes(option.key)
@@ -262,11 +309,26 @@ export function CityPicker({
                   aria-selected={isSelected}
                   aria-disabled={option.comingSoon || undefined}
                   // Keep focus in the search field while clicking an option.
-                  onMouseDown={(event) => event.preventDefault()}
+                  onPointerDown={(event) => {
+                    // A mouse keeps the focus in the search field; a finger is left alone so
+                    // the list still scrolls under it.
+                    if (event.pointerType === 'touch') tapRef.current = { key: option.key, x: event.clientX, y: event.clientY }
+                    else event.preventDefault()
+                  }}
+                  onPointerUp={(event) => {
+                    if (event.pointerType !== 'touch') return
+                    const tap = tapRef.current
+                    tapRef.current = null
+                    // A finger that travelled picked nothing: that was a scroll.
+                    if (tap && tap.key === option.key && Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= 8) choose(option)
+                  }}
+                  onPointerCancel={() => {
+                    tapRef.current = null
+                  }}
                   onMouseEnter={() => setActiveIndex(index)}
                   onClick={() => choose(option)}
                   className={cn(
-                    'flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm',
+                    'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm',
                     isSelected && 'bg-[#fdece0]',
                     isActive && !isSelected && 'bg-[#f6f7fa]',
                     option.comingSoon && 'cursor-not-allowed bg-[#f7f7f8] text-[#9aa0ae]',

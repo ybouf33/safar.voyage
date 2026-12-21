@@ -198,11 +198,11 @@ export function TripWizard({
       .sort((a, b) => Number(b.open) - Number(a.open))
   }, [destinations])
   const [arrivalCity, setArrivalCity] = useState<string | null>(null)
-  // The arrival step takes several cities: the first one is where the traveller lands.
-  const [arrivalCities, setArrivalCities] = useState<string[]>([])
   const [airportCode, setAirportCode] = useState<string | null>(null)
   const arrival = arrivals.find((row) => row.open && row.name === (arrivalCity ?? city.name)) ?? arrivals.find((row) => row.open)
-  const chosenArrivals = arrivalCities.length > 0 ? arrivalCities : arrival ? [arrival.name] : []
+  // The arrival step is one city: where the traveller lands. Several cities belong to the
+  // "which cities do you want to visit" step, which is a separate control.
+  const arrivalName = arrival?.name ?? city.name
   const airport = arrival?.airports.find((a) => a.code === airportCode) ?? arrival?.airports[0]
 
   useEffect(() => {
@@ -331,8 +331,8 @@ export function TripWizard({
         travellerName: name,
         travellerContact: email.trim() || phone,
         whatsapp: phone,
-        city: chosenArrivals[0] ?? city.name,
-        cities: chosenArrivals.length > 0 ? chosenArrivals : [city.name],
+        city: arrivalName,
+        cities: [arrivalName],
         startDate,
         nights,
         people,
@@ -409,11 +409,9 @@ export function TripWizard({
                   <div className="mt-4">
                     <CityPicker
                       label={st('Arrival city')}
-                      multiple
                       options={arrivals.map((row) => ({ key: row.name, name: row.name, comingSoon: !row.open }))}
-                      value={chosenArrivals}
+                      value={arrival ? [arrival.name] : []}
                       onChange={(names) => {
-                        setArrivalCities(names)
                         setArrivalCity(names[0] ?? null)
                         setAirportCode(null)
                         setError(null)
