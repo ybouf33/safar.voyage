@@ -1,0 +1,274 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import * as maplibregl from 'maplibre-gl'
+import type { Map as MlMap, Marker } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { Box, LocateFixed, Minus, Plus } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import type { Destination } from './start-trip-page'
+import { distanceKm, type Airport } from './airports'
+import { loadMapSettings, resolveMapStyle, type MapProvider } from './map-style'
+import { useSt } from './start-i18n'
+
+// The bundler does not ship MapLibre's module worker; it is served from /public.
+// (Copied from node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs — recopy after upgrading.)
+maplibregl.setWorkerUrl('/vendor/maplibre-gl-worker.mjs')
+
+export type MapPoint = { id: string; title: string; price: string; lat: number; lon: number }
+const NO_POINTS: MapPoint[] = []
+
+/** Dashed line from the arrival airport to the city, under the labels. */
+function drawRoute(map: MlMap, from: Airport | null, to: Destination | undefined) {
+  if (!map.isStyleLoaded()) return
+  const data: GeoJSON.Feature = {
+    type: 'Feature',
+    properties: {},
+    geometry: { type: 'LineString', coordinates: from && to ? [[from.lon, from.lat], [to.lon, to.lat]] : [] },
+  }
+  const source = map.getSource('airport-route') as maplibregl.GeoJSONSource | undefined
+  if (source) return source.setData(data)
+  map.addSource('airport-route', { type: 'geojson', data })
+  map.addLayer({
+    id: 'airport-route',
+    type: 'line',
+    source: 'airport-route',
+    layout: { 'line-cap': 'round' },
+    paint: { 'line-color': '#ea580c', 'line-width': 4, 'line-dasharray': [0.5, 2] },
+  })
+}
+
+/**
+ * Interactive destination map: every city from the catalogue is a photo pin,
+ * the selected one grows into a card and the camera flies to it with a gentle
+ * 3D tilt. Clicking a pin selects that city.
+ */
+export function CityMap({
+  destinations,
+  activeKey,
+  onSelect,
+  airport = null,
+  points = NO_POINTS,
+}: {
+  destinations: Destination[]
+  activeKey: string
+  onSelect: (key: string) => void
+  airport?: Airport | null
+  /** Places of the current step (stays or activities), shown with their price. */
+  points?: MapPoint[]
+}) {
+  const st = useSt()
+  const boxRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<MlMap | null>(null)
+  const markersRef = useRef(new Map<string, Marker>())
+  const onSelectRef = useRef(onSelect)
+  onSelectRef.current = onSelect
+  const [ready, setReady] = useState(false)
+  const [mapReady, setMapReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [street, setStreet] = useState(false)
+
+  const active = destinations.find((d) => d.key === activeKey) ?? destinations[0]
+
+  const routeRef = useRef<() => void>(() => undefined)
+  routeRef.current = () => mapRef.current && drawRoute(mapRef.current, airport, active)
+
+  // Create the map once, with the provider that answers.
+  useEffect(() => {
+    let cancelled = false
+    let map: MlMap | null = null
+    const markers = markersRef.current
+    const start = async () => {
+      const settings = await loadMapSettings()
+      const found = await resolveMapStyle(settings)
+      if (cancelled || !boxRef.current) return
+      if (!found) return setFailed(true)
+      let provider: MapProvider = found.provider
+      let switched = false
+      map = new maplibregl.Map({
+      container: boxRef.current,
+      style: found.style,
+      center: active ? [active.lon, active.lat] : [-7.1, 31.8],
+      zoom: 6.2,
+      pitch: 40,
+      bearing: -8,
+      attributionControl: { compact: true },
+      dragRotate: true,
+      cooperativeGestures: false,
+    })
+      const live = map
+      live.scrollZoom.setWheelZoomRate(1 / 300)
+      live.on('load', () => setReady(true))
+      live.on('idle', () => routeRef.current())
+      // Quota reached or key revoked while browsing: move to the other provider once.
+      live.on('error', (event) => {
+        const status = (event.error as { status?: number } | undefined)?.status
+        if (switched || !status || ![401, 403, 429].includes(status)) return
+        switched = true
+        void resolveMapStyle(settings, provider).then((next) => {
+          if (cancelled || !next) return
+          provider = next.provider
+          live.setStyle(next.style, { diff: false })
+        })
+      })
+      mapRef.current = live
+      setMapReady(true)
+    }
+    void start()
+    return () => {
+      cancelled = true
+      markers.forEach((m) => m.remove())
+      markers.clear()
+      map?.remove()
+      mapRef.current = null
+      setMapReady(false)
+      setReady(false)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // Photo pins for every destination (rebuilt when the list changes).
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const markers = markersRef.current
+    markers.forEach((m) => m.remove())
+    markers.clear()
+    destinations.forEach((dest, index) => {
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.className = dest.comingSoon ? 'cm-pin is-soon' : 'cm-pin'
+      el.style.animationDelay = `${index * 70}ms`
+      el.setAttribute('aria-label', dest.comingSoon ? `${dest.name} — coming soon` : dest.name)
+      if (dest.comingSoon) el.setAttribute('aria-disabled', 'true')
+      el.innerHTML = `
+        <span class="cm-pin__card">
+          <span class="cm-pin__img" style="background-image:url('${dest.image}');background-position:${dest.focus}"></span>
+          <span class="cm-pin__text">
+            <span class="cm-pin__name"></span>
+            <span class="cm-pin__meta">${dest.comingSoon ? 'Coming soon' : `★ ${dest.rating ? dest.rating.toFixed(1) : '–'}`}</span>
+          </span>
+        </span>
+        <span class="cm-pin__tip"></span>
+        <span class="cm-pin__dot"></span>`
+      el.querySelector('.cm-pin__name')!.textContent = dest.name
+      el.addEventListener('click', (event) => {
+        event.stopPropagation()
+        if (dest.comingSoon) return
+        onSelectRef.current(dest.key)
+      })
+      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([dest.lon, dest.lat]).addTo(map)
+      markers.set(dest.key, marker)
+    })
+  }, [destinations, mapReady])
+
+  // Plane pin for the chosen arrival airport.
+  const airportMarkerRef = useRef<Marker | null>(null)
+  useEffect(() => {
+    const map = mapRef.current
+    airportMarkerRef.current?.remove()
+    airportMarkerRef.current = null
+    if (!map || !airport) return
+    const el = document.createElement('div')
+    el.className = 'cm-airport'
+    el.innerHTML = '<span class="cm-airport__icon">✈</span><span class="cm-airport__code"></span>'
+    el.querySelector('.cm-airport__code')!.textContent = airport.code
+    el.title = airport.name
+    airportMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([airport.lon, airport.lat]).addTo(map)
+    return () => {
+      airportMarkerRef.current?.remove()
+      airportMarkerRef.current = null
+    }
+  }, [airport, mapReady])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return
+    const markers = points.map((point) => {
+      const el = document.createElement('div')
+      el.className = 'cm-point'
+      el.title = point.title
+      const title = document.createElement('span')
+      title.className = 'cm-point__title'
+      title.textContent = point.title
+      const price = document.createElement('strong')
+      price.textContent = point.price
+      el.append(price, title)
+      return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([point.lon, point.lat]).addTo(map)
+    })
+    return () => markers.forEach((marker) => marker.remove())
+  }, [points, mapReady])
+
+  // Highlight + fly to the selected city.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !active) return
+    markersRef.current.forEach((marker, key) => {
+      const el = marker.getElement()
+      el.classList.toggle('is-active', key === active.key)
+      el.style.zIndex = key === active.key ? '5' : '1'
+    })
+    routeRef.current()
+    if (street) {
+      map.flyTo({ center: [active.lon, active.lat], zoom: 15.6, pitch: 62, bearing: -20, speed: 1.1 })
+      return
+    }
+    const bounds = new maplibregl.LngLatBounds([active.lon, active.lat], [active.lon, active.lat])
+    if (airport) bounds.extend([airport.lon, airport.lat])
+    // Far day trips stay off screen so the pins in town remain readable.
+    points.filter((p) => distanceKm(p.lat, p.lon, active.lat, active.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
+    map.fitBounds(bounds, {
+      padding: { top: 120, bottom: 130, left: 70, right: 90 },
+      maxZoom: 12.4,
+      pitch: 45,
+      bearing: -12,
+      duration: 1600,
+    })
+  }, [active, airport, street, points, mapReady])
+
+  function fitAll() {
+    const map = mapRef.current
+    if (!map || destinations.length === 0) return
+    const bounds = new maplibregl.LngLatBounds()
+    destinations.forEach((d) => bounds.extend([d.lon, d.lat]))
+    map.fitBounds(bounds, { padding: { top: 90, bottom: 110, left: 40, right: 40 }, pitch: 30, duration: 1200 })
+  }
+
+  return (
+    <div className={cn('cm-root absolute inset-0', points.length > 0 && 'has-points')}>
+      <div ref={boxRef} className="cm-canvas" />
+      {!ready && !failed && <div className="cm-loading absolute inset-0" aria-hidden="true" />}
+      {failed && <p className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm font-semibold text-[#4b5563]">{st('The map is not available right now. You can still plan your trip.')}</p>}
+
+      <div className="absolute right-3 top-3 z-10 flex flex-col overflow-hidden rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur">
+        <button type="button" aria-label={st('Zoom in')} onClick={() => mapRef.current?.zoomIn()} className="cm-btn">
+          <Plus className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <span className="mx-2 h-px bg-[#f0ece8]" aria-hidden="true" />
+        <button type="button" aria-label={st('Zoom out')} onClick={() => mapRef.current?.zoomOut()} className="cm-btn">
+          <Minus className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <span className="mx-2 h-px bg-[#f0ece8]" aria-hidden="true" />
+        <button
+          type="button"
+          aria-label={st('3D street view')}
+          title={st('3D street view')}
+          aria-pressed={street}
+          onClick={() => setStreet((v) => !v)}
+          className={cn('cm-btn', street && 'text-[#f26c21]')}
+        >
+          <Box className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={fitAll}
+        aria-label={st('Show all destinations')}
+        className="cm-btn absolute right-3 top-[8.25rem] z-10 h-10 w-10 rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur"
+      >
+        <LocateFixed className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  )
+}

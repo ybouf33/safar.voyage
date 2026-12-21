@@ -1,0 +1,92 @@
+import { z } from 'zod'
+import { ARRIVAL_TIMES, BUDGET_MODES, INTERESTS, LEVELS, PACES, STAY_KINDS, STAY_MODES } from '../interests.js'
+
+const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
+
+const whatsappNumber = z
+  .string()
+  .trim()
+  .max(40)
+  .refine((value) => value === '' || /^\+?[0-9][0-9\s().-]{5,}$/.test(value), {
+    message: 'Enter a valid WhatsApp number, e.g. +212 6 12 34 56 78',
+  })
+
+/** Languages of the WhatsApp messages sent to travellers. */
+export const tripLocaleSchema = z.enum(['en', 'fr', 'ar', 'es'])
+export const planLocaleSchema = z.object({ locale: tripLocaleSchema })
+
+const planFields = z.object({
+  travellerName: z.string().trim().min(2).max(120),
+  travellerContact: z.string().trim().min(3).max(255),
+  // Optional WhatsApp number, used by partners to reach the traveller about their plan.
+  whatsapp: whatsappNumber.optional(),
+  city: z.string().trim().min(1).max(120),
+  startDate: dateString,
+  nights: z.number().int().min(1).max(60),
+  people: z.number().int().min(1).max(20),
+  activities: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
+  interests: z.array(z.enum(INTERESTS)).max(INTERESTS.length).default([]),
+  pace: z.enum(PACES).default('balanced'),
+  arrivalTime: z.enum(ARRIVAL_TIMES).default('afternoon'),
+  // Landing time on a 24-hour clock.
+  arrivalClock: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+  stayMode: z.enum(STAY_MODES).default('recommend'),
+  // Preferred kind of stay; left out means no preference.
+  stayKind: z.enum(STAY_KINDS).optional(),
+  stayName: z.string().trim().max(200).optional(),
+  level: z.enum(LEVELS).default('comfort'),
+  budgetMode: z.enum(BUDGET_MODES).default('set'),
+  // Needed unless the planner works the budget out.
+  budgetCents: z.number().int().min(1000).optional(),
+  arrivalAirport: z.string().regex(/^[A-Z]{3}$/).optional(),
+  // Language of the WhatsApp updates.
+  locale: tripLocaleSchema.default('en'),
+})
+
+export const createPlanSchema = planFields.refine((value) => value.budgetMode === 'auto' || value.budgetCents !== undefined, {
+  message: 'Enter a budget or let us calculate it.',
+  path: ['budgetCents'],
+})
+
+/** Trip choices only, used to show a price per level before any contact details are given. */
+export const estimatePlanSchema = planFields.pick({
+  city: true,
+  startDate: true,
+  nights: true,
+  people: true,
+  activities: true,
+  interests: true,
+  pace: true,
+  arrivalTime: true,
+  stayMode: true,
+  stayKind: true,
+})
+
+export const updatePlanSchema = z
+  .object({
+    // When supplied, this is the full ordered list of items to keep; omitted items are removed.
+    items: z
+      .array(z.object({ id: z.string().uuid(), serviceId: z.string().uuid() }))
+      .max(50)
+      .optional(),
+    // New items appended to the plan (for example the chosen return transport on the last day).
+    addItems: z
+      .array(
+        z.object({
+          serviceId: z.string().uuid(),
+          dayIndex: z.number().int().min(0).max(60),
+        }),
+      )
+      .max(10)
+      .optional(),
+    nights: z.number().int().min(1).max(60).optional(),
+    people: z.number().int().min(1).max(20).optional(),
+    budgetCents: z.number().int().min(1000).optional(),
+  })
+  .refine((value) => Object.values(value).some((item) => item !== undefined), {
+    message: 'At least one field must be provided',
+  })
+
+export type EstimatePlanInput = z.infer<typeof estimatePlanSchema>
+export type CreatePlanInput = z.infer<typeof createPlanSchema>
+export type UpdatePlanInput = z.infer<typeof updatePlanSchema>

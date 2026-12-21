@@ -1,0 +1,125 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1797722427921,
+      "tag": "0000_tricky_madame_masque",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797723879667,
+      "tag": "0001_eager_slyde",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797731740765,
+      "tag": "0002_sad_speedball",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1797733456823,
+      "tag": "0003_bouncy_rage",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1797734757648,
+      "tag": "0004_neat_scourge",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797735394199,
+      "tag": "0005_deep_bucky",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797778525719,
+      "tag": "0006_crazy_weapon_omega",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1797781874146,
+      "tag": "0007_hero_city_categories",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1797783902070,
+      "tag": "0008_city_coming_soon",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797800000000,
+      "tag": "0009_whatsapp_openwa",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797805000000,
+      "tag": "0010_whatsapp_incoming",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797806000000,
+      "tag": "0011_whatsapp_confirmations",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1797810000000,
+      "tag": "0012_trip_airport_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "5",
+      "when": 1797820000000,
+      "tag": "0013_interests_locations",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1797830000000,
+      "tag": "0014_levels_budget_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1797840000000,
+      "tag": "0015_arrival_clock",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1797850000000,
+      "tag": "0016_operations",
+      "breakpoints": true
+    }
+  ]
+}

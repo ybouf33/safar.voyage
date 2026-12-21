@@ -1,0 +1,76 @@
+{
+  "Nav": {
+    "brand": "safar.voyage",
+    "home": "الرئيسية",
+    "map": "استكشف",
+    "dashboard": "لوحة التحكم",
+    "login": "تسجيل الدخول",
+    "register": "ابدأ الآن",
+    "logout": "تسجيل الخروج",
+    "language": "اللغة",
+    "toggleTheme": "تبديل المظهر"
+  },
+  "Home": {
+    "badge": "السفر بطريقة جديدة",
+    "title": "اكتشف رحلتك القادمة التي لا تُنسى",
+    "description": "خطّط واكتشف وتذكّر الأماكن التي تلهمك. تجمع safar.voyage بين خطط رحلتك والعالم في مساحة واحدة هادئة.",
+    "primaryCta": "استكشف الخريطة",
+    "secondaryCta": "أنشئ حسابك",
+    "featuresTitle": "مصممة لطريقة سفرك",
+    "features": {
+      "discover": { "title": "اكتشف الأماكن", "description": "تصفّح خريطة تفاعلية واعثر على محطتك القادمة." },
+      "plan": { "title": "خطّط بسهولة", "description": "احتفظ بكل وجهاتك المفضلة في مكان واحد." },
+      "local": { "title": "تشعر أنك في بيتك", "description": "بدّل بين الإنجليزية والفرنسية والعربية — مع دعم RTL." }
+    },
+    "statsTitle": "مساحة واحدة لكل رحلاتك",
+    "statsDescription": "تسجيل الدخول وخريطة وأماكنك — جاهزة للتطوير."
+  },
+  "Map": {
+    "title": "استكشف الأماكن",
+    "description": "خريطة مباشرة مدعومة بواجهة Fastify وقاعدة PostgreSQL.",
+    "loading": "جارٍ تحميل الأماكن…",
+    "empty": "لم تتم إضافة أي أماكن بعد.",
+    "emptyHint": "سجّل الدخول واستخدم الواجهة لإضافة وجهتك الأولى.",
+    "listTitle": "الوجهات",
+    "select": "اختر وجهة لتحديدها على الخريطة",
+    "error": "تعذّر تحميل الأماكن. هل الواجهة قيد التشغيل؟"
+  },
+  "Auth": {
+    "loginTitle": "مرحبًا بعودتك",
+    "loginDescription": "سجّل الدخول للمتابعة من حيث توقفت.",
+    "registerTitle": "أنشئ حسابك",
+    "registerDescription": "بعض البيانات البسيطة وأنت جاهز للاستكشاف.",
+    "name": "الاسم الكامل",
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "loginSubmit": "تسجيل الدخول",
+    "registerSubmit": "إنشاء الحساب",
+    "submitting": "يرجى الانتظار…",
+    "noAccount": "جديد هنا؟",
+    "noAccountLink": "أنشئ حسابًا",
+    "hasAccount": "لديك حساب بالفعل؟",
+    "hasAccountLink": "تسجيل الدخول",
+    "errors": {
+      "nameRequired": "يرجى إدخال اسمك",
+      "emailRequired": "البريد الإلكتروني مطلوب",
+      "emailInvalid": "أدخل بريدًا إلكترونيًا صحيحًا",
+      "passwordRequired": "كلمة المرور مطلوبة",
+      "passwordShort": "استخدم 8 أحرف على الأقل",
+      "invalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
+      "emailTaken": "يوجد حساب بهذا البريد الإلكتروني بالفعل.",
+      "generic": "حدث خطأ ما. يرجى المحاولة مرة أخرى."
+    }
+  },
+  "Dashboard": {
+    "title": "لوحة التحكم",
+    "description": "هذه الصفحة محمية بملف تعريف الجلسة الصادر من الواجهة.",
+    "welcome": "مرحبًا، {name}",
+    "memberSince": "عضو منذ {date}",
+    "email": "البريد الإلكتروني",
+    "placeholderTitle": "رحلاتك ستظهر هنا",
+    "placeholderDescription": "ابدأ بإضافة الأماكن عبر الواجهة وستظهر على خريطتك."
+  },
+  "Footer": {
+    "text": "safar.voyage — مبني بـ Fastify وNext.js وPostgreSQL."
+  }
+}

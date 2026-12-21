@@ -1,0 +1,42 @@
+import type { Locale, Plural } from './dictionary'
+
+const INTL_TAG: Record<Locale, string> = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-MA', es: 'es-ES' }
+
+export function formatMoney(cents: number, locale: Locale): string {
+  return new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR' }).format(cents / 100)
+}
+
+export function formatDate(isoDate: string, locale: Locale): string {
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Intl.DateTimeFormat(INTL_TAG[locale], {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, (month ?? 1) - 1, day ?? 1)))
+}
+
+export function formatDateTime(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(INTL_TAG[locale], {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(iso))
+}
+
+export function fill(template: string, values: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ''))
+}
+
+export function plural(forms: Plural, count: number): string {
+  if (count === 1) return forms.one
+  if (count === 2 && forms.two) return forms.two
+  return forms.other
+}
+
+/** "3 nights", "2 travellers", "1 trip" in the active language. */
+export function countUnit(forms: Plural, count: number): string {
+  return `${count} ${plural(forms, count)}`
+}

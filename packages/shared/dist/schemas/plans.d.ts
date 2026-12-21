@@ -1,0 +1,127 @@
+import { z } from 'zod';
+/** Languages of the WhatsApp messages sent to travellers. */
+export declare const tripLocaleSchema: z.ZodEnum<{
+    en: "en";
+    fr: "fr";
+    ar: "ar";
+    es: "es";
+}>;
+export declare const planLocaleSchema: z.ZodObject<{
+    locale: z.ZodEnum<{
+        en: "en";
+        fr: "fr";
+        ar: "ar";
+        es: "es";
+    }>;
+}, z.core.$strip>;
+export declare const createPlanSchema: z.ZodObject<{
+    travellerName: z.ZodString;
+    travellerContact: z.ZodString;
+    whatsapp: z.ZodOptional<z.ZodString>;
+    city: z.ZodString;
+    startDate: z.ZodString;
+    nights: z.ZodNumber;
+    people: z.ZodNumber;
+    activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
+        culture: "culture";
+        food: "food";
+        nature: "nature";
+        adventure: "adventure";
+        shopping: "shopping";
+        wellness: "wellness";
+        desert: "desert";
+        family: "family";
+    }>>>;
+    pace: z.ZodDefault<z.ZodEnum<{
+        relaxed: "relaxed";
+        balanced: "balanced";
+        full: "full";
+    }>>;
+    arrivalTime: z.ZodDefault<z.ZodEnum<{
+        morning: "morning";
+        afternoon: "afternoon";
+        evening: "evening";
+    }>>;
+    arrivalClock: z.ZodOptional<z.ZodString>;
+    stayMode: z.ZodDefault<z.ZodEnum<{
+        recommend: "recommend";
+        booked: "booked";
+    }>>;
+    stayKind: z.ZodOptional<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+    }>>;
+    stayName: z.ZodOptional<z.ZodString>;
+    level: z.ZodDefault<z.ZodEnum<{
+        essential: "essential";
+        comfort: "comfort";
+        vip: "vip";
+    }>>;
+    budgetMode: z.ZodDefault<z.ZodEnum<{
+        set: "set";
+        auto: "auto";
+    }>>;
+    budgetCents: z.ZodOptional<z.ZodNumber>;
+    arrivalAirport: z.ZodOptional<z.ZodString>;
+    locale: z.ZodDefault<z.ZodEnum<{
+        en: "en";
+        fr: "fr";
+        ar: "ar";
+        es: "es";
+    }>>;
+}, z.core.$strip>;
+/** Trip choices only, used to show a price per level before any contact details are given. */
+export declare const estimatePlanSchema: z.ZodObject<{
+    city: z.ZodString;
+    startDate: z.ZodString;
+    nights: z.ZodNumber;
+    people: z.ZodNumber;
+    activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
+        culture: "culture";
+        food: "food";
+        nature: "nature";
+        adventure: "adventure";
+        shopping: "shopping";
+        wellness: "wellness";
+        desert: "desert";
+        family: "family";
+    }>>>;
+    stayMode: z.ZodDefault<z.ZodEnum<{
+        recommend: "recommend";
+        booked: "booked";
+    }>>;
+    pace: z.ZodDefault<z.ZodEnum<{
+        relaxed: "relaxed";
+        balanced: "balanced";
+        full: "full";
+    }>>;
+    arrivalTime: z.ZodDefault<z.ZodEnum<{
+        morning: "morning";
+        afternoon: "afternoon";
+        evening: "evening";
+    }>>;
+    stayKind: z.ZodOptional<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+    }>>;
+}, z.core.$strip>;
+export declare const updatePlanSchema: z.ZodObject<{
+    items: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        id: z.ZodString;
+        serviceId: z.ZodString;
+    }, z.core.$strip>>>;
+    addItems: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        serviceId: z.ZodString;
+        dayIndex: z.ZodNumber;
+    }, z.core.$strip>>>;
+    nights: z.ZodOptional<z.ZodNumber>;
+    people: z.ZodOptional<z.ZodNumber>;
+    budgetCents: z.ZodOptional<z.ZodNumber>;
+}, z.core.$strip>;
+export type EstimatePlanInput = z.infer<typeof estimatePlanSchema>;
+export type CreatePlanInput = z.infer<typeof createPlanSchema>;
+export type UpdatePlanInput = z.infer<typeof updatePlanSchema>;

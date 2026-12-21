@@ -1,0 +1,625 @@
+'use client'
+
+import Image from 'next/image'
+import Link from 'next/link'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import {
+  AlertCircle,
+  ArrowRight,
+  BedDouble,
+  Binoculars,
+  CalendarDays,
+  Car,
+  Check,
+  ChevronDown,
+  Clock,
+  Home,
+  Gem,
+  Info,
+  MapPin,
+  Loader2,
+  Plane,
+  Plus,
+  Send,
+  Share2,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react'
+import {
+  AIRPORTS,
+  buildTimeline,
+  cleanServiceTitle,
+  type CatalogCityDto,
+  type ItemStatus,
+  type Level,
+  type PlanItemDto,
+  type PlanResponse,
+  type ServiceDto,
+  type ServiceType,
+  type TimelineSlot,
+} from '@safar/shared'
+import { apiFetch, apiPath } from '@/lib/api'
+import { cn, formatCents } from '@/lib/utils'
+import { useLanguage } from './language'
+import { INTEREST_INFO } from './interests'
+import { planNote, useSt } from './start-i18n'
+import { cleanDescription } from './trip-wizard'
+
+const SLOT_LABEL: Record<TimelineSlot, string> = {
+  arrival: 'Arrival',
+  checkin: 'Check-in',
+  fullday: 'Full day',
+  morning: 'Morning',
+  afternoon: 'Afternoon',
+  evening: 'Evening',
+  checkout: 'Check-out',
+  departure: 'Departure',
+}
+const TYPE_STYLE: Record<ServiceType, { label: string; box: string; Icon: typeof Plane }> = {
+  transport: { label: 'Transport', box: 'bg-sky-50 text-sky-600', Icon: Car },
+  stay: { label: 'Stay', box: 'bg-emerald-50 text-emerald-600', Icon: BedDouble },
+  activity: { label: 'Activity', box: 'bg-orange-50 text-orange-600', Icon: Binoculars },
+}
+const ITEM_CHIP: Record<ItemStatus, { label: string; chip: string } | null> = {
+  proposed: null,
+  sent: { label: 'Waiting for the partner', chip: 'bg-amber-50 text-amber-700' },
+  accepted: { label: 'Confirmed', chip: 'bg-emerald-50 text-emerald-700' },
+  declined: { label: 'Declined', chip: 'bg-red-50 text-red-700' },
+  expired: { label: 'No answer', chip: 'bg-[#f4f6fa] text-[#5b6178]' },
+}
+const PLAN_STATUS: Record<string, { label: string; chip: string }> = {
+  draft: { label: 'To confirm', chip: 'bg-white text-[#c2410c]' },
+  planned: { label: 'To confirm', chip: 'bg-white text-[#c2410c]' },
+  sent: { label: 'Waiting for partners', chip: 'bg-amber-100 text-amber-800' },
+  partially_confirmed: { label: 'Partly confirmed', chip: 'bg-amber-100 text-amber-800' },
+  confirmed: { label: 'Confirmed', chip: 'bg-emerald-100 text-emerald-800' },
+  expired: { label: 'Expired', chip: 'bg-white text-[#5b6178]' },
+  cancelled: { label: 'Cancelled', chip: 'bg-red-100 text-red-800' },
+}
+const LEVEL_LABEL: Record<Level, string> = { essential: 'Essential', comfort: 'Comfort', vip: 'VIP' }
+const TYPES: ServiceType[] = ['activity', 'transport', 'stay']
+const POLL_MS = 20_000
+
+/** fetch throws a TypeError when the server cannot be reached. Only for calls that are safe to repeat. */
+async function withRetry<T>(call: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await call()
+    } catch (caught) {
+      if (!(caught instanceof TypeError) || attempt === 4) throw caught
+      await new Promise((resolve) => window.setTimeout(resolve, attempt * 1000))
+    }
+  }
+}
+
+export function PlanTimelinePage({ id }: { id: string }) {
+  const st = useSt()
+  const { locale } = useLanguage()
+  const [data, setData] = useState<PlanResponse | null>(null)
+  const [catalog, setCatalog] = useState<ServiceDto[]>([])
+  const [photo, setPhoto] = useState('/media/destinations/marrakech.jpg')
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState<string | null>(null)
+  const [addingDay, setAddingDay] = useState<number | null>(null)
+  const [addType, setAddType] = useState<ServiceType>('activity')
+  const [confirmCancel, setConfirmCancel] = useState(false)
+  const [closedDays, setClosedDays] = useState<number[]>([])
+  const [openItem, setOpenItem] = useState<string | null>(null)
+  const [activeDay, setActiveDay] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLOListElement>(null)
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const costsRef = useRef<HTMLElement>(null)
+
+  const load = useCallback(() => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${id}`))).then(setData), [id])
+
+  useEffect(() => {
+    load().catch((caught) => setError(caught instanceof TypeError ? st('Connection lost. Please try again.') : caught instanceof Error ? caught.message : 'Error'))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load])
+
+  const city = data?.plan.city
+  useEffect(() => {
+    if (!city) return
+    apiFetch<ServiceDto[]>(apiPath(`/catalog/services?city=${encodeURIComponent(city)}`)).then(setCatalog).catch(() => undefined)
+    apiFetch<CatalogCityDto[]>(apiPath('/catalog/cities'))
+      .then((rows) => {
+        const image = rows.find((row) => row.city === city)?.image
+        if (image) setPhoto(image)
+      })
+      .catch(() => undefined)
+  }, [city])
+
+  // Partner answers appear on their own while some are still pending.
+  const waiting = data?.items.some((item) => item.status === 'sent') ?? false
+  useEffect(() => {
+    if (!waiting || busy) return
+    const timer = window.setInterval(() => void load().catch(() => undefined), POLL_MS)
+    return () => window.clearInterval(timer)
+  }, [waiting, busy, load])
+
+  const days = useMemo(() => (data ? buildTimeline(data.items, data.plan.startDate, data.plan.nights) : []), [data])
+
+  // Scroll effects: hero parallax, the route line filling up, and the day tab that follows the page.
+  useEffect(() => {
+    const root = rootRef.current
+    const list = listRef.current
+    if (!root || !list || days.length === 0) return
+    let frame = 0
+    const update = () => {
+      frame = 0
+      const box = list.getBoundingClientRect()
+      const progress = Math.min(1, Math.max(0, (window.innerHeight * 0.45 - box.top) / box.height))
+      root.style.setProperty('--trip-progress', progress.toFixed(4))
+      root.style.setProperty('--hero-shift', `${Math.min(60, window.scrollY * 0.14).toFixed(1)}px`)
+      let current = 0
+      Array.from(list.children).forEach((child, index) => {
+        if (child.getBoundingClientRect().top < window.innerHeight * 0.4) current = index
+      })
+      setActiveDay(current)
+    }
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => {
+        if (!entry.isIntersecting) return
+        entry.target.classList.add('is-in')
+        observer.unobserve(entry.target)
+      }),
+      { rootMargin: '0px 0px -10% 0px' },
+    )
+    Array.from(list.children).forEach((child) => observer.observe(child))
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+      window.cancelAnimationFrame(frame)
+      observer.disconnect()
+    }
+  }, [days.length])
+
+  // Keep the current day's tab visible inside the horizontal strip.
+  useEffect(() => {
+    const strip = tabsRef.current
+    const tab = strip?.children[activeDay] as HTMLElement | undefined
+    if (!strip || !tab) return
+    strip.scrollBy({ left: tab.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - tab.clientWidth) / 2, behavior: 'smooth' })
+  }, [activeDay])
+
+  function jumpTo(index: number) {
+    const dayIndex = days[index]?.dayIndex
+    setClosedDays((list) => list.filter((day) => day !== dayIndex))
+    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    listRef.current?.children[index]?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+  }
+
+  async function run(key: string, path: string, method: 'PATCH' | 'POST', body?: unknown): Promise<boolean> {
+    setBusy(key)
+    setError(null)
+    try {
+      const call = () => apiFetch<PlanResponse>(apiPath(`/plans/${id}${path}`), { method, ...(body ? { body: JSON.stringify(body) } : {}) })
+      // Confirming and cancelling can be repeated safely; adding an item cannot.
+      setData(await (method === 'POST' ? withRetry(call) : call()))
+      return true
+    } catch (caught) {
+      setError(caught instanceof TypeError ? st('Connection lost. Please try again.') : caught instanceof Error ? caught.message : 'Error')
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const remove = (item: PlanItemDto) =>
+    run(item.id, '', 'PATCH', {
+      items: data!.items.filter((other) => other.id !== item.id).map((other) => ({ id: other.id, serviceId: other.serviceId })),
+    })
+
+  async function add(service: ServiceDto, dayIndex: number) {
+    if (await run(service.id, '', 'PATCH', { addItems: [{ serviceId: service.id, dayIndex }] })) setAddingDay(null)
+  }
+
+  if (!data) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
+        {error ? (
+          <div className="rounded-[28px] bg-white p-10 text-center">
+            <AlertCircle className="mx-auto h-8 w-8 text-red-500" aria-hidden="true" />
+            <h1 className="mt-3 text-xl font-bold text-[#1e2139]">{st('We could not open this plan')}</h1>
+            <p className="mt-1 text-sm text-[#6b7280]">{error}</p>
+            <Link href="/start" className="mt-5 inline-flex h-11 items-center rounded-full bg-[#ea580c] px-6 text-sm font-bold text-white">
+              {st('Plan a new trip')}
+            </Link>
+          </div>
+        ) : (
+          <div aria-busy="true">
+            <div className="cm-loading h-60 rounded-[28px]" />
+            {[0, 1, 2].map((i) => <div key={i} className="cm-loading ms-14 mt-6 h-28 rounded-3xl" />)}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  const { plan, totals } = data
+  const editable = plan.status !== 'cancelled'
+  const toSend = data.items.some((item) => item.status === 'proposed')
+  const status = PLAN_STATUS[plan.status] ?? PLAN_STATUS.planned
+  const over = totals.remainingCents < 0
+  const airport = AIRPORTS.find((a) => a.code === plan.arrivalAirport)
+  const airportName = airport ? `${airport.name} (${airport.code})` : st('Airport')
+  const stayItem = data.items.find((item) => item.service?.type === 'stay' && item.status !== 'declined' && item.status !== 'expired')
+  const stayLabel = plan.stayMode === 'booked' ? (plan.stayName ?? st('Your own accommodation')) : stayItem ? cleanServiceTitle(stayItem.service?.title) : st('City centre')
+  const intl = locale === 'ar' ? 'ar-MA' : locale
+  const date = (iso: string) =>
+    new Date(`${iso}T00:00:00Z`).toLocaleDateString(intl, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+  const shortDate = (iso: string) =>
+    new Date(`${iso}T00:00:00Z`).toLocaleDateString(intl, { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const dayName = (day: (typeof days)[number]) =>
+    day.kind === 'arrival' ? st('Arrival') : day.kind === 'return' ? st('Back home') : st('Day {n}', { n: day.dayIndex })
+  const costs = [
+    { label: 'Stay', cents: totals.stayCents, color: 'bg-emerald-400' },
+    { label: 'Activities', cents: totals.activitiesCents, color: 'bg-[#fb923c]' },
+    { label: 'Transport', cents: totals.transportCents, color: 'bg-sky-400' },
+    { label: 'Service fee (15%)', cents: totals.serviceFeeCents, color: 'bg-violet-400' },
+  ]
+
+  const totalBlock = (
+    <div>
+      <p dir="ltr" className="text-2xl font-extrabold tabular-nums lg:text-[34px] lg:leading-tight rtl:text-right">{formatCents(totals.totalCents)}</p>
+      <p className={cn('text-[12px]', over ? 'font-bold text-[#fdba74]' : 'text-white/75')}>
+        {over
+          ? st('{amount} over your budget', { amount: formatCents(-totals.remainingCents) })
+          : st('Including {fee} service fee (15%)', { fee: formatCents(totals.serviceFeeCents) })}
+      </p>
+    </div>
+  )
+  const mainAction = (
+    <>
+      {editable && toSend && (
+        <button type="button" disabled={busy !== null} onClick={() => void run('send', '/send', 'POST')} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-5 text-sm font-bold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 lg:w-full">
+          {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
+          {plan.status === 'planned' ? st('Confirm my plan') : st('Confirm the new items')}
+        </button>
+      )}
+      {!toSend && waiting && <span className="inline-flex items-center gap-2 text-[13px] font-bold"><Clock className="h-4 w-4" aria-hidden="true" />{st('Waiting for partners')}</span>}
+      {plan.status === 'confirmed' && <span className="inline-flex items-center gap-2 text-[13px] font-bold text-emerald-700 lg:text-emerald-300"><Check className="h-4 w-4" aria-hidden="true" />{st('Confirmed')}</span>}
+    </>
+  )
+  const alert = error && (
+    <div role="alert" className="mb-2.5 flex items-center gap-2 rounded-2xl bg-red-50 ps-3 text-[13px] font-semibold text-red-700">
+      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0 flex-1 py-2.5">{error}</span>
+      <button type="button" onClick={() => setError(null)} aria-label={st('Close')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors hover:bg-red-100">
+        <X className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </div>
+  )
+  const cancelAction = editable && (
+    confirmCancel ? (
+      <div className="flex items-center justify-center gap-2">
+        <button type="button" onClick={() => setConfirmCancel(false)} className="h-11 rounded-full px-4 text-[13px] font-bold transition-colors hover:bg-black/5">{st('Keep it')}</button>
+        <button
+          type="button"
+          disabled={busy !== null}
+          onClick={async () => {
+            if (await run('cancel', '/cancel', 'POST')) setConfirmCancel(false)
+          }}
+          className="h-11 rounded-full bg-red-600 px-5 text-[13px] font-bold text-white disabled:opacity-60"
+        >
+          {st('Yes, cancel it')}
+        </button>
+      </div>
+    ) : (
+      <button type="button" onClick={() => setConfirmCancel(true)} className="mx-auto block h-11 rounded-full px-4 text-[13px] font-bold text-[#6b7280] transition-colors hover:bg-red-50 hover:text-red-600">
+        {st('Cancel trip')}
+      </button>
+    )
+  )
+
+  return (
+    <div ref={rootRef} className="mx-auto max-w-6xl px-4 pb-10 text-[#1e2139] sm:px-6">
+      <header className="tw-step relative overflow-hidden rounded-[28px]">
+        <div className="trip-hero-photo absolute inset-x-0 -top-16 bottom-0" aria-hidden="true">
+          <Image src={photo} alt="" fill priority sizes="(min-width: 1152px) 1104px, 100vw" className="object-cover" />
+        </div>
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0f1424]/90 via-[#0f1424]/40 to-[#0f1424]/10" aria-hidden="true" />
+        <div className="relative flex min-h-[230px] flex-col justify-between gap-6 p-4 text-white sm:min-h-[360px] sm:p-8">
+          <div className="flex items-center justify-between gap-3">
+            <span className={cn('rounded-full px-3 py-1.5 text-xs font-bold', status.chip)}>{st(status.label)}</span>
+            <Link href={`/me?claim=${plan.id}`} className="ms-auto inline-flex h-10 items-center rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors hover:bg-white/35">{st('Save to my account')}</Link>
+            <Link href={`/status/${plan.publicToken}`} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors hover:bg-white/35">
+              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              {st('Share')}
+            </Link>
+          </div>
+          <div>
+            <h1 className="text-balance font-serif text-[30px] font-bold leading-tight sm:text-6xl">{st('Your trip to {city}', { city: plan.city })}</h1>
+            <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] font-semibold sm:mt-4 sm:gap-x-5 sm:text-sm text-white/90">
+              <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden="true" />{date(plan.startDate)} · {st('{n} nights', { n: plan.nights })}</span>
+              <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" />{plan.people}</span>
+              <span className="inline-flex items-center gap-1.5"><Gem className="h-4 w-4" aria-hidden="true" />{st(LEVEL_LABEL[plan.level])}</span>
+              {plan.arrivalAirport && <span className="inline-flex items-center gap-1.5"><Plane className="h-4 w-4" aria-hidden="true" />{plan.arrivalAirport}{plan.arrivalClock ? ` · ${plan.arrivalClock}` : ''}</span>}
+            </p>
+            {plan.interests.length > 0 && (
+              <ul className="trip-tabs -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:mt-4 sm:flex-wrap sm:gap-2 sm:px-0">
+                {plan.interests.map((interest) => {
+                  const { label, Icon } = INTEREST_INFO[interest]
+                  return (
+                    <li key={interest} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold backdrop-blur">
+                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      {st(label)}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Day tabs follow the scroll */}
+      <nav aria-label={st('Days of your trip')} className="sticky top-[5.25rem] z-30 mt-3 rounded-[20px] sm:mt-4 sm:rounded-full bg-white/90 p-1.5 shadow-[0_16px_34px_-24px_rgba(30,33,57,0.7)] backdrop-blur">
+        <div ref={tabsRef} className="trip-tabs flex gap-1 overflow-x-auto">
+          {days.map((day, index) => (
+            <button
+              key={day.dayIndex}
+              type="button"
+              onClick={() => jumpTo(index)}
+              aria-current={activeDay === index ? 'step' : undefined}
+              className={cn(
+                'flex h-12 shrink-0 flex-col items-center justify-center rounded-2xl px-4 text-[13px] leading-tight sm:h-11 sm:flex-row sm:gap-2 sm:rounded-full font-bold transition-colors duration-300',
+                activeDay === index ? 'bg-[#ea580c] text-white' : 'text-[#4b5563] hover:bg-[#fdf1e8]',
+              )}
+            >
+              {dayName(day)}
+              <span className={cn('text-[11.5px] font-medium sm:text-[12px]', activeDay === index ? 'text-white/85' : 'text-[#6b7280]')}>{shortDate(day.date)}</span>
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      <div className="mt-4 grid items-start gap-5 sm:mt-6 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8">
+        <div className="min-w-0">
+          {totals.messages.map((message) => (
+            <p key={planNote(st, message)} className="mb-3 flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-[13px] leading-relaxed text-[#4b5563]">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#ea580c]" aria-hidden="true" />
+              {st(message)}
+            </p>
+          ))}
+
+          <div className="relative">
+            {/* Route line, filled as you scroll */}
+            <div className="absolute bottom-10 start-[21px] top-6 hidden w-0.5 rounded-full bg-[#f3ddcd] sm:block" aria-hidden="true">
+              <span className="trip-line absolute inset-0 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c]" />
+            </div>
+
+            <ol ref={listRef} aria-label={st('Day-by-day timeline')}>
+              {days.map((day, index) => {
+                const taken = new Set(day.entries.map(({ item }) => item.serviceId))
+                const options = catalog.filter((s) => s.type === addType && !taken.has(s.id) && s.capacity >= plan.people)
+                const ownStay = day.kind === 'arrival' && plan.stayMode === 'booked'
+                const count = day.entries.length + (ownStay ? 1 : 0)
+                const open = !closedDays.includes(day.dayIndex)
+                const reached = index <= activeDay
+                const DayIcon = day.kind === 'arrival' ? Plane : day.kind === 'return' ? Home : CalendarDays
+                return (
+                  <li key={day.dayIndex} className="trip-day relative scroll-mt-[9.75rem] pb-3.5 sm:pb-5 sm:ps-16">
+                    <span
+                      className={cn(
+                        'absolute start-0 top-3 hidden h-11 w-11 items-center justify-center rounded-full text-base font-extrabold transition-all duration-500 sm:flex',
+                        reached ? 'bg-[#ea580c] text-white' : 'border-2 border-[#f3ddcd] bg-white text-[#c2410c]',
+                        activeDay === index && 'scale-110 shadow-[0_0_0_7px_rgba(234,88,12,0.14)]',
+                      )}
+                      aria-hidden="true"
+                    >
+                      {day.kind === 'day' ? day.dayIndex : <DayIcon className="h-5 w-5" />}
+                    </span>
+
+                    <section className="rounded-[22px] bg-[#f6f7fb] p-2.5 ring-1 ring-[#e6e8f0] sm:p-4">
+                      <h2>
+                        <button
+                          type="button"
+                          aria-expanded={open}
+                          onClick={() => setClosedDays((list) => (open ? [...list, day.dayIndex] : list.filter((d) => d !== day.dayIndex)))}
+                          className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-1 text-start"
+                        >
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e4ecfd] text-[#2563eb] sm:hidden">
+                            <DayIcon className="h-5 w-5" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[17px] font-bold leading-tight">{dayName(day)}</span>
+                            <span className="block text-[13px] font-normal text-[#5b6178]">{date(day.date)}</span>
+                          </span>
+                          <span className="shrink-0 text-[13px] font-medium text-[#5b6178]">{count === 0 ? st('Free day') : st('{n} items', { n: count })}</span>
+                          <ChevronDown className={cn('h-4 w-4 shrink-0 text-[#5b6178] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
+                        </button>
+                      </h2>
+
+                      <div className={cn('grid transition-[grid-template-rows] duration-500 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')} inert={!open}>
+                        <div className="overflow-hidden">
+                          <ul className="grid gap-2 p-px pt-2.5 sm:gap-2.5 sm:pt-3">
+                            {count === 0 && <li className="rounded-2xl bg-white px-4 py-4 text-[13px] text-[#5b6178]">{st('Free time to explore on your own.')}</li>}
+                            {day.entries.map(({ item, slot }, row) => {
+                              const service = item.service
+                              const { Icon, box, label } = TYPE_STYLE[service?.type ?? 'activity']
+                              const chip = ITEM_CHIP[item.status]
+                              const title = cleanServiceTitle(service?.title)
+                              const isTransfer = service?.type === 'transport' && (slot === 'arrival' || slot === 'departure')
+                              const off = item.status === 'declined' || item.status === 'expired'
+                              const shown = openItem === item.id
+                              const RowIcon = isTransfer ? Plane : Icon
+                              return (
+                                <li key={item.id} style={{ order: slot === 'arrival' ? 0 : 2, '--row': row } as CSSProperties} className="trip-row rounded-2xl bg-white ring-1 ring-[#eceef4] transition-shadow hover:shadow-[0_16px_30px_-22px_rgba(30,33,57,0.6)]">
+                                  <button type="button" aria-expanded={shown} onClick={() => setOpenItem(shown ? null : item.id)} className="flex w-full items-start gap-3 p-3 text-start sm:items-center sm:p-3.5">
+                                    <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', box)}><RowIcon className="h-5 w-5" aria-hidden="true" /></span>
+                                    <span className="min-w-0 flex-1">
+                                      <span className={cn('block text-[15px] font-bold leading-snug', off && 'text-[#6b7280] line-through')}>{title}</span>
+                                      <span className="mt-0.5 block text-[13px] leading-snug text-[#5b6178]">
+                                        {isTransfer ? (
+                                          <span className="inline-flex flex-wrap items-center gap-x-1.5">
+                                            {slot === 'arrival' ? airportName : stayLabel}
+                                            <ArrowRight className="h-3 w-3 shrink-0 text-[#ea580c] rtl:rotate-180" aria-hidden="true" />
+                                            {slot === 'arrival' ? stayLabel : airportName}
+                                          </span>
+                                        ) : (
+                                          [st(SLOT_LABEL[slot]), service?.location].filter(Boolean).join(' · ')
+                                        )}
+                                      </span>
+                                      <span className="mt-1.5 flex items-center gap-2 sm:hidden">
+                                        <span dir="ltr" className="text-[15px] font-extrabold tabular-nums">{formatCents(item.confirmedPriceCents ?? item.proposedTotalCents, service?.currency)}</span>
+                                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', box)}>{st(label)}</span>
+                                      </span>
+                                      {chip && item.status !== 'accepted' && <span className={cn('mt-1.5 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold', chip.chip)}>{st(chip.label)}</span>}
+                                    </span>
+                                    <span className={cn('hidden shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold md:block', box)}>{st(label)}</span>
+                                    <span dir="ltr" className="hidden shrink-0 text-base font-extrabold tabular-nums sm:block">{formatCents(item.confirmedPriceCents ?? item.proposedTotalCents, service?.currency)}</span>
+                                    {item.status === 'accepted' ? (
+                                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                                        <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
+                                        <span className="sr-only">{st('Confirmed')}</span>
+                                      </span>
+                                    ) : (
+                                      <ChevronDown className={cn('mt-3.5 h-4 w-4 shrink-0 text-[#6b7280] sm:mt-0 transition-transform duration-300', shown && 'rotate-180')} aria-hidden="true" />
+                                    )}
+                                  </button>
+                                  <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', shown ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')} inert={!shown}>
+                                    <div className="overflow-hidden">
+                                      <div className="px-3 pb-3.5 sm:px-3.5 sm:ps-[4.5rem]">
+                                        <p className="max-w-[60ch] text-[13.5px] leading-relaxed text-[#4b5563]">{off && item.declineReason ? item.declineReason : cleanDescription(service?.description)}</p>
+                                        {item.quantity > 1 && <p dir="ltr" className="mt-1 text-[13px] tabular-nums text-[#5b6178] rtl:text-right">{item.quantity} × {formatCents(item.unitPriceCents, service?.currency)}</p>}
+                                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                                          {!isTransfer && service?.location && (
+                                            <a
+                                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(service.lat !== null && service.lon !== null ? `${service.lat},${service.lon}` : `${service.location}, ${plan.city}`)}`}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#fff4ec] px-4 text-[13px] font-bold text-[#c2410c] transition-colors hover:bg-[#ffe6d5]"
+                                            >
+                                              <MapPin className="h-4 w-4" aria-hidden="true" />
+                                              {st('Open in Maps')}
+                                            </a>
+                                          )}
+                                          {editable && item.status === 'proposed' && (
+                                            <button
+                                              type="button"
+                                              onClick={() => void remove(item)}
+                                              disabled={busy !== null}
+                                              aria-label={st('Remove {title}', { title })}
+                                              className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold text-[#5b6178] transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                                            >
+                                              {busy === item.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
+                                              {st('Remove')}
+                                            </button>
+                                          )}
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </div>
+                                </li>
+                              )
+                            })}
+                            {ownStay && (
+                              <li style={{ order: 1, '--row': 1 } as CSSProperties} className="trip-row flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-[#eceef4] sm:p-3.5">
+                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block break-words text-[15px] font-bold leading-snug">{stayLabel}</span>
+                                  <span className="mt-0.5 block text-[13px] text-[#5b6178]">{st('Check-in')} · {st('Already booked by you')}</span>
+                                </span>
+                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" /></span>
+                              </li>
+                            )}
+                          </ul>
+
+                          {editable && addingDay !== day.dayIndex && (
+                            <button type="button" onClick={() => setAddingDay(day.dayIndex)} className="group mt-2.5 flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#cfd4e2] text-[13.5px] font-bold text-[#4b5563] transition-colors hover:border-[#f97316] hover:bg-white hover:text-[#c2410c]">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#ea580c] text-white transition-transform duration-300 group-hover:rotate-90"><Plus className="h-4 w-4" aria-hidden="true" /></span>
+                              {st('Add something')}
+                            </button>
+                          )}
+                          {editable && addingDay === day.dayIndex && (
+                            <div className="tw-step mt-2.5 rounded-2xl bg-white p-3 ring-1 ring-[#fbd9c0]">
+                              <div className="flex items-center gap-1">
+                                {TYPES.map((type) => (
+                                  <button key={type} type="button" aria-pressed={addType === type} onClick={() => setAddType(type)} className={cn('h-10 rounded-full px-3 text-[13px] font-bold transition-colors sm:px-4', addType === type ? 'bg-[#ea580c] text-white' : 'text-[#5b6178] hover:bg-[#fdf1e8]')}>
+                                    {st(TYPE_STYLE[type].label)}
+                                  </button>
+                                ))}
+                                <button type="button" onClick={() => setAddingDay(null)} aria-label={st('Close')} className="ms-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#5b6178] transition-colors hover:bg-red-600 hover:text-white">
+                                  <X className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              </div>
+                              <ul className="mt-2 max-h-72 overflow-y-auto overscroll-contain">
+                                {options.length === 0 && <li className="px-2 py-4 text-[13px] text-[#5b6178]">{st('Nothing else is available here.')}</li>}
+                                {options.map((service) => (
+                                  <li key={service.id}>
+                                    <button type="button" disabled={busy !== null} onClick={() => void add(service, day.dayIndex)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-2 py-2 text-start transition-colors hover:bg-[#fff4ec] disabled:opacity-50">
+                                      <span className="min-w-0 text-[13.5px] font-bold">
+                                        {cleanServiceTitle(service.title)}
+                                        {service.location && <span className="block truncate text-[12.5px] font-medium text-[#5b6178]">{service.location}</span>}
+                                      </span>
+                                      <span className="flex shrink-0 items-center gap-2 text-[13.5px] font-bold">
+                                        <span dir="ltr">{formatCents(service.priceCents * (service.unit === 'person' ? plan.people : service.unit === 'night' ? plan.nights : 1), service.currency)}</span>
+                                        {busy === service.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4 text-[#ea580c]" aria-hidden="true" />}
+                                      </span>
+                                    </button>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </section>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        </div>
+
+        {/* Summary: beside the days on desktop, below them on phones */}
+        <aside ref={costsRef} className="scroll-mt-[10rem] lg:sticky lg:top-[9.75rem]">
+          <div className="rounded-[24px] bg-[#1e2139] p-5 text-white">
+            <h2 className="text-[15px] font-bold">{st('Trip total')}</h2>
+            <div className="mt-2">{totalBlock}</div>
+            <div className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+              {costs.filter((cost) => cost.cents > 0).map((cost) => <span key={cost.label} className={cn('transition-[flex-grow] duration-700', cost.color)} style={{ flexGrow: cost.cents, flexBasis: 0 }} />)}
+            </div>
+            <dl className="mt-4 grid gap-2.5 text-[13.5px]">
+              {costs.map((cost) => (
+                <div key={cost.label} className="flex items-center gap-2.5">
+                  <span className={cn('h-2.5 w-2.5 rounded-full', cost.color)} aria-hidden="true" />
+                  <dt className="flex-1 text-white/80">{st(cost.label)}</dt>
+                  <dd dir="ltr" className="font-bold tabular-nums">{formatCents(cost.cents)}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-5 hidden lg:block">{alert}{mainAction}</div>
+          </div>
+          <div className="mt-2">{cancelAction}</div>
+        </aside>
+      </div>
+
+      {/* Phones: total and confirm stay within reach */}
+      <div className="sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 mt-4 rounded-[26px] bg-white p-2.5 shadow-[0_18px_44px_-14px_rgba(30,33,57,0.5)] ring-1 ring-[#f0e4da] lg:hidden">
+        {alert}
+        <div className="flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => costsRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}
+            className="min-w-0 rounded-2xl px-2.5 py-1 text-start"
+          >
+            <span className="flex items-center gap-1 text-[12px] font-medium text-[#5b6178]">{st('Trip total')}<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></span>
+            <span dir="ltr" className="block text-[19px] font-extrabold leading-tight tabular-nums">{formatCents(totals.totalCents)}</span>
+          </button>
+          {mainAction}
+        </div>
+      </div>
+    </div>
+  )
+}

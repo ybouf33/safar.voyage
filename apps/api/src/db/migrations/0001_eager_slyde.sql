@@ -1,0 +1,1 @@
+ALTER TABLE `plans` ADD `whatsapp` varchar(40);

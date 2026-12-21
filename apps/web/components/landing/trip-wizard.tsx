@@ -1,0 +1,944 @@
+'use client'
+
+import dynamic from 'next/dynamic'
+import Image from 'next/image'
+import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  ArrowLeft,
+  ArrowRight,
+  BedDouble,
+  Building2,
+  CalendarDays,
+  Check,
+  Calculator,
+  CheckCircle2,
+  Crown,
+  Gem,
+  Leaf,
+  Wallet,
+  Heart,
+  Home,
+  Loader2,
+  Mail,
+  MapPin,
+  MessageCircle,
+  Minus,
+  Plane,
+  Plus,
+  Sparkles,
+  Search,
+  UserRound,
+  X,
+  type LucideIcon,
+} from 'lucide-react'
+import {
+  arrivalTimeOf,
+  INTERESTS,
+  LEVELS,
+  PACES,
+  addDaysIso,
+  cleanServiceTitle,
+  createPlanSchema,
+  type BudgetMode,
+  type Level,
+  type PlanEstimateDto,
+  type Interest,
+  type Pace,
+  type ServiceDto,
+  type StayKind,
+  type StayMode,
+  type UserDto,
+} from '@safar/shared'
+import { apiFetch, apiPath } from '@/lib/api'
+import { rememberTrip } from '@/lib/prefs'
+import { cn } from '@/lib/utils'
+import { AIRPORTS } from './airports'
+import { INTEREST_INFO } from './interests'
+import { useLanguage } from './language'
+import { useSt } from './start-i18n'
+import { ArrivalTimeField, TripCalendar } from './trip-date-time'
+import {
+  FIELD_INPUT,
+  FIELD_LABEL,
+  PRIMARY_BUTTON,
+  PinGlyph,
+  StarGlyph,
+  buildCategoryPills,
+  categoryLabelFor,
+  type Destination,
+} from './start-trip-page'
+import type { CategoryRow } from './types'
+
+const CityMap = dynamic(() => import('./city-map').then((m) => m.CityMap), {
+  ssr: false,
+  loading: () => <div className="cm-loading absolute inset-0" aria-hidden="true" />,
+})
+
+export type TripPrefill = { city?: string; start?: string; nights?: number; people?: number; budget?: number }
+
+type Step = 1 | 2 | 3 | 4 | 5 | 6
+const LAST_STEP: Step = 6
+const STEPS: Array<{ title: string; Icon: LucideIcon }> = [
+  { title: 'Arrival', Icon: Plane },
+  { title: 'Cities', Icon: MapPin },
+  { title: 'Dates & budget', Icon: CalendarDays },
+  { title: 'Your stay', Icon: BedDouble },
+  { title: 'Interests', Icon: Heart },
+  { title: 'Your details', Icon: UserRound },
+]
+const BUDGETS = [500, 900, 1500, 3000]
+const PACE_INFO: Record<Pace, { label: string; hint: string }> = {
+  relaxed: { label: 'Relaxed', hint: '1 activity a day' },
+  balanced: { label: 'Balanced', hint: 'Up to 2 a day' },
+  full: { label: 'Full', hint: 'Up to 3 a day' },
+}
+const LEVEL_INFO: Record<Level, { label: string; hint: string; Icon: LucideIcon }> = {
+  essential: { label: 'Essential', hint: 'Simple and clean, best prices', Icon: Leaf },
+  comfort: { label: 'Comfort', hint: 'Good hotels and riads, easy transfers', Icon: Gem },
+  vip: { label: 'VIP', hint: 'Luxury stays, private guides and driver', Icon: Crown },
+}
+const STAY_CHOICES: Array<{ kind: StayKind | null; label: string; Icon: LucideIcon }> = [
+  { kind: null, label: 'Best match', Icon: Sparkles },
+  { kind: 'riad', label: 'Riad', Icon: Home },
+  { kind: 'hotel', label: 'Hotel', Icon: Building2 },
+  { kind: 'villa', label: 'Villa', Icon: BedDouble },
+]
+
+/** "DEMO DATA - …only." is a label for the team, not text for the traveller. */
+export function cleanDescription(text: string | null | undefined): string {
+  return (text ?? '').replace(/^DEMO DATA\s*-\s*not a real partner\.\s*For local development only\.\s*/i, '').trim()
+}
+
+/** An international number, with + or 00 or just the country code. */
+function isWhatsappNumber(value: string | null | undefined): boolean {
+  const phone = (value ?? '').trim()
+  const digits = phone.replace(/\D/g, '')
+  return /^(\+|00)?[1-9][0-9\s().-]+$/.test(phone) && digits.length >= 9 && digits.length <= 17
+}
+
+export function TripWizard({
+  destinations,
+  categories,
+  prefill,
+}: {
+  destinations: Destination[]
+  categories: CategoryRow[]
+  prefill: TripPrefill
+}) {
+  const st = useSt()
+  const { locale } = useLanguage()
+  const router = useRouter()
+
+  const [step, setStep] = useState<Step>(1)
+  const [cityKey, setCityKey] = useState(() => {
+    const live = destinations.filter((dest) => !dest.comingSoon)
+    const wanted = prefill.city?.toLowerCase()
+    return (
+      live.find((dest) => dest.name.toLowerCase() === wanted)?.key ??
+      live.find((dest) => dest.key === 'marrakech')?.key ??
+      live[0]?.key ??
+      destinations[0].key
+    )
+  })
+  const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('all')
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const [startDate, setStartDate] = useState(prefill.start ?? '')
+  const [minDate, setMinDate] = useState('')
+  const [nights, setNights] = useState(prefill.nights ?? 3)
+  const [people, setPeople] = useState(prefill.people ?? 2)
+  const [level, setLevel] = useState<Level>('comfort')
+  const [budgetMode, setBudgetMode] = useState<BudgetMode>(prefill.budget ? 'set' : 'auto')
+  const [estimates, setEstimates] = useState<PlanEstimateDto | null>(null)
+  const [budget, setBudget] = useState(String(prefill.budget ?? 900))
+  const [services, setServices] = useState<ServiceDto[] | null>(null)
+  const [arrivalClock, setArrivalClock] = useState('14:00')
+  const arrivalTime = arrivalTimeOf(arrivalClock)
+  const [stayMode, setStayMode] = useState<StayMode>('recommend')
+  const [stayKind, setStayKind] = useState<StayKind | null>(null)
+  const [stayName, setStayName] = useState('')
+  const [interests, setInterests] = useState<Interest[]>([])
+  const [pace, setPace] = useState<Pace>('balanced')
+  const [name, setName] = useState('')
+  const [whatsapp, setWhatsapp] = useState('')
+  const [email, setEmail] = useState('')
+  // Signed-in traveller: saved details are used as they are, and only missing ones are asked for.
+  const [account, setAccount] = useState<UserDto | null>(null)
+  const [editContact, setEditContact] = useState(false)
+  const askPhone = !account || editContact || !isWhatsappNumber(account.phone)
+  const askRest = !account || editContact
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const cardRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => setMinDate(new Date().toISOString().slice(0, 10)), [])
+  useEffect(() => {
+    let cancelled = false
+    apiFetch<UserDto>(apiPath('/auth/me'))
+      .then((me) => {
+        if (cancelled || me.role !== 'traveller') return
+        setAccount(me)
+        setName((current) => current || me.name)
+        setEmail((current) => current || me.email)
+        setWhatsapp((current) => current || (me.phone ?? ''))
+      })
+      .catch(() => undefined) // Not signed in: the traveller fills the fields in.
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const city = destinations.find((dest) => dest.key === cityKey) ?? destinations[0]
+  // Arrival cities: every city with an airport. Open ones are the live destinations, since transfers start there.
+  const arrivals = useMemo(() => {
+    const live = new Set(destinations.filter((dest) => !dest.comingSoon).map((dest) => dest.name))
+    return [...new Set(AIRPORTS.map((a) => a.city))]
+      .map((name) => ({ name, open: live.has(name), airports: AIRPORTS.filter((a) => a.city === name) }))
+      .sort((a, b) => Number(b.open) - Number(a.open))
+  }, [destinations])
+  const [arrivalCity, setArrivalCity] = useState<string | null>(null)
+  const [airportCode, setAirportCode] = useState<string | null>(null)
+  const arrival = arrivals.find((row) => row.open && row.name === (arrivalCity ?? city.name)) ?? arrivals.find((row) => row.open)
+  const airport = arrival?.airports.find((a) => a.code === airportCode) ?? arrival?.airports[0]
+
+  useEffect(() => {
+    let cancelled = false
+    let timer: number | undefined
+    setServices(null)
+    // A failed load is retried: an empty list would wrongly say the city has nothing.
+    const load = (attempt: number) => {
+      apiFetch<ServiceDto[]>(apiPath(`/catalog/services?city=${encodeURIComponent(city.name)}`))
+        .then((rows) => !cancelled && setServices(rows))
+        .catch(() => {
+          if (!cancelled && attempt < 5) timer = window.setTimeout(() => load(attempt + 1), 2000 * attempt)
+        })
+    }
+    load(1)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [city.name])
+
+  useEffect(() => {
+    if (!detailsOpen) return
+    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setDetailsOpen(false)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [detailsOpen])
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return destinations
+      .filter((dest) => category === 'all' || dest.category === category)
+      .filter((dest) => `${dest.name} ${dest.tagline}`.toLowerCase().includes(needle))
+      .sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
+  }, [destinations, category, query])
+
+  const fitting = useMemo(() => (services ?? []).filter((s) => s.capacity >= people), [services, people])
+  const activities = fitting.filter((s) => s.type === 'activity')
+  const matching = interests.length === 0 ? activities : activities.filter((s) => s.interests.some((i) => interests.includes(i)))
+  const stays = fitting
+    .filter((s) => s.type === 'stay' && (stayKind === null || s.stayKind === stayKind))
+    .sort((a, b) => Number(b.level === level) - Number(a.level === level))
+  const money = (cents: number) =>
+    new Intl.NumberFormat(locale === 'ar' ? 'ar-MA' : locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
+  const longDate = (iso: string) =>
+    new Date(`${iso}T00:00:00Z`).toLocaleDateString(locale === 'ar' ? 'ar-MA' : locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(startDate)
+  const budgetValue = Number(budget)
+
+  // Real price of this trip at each level, from the same planner that builds it.
+  useEffect(() => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return
+    let cancelled = false
+    const timer = window.setTimeout(() => {
+      apiFetch<PlanEstimateDto>(apiPath('/plans/estimate'), {
+        method: 'POST',
+        body: JSON.stringify({ city: city.name, startDate, nights, people, interests, pace, arrivalTime, stayMode, stayKind: stayKind ?? undefined }),
+      })
+        .then((next) => !cancelled && setEstimates(next))
+        .catch(() => !cancelled && setEstimates(null))
+    }, 400)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [city.name, startDate, nights, people, interests, pace, arrivalTime, stayMode, stayKind])
+  const mapPoints = useMemo(() => {
+    const list = step === 4 && stayMode === 'recommend' ? stays : step === 5 ? matching : []
+    return list
+      .filter((s) => s.lat !== null && s.lon !== null)
+      .map((s) => ({ id: s.id, title: cleanServiceTitle(s.title), price: money(s.priceCents), lat: s.lat!, lon: s.lon! }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, stayMode, stayKind, level, interests, services, people, locale])
+  const estimate = estimates?.[level] ?? 0
+  const overBudget = budgetMode === 'set' && estimate > budgetValue * 100
+
+  function problemIn(target: Step): string | null {
+    if (target === 1 && !airport) return st('Choose your arrival airport.')
+    if (target === 2 && city.comingSoon) return st('Choose a city to visit.')
+    if (target === 3) {
+      if (!validDate || (minDate && startDate < minDate)) return st('Choose a start date for your trip.')
+      if (budgetMode === 'set' && (!Number.isFinite(budgetValue) || budgetValue < 10)) return st('Budget must be at least 10 EUR.')
+    }
+    if (target === 4 && stayMode === 'booked' && stayName.trim().length < 2) return st('Enter the name or address of your riad or hotel.')
+    if (target === 5 && interests.length === 0) return st('Choose at least one interest.')
+    if (target === LAST_STEP) {
+      if (name.trim().length < 2) return st('Enter your full name.')
+      if (!isWhatsappNumber(whatsapp))
+        return st('Enter your WhatsApp number with the country code, for example +212.')
+      if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return st('Enter a valid email or leave it empty.')
+    }
+    return null
+  }
+
+  /** Moves to a step, stopping at the first one that still needs something. */
+  function goTo(target: Step) {
+    for (let current = step; current < target; current += 1) {
+      const problem = problemIn(current as Step)
+      if (problem) {
+        setStep(current as Step)
+        setError(problem)
+        return
+      }
+    }
+    setError(null)
+    setStep(target)
+    if (window.innerWidth < 1024) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  function chooseCity(key: string) {
+    if (destinations.find((dest) => dest.key === key)?.comingSoon) return
+    setCityKey(key)
+    setError(null)
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (step < LAST_STEP) return goTo((step + 1) as Step)
+    const problem = problemIn(LAST_STEP)
+    if (problem) return setError(problem)
+    setError(null)
+    setBusy(true)
+    try {
+      const phone = whatsapp.trim().replace(/^00/, '+').replace(/^(?!\+)/, '+')
+      const input = createPlanSchema.parse({
+        travellerName: name,
+        travellerContact: email.trim() || phone,
+        whatsapp: phone,
+        city: city.name,
+        startDate,
+        nights,
+        people,
+        interests,
+        pace,
+        arrivalTime,
+        arrivalClock,
+        stayMode,
+        stayKind: stayMode === 'recommend' ? (stayKind ?? undefined) : undefined,
+        stayName: stayMode === 'booked' ? stayName : undefined,
+        level,
+        budgetMode,
+        budgetCents: budgetMode === 'set' ? Math.round(budgetValue * 100) : undefined,
+        arrivalAirport: airport?.code,
+        locale,
+      })
+      const created = await apiFetch<{ plan: { id: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(input) })
+      // First number given by a signed-in traveller: keep it for the next trip.
+      if (account && !isWhatsappNumber(account.phone)) {
+        await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
+      }
+      rememberTrip(created.plan.id)
+      router.push(`/plan/${created.plan.id}`)
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : st('Could not build the plan.'))
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section id="start-planner" className="relative z-10 -mt-4 scroll-mt-28 px-3 sm:px-6 lg:px-8">
+      <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] sm:p-4">
+        {/* Progress tabs */}
+        <ol className="flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5">
+          {STEPS.map(({ title, Icon }, index) => {
+            const number = (index + 1) as Step
+            const active = step === number
+            const done = step > number
+            return (
+              <li key={title} className={'min-w-0 flex-1'}>
+                <button
+                  type="button"
+                  onClick={() => goTo(number)}
+                  aria-current={active ? 'step' : undefined}
+                  aria-label={st(title)}
+                  className={cn(
+                    'flex w-full items-center justify-center gap-2.5 rounded-[18px] px-1.5 py-2.5 transition-all sm:px-3',
+                    active ? 'bg-white shadow-[0_12px_24px_-16px_rgba(180,85,45,0.8)]' : 'hover:bg-white/50',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors',
+                      active || done ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white' : 'bg-white text-[#6b7280]',
+                    )}
+                  >
+                    {done ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4" aria-hidden="true" />}
+                  </span>
+                  <span className={cn('hidden text-[13px] font-bold leading-tight', active ? 'sm:block' : 'lg:block', active || done ? 'text-[#1e2139]' : 'text-[#6b7280]')}>
+                    {st(title)}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+
+        <div className="mt-3 grid gap-3 lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
+          <form onSubmit={submit} noValidate className="flex min-w-0 flex-col">
+            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 sm:px-3">
+              {step === 1 && (
+                <>
+                  <StepTitle>{st('Where do you land?')}</StepTitle>
+                  <p className={cn(FIELD_LABEL, 'mt-4')}>{st('Arrival city')}</p>
+                  <div role="radiogroup" aria-label={st('Arrival city')} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {arrivals.map((row) => {
+                      const on = row.name === arrival?.name
+                      return (
+                        <button
+                          key={row.name}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          disabled={!row.open}
+                          onClick={() => {
+                            setArrivalCity(row.name)
+                            setAirportCode(null)
+                            setError(null)
+                          }}
+                          className={cn(
+                            'flex min-h-[52px] items-center gap-2.5 rounded-2xl border px-3 py-2 text-start transition-all disabled:cursor-not-allowed',
+                            on ? 'border-[#f97316] bg-[#fff4ec]' : row.open ? 'border-[#f3ece6] hover:border-[#f7c7a4]' : 'border-[#f1eeec] bg-[#faf9f8]',
+                          )}
+                        >
+                          <MapPin className={cn('h-4 w-4 shrink-0', row.open ? 'text-[#ea580c]' : 'text-[#9ca3af]')} aria-hidden="true" />
+                          <span className="min-w-0 flex-1">
+                            <span className={cn('block truncate text-[13px] font-bold', !row.open && 'text-[#6b7280]')}>{row.name}</span>
+                            {!row.open && <span className="block text-[11px] text-[#6b7280]">{st('Coming soon')}</span>}
+                          </span>
+                          {on && <Check className="h-4 w-4 shrink-0 text-[#ea580c]" strokeWidth={3} aria-hidden="true" />}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {arrival && (
+                    <div role="radiogroup" aria-label={st('Arrival airport')} className="mt-5">
+                      <p className={FIELD_LABEL}>{st('Arrival airport')}</p>
+                      <div className="grid gap-2">
+                        {arrival.airports.map((a) => (
+                          <Choice key={a.code} on={a.code === airport?.code} onClick={() => setAirportCode(a.code)} className="flex items-center gap-3 px-3 py-2.5 text-start">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white">
+                              <Plane className="h-5 w-5" aria-hidden="true" />
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{a.name}</span>
+                            <span className="rounded-lg bg-white px-2 py-1 text-[12px] font-extrabold tracking-wide text-[#c2410c]">{a.code}</span>
+                          </Choice>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {step === 2 && (
+                <>
+                  <StepTitle>{st('Which cities do you want to visit?')}</StepTitle>
+                  <div className="mt-3 flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 transition-colors focus-within:border-[#f97316]">
+                    <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
+                    <input
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+                      placeholder={st('Search for a destination...')}
+                      aria-label={st('Search destinations')}
+                      className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#a1a5b3]"
+                    />
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setCategory(key)}
+                        aria-pressed={category === key}
+                        className={cn(
+                          'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all',
+                          category === key ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
+                        )}
+                      >
+                        {Icon && <Icon className={cn('h-3.5 w-3.5', category === key ? 'text-white' : iconClass)} aria-hidden="true" />}
+                        {st(label)}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {visible.map((dest) => {
+                      const on = dest.key === cityKey
+                      const soon = Boolean(dest.comingSoon)
+                      return (
+                        <button
+                          key={dest.key}
+                          type="button"
+                          onClick={() => chooseCity(dest.key)}
+                          disabled={soon}
+                          aria-pressed={on}
+                          aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
+                          className={cn(
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed',
+                            on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
+                          )}
+                        >
+                          <Image
+                            src={dest.image}
+                            alt=""
+                            fill
+                            sizes="(min-width: 1024px) 220px, 45vw"
+                            className={cn('object-cover transition-transform duration-500', soon ? 'brightness-[0.8] grayscale-[0.85]' : 'group-hover:scale-105')}
+                            style={{ objectPosition: dest.focus }}
+                          />
+                          <span className="absolute inset-0 bg-gradient-to-t from-[#0f1424]/90 via-[#0f1424]/15 to-transparent" aria-hidden="true" />
+                          {soon && (
+                            <span className="absolute start-2.5 top-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#c2410c]">
+                              {st('Coming soon')}
+                            </span>
+                          )}
+                          {on && (
+                            <span className="absolute end-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#f97316] text-white">
+                              <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
+                            </span>
+                          )}
+                          <span className="absolute inset-x-3 bottom-2.5 text-white">
+                            <span className="flex items-center gap-1.5 text-[13px] font-bold">
+                              <PinGlyph className="h-3.5 w-3.5 shrink-0" />
+                              <span className="truncate">{dest.name}</span>
+                            </span>
+                            <span className="block truncate text-[11px] text-white/80">{dest.tagline}</span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                    {visible.length === 0 && (
+                      <div className="col-span-full rounded-[18px] border border-dashed border-[#f3e2d6] bg-[#fffaf6] px-4 py-10 text-center">
+                        <p className="text-sm font-bold">{st('No destinations found')}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery('')
+                            setCategory('all')
+                          }}
+                          className="mt-1 text-xs font-bold text-[#ea580c] hover:underline"
+                        >
+                          {st('Clear filters')}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {step === 3 && (
+                <>
+                  <StepTitle>{st('When, how many, how much?')}</StepTitle>
+                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <label className={FIELD_LABEL} htmlFor="tw-date">{st('Start date')}</label>
+                      <TripCalendar
+                        id="tw-date"
+                        value={startDate}
+                        nights={nights}
+                        min={minDate}
+                        locale={locale}
+                        onChange={(day) => {
+                          setStartDate(day)
+                          setError(null)
+                        }}
+                      />
+                    </div>
+                    <Stepper label={st('Nights')} value={nights} min={1} max={60} onChange={setNights} />
+                    <Stepper label={st('Travellers')} value={people} min={1} max={20} onChange={setPeople} />
+                    <div className="sm:col-span-2">
+                      <p className={FIELD_LABEL}>{st('When do you land?')}</p>
+                      <ArrivalTimeField value={arrivalClock} onChange={setArrivalClock} />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className={FIELD_LABEL}>{st('Level of service')}</p>
+                      <div role="radiogroup" aria-label={st('Level of service')} className="grid gap-2 sm:grid-cols-3">
+                        {LEVELS.map((value) => {
+                          const { label, hint, Icon } = LEVEL_INFO[value]
+                          return (
+                            <Choice key={value} on={level === value} onClick={() => setLevel(value)} className="flex items-center gap-3 p-3 text-start sm:flex-col sm:items-start sm:gap-2">
+                              <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
+                                <Icon className="h-5 w-5" aria-hidden="true" />
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-[14px] font-bold">{st(label)}</span>
+                                <span className="mt-0.5 block text-[12px] leading-snug text-[#6b7280]">{st(hint)}</span>
+                              </span>
+                              {estimates && <span className="shrink-0 text-[14px] font-extrabold text-[#c2410c]">≈ {money(estimates[value])}</span>}
+                            </Choice>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <p className={FIELD_LABEL}>{st('Budget')}</p>
+                      <div role="radiogroup" aria-label={st('Budget')} className="grid grid-cols-2 gap-2">
+                        {(['auto', 'set'] as const).map((mode) => {
+                          const Icon = mode === 'auto' ? Calculator : Wallet
+                          return (
+                            <Choice key={mode} on={budgetMode === mode} onClick={() => { setBudgetMode(mode); setError(null) }} className="flex items-center gap-2.5 px-3 py-3 text-start text-[13px] font-bold">
+                              <Icon className="h-5 w-5 shrink-0 text-[#ea580c]" aria-hidden="true" />
+                              {st(mode === 'auto' ? 'Calculate it for me' : 'I have a budget')}
+                            </Choice>
+                          )
+                        })}
+                      </div>
+                    </div>
+                    {budgetMode === 'set' && (
+                    <div className="tw-step sm:col-span-2">
+                      <label className={FIELD_LABEL} htmlFor="tw-budget">{st('Total budget (EUR)')}</label>
+                      <input
+                        id="tw-budget"
+                        type="number"
+                        inputMode="numeric"
+                        min={10}
+                        step={50}
+                        value={budget}
+                        onChange={(event) => setBudget(event.target.value)}
+                        className={cn(FIELD_INPUT, 'text-lg font-bold')}
+                      />
+                      <input
+                        type="range"
+                        aria-label={st('Total budget (EUR)')}
+                        min={200}
+                        max={5000}
+                        step={50}
+                        value={Math.min(5000, Math.max(200, budgetValue || 200))}
+                        onChange={(event) => setBudget(event.target.value)}
+                        className="mt-4 w-full cursor-pointer accent-[#ea580c]"
+                      />
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        {BUDGETS.map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setBudget(String(value))}
+                            aria-pressed={budgetValue === value}
+                            className={cn(
+                              'h-9 rounded-full px-4 text-[12px] font-bold transition-all',
+                              budgetValue === value ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
+                            )}
+                          >
+                            {money(value * 100)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {step === 4 && (
+                <>
+                  <StepTitle>{st('Where will you sleep?')}</StepTitle>
+                  <div role="radiogroup" aria-label={st('Your stay')} className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {(['recommend', 'booked'] as const).map((mode) => {
+                      const Icon = mode === 'recommend' ? Sparkles : CheckCircle2
+                      return (
+                        <Choice key={mode} on={stayMode === mode} onClick={() => { setStayMode(mode); setError(null) }} className="flex flex-col items-start p-4 text-start">
+                          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f97316] text-white">
+                            <Icon className="h-5 w-5" aria-hidden="true" />
+                          </span>
+                          <span className="mt-3 block text-[15px] font-bold">{st(mode === 'recommend' ? 'Find one for me' : 'I already booked')}</span>
+                          <span className="mt-1 block text-[12.5px] leading-snug text-[#6b7280]">
+                            {st(mode === 'recommend' ? 'We choose a riad or hotel that fits your budget and group.' : 'We plan around it and take you there from the airport.')}
+                          </span>
+                        </Choice>
+                      )
+                    })}
+                  </div>
+
+                  {stayMode === 'booked' ? (
+                    <div className="mt-5">
+                      <Field id="tw-stay" label={st('Name or address of your riad or hotel')} Icon={MapPin}>
+                        <input id="tw-stay" maxLength={200} value={stayName} onChange={(e) => { setStayName(e.target.value); setError(null) }} className={cn(FIELD_INPUT, 'ps-11')} />
+                      </Field>
+                    </div>
+                  ) : (
+                    <>
+                      <p className={cn(FIELD_LABEL, 'mt-5')}>{st('What do you prefer?')}</p>
+                      <div role="radiogroup" aria-label={st('What do you prefer?')} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {STAY_CHOICES.map(({ kind, label, Icon }) => (
+                          <Choice key={label} on={stayKind === kind} onClick={() => setStayKind(kind)} className="flex flex-col items-center gap-1.5 px-2 py-3 text-[13px] font-bold">
+                            <Icon className="h-5 w-5 text-[#ea580c]" aria-hidden="true" />
+                            {st(label)}
+                          </Choice>
+                        ))}
+                      </div>
+                      {services !== null && (
+                        <ul className="mt-4 grid gap-2">
+                          {stays.length === 0 && <li className="rounded-2xl bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
+                          {stays.slice(0, 3).map((s) => (
+                            <li key={s.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#fdf6f1] px-4 py-3">
+                              <span className="min-w-0">
+                                <span className="block truncate text-[13px] font-bold">{cleanServiceTitle(s.title)}</span>
+                                {s.location && <span className="flex items-center gap-1 text-[12px] text-[#6b7280]"><MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="truncate">{s.location}</span></span>}
+                              </span>
+                              <span className="shrink-0 text-[13px] font-bold text-[#c2410c]">{money(s.priceCents)} <span className="font-medium text-[#6b7280]">{st('per night')}</span></span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </>
+              )}
+
+              {step === 5 && (
+                <>
+                  <StepTitle>{st('What do you love?')}</StepTitle>
+                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('Choose one or more. We pick the activities and fill every day for you.')}</p>
+                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                    {INTERESTS.map((interest) => {
+                      const { label, hint, Icon } = INTEREST_INFO[interest]
+                      const on = interests.includes(interest)
+                      return (
+                        <button
+                          key={interest}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => {
+                            setError(null)
+                            setInterests((list) => (on ? list.filter((i) => i !== interest) : [...list, interest]))
+                          }}
+                          className={cn(
+                            'relative flex items-center gap-3 rounded-2xl border p-3 text-start transition-all active:scale-[0.98]',
+                            on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]',
+                          )}
+                        >
+                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
+                            {on ? <Check className="h-5 w-5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-5 w-5" aria-hidden="true" />}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-[13px] font-bold leading-tight">{st(label)}</span>
+                            <span className="mt-0.5 hidden text-[11.5px] leading-snug text-[#6b7280] sm:block">{st(hint)}</span>
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <p className={cn(FIELD_LABEL, 'mt-5')}>{st('Pace')}</p>
+                  <div role="radiogroup" aria-label={st('Pace')} className="grid grid-cols-3 gap-2">
+                    {PACES.map((value) => (
+                      <Choice key={value} on={pace === value} onClick={() => setPace(value)} className="px-2 py-3 text-center">
+                        <span className="block text-[13px] font-bold">{st(PACE_INFO[value].label)}</span>
+                        <span className="mt-0.5 block text-[11.5px] text-[#6b7280]">{st(PACE_INFO[value].hint)}</span>
+                      </Choice>
+                    ))}
+                  </div>
+                  {services !== null && interests.length > 0 && (
+                    <p className="mt-4 text-[13px] font-semibold text-[#9a3412]" aria-live="polite">
+                      {matching.length > 0 ? st('{n} activities match. See them on the map.', { n: matching.length }) : st('Nothing matches yet in {city}. We will suggest other activities.', { city: city.name })}
+                    </p>
+                  )}
+                </>
+              )}
+
+              {step === LAST_STEP && (
+                <>
+                  <StepTitle>{st('Where do we send your plan?')}</StepTitle>
+                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('You get your trip link on WhatsApp, then the timeline once you confirm it.')}</p>
+                  {account && !editContact && (
+                    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[#f0e4da] bg-[#fffdfb] p-3">
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ea580c] text-base font-bold text-white" aria-hidden="true">{(name.trim()[0] ?? 'S').toUpperCase()}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[14px] font-bold">{name}</p>
+                        <p dir="ltr" className="truncate text-[12.5px] text-[#6b7280] rtl:text-right">{[askPhone ? '' : whatsapp, email].filter(Boolean).join(' · ')}</p>
+                      </div>
+                      <button type="button" onClick={() => setEditContact(true)} className="h-10 shrink-0 rounded-full px-3.5 text-[13px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6]">{st('Change')}</button>
+                    </div>
+                  )}
+                  {account && askPhone && !editContact && <p className="mt-4 text-[13px] text-[#6b7280]">{st('Add your WhatsApp number once. We keep it for your next trips.')}</p>}
+                  <div className={cn('mt-4 grid gap-4', !askPhone && !askRest && 'hidden')}>
+                    {askRest && <Field id="tw-name" label={st('Full name')} Icon={UserRound}>
+                      <input id="tw-name" autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={cn(FIELD_INPUT, 'ps-11')} />
+                    </Field>}
+                    {askPhone && <Field id="tw-wa" label={st('WhatsApp number')} Icon={MessageCircle}>
+                      <input id="tw-wa" type="tel" autoComplete="tel" dir="ltr" maxLength={24} placeholder="+212 6…" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className={cn(FIELD_INPUT, 'ps-11 rtl:text-right')} />
+                    </Field>}
+                    {askRest && <Field id="tw-email" label={st('Email (optional)')} Icon={Mail}>
+                      <input id="tw-email" type="email" autoComplete="email" dir="ltr" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} className={cn(FIELD_INPUT, 'ps-11 rtl:text-right')} />
+                    </Field>}
+                  </div>
+                  <dl className="mt-4 grid gap-x-4 gap-y-2.5 rounded-2xl bg-[#fdf6f1] p-4 text-[13px] sm:grid-cols-2">
+                    <Fact label={st('Arrival')}>{airport ? `${airport.name} · ${airport.code}` : '–'}</Fact>
+                    <Fact label={st('Cities')}>{city.name}</Fact>
+                    <Fact label={st('Dates')}>{validDate ? `${longDate(startDate)}, ${arrivalClock} → ${longDate(addDaysIso(startDate, nights))}` : '–'}</Fact>
+                    <Fact label={st('Travellers')}>{people}</Fact>
+                    <Fact label={st('Budget')}>{budgetMode === 'set' ? money(budgetValue * 100) : st('Calculated for you')}</Fact>
+                    <Fact label={st('Level')}>{st(LEVEL_INFO[level].label)}</Fact>
+                    <Fact label={st('Your stay')}>{stayMode === 'booked' ? stayName : st(STAY_CHOICES.find((choice) => choice.kind === stayKind)!.label)}</Fact>
+                    <Fact label={st('Pace')}>{st(PACE_INFO[pace].label)}</Fact>
+                    <Fact label={st('Interests')}>{interests.map((i) => st(INTEREST_INFO[i].label)).join(', ')}</Fact>
+                  </dl>
+                </>
+              )}
+
+              {error && (
+                <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 text-[13px] font-semibold text-red-700">
+                  {error}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 sm:px-4">
+              <p className="min-w-0 text-[12px] leading-tight text-[#6b7280]" aria-live="polite">
+                {estimate > 0 && (
+                  <>
+                    {st('Estimated total')}
+                    <strong className="block text-[17px] font-extrabold text-[#1e2139]">{overBudget ? money(budgetValue * 100) : money(estimate)}</strong>
+                    {overBudget && <span className="text-[11px]">{st('Adapted to your budget')}</span>}
+                  </>
+                )}
+              </p>
+              <div className="flex shrink-0 items-center gap-2">
+                {step > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError(null)
+                      setStep((step - 1) as Step)
+                    }}
+                    aria-label={st('Back')}
+                    className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c]"
+                  >
+                    <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+                  </button>
+                )}
+                <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+                  {busy ? st('Building your plan…') : step === LAST_STEP ? st('Create my plan') : st('Continue')}
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
+          </form>
+
+          {/* Map */}
+          <div className="relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] lg:min-h-[560px]">
+            <CityMap destinations={destinations} activeKey={city.key} onSelect={chooseCity} airport={airport ?? null} points={mapPoints} />
+            <div className="absolute inset-x-3 bottom-8 z-10 flex items-center gap-3 rounded-[20px] bg-white/90 p-2.5 shadow-[0_20px_38px_-20px_rgba(30,33,57,0.6)] backdrop-blur sm:inset-x-auto sm:start-3 sm:w-[340px]">
+              <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl">
+                <Image src={city.image} alt="" fill sizes="48px" className="object-cover" style={{ objectPosition: city.focus }} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-bold leading-tight">{city.name}</p>
+                <p className="flex items-center gap-1 truncate text-[11.5px] text-[#6b7280]">
+                  {city.rating > 0 && (
+                    <>
+                      <StarGlyph className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
+                      <strong className="text-[#1e2139]">{city.rating.toFixed(1)}</strong>
+                    </>
+                  )}
+                  <span className="truncate">{city.tagline}</span>
+                </p>
+              </div>
+              <button type="button" onClick={() => setDetailsOpen(true)} className="h-9 shrink-0 rounded-full border border-[#f97316] px-3 text-[11px] font-bold text-[#ea580c] transition-colors hover:bg-[#fff4ec]">
+                {st('View details')}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {detailsOpen && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#1e2139]/50 p-4 backdrop-blur-sm sm:items-center" onClick={() => setDetailsOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label={city.name} onClick={(e) => e.stopPropagation()} className="tw-step relative w-full max-w-md overflow-hidden rounded-[28px] bg-white">
+            <div className="relative h-44">
+              <Image src={city.image} alt="" fill sizes="448px" className="object-cover" style={{ objectPosition: city.focus }} />
+              <button type="button" onClick={() => setDetailsOpen(false)} aria-label={st('Close city details')} className="absolute end-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 transition-colors hover:bg-red-600 hover:text-white">
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <div className="p-5">
+              <h3 className="font-serif text-2xl font-bold">{city.name}</h3>
+              <p className="text-xs text-[#6b7280]">{st(categoryLabelFor(city.category, categories))} · {city.tagline}</p>
+              <p className="mt-3 text-sm leading-relaxed text-[#4b5563]">{city.description}</p>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function StepTitle({ children }: { children: ReactNode }) {
+  return <h2 className="font-serif text-[23px] font-bold leading-tight sm:text-[26px]">{children}</h2>
+}
+
+/** One option of a single-choice group. */
+function Choice({ on, onClick, className, children }: { on: boolean; onClick: () => void; className?: string; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      onClick={onClick}
+      className={cn('rounded-2xl border transition-all active:scale-[0.98]', on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]', className)}
+    >
+      {children}
+    </button>
+  )
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[11px] text-[#6b7280]">{label}</dt>
+      <dd className="font-bold">{children}</dd>
+    </div>
+  )
+}
+
+function Field({ id, label, Icon, children }: { id: string; label: string; Icon: LucideIcon; children: ReactNode }) {
+  return (
+    <div>
+      <label className={FIELD_LABEL} htmlFor={id}>{label}</label>
+      <div className="relative">
+        <Icon className="pointer-events-none absolute start-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9ca3af]" aria-hidden="true" />
+        {children}
+      </div>
+    </div>
+  )
+}
+
+function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void }) {
+  const button = 'flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1e6] text-[#ea580c] transition-all hover:bg-[#ea580c] hover:text-white active:scale-90 disabled:pointer-events-none disabled:opacity-40'
+  return (
+    <div role="group" aria-label={label}>
+      <p className={FIELD_LABEL}>{label}</p>
+      <div className="flex h-12 items-center justify-between rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-1.5">
+        <button type="button" aria-label={`${label} −1`} disabled={value <= min} onClick={() => onChange(value - 1)} className={button}>
+          <Minus className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <output className="text-lg font-extrabold tabular-nums">{value}</output>
+        <button type="button" aria-label={`${label} +1`} disabled={value >= max} onClick={() => onChange(value + 1)} className={button}>
+          <Plus className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  )
+}

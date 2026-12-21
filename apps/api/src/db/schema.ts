@@ -1,0 +1,376 @@
+import type { Interest, Prefs } from '@safar/shared'
+import { randomUUID } from 'node:crypto'
+import {
+  boolean,
+  date,
+  double,
+  decimal,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  text,
+  timestamp,
+  varchar,
+} from 'drizzle-orm/mysql-core'
+
+const id = () =>
+  varchar('id', { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => randomUUID())
+
+export const users = mysqlTable('users', {
+  id: id(),
+  email: varchar('email', { length: 255 }).notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  name: varchar('name', { length: 120 }).notNull(),
+  phone: varchar('phone', { length: 40 }),
+  role: mysqlEnum('role', ['traveller', 'partner', 'admin']).default('traveller').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  lastLoginAt: timestamp('last_login_at'),
+  // A blocked account keeps its data but cannot sign in.
+  active: boolean('active').default(true).notNull(),
+  // Panel settings (language, theme, read notifications) that follow the account.
+  prefs: json('prefs').$type<Prefs>(),
+})
+
+export const partners = mysqlTable('partners', {
+  id: id(),
+  // Null while the row is a public partner application: no account exists until an admin approves it.
+  userId: varchar('user_id', { length: 36 }).references(() => users.id, { onDelete: 'cascade' }),
+  name: varchar('name', { length: 200 }).notNull(),
+  type: mysqlEnum('type', ['stay', 'activity', 'transport']).notNull(),
+  city: varchar('city', { length: 120 }).notNull(),
+  phone: varchar('phone', { length: 60 }).notNull(),
+  whatsapp: varchar('whatsapp', { length: 60 }).notNull(),
+  notes: text('notes'),
+  active: boolean('active').default(true).notNull(),
+  responseTargetHours: int('response_target_hours').default(24).notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+export const services = mysqlTable('services', {
+  id: id(),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id, { onDelete: 'cascade' })
+    .notNull(),
+  type: mysqlEnum('type', ['stay', 'activity', 'transport']).notNull(),
+  title: varchar('title', { length: 200 }).notNull(),
+  city: varchar('city', { length: 120 }).notNull(),
+  description: text('description'),
+  priceCents: int('price_cents').notNull(),
+  currency: varchar('currency', { length: 3 }).default('EUR').notNull(),
+  unit: mysqlEnum('unit', ['night', 'person', 'group', 'day', 'trip']).notNull(),
+  capacity: int('capacity').notNull(),
+  minNights: int('min_nights').default(1).notNull(),
+  season: mysqlEnum('season', ['low', 'high', 'all']).default('all').notNull(),
+  active: boolean('active').default(true).notNull(),
+  location: varchar('location', { length: 200 }),
+  lat: double('lat'),
+  lon: double('lon'),
+  interests: json('interests').$type<Interest[]>(),
+  stayKind: mysqlEnum('stay_kind', ['riad', 'hotel', 'villa']),
+  level: mysqlEnum('level', ['essential', 'comfort', 'vip']),
+})
+
+export const plans = mysqlTable('plans', {
+  id: id(),
+  // Set when a signed-in traveller creates the plan; null for the no-account flow.
+  userId: varchar('user_id', { length: 36 }).references(() => users.id, { onDelete: 'set null' }),
+  publicToken: varchar('public_token', { length: 64 }).notNull().unique(),
+  travellerName: varchar('traveller_name', { length: 120 }).notNull(),
+  travellerContact: varchar('traveller_contact', { length: 255 }).notNull(),
+  whatsapp: varchar('whatsapp', { length: 40 }),
+  city: varchar('city', { length: 120 }).notNull(),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  nights: int('nights').notNull(),
+  people: int('people').notNull(),
+  activities: json('activities').$type<string[]>().notNull().$defaultFn(() => []),
+  budgetCents: int('budget_cents').notNull(),
+  arrivalAirport: varchar('arrival_airport', { length: 3 }),
+  arrivalClock: varchar('arrival_clock', { length: 5 }),
+  interests: json('interests').$type<Interest[]>(),
+  stayMode: mysqlEnum('stay_mode', ['recommend', 'booked']).default('recommend').notNull(),
+  stayName: varchar('stay_name', { length: 200 }),
+  level: mysqlEnum('level', ['essential', 'comfort', 'vip']).default('comfort').notNull(),
+  budgetMode: mysqlEnum('budget_mode', ['set', 'auto']).default('set').notNull(),
+  locale: varchar('locale', { length: 5 }).default('en').notNull(),
+  status: mysqlEnum('status', [
+    'draft',
+    'planned',
+    'sent',
+    'partially_confirmed',
+    'confirmed',
+    'expired',
+    'cancelled',
+  ])
+    .default('draft')
+    .notNull(),
+  // Private notes, only returned by the admin routes.
+  adminNotes: text('admin_notes'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+export const planItems = mysqlTable('plan_items', {
+  id: id(),
+  planId: varchar('plan_id', { length: 36 })
+    .references(() => plans.id, { onDelete: 'cascade' })
+    .notNull(),
+  serviceId: varchar('service_id', { length: 36 })
+    .references(() => services.id)
+    .notNull(),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id)
+    .notNull(),
+  dayIndex: int('day_index').notNull(),
+  quantity: int('quantity').notNull(),
+  unitPriceCents: int('unit_price_cents').notNull(),
+  proposedTotalCents: int('proposed_total_cents').notNull(),
+  confirmedPriceCents: int('confirmed_price_cents'),
+  status: mysqlEnum('status', ['proposed', 'sent', 'accepted', 'declined', 'expired'])
+    .default('proposed')
+    .notNull(),
+  declineReason: text('decline_reason'),
+  sentAt: timestamp('sent_at'),
+  answeredAt: timestamp('answered_at'),
+})
+
+export const events = mysqlTable('events', {
+  id: id(),
+  planId: varchar('plan_id', { length: 36 })
+    .references(() => plans.id, { onDelete: 'cascade' })
+    .notNull(),
+  type: varchar('type', { length: 80 }).notNull(),
+  payload: json('payload').$type<Record<string, unknown>>().notNull().$defaultFn(() => ({})),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Conversation about a trip between the traveller and the Safar team.
+export const planMessages = mysqlTable('plan_messages', {
+  id: id(),
+  planId: varchar('plan_id', { length: 36 })
+    .references(() => plans.id, { onDelete: 'cascade' })
+    .notNull(),
+  author: mysqlEnum('author', ['traveller', 'admin']).notNull(),
+  authorName: varchar('author_name', { length: 120 }).notNull(),
+  body: text('body').notNull(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// One review per confirmed plan item, written by the traveller after the trip has started.
+export const reviews = mysqlTable('reviews', {
+  id: id(),
+  planItemId: varchar('plan_item_id', { length: 36 })
+    .references(() => planItems.id, { onDelete: 'cascade' })
+    .notNull()
+    .unique(),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id, { onDelete: 'cascade' })
+    .notNull(),
+  userId: varchar('user_id', { length: 36 })
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  rating: int('rating').notNull(),
+  comment: text('comment').notNull(),
+  reply: text('reply'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Days a partner is closed, for one service or (service_id null) for all of them.
+export const partnerBlocks = mysqlTable('partner_blocks', {
+  id: id(),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id, { onDelete: 'cascade' })
+    .notNull(),
+  serviceId: varchar('service_id', { length: 36 }).references(() => services.id, { onDelete: 'cascade' }),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  endDate: date('end_date', { mode: 'string' }).notNull(),
+  note: varchar('note', { length: 200 }).notNull().default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Server-side sessions. Only the sha256 hash of the 32-byte cookie token is stored.
+export const sessions = mysqlTable('sessions', {
+  id: id(),
+  userId: varchar('user_id', { length: 36 })
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  // Sliding expiry: extended to now + 30 days while the session is used.
+  expiresAt: timestamp('expires_at').notNull(),
+  // Hard expiry is enforced as created_at + 90 days.
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  ip: varchar('ip', { length: 64 }),
+  userAgent: text('user_agent'),
+})
+
+export const passwordResets = mysqlTable('password_resets', {
+  id: id(),
+  userId: varchar('user_id', { length: 36 })
+    .references(() => users.id, { onDelete: 'cascade' })
+    .notNull(),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+})
+
+// Partner and admin accounts are created by invite only. Single-use token, stored hashed.
+export const invites = mysqlTable('invites', {
+  id: id(),
+  email: varchar('email', { length: 255 }).notNull(),
+  role: mysqlEnum('role', ['traveller', 'partner', 'admin']).notNull(),
+  partnerId: varchar('partner_id', { length: 36 }).references(() => partners.id, { onDelete: 'set null' }),
+  tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+  expiresAt: timestamp('expires_at').notNull(),
+  acceptedAt: timestamp('accepted_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Destination categories managed from the admin panel (used by cities and the /start explorer).
+export const categories = mysqlTable('categories', {
+  id: id(),
+  slug: varchar('slug', { length: 120 }).notNull().unique(),
+  name: varchar('name', { length: 120 }).notNull().unique(),
+  // Icon key mapped to a lucide icon on the landing pages.
+  icon: varchar('icon', { length: 40 }).notNull().default('compass'),
+  sortOrder: int('sort_order').notNull().default(0),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
+// Destinations managed from the admin panel. `name` is the value stored on partners,
+// services and plans (kept as plain text so existing rows keep working); renaming a
+// city cascades those columns. `slug` is a stable key used by the landing pages.
+export const cities = mysqlTable('cities', {
+  id: id(),
+  slug: varchar('slug', { length: 120 }).notNull().unique(),
+  name: varchar('name', { length: 120 }).notNull().unique(),
+  tagline: varchar('tagline', { length: 160 }).notNull().default(''),
+  // Category key (categories.slug), e.g. "cities", "deserts", "mountains", "coast".
+  category: varchar('category', { length: 120 }).notNull().default('cities'),
+  image: varchar('image', { length: 500 }).notNull().default(''),
+  // CSS object-position focal point for the city photo, e.g. "50% 38%".
+  focus: varchar('focus', { length: 40 }).notNull().default('50% 50%'),
+  rating: decimal('rating', { precision: 2, scale: 1, mode: 'number' }).notNull().default(0),
+  reviews: varchar('reviews', { length: 40 }).notNull().default(''),
+  lat: decimal('lat', { precision: 9, scale: 6, mode: 'number' }).notNull().default(0),
+  lon: decimal('lon', { precision: 9, scale: 6, mode: 'number' }).notNull().default(0),
+  description: text('description'),
+  active: boolean('active').notNull().default(true),
+  // Coming soon cities are shown with a "coming soon" badge on the landing page and cannot be booked yet.
+  comingSoon: boolean('coming_soon').notNull().default(false),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
+// Landing hero slides, managed from the admin panel. The hero is empty by default:
+// no rows are seeded, and the hero shows its plain fallback until an admin adds one.
+export const heroSlides = mysqlTable('hero_slides', {
+  id: id(),
+  title: varchar('title', { length: 120 }).notNull(),
+  description: varchar('description', { length: 240 }).notNull().default(''),
+  // Full-bleed photo behind the hero copy.
+  backdropUrl: varchar('backdrop_url', { length: 500 }).notNull(),
+  // Portrait photo shown on the slide's card in the hero rail.
+  cardUrl: varchar('card_url', { length: 500 }).notNull(),
+  // Optional arrow target: /start, #destinations or an absolute URL. Empty = the arrow opens the slide.
+  linkUrl: varchar('link_url', { length: 500 }).notNull().default(''),
+  // Center of the square card crop, as percentages of the image width/height (0-100).
+  // Together with cardCropSize the card zooms to the square around this point.
+  cardFocusX: int('card_focus_x').notNull().default(50),
+  cardFocusY: int('card_focus_y').notNull().default(50),
+  // Side of the square card crop as a percentage of the image height (15-100).
+  cardCropSize: int('card_crop_size').notNull().default(60),
+  // Created city the slide is linked to (null for a custom slide).
+  cityId: varchar('city_id', { length: 36 }).references(() => cities.id, { onDelete: 'set null' }),
+  sortOrder: int('sort_order').notNull().default(0),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
+// Global landing hero copy (headline + subtitle), one row per locale. Seeded
+// with the current wording so the hero text is stored in the database too.
+export const heroCopy = mysqlTable('hero_copy', {
+  id: id(),
+  locale: varchar('locale', { length: 8 }).notNull().unique(),
+  title: varchar('title', { length: 240 }).notNull(),
+  subtitle: varchar('subtitle', { length: 600 }).notNull().default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
+// Linked OpenWA WhatsApp session state, persisted in MySQL so the admin panel
+// reflects the connection status, phone number, and latest QR code.
+export const whatsappSessions = mysqlTable('whatsapp_sessions', {
+  id: id(),
+  sessionKey: varchar('session_key', { length: 64 }).notNull().unique(),
+  status: mysqlEnum('status', ['disconnected', 'connecting', 'qr_ready', 'connected', 'error'])
+    .default('disconnected')
+    .notNull(),
+  phoneNumber: varchar('phone_number', { length: 40 }),
+  pushName: varchar('push_name', { length: 120 }),
+  qrDataUrl: text('qr_data_url'),
+  lastError: text('last_error'),
+  connectedAt: timestamp('connected_at'),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
+// Audit log of WhatsApp messages sent and received via OpenWA.
+export const whatsappMessages = mysqlTable('whatsapp_messages', {
+  id: id(),
+  sessionKey: varchar('session_key', { length: 64 }).notNull(),
+  direction: mysqlEnum('direction', ['outbound', 'inbound']).default('outbound').notNull(),
+  toNumber: varchar('to_number', { length: 40 }).notNull(),
+  senderName: varchar('sender_name', { length: 120 }),
+  message: text('message').notNull(),
+  kind: mysqlEnum('kind', ['test', 'partner', 'client']).default('test').notNull(),
+  status: mysqlEnum('status', ['sent', 'failed']).notNull(),
+  externalId: varchar('external_id', { length: 160 }),
+  error: text('error'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Confirm / decline prompts sent over WhatsApp. The recipient answers in the chat
+// (1 / yes to confirm, 2 / no to decline) and the inbound listener records it.
+export const whatsappConfirmations = mysqlTable('whatsapp_confirmations', {
+  id: id(),
+  sessionKey: varchar('session_key', { length: 64 }).notNull(),
+  toNumber: varchar('to_number', { length: 40 }).notNull(),
+  // Alternate chat id (WhatsApp "LID") for the recipient, when known, so a reply
+  // that arrives without a phone number can still be matched.
+  toLid: varchar('to_lid', { length: 80 }),
+  question: text('question').notNull(),
+  status: mysqlEnum('status', ['pending', 'confirmed', 'declined', 'expired']).default('pending').notNull(),
+  externalId: varchar('external_id', { length: 160 }),
+  replyText: text('reply_text'),
+  replyName: varchar('reply_name', { length: 120 }),
+  answeredAt: timestamp('answered_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Site-wide settings edited in admin, one JSON value per key.
+export const appSettings = mysqlTable('app_settings', {
+  key: varchar('setting_key', { length: 64 }).primaryKey(),
+  value: json('value').$type<unknown>().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
+export type UserRow = typeof users.$inferSelect
+export type SessionRow = typeof sessions.$inferSelect
+export type InviteRow = typeof invites.$inferSelect
+export type PasswordResetRow = typeof passwordResets.$inferSelect
+export type PartnerRow = typeof partners.$inferSelect
+export type ServiceRow = typeof services.$inferSelect
+export type PlanRow = typeof plans.$inferSelect
+export type PlanItemRow = typeof planItems.$inferSelect
+export type PlanMessageRow = typeof planMessages.$inferSelect
+export type EventRow = typeof events.$inferSelect
+export type HeroSlideRow = typeof heroSlides.$inferSelect
+export type HeroCopyRow = typeof heroCopy.$inferSelect
+export type CityRow = typeof cities.$inferSelect
+export type CategoryRow = typeof categories.$inferSelect
+export type WhatsappSessionRow = typeof whatsappSessions.$inferSelect
+export type WhatsappMessageRow = typeof whatsappMessages.$inferSelect
+export type WhatsappConfirmationRow = typeof whatsappConfirmations.$inferSelect

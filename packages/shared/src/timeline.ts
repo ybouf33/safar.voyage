@@ -1,0 +1,76 @@
+import type { PlanItemDto } from './types.js'
+
+export type TimelineSlot =
+  | 'arrival'
+  | 'checkin'
+  | 'fullday'
+  | 'morning'
+  | 'afternoon'
+  | 'evening'
+  | 'checkout'
+  | 'departure'
+export type TimelineEntry<T> = { item: T; slot: TimelineSlot }
+export type TimelineDay<T> = {
+  dayIndex: number
+  date: string
+  kind: 'arrival' | 'day' | 'return'
+  entries: TimelineEntry<T>[]
+}
+
+const SLOT_ORDER: TimelineSlot[] = [
+  'checkout',
+  'arrival',
+  'checkin',
+  'fullday',
+  'morning',
+  'afternoon',
+  'evening',
+  'departure',
+]
+
+/** Activities that take the whole day (nothing else should be planned next to them). */
+export function isFullDayTitle(title: string): boolean {
+  return /day trip|full[- ]day|excursion/i.test(title)
+}
+export const isEveningTitle = (title: string) => /dinner|sunset|evening|night|stargaz/i.test(title)
+const isMorning = (title: string) => /balloon|sunrise|morning|breakfast/i.test(title)
+
+export function addDaysIso(iso: string, days: number): string {
+  const date = new Date(`${iso}T00:00:00Z`)
+  if (Number.isNaN(date.getTime())) return iso
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+/** Drops the "DEMO " label from seeded titles for traveller-facing text. */
+export function cleanServiceTitle(title: string | null | undefined): string {
+  return (title ?? '').replace(/^DEMO\s+/i, '').trim()
+}
+
+/** Orders plan items into days and parts of the day. Shared by the plan page and the WhatsApp messages. */
+export function buildTimeline<T extends Pick<PlanItemDto, 'dayIndex' | 'service'>>(
+  items: T[],
+  startDate: string,
+  nights: number,
+): TimelineDay<T>[] {
+  return Array.from({ length: nights + 1 }, (_, dayIndex) => {
+    const kind = dayIndex === 0 ? 'arrival' : dayIndex === nights ? 'return' : 'day'
+    let daytime = 0
+    const entries = items
+      .filter((item) => item.dayIndex === dayIndex)
+      .map((item): TimelineEntry<T> => {
+        const title = item.service?.title ?? ''
+        if (item.service?.type === 'stay') return { item, slot: 'checkin' }
+        if (item.service?.type === 'transport') {
+          return { item, slot: kind === 'arrival' ? 'arrival' : kind === 'return' ? 'departure' : 'fullday' }
+        }
+        if (isFullDayTitle(title)) return { item, slot: 'fullday' }
+        if (isEveningTitle(title)) return { item, slot: 'evening' }
+        if (isMorning(title)) return { item, slot: 'morning' }
+        daytime += 1
+        return { item, slot: kind !== 'arrival' && daytime === 1 ? 'morning' : 'afternoon' }
+      })
+      .sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot))
+    return { dayIndex, date: addDaysIso(startDate, dayIndex), kind, entries }
+  })
+}

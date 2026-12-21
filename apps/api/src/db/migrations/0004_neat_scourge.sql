@@ -1,0 +1,1 @@
+ALTER TABLE `hero_slides` ADD `card_crop_size` int DEFAULT 60 NOT NULL;

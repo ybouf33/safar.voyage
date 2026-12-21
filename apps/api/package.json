@@ -1,0 +1,40 @@
+{
+  "name": "@safar/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "db:seed": "tsx src/db/seed.ts",
+    "db:seed:marrakech": "tsx src/db/seed-marrakech.ts",
+    "db:studio": "drizzle-kit studio",
+    "test": "node --import tsx --test src/tests/security.test.ts",
+    "reset-password": "tsx src/db/reset-password.ts"
+  },
+  "dependencies": {
+    "@fastify/cookie": "^11.0.2",
+    "@fastify/cors": "^10.0.2",
+    "@fastify/swagger": "^9.4.0",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@open-wa/wa-automate": "^5.15.2",
+    "@safar/shared": "1.0.0",
+    "@whiskeysockets/baileys": "^7.2.4",
+    "argon2": "^0.44.0",
+    "dotenv": "^16.4.7",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.2.1",
+    "mysql2": "^3.27.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.7",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

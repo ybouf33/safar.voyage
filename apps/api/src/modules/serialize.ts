@@ -1,0 +1,202 @@
+import type {
+  CatalogCategoryDto,
+  CatalogCityDto,
+  CategoryDto,
+  CategoryIcon,
+  CityDto,
+  EventDto,
+  HeroCopyDto,
+  HeroSlideDto,
+  PlanDto,
+  PlanItemDto,
+  PublicPlanDto,
+  ServiceDto,
+  UserDto,
+} from '@safar/shared'
+import type {
+  CategoryRow,
+  CityRow,
+  EventRow,
+  HeroCopyRow,
+  HeroSlideRow,
+  PlanItemRow,
+  PlanRow,
+  ServiceRow,
+  UserRow,
+} from '../db/schema.js'
+
+export function serializeUser(row: UserRow, partnerId: string | null = null): UserDto {
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: row.role,
+    phone: row.phone,
+    partnerId,
+  }
+}
+
+export function serializeService(row: ServiceRow): ServiceDto {
+  return {
+    id: row.id,
+    partnerId: row.partnerId,
+    type: row.type,
+    title: row.title,
+    city: row.city,
+    description: row.description,
+    priceCents: row.priceCents,
+    currency: row.currency,
+    unit: row.unit,
+    capacity: row.capacity,
+    minNights: row.minNights,
+    season: row.season,
+    active: row.active,
+    location: row.location,
+    lat: row.lat,
+    lon: row.lon,
+    interests: row.interests ?? [],
+    stayKind: row.stayKind,
+    level: row.level,
+  }
+}
+
+export function serializePlan(row: PlanRow): PlanDto {
+  return {
+    id: row.id,
+    publicToken: row.publicToken,
+    travellerName: row.travellerName,
+    travellerContact: row.travellerContact,
+    whatsapp: row.whatsapp ?? null,
+    city: row.city,
+    startDate: row.startDate,
+    nights: row.nights,
+    people: row.people,
+    activities: row.activities,
+    budgetCents: row.budgetCents,
+    arrivalAirport: row.arrivalAirport ?? null,
+    arrivalClock: row.arrivalClock ?? null,
+    interests: row.interests ?? [],
+    stayMode: row.stayMode,
+    stayName: row.stayName,
+    level: row.level,
+    budgetMode: row.budgetMode,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+  }
+}
+
+export function toPublicPlan(plan: PlanDto): PublicPlanDto {
+  const { travellerContact: _contact, whatsapp: _whatsapp, stayName: _stayName, ...rest } = plan
+  return rest
+}
+
+export function serializeItem(row: PlanItemRow, service?: ServiceRow | null): PlanItemDto {
+  return {
+    id: row.id,
+    planId: row.planId,
+    serviceId: row.serviceId,
+    partnerId: row.partnerId,
+    dayIndex: row.dayIndex,
+    quantity: row.quantity,
+    unitPriceCents: row.unitPriceCents,
+    proposedTotalCents: row.proposedTotalCents,
+    confirmedPriceCents: row.confirmedPriceCents,
+    status: row.status,
+    declineReason: row.declineReason,
+    sentAt: row.sentAt ? row.sentAt.toISOString() : null,
+    answeredAt: row.answeredAt ? row.answeredAt.toISOString() : null,
+    service: service ? serializeService(service) : null,
+  }
+}
+
+export function serializeEvent(row: EventRow): EventDto {
+  return {
+    id: row.id,
+    planId: row.planId,
+    type: row.type,
+    payload: row.payload,
+    createdAt: row.createdAt.toISOString(),
+  }
+}
+
+export function serializeHeroCopy(row: HeroCopyRow): HeroCopyDto {
+  return {
+    id: row.id,
+    locale: row.locale,
+    title: row.title,
+    subtitle: row.subtitle,
+  }
+}
+
+export function serializeHeroSlide(row: HeroSlideRow, city?: CityRow | null): HeroSlideDto {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    backdropUrl: row.backdropUrl,
+    cardUrl: row.cardUrl,
+    linkUrl: row.linkUrl,
+    cardFocusX: row.cardFocusX,
+    cardFocusY: row.cardFocusY,
+    cardCropSize: row.cardCropSize,
+    cityId: row.cityId ?? null,
+    cityName: city?.name ?? null,
+    citySlug: city?.slug ?? null,
+    comingSoon: Boolean(city?.comingSoon),
+    sortOrder: row.sortOrder,
+    active: row.active,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+export function serializeCategory(row: CategoryRow): CategoryDto {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    icon: row.icon as CategoryIcon,
+    sortOrder: row.sortOrder,
+    active: row.active,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+/** Public shape of a category for the landing explorer pills. */
+export function toCatalogCategory(row: CategoryRow, citiesCount: number): CatalogCategoryDto {
+  return {
+    slug: row.slug,
+    name: row.name,
+    icon: row.icon as CategoryIcon,
+    sortOrder: row.sortOrder,
+    citiesCount,
+  }
+}
+
+export function serializeCity(row: CityRow): CityDto {
+  return {
+    id: row.id,
+    slug: row.slug,
+    name: row.name,
+    tagline: row.tagline,
+    category: row.category,
+    image: row.image,
+    focus: row.focus,
+    rating: Number(row.rating),
+    reviews: row.reviews,
+    lat: Number(row.lat),
+    lon: Number(row.lon),
+    description: row.description ?? '',
+    active: row.active,
+    comingSoon: row.comingSoon,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  }
+}
+
+/** Public shape of a city: `city` carries the name and `serviceCount` the active services in it. */
+export function toCatalogCity(row: CityRow, serviceCount: number): CatalogCityDto {
+  const { id: _id, active: _active, createdAt: _createdAt, updatedAt: _updatedAt, name, ...rest } = serializeCity(row)
+  return { city: name, serviceCount, ...rest }
+}

@@ -1,0 +1,34 @@
+import { z } from 'zod';
+export declare const citySlugSchema: z.ZodString;
+export declare const cityInputSchema: z.ZodObject<{
+    slug: z.ZodOptional<z.ZodString>;
+    name: z.ZodString;
+    tagline: z.ZodDefault<z.ZodString>;
+    category: z.ZodDefault<z.ZodString>;
+    image: z.ZodDefault<z.ZodString>;
+    focus: z.ZodDefault<z.ZodString>;
+    rating: z.ZodDefault<z.ZodNumber>;
+    reviews: z.ZodDefault<z.ZodString>;
+    lat: z.ZodDefault<z.ZodNumber>;
+    lon: z.ZodDefault<z.ZodNumber>;
+    description: z.ZodDefault<z.ZodString>;
+    active: z.ZodDefault<z.ZodBoolean>;
+    comingSoon: z.ZodDefault<z.ZodBoolean>;
+}, z.core.$strip>;
+export declare const cityUpdateSchema: z.ZodObject<{
+    slug: z.ZodOptional<z.ZodString>;
+    name: z.ZodOptional<z.ZodString>;
+    tagline: z.ZodOptional<z.ZodString>;
+    category: z.ZodOptional<z.ZodString>;
+    image: z.ZodOptional<z.ZodString>;
+    focus: z.ZodOptional<z.ZodString>;
+    rating: z.ZodOptional<z.ZodNumber>;
+    reviews: z.ZodOptional<z.ZodString>;
+    lat: z.ZodOptional<z.ZodNumber>;
+    lon: z.ZodOptional<z.ZodNumber>;
+    description: z.ZodOptional<z.ZodString>;
+    active: z.ZodOptional<z.ZodBoolean>;
+    comingSoon: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export type CityInput = z.infer<typeof cityInputSchema>;
+export type CityUpdateInput = z.infer<typeof cityUpdateSchema>;

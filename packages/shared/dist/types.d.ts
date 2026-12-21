@@ -1,0 +1,281 @@
+import type { BudgetMode, Interest, Level, StayKind, StayMode } from './interests.js';
+export declare const ROLES: readonly ["traveller", "partner", "admin"];
+export declare const SERVICE_TYPES: readonly ["stay", "activity", "transport"];
+export declare const UNITS: readonly ["night", "person", "group", "day", "trip"];
+export declare const SEASONS: readonly ["low", "high", "all"];
+export declare const PLAN_STATUSES: readonly ["draft", "planned", "sent", "partially_confirmed", "confirmed", "expired", "cancelled"];
+export declare const ITEM_STATUSES: readonly ["proposed", "sent", "accepted", "declined", "expired"];
+export type Role = (typeof ROLES)[number];
+export type ServiceType = (typeof SERVICE_TYPES)[number];
+export type Unit = (typeof UNITS)[number];
+export type Season = (typeof SEASONS)[number];
+export type PlanStatus = (typeof PLAN_STATUSES)[number];
+export type ItemStatus = (typeof ITEM_STATUSES)[number];
+export type ApiError = {
+    error: string;
+    message: string;
+    details?: unknown;
+};
+export type UserDto = {
+    id: string;
+    email: string;
+    name: string;
+    role: Role;
+    phone: string | null;
+    partnerId: string | null;
+};
+export type PartnerProfileDto = {
+    id: string;
+    userId: string | null;
+    name: string;
+    type: ServiceType;
+    city: string;
+    phone: string;
+    whatsapp: string;
+    notes: string | null;
+    active: boolean;
+    responseTargetHours: number;
+};
+/** Counters for the partner dashboard. All zeros when the partner has no items. */
+export type PartnerSummaryDto = {
+    newItems: number;
+    awaitingAnswer: number;
+    accepted: number;
+    declined: number;
+    averageResponseMinutes: number;
+};
+export type PartnerItemRow = {
+    item: PlanItemDto;
+    /** Public plan shape: the partner sees the traveller's request but not their contact details. */
+    plan: PublicPlanDto;
+    service: ServiceDto;
+};
+export type WaitingPlanDto = {
+    planId: string;
+    city: string;
+    travellerName: string;
+    status: PlanStatus;
+    waitingSince: string | null;
+    waitingHours: number;
+    itemsWaiting: number;
+};
+/** Counters for the admin dashboard. Every number is counted from the database. */
+export type AdminSummaryDto = {
+    plansToday: number;
+    awaitingPartners: number;
+    confirmed: number;
+    partnersActive: number;
+    longestWaiting: WaitingPlanDto[];
+};
+export type InviteDto = {
+    id: string;
+    email: string;
+    role: Role;
+    partnerId: string | null;
+    expiresAt: string;
+    acceptedAt: string | null;
+    createdAt: string;
+};
+export type CreatedInviteDto = InviteDto & {
+    token: string;
+    link: string;
+};
+export type ServiceDto = {
+    /** Address or area shown to travellers. */
+    location: string | null;
+    lat: number | null;
+    lon: number | null;
+    interests: Interest[];
+    stayKind: StayKind | null;
+    /** Null when the service suits every level. */
+    level: Level | null;
+    id: string;
+    partnerId: string;
+    type: ServiceType;
+    title: string;
+    city: string;
+    description: string | null;
+    priceCents: number;
+    currency: string;
+    unit: Unit;
+    capacity: number;
+    minNights: number;
+    season: Season;
+    active: boolean;
+};
+export type PlanDto = {
+    id: string;
+    publicToken: string;
+    travellerName: string;
+    travellerContact: string;
+    whatsapp: string | null;
+    city: string;
+    startDate: string;
+    nights: number;
+    people: number;
+    activities: string[];
+    budgetCents: number;
+    arrivalAirport: string | null;
+    /** Landing time, "HH:MM". */
+    arrivalClock: string | null;
+    level: Level;
+    budgetMode: BudgetMode;
+    interests: Interest[];
+    stayMode: StayMode;
+    /** Name or address of a place the traveller booked. Hidden on the shared page. */
+    stayName: string | null;
+    status: PlanStatus;
+    createdAt: string;
+};
+export type PublicPlanDto = Omit<PlanDto, 'travellerContact' | 'whatsapp' | 'stayName'>;
+export type PlanItemDto = {
+    id: string;
+    planId: string;
+    serviceId: string;
+    partnerId: string;
+    dayIndex: number;
+    quantity: number;
+    unitPriceCents: number;
+    proposedTotalCents: number;
+    confirmedPriceCents: number | null;
+    status: ItemStatus;
+    declineReason: string | null;
+    sentAt: string | null;
+    answeredAt: string | null;
+    service?: ServiceDto | null;
+};
+export type EventDto = {
+    id: string;
+    planId: string;
+    type: string;
+    payload: unknown;
+    createdAt: string;
+};
+export type TotalsDto = {
+    stayCents: number;
+    activitiesCents: number;
+    transportCents: number;
+    baseCents: number;
+    serviceFeeCents: number;
+    totalCents: number;
+    budgetCents: number;
+    remainingCents: number;
+    droppedActivities: string[];
+    messages: string[];
+};
+export type PlanResponse = {
+    plan: PlanDto;
+    items: PlanItemDto[];
+    totals: TotalsDto;
+    events?: EventDto[];
+};
+export declare const ANSWER_TARGET_HOURS = 24;
+export declare const ANSWER_TARGET_DISCLAIMER = "24 hours is an answer target we are building toward, not a guarantee.";
+/** A landing hero slide managed from the admin panel. */
+export type HeroSlideDto = {
+    id: string;
+    title: string;
+    description: string;
+    backdropUrl: string;
+    cardUrl: string;
+    linkUrl: string;
+    /** Center of the square card crop as a percentage (0-100) of the image width/height. */
+    cardFocusX: number;
+    cardFocusY: number;
+    /** Side of the square card crop as a percentage (1-100) of the image height. */
+    cardCropSize: number;
+    /** Created city this slide is linked to, or null for a custom slide. */
+    cityId: string | null;
+    /** Name and key of the linked city (null when the slide is not linked). */
+    cityName: string | null;
+    citySlug: string | null;
+    /** True when the linked city is flagged as coming soon in the cities table. */
+    comingSoon: boolean;
+    sortOrder: number;
+    active: boolean;
+    createdAt: string;
+    updatedAt: string;
+};
+/** Locale-specific landing hero headline and subtitle stored in the database. */
+export type HeroCopyDto = {
+    id: string;
+    locale: string;
+    title: string;
+    subtitle: string;
+};
+/** Categories seeded with the first migration; admins can add more. */
+export declare const CITY_CATEGORIES: readonly ["cities", "deserts", "mountains", "coast"];
+/** Icon keys an admin can pick for a category (mapped to lucide icons on the landing pages). */
+export declare const CATEGORY_ICONS: readonly ["compass", "building", "mountain", "mountain-snow", "waves", "sun", "landmark", "umbrella"];
+export type CategoryIcon = (typeof CATEGORY_ICONS)[number];
+/** Category key (slug) a city belongs to. Categories are managed in admin. */
+export type CityCategory = string;
+/** A city category managed from the admin panel. */
+export type CategoryDto = {
+    id: string;
+    slug: string;
+    name: string;
+    icon: CategoryIcon;
+    sortOrder: number;
+    active: boolean;
+    createdAt: string;
+    updatedAt: string;
+};
+/** Admin category row with how many cities use it. */
+export type AdminCategoryDto = CategoryDto & {
+    citiesCount: number;
+};
+/** Public category row for the landing explorer pills. */
+export type CatalogCategoryDto = {
+    slug: string;
+    name: string;
+    icon: CategoryIcon;
+    sortOrder: number;
+    citiesCount: number;
+};
+/** A destination managed from the admin panel. `name` is what partners and services store as their city. */
+export type CityDto = {
+    id: string;
+    slug: string;
+    name: string;
+    tagline: string;
+    category: CityCategory;
+    image: string;
+    focus: string;
+    rating: number;
+    reviews: string;
+    lat: number;
+    lon: number;
+    description: string;
+    active: boolean;
+    /** Coming soon cities are not bookable yet: they are shown with a "coming soon" badge instead. */
+    comingSoon: boolean;
+    createdAt: string;
+    updatedAt: string;
+};
+/** Admin city row with how many partners and services currently reference it. */
+export type AdminCityDto = CityDto & {
+    partnersCount: number;
+    servicesCount: number;
+};
+/**
+ * Public city row for the landing pages and partner city pickers.
+ * `city` is the city name (kept for the existing landing consumers) and
+ * `serviceCount` is the number of active services in that city.
+ */
+export type CatalogCityDto = {
+    city: string;
+    serviceCount: number;
+    slug: string;
+    tagline: string;
+    category: CityCategory;
+    image: string;
+    focus: string;
+    rating: number;
+    reviews: string;
+    lat: number;
+    lon: number;
+    description: string;
+    /** True when the city is flagged as coming soon (shown with a coming soon badge, not bookable). */
+    comingSoon: boolean;
+};

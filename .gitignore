@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# builds
+dist/
+!packages/shared/dist/
+build/
+.next/
+out/
+coverage/
+
+# env
+.env
+.env.*
+!.env.example
+
+# database
+*.sql
+!apps/api/src/db/migrations/*.sql
+
+# logs
+*.log
+npm-debug.log*
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.tsbuildinfo
+
+# workspace
+.workbuddy-ai/

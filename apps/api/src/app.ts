@@ -1,0 +1,45 @@
+import Fastify, { type FastifyInstance } from 'fastify'
+import { adminModule } from './modules/admin/index.js'
+import { authModule } from './modules/auth/index.js'
+import { catalogModule } from './modules/catalog/index.js'
+import { healthModule } from './modules/health/index.js'
+import { mediaModule } from './modules/media/index.js'
+import { meModule } from './modules/me/index.js'
+import { partnerModule } from './modules/partner/index.js'
+import { plansModule } from './modules/plans/index.js'
+import { operationsModule } from './modules/operations/index.js'
+import { partnersModule } from './modules/partners/index.js'
+import { whatsappModule } from './modules/whatsapp/index.js'
+import { corsPlugin } from './plugins/cors.js'
+import { csrfPlugin } from './plugins/csrf.js'
+import { errorHandlerPlugin } from './plugins/error-handler.js'
+import { sessionPlugin } from './plugins/session.js'
+import { swaggerPlugin } from './plugins/swagger.js'
+
+/** Builds the Fastify instance without listening. Shared by server.ts and the API tests. */
+export async function buildApp(options: { logger?: boolean } = {}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: options.logger ?? true, trustProxy: true })
+
+  app.decorateRequest('user', null)
+  app.decorateRequest('csrfToken', '')
+
+  await errorHandlerPlugin(app)
+  await corsPlugin(app)
+  await sessionPlugin(app)
+  await csrfPlugin(app)
+  await swaggerPlugin(app)
+
+  await app.register(healthModule, { prefix: '/v1' })
+  await app.register(authModule, { prefix: '/v1' })
+  await app.register(meModule, { prefix: '/v1' })
+  await app.register(catalogModule, { prefix: '/v1' })
+  await app.register(mediaModule, { prefix: '/v1' })
+  await app.register(plansModule, { prefix: '/v1' })
+  await app.register(partnerModule, { prefix: '/v1' })
+  await app.register(partnersModule, { prefix: '/v1' })
+  await app.register(adminModule, { prefix: '/v1' })
+  await app.register(operationsModule, { prefix: '/v1' })
+  await app.register(whatsappModule, { prefix: '/v1' })
+
+  return app
+}

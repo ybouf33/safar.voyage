@@ -1,0 +1,25 @@
+import type { NextConfig } from 'next'
+
+// The API owns all media (admin-uploaded hero images and the bundled destination
+// photos). /media/* is rewritten to the API so the web app can keep using
+// same-origin paths with next/image.
+const API_ORIGIN = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(
+  /\/$/,
+  '',
+)
+
+const nextConfig: NextConfig = {
+  reactStrictMode: true,
+  transpilePackages: ['@safar/shared'],
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+  images: {
+    // Admins can point a hero slide at an external https image as well as an uploaded one.
+    remotePatterns: [{ protocol: 'https', hostname: '**' }],
+  },
+  async rewrites() {
+    return [{ source: '/media/:path*', destination: `${API_ORIGIN}/v1/media/:path*` }]
+  },
+}
+
+export default nextConfig

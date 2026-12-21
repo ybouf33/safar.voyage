@@ -1,0 +1,76 @@
+{
+  "Nav": {
+    "brand": "safar.voyage",
+    "home": "Accueil",
+    "map": "Explorer",
+    "dashboard": "Tableau de bord",
+    "login": "Connexion",
+    "register": "Commencer",
+    "logout": "Déconnexion",
+    "language": "Langue",
+    "toggleTheme": "Changer de thème"
+  },
+  "Home": {
+    "badge": "Voyager, autrement",
+    "title": "Trouvez votre prochain voyage inoubliable",
+    "description": "Planifiez, découvrez et retenez les lieux qui vous inspirent. safar.voyage réunit votre itinéraire et le monde dans un même espace.",
+    "primaryCta": "Explorer la carte",
+    "secondaryCta": "Créer un compte",
+    "featuresTitle": "Pensé pour votre façon de voyager",
+    "features": {
+      "discover": { "title": "Découvrir des lieux", "description": "Parcourez une carte interactive et trouvez votre prochaine étape." },
+      "plan": { "title": "Organiser facilement", "description": "Retrouvez tous vos lieux préférés au même endroit." },
+      "local": { "title": "Se sentir chez soi", "description": "Passez de l'anglais au français à l'arabe — RTL inclus." }
+    },
+    "statsTitle": "Un espace pour chaque voyage",
+    "statsDescription": "Authentification, carte et lieux — prêts à être étendus."
+  },
+  "Map": {
+    "title": "Explorer les lieux",
+    "description": "Une carte alimentée par l'API Fastify et PostgreSQL.",
+    "loading": "Chargement des lieux…",
+    "empty": "Aucun lieu n'a encore été ajouté.",
+    "emptyHint": "Connectez-vous et utilisez l'API pour ajouter votre première destination.",
+    "listTitle": "Destinations",
+    "select": "Sélectionnez une destination pour la centrer sur la carte",
+    "error": "Impossible de charger les lieux. L'API est-elle démarrée ?"
+  },
+  "Auth": {
+    "loginTitle": "Bon retour",
+    "loginDescription": "Connectez-vous pour reprendre là où vous en étiez.",
+    "registerTitle": "Créez votre compte",
+    "registerDescription": "Quelques informations et vous pouvez explorer.",
+    "name": "Nom complet",
+    "email": "Adresse e-mail",
+    "password": "Mot de passe",
+    "loginSubmit": "Se connecter",
+    "registerSubmit": "Créer le compte",
+    "submitting": "Veuillez patienter…",
+    "noAccount": "Nouveau ici ?",
+    "noAccountLink": "Créer un compte",
+    "hasAccount": "Vous avez déjà un compte ?",
+    "hasAccountLink": "Se connecter",
+    "errors": {
+      "nameRequired": "Veuillez saisir votre nom",
+      "emailRequired": "L'e-mail est obligatoire",
+      "emailInvalid": "Saisissez une adresse e-mail valide",
+      "passwordRequired": "Le mot de passe est obligatoire",
+      "passwordShort": "Utilisez au moins 8 caractères",
+      "invalidCredentials": "E-mail ou mot de passe incorrect.",
+      "emailTaken": "Un compte existe déjà avec cet e-mail.",
+      "generic": "Une erreur est survenue. Veuillez réessayer."
+    }
+  },
+  "Dashboard": {
+    "title": "Votre tableau de bord",
+    "description": "Cette page est protégée par le cookie de session émis par l'API.",
+    "welcome": "Bienvenue, {name}",
+    "memberSince": "Membre depuis {date}",
+    "email": "E-mail",
+    "placeholderTitle": "Vos voyages apparaîtront ici",
+    "placeholderDescription": "Commencez à ajouter des lieux via l'API et ils apparaîtront sur votre carte."
+  },
+  "Footer": {
+    "text": "safar.voyage — construit avec Fastify, Next.js et PostgreSQL."
+  }
+}

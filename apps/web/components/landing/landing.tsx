@@ -1,0 +1,67 @@
+'use client'
+
+import { LandingIntro } from './landing-intro'
+import { LanguageProvider, useLanguage } from './language'
+import { ScrollReveal } from './scroll-reveal'
+import { LandingInteractions } from './landing-interactions'
+import { SiteNav } from './site-nav'
+import { SiteFooter } from './site-footer'
+import { Hero } from './hero'
+import { ActivitiesSection } from './activities'
+import { PlanPreview } from './plan-preview'
+import { Pricing } from './pricing'
+import { Destinations, FinalCta, ForPartners, WhySafar } from './sections'
+import { Faq } from './faq'
+import { HowItWorks } from './how-it-works'
+import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
+import type { CityRow } from './types'
+
+export function Landing({
+  cities,
+  slides,
+  heroCopy,
+}: {
+  cities: CityRow[]
+  slides: HeroSlideDto[]
+  heroCopy: HeroCopyDto[]
+}) {
+  return (
+    <LanguageProvider>
+      <LandingContent cities={cities} slides={slides} heroCopy={heroCopy} />
+    </LanguageProvider>
+  )
+}
+
+function LandingContent({
+  cities,
+  slides,
+  heroCopy,
+}: {
+  cities: CityRow[]
+  slides: HeroSlideDto[]
+  heroCopy: HeroCopyDto[]
+}) {
+  const { locale, dir } = useLanguage()
+
+  return (
+    <div dir={dir} lang={locale} className="landing-page scroll-smooth bg-safar-cream font-sans text-safar-ink antialiased">
+      <LandingIntro />
+      <ScrollReveal />
+      <LandingInteractions />
+      <SiteNav />
+      <main>
+        <Hero slides={slides} heroCopy={heroCopy} />
+        <HowItWorks />
+        <ActivitiesSection />
+        <PlanPreview />
+        <Destinations cities={cities} />
+        <WhySafar />
+        <Pricing />
+        <ForPartners />
+        <Faq />
+        <FinalCta />
+      </main>
+      <SiteFooter />
+    </div>
+  )
+}

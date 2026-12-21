@@ -1,0 +1,76 @@
+{
+  "Nav": {
+    "brand": "safar.voyage",
+    "home": "Home",
+    "map": "Explore",
+    "dashboard": "Dashboard",
+    "login": "Sign in",
+    "register": "Get started",
+    "logout": "Sign out",
+    "language": "Language",
+    "toggleTheme": "Toggle theme"
+  },
+  "Home": {
+    "badge": "Travel, reimagined",
+    "title": "Find your next unforgettable journey",
+    "description": "Plan, discover and remember the places that move you. safar.voyage brings your itinerary and the world together in one calm space.",
+    "primaryCta": "Explore the map",
+    "secondaryCta": "Create an account",
+    "featuresTitle": "Built for the way you travel",
+    "features": {
+      "discover": { "title": "Discover places", "description": "Browse an interactive map and find your next stop." },
+      "plan": { "title": "Plan with ease", "description": "Keep all your favourite destinations in one place." },
+      "local": { "title": "Feel at home", "description": "Switch between English, French and Arabic — RTL included." }
+    },
+    "statsTitle": "One workspace for every trip",
+    "statsDescription": "Authentication, a map and your places — ready to extend."
+  },
+  "Map": {
+    "title": "Explore places",
+    "description": "A live map backed by the Fastify API and PostgreSQL.",
+    "loading": "Loading places…",
+    "empty": "No places have been added yet.",
+    "emptyHint": "Sign in and use the API to add your first destination.",
+    "listTitle": "Destinations",
+    "select": "Select a destination to focus it on the map",
+    "error": "Could not load places. Is the API running?"
+  },
+  "Auth": {
+    "loginTitle": "Welcome back",
+    "loginDescription": "Sign in to continue where you left off.",
+    "registerTitle": "Create your account",
+    "registerDescription": "A few details and you're ready to explore.",
+    "name": "Full name",
+    "email": "Email address",
+    "password": "Password",
+    "loginSubmit": "Sign in",
+    "registerSubmit": "Create account",
+    "submitting": "Please wait…",
+    "noAccount": "New here?",
+    "noAccountLink": "Create an account",
+    "hasAccount": "Already have an account?",
+    "hasAccountLink": "Sign in",
+    "errors": {
+      "nameRequired": "Please enter your name",
+      "emailRequired": "Email is required",
+      "emailInvalid": "Enter a valid email address",
+      "passwordRequired": "Password is required",
+      "passwordShort": "Use at least 8 characters",
+      "invalidCredentials": "Invalid email or password.",
+      "emailTaken": "An account with this email already exists.",
+      "generic": "Something went wrong. Please try again."
+    }
+  },
+  "Dashboard": {
+    "title": "Your dashboard",
+    "description": "This page is protected by the session cookie issued by the API.",
+    "welcome": "Welcome, {name}",
+    "memberSince": "Member since {date}",
+    "email": "Email",
+    "placeholderTitle": "Your trips will live here",
+    "placeholderDescription": "Start adding places through the API and they will appear on your map."
+  },
+  "Footer": {
+    "text": "safar.voyage — built with Fastify, Next.js and PostgreSQL."
+  }
+}
