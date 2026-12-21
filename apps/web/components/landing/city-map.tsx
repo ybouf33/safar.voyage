@@ -49,6 +49,7 @@ export function CityMap({
   onSelect,
   airport = null,
   points = NO_POINTS,
+  bottomInset = 0,
 }: {
   destinations: Destination[]
   activeKey: string
@@ -56,6 +57,8 @@ export function CityMap({
   airport?: Airport | null
   /** Places of the current step (stays or activities), shown with their price. */
   points?: MapPoint[]
+  /** Phone: how many pixels of the map the step sheet covers at the bottom. */
+  bottomInset?: number
 }) {
   const st = useSt()
   const boxRef = useRef<HTMLDivElement>(null)
@@ -181,6 +184,16 @@ export function CityMap({
     }
   }, [airport, mapReady])
 
+  // The canvas has to follow its box: it changes size with the phone sheet, and on a phone
+  // the map is hidden entirely on the steps that do not need it.
+  useEffect(() => {
+    const box = boxRef.current
+    if (!box) return
+    const observer = new ResizeObserver(() => mapRef.current?.resize())
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [])
+
   useEffect(() => {
     const map = mapRef.current
     if (!map) return
@@ -210,7 +223,14 @@ export function CityMap({
     })
     routeRef.current()
     if (street) {
-      map.flyTo({ center: [active.lon, active.lat], zoom: 15.6, pitch: 62, bearing: -20, speed: 1.1 })
+      map.flyTo({
+        center: [active.lon, active.lat],
+        zoom: 15.6,
+        pitch: 62,
+        bearing: -20,
+        speed: 1.1,
+        offset: [0, -Math.round(bottomInset / 2)],
+      })
       return
     }
     const bounds = new maplibregl.LngLatBounds([active.lon, active.lat], [active.lon, active.lat])
@@ -218,20 +238,33 @@ export function CityMap({
     // Far day trips stay off screen so the pins in town remain readable.
     points.filter((p) => distanceKm(p.lat, p.lon, active.lat, active.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
     map.fitBounds(bounds, {
-      padding: { top: 120, bottom: 130, left: 70, right: 90 },
+      // On a phone the sheet covers the bottom of the map, so the city is fitted into the
+      // strip above it instead of the middle of the screen behind the sheet.
+      padding: cameraPadding(),
       maxZoom: 12.4,
       pitch: 45,
       bearing: -12,
       duration: 1600,
     })
-  }, [active, airport, street, points, mapReady])
+  }, [active, airport, street, points, mapReady, bottomInset])
+
+  /** Room to leave around the camera: the whole map, or only the strip above the sheet. */
+  function cameraPadding() {
+    if (bottomInset <= 0) return { top: 120, bottom: 130, left: 70, right: 90 }
+    // The selected pin is a wide card: keep it clear of the right edge on a narrow screen.
+    return { top: 64, bottom: Math.round(bottomInset) + 32, left: 56, right: 128 }
+  }
 
   function fitAll() {
     const map = mapRef.current
     if (!map || destinations.length === 0) return
     const bounds = new maplibregl.LngLatBounds()
     destinations.forEach((d) => bounds.extend([d.lon, d.lat]))
-    map.fitBounds(bounds, { padding: { top: 90, bottom: 110, left: 40, right: 40 }, pitch: 30, duration: 1200 })
+    map.fitBounds(bounds, {
+      padding: bottomInset > 0 ? { top: 40, bottom: Math.round(bottomInset) + 24, left: 32, right: 32 } : { top: 90, bottom: 110, left: 40, right: 40 },
+      pitch: 30,
+      duration: 1200,
+    })
   }
 
   return (

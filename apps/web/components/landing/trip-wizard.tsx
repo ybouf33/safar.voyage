@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -59,6 +59,7 @@ import { useLanguage } from './language'
 import { useSt } from './start-i18n'
 import { ArrivalTimeField, TripCalendar } from './trip-date-time'
 import { CityPicker } from './city-picker'
+import { useVisualViewport } from './use-visual-viewport'
 import {
   FIELD_INPUT,
   FIELD_LABEL,
@@ -130,7 +131,16 @@ export function TripWizard({
   const { locale } = useLanguage()
   const router = useRouter()
 
+  // Phone: keep the sheet above the on-screen keyboard.
+  useVisualViewport()
+
   const [step, setStep] = useState<Step>(1)
+  // How much of the screen the sheet covers on a phone, so the map can keep the picked
+  // city in the strip above it instead of centring it behind the sheet.
+  const [sheetInset, setSheetInset] = useState(0)
+  // Phone: the map only sits behind the sheet on the steps where it earns the space.
+  const mapOnPhone = step === 1
+  const formRef = useRef<HTMLFormElement>(null)
   const [cityKey, setCityKey] = useState(() => {
     const live = destinations.filter((dest) => !dest.comingSoon)
     const wanted = prefill.city?.toLowerCase()
@@ -379,7 +389,7 @@ export function TripWizard({
 
   // The step tabs: above the card on a desktop, the top row of the sheet on a phone.
   const stepTabs = (className?: string) => (
-    <ol className={cn('flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5', className)}>
+    <ol className={cn('flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5 max-sm:gap-0.5 max-sm:p-1', className)}>
           {STEPS.map(({ title, Icon }, index) => {
             const number = (index + 1) as Step
             const active = step === number
@@ -392,17 +402,17 @@ export function TripWizard({
                   aria-current={active ? 'step' : undefined}
                   aria-label={st(title)}
                   className={cn(
-                    'flex w-full items-center justify-center gap-2.5 rounded-[18px] px-1.5 py-2.5 transition-all sm:px-3',
+                    'flex w-full items-center justify-center gap-2.5 rounded-[18px] px-1.5 py-2.5 transition-all max-sm:gap-1 max-sm:py-1.5 sm:px-3',
                     active ? 'bg-white shadow-[0_12px_24px_-16px_rgba(180,85,45,0.8)]' : 'hover:bg-white/50',
                   )}
                 >
                   <span
                     className={cn(
-                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors',
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors max-sm:h-7 max-sm:w-7',
                       active || done ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white' : 'bg-white text-[#6b7280]',
                     )}
                   >
-                    {done ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4" aria-hidden="true" />}
+                    {done ? <Check className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />}
                   </span>
                   <span className={cn('hidden text-[13px] font-bold leading-tight', active ? 'sm:block' : 'lg:block', active || done ? 'text-[#1e2139]' : 'text-[#6b7280]')}>
                     {st(title)}
@@ -414,26 +424,57 @@ export function TripWizard({
     </ol>
   )
 
+  useEffect(() => {
+    const form = formRef.current
+    if (!form) return
+    const measure = () => {
+      const phone = window.matchMedia('(max-width: 639px)').matches
+      setSheetInset(phone ? Math.round(form.getBoundingClientRect().height) : 0)
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(form)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
+
+  /** Phone: when the keyboard opens over a field, bring that field back into the sheet. */
+  function keepFocusInView(event: FocusEvent<HTMLFormElement>) {
+    const field = event.target
+    if (!(field instanceof HTMLElement) || !field.matches('input, textarea, select')) return
+    window.setTimeout(() => field.scrollIntoView({ block: 'center', behavior: 'smooth' }), 260)
+  }
+
   return (
-    <section id="start-planner" className="relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:mt-0 max-sm:h-[100dvh] max-sm:p-0 sm:px-6 lg:px-8">
+    <section id="start-planner" className="vv-panel relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:mt-0 max-sm:h-[100dvh] max-sm:p-0 sm:px-6 lg:px-8">
       <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4">
         {/* Progress tabs (desktop; on a phone they sit inside the sheet) */}
         {stepTabs('max-sm:hidden')}
 
         <div className="mt-3 grid gap-3 max-sm:contents lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
           <form
+              ref={formRef}
               onSubmit={submit}
+              onFocus={keepFocusInView}
               noValidate
-              className="flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:max-h-[calc(100%-5.5rem)] max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-2 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]"
+              className={cn(
+                'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
+                // With the map behind it the sheet stops short of the top; on the steps
+                // that do not need the map it takes the whole screen.
+                mapOnPhone ? 'max-sm:max-h-[calc(100%-4.5rem)]' : 'max-sm:max-h-full',
+              )}
             >
             {/* Phone sheet: grab handle, then the step tabs, then the step itself. */}
             <div aria-hidden="true" className="mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden" />
             {stepTabs('shrink-0 sm:hidden')}
-            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain sm:px-3">
+            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-3 max-sm:pt-1.5 sm:px-3">
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
-                  <div className="mt-4">
+                  <div className="mt-4 max-sm:mt-2.5">
                     <CityPicker
                       label={st('Arrival city')}
                       options={arrivals.map((row) => ({ key: row.name, name: row.name, comingSoon: !row.open }))}
@@ -446,13 +487,13 @@ export function TripWizard({
                     />
                   </div>
                   {arrival && (
-                    <div role="radiogroup" aria-label={st('Arrival airport')} className="mt-5">
+                    <div role="radiogroup" aria-label={st('Arrival airport')} className="mt-5 max-sm:mt-3">
                       <p className={FIELD_LABEL}>{st('Arrival airport')}</p>
-                      <div className="grid gap-2">
+                      <div className="grid gap-2 max-sm:gap-1.5">
                         {arrival.airports.map((a) => (
-                          <Choice key={a.code} on={a.code === airport?.code} onClick={() => setAirportCode(a.code)} className="flex items-center gap-3 px-3 py-2.5 text-start">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white">
-                              <Plane className="h-5 w-5" aria-hidden="true" />
+                          <Choice key={a.code} on={a.code === airport?.code} onClick={() => setAirportCode(a.code)} className="flex items-center gap-3 px-3 py-2.5 text-start max-sm:gap-2.5 max-sm:px-2.5 max-sm:py-1.5">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white max-sm:h-8 max-sm:w-8">
+                              <Plane className="h-5 w-5 max-sm:h-4 max-sm:w-4" aria-hidden="true" />
                             </span>
                             <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{a.name}</span>
                             <span className="rounded-lg bg-white px-2 py-1 text-[12px] font-extrabold tracking-wide text-[#c2410c]">{a.code}</span>
@@ -564,7 +605,7 @@ export function TripWizard({
               {step === 3 && (
                 <>
                   <StepTitle>{st('When, how many, how much?')}</StepTitle>
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <div className="mt-4 grid gap-4 max-sm:mt-2.5 max-sm:gap-3 sm:grid-cols-2">
                     <div className="sm:col-span-2">
                       <label className={FIELD_LABEL} htmlFor="tw-date">{st('Start date')}</label>
                       <TripCalendar
@@ -667,7 +708,7 @@ export function TripWizard({
               {step === 4 && (
                 <>
                   <StepTitle>{st('Where will you sleep?')}</StepTitle>
-                  <div role="radiogroup" aria-label={st('Your stay')} className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div role="radiogroup" aria-label={st('Your stay')} className="mt-4 grid gap-3 max-sm:mt-2.5 max-sm:gap-2.5 sm:grid-cols-2">
                     {(['recommend', 'booked'] as const).map((mode) => {
                       const Icon = mode === 'recommend' ? Sparkles : CheckCircle2
                       return (
@@ -702,7 +743,7 @@ export function TripWizard({
                         ))}
                       </div>
                       {services !== null && (
-                        <ul className="mt-4 grid gap-2">
+                        <ul className="mt-4 grid gap-2 max-sm:mt-2.5 max-sm:gap-1.5">
                           {stays.length === 0 && <li className="rounded-2xl bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
                           {stays.slice(0, 3).map((s) => (
                             <li key={s.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#fdf6f1] px-4 py-3">
@@ -724,7 +765,7 @@ export function TripWizard({
                 <>
                   <StepTitle>{st('What do you love?')}</StepTitle>
                   <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('Choose one or more. We pick the activities and fill every day for you.')}</p>
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <div className="mt-4 grid grid-cols-2 gap-2.5 max-sm:mt-2.5 max-sm:gap-2">
                     {INTERESTS.map((interest) => {
                       const { label, hint, Icon } = INTEREST_INFO[interest]
                       const on = interests.includes(interest)
@@ -753,7 +794,7 @@ export function TripWizard({
                       )
                     })}
                   </div>
-                  <p className={cn(FIELD_LABEL, 'mt-5')}>{st('Pace')}</p>
+                  <p className={cn(FIELD_LABEL, 'mt-5 max-sm:mt-4')}>{st('Pace')}</p>
                   <div role="radiogroup" aria-label={st('Pace')} className="grid grid-cols-3 gap-2">
                     {PACES.map((value) => (
                       <Choice key={value} on={pace === value} onClick={() => setPace(value)} className="px-2 py-3 text-center">
@@ -796,7 +837,7 @@ export function TripWizard({
                       <input id="tw-email" type="email" autoComplete="email" dir="ltr" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} className={cn(FIELD_INPUT, 'ps-11 rtl:text-right')} />
                     </Field>}
                   </div>
-                  <dl className="mt-4 grid gap-x-4 gap-y-2.5 rounded-2xl bg-[#fdf6f1] p-4 text-[13px] sm:grid-cols-2">
+                  <dl className="mt-4 grid gap-x-4 gap-y-2.5 rounded-2xl bg-[#fdf6f1] p-4 text-[13px] max-sm:mt-2.5 max-sm:gap-y-2 max-sm:p-3 sm:grid-cols-2">
                     <Fact label={st('Arrival')}>{airport ? `${airport.name} · ${airport.code}` : '–'}</Fact>
                     <Fact label={st('Cities')}>{city.name}</Fact>
                     <Fact label={st('Dates')}>{validDate ? `${longDate(startDate)}, ${arrivalClock} → ${longDate(addDaysIso(startDate, nights))}` : '–'}</Fact>
@@ -817,21 +858,21 @@ export function TripWizard({
               )}
 
               {/* On a phone the city card lives in the sheet, since the map is behind it. */}
-              <MapCityCard city={mapCity} onDetails={() => setDetailsOpen(true)} className="mt-3 sm:hidden" />
+              <MapCityCard city={mapCity} onDetails={() => setDetailsOpen(true)} className="mt-3 max-sm:mt-2.5 sm:hidden" />
             </div>
 
-            <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 sm:px-4">
+            <div className="flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4">
               <p className="min-w-0 text-[12px] leading-tight text-[#6b7280]" aria-live="polite">
                 {estimate > 0 && (
                   <>
                     {st('Estimated total')}
-                    <strong className="block text-[17px] font-extrabold text-[#1e2139]">{overBudget ? money(budgetValue * 100) : money(estimate)}</strong>
+                    <strong className="block text-[17px] font-extrabold text-[#1e2139] max-sm:text-[15px]">{overBudget ? money(budgetValue * 100) : money(estimate)}</strong>
                     {overBudget && <span className="text-[11px]">{st('Adapted to your budget')}</span>}
                   </>
                 )}
               </p>
               <div className="flex shrink-0 items-center gap-2">
-                {step > 1 && (
+                {step > 1 ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -839,12 +880,14 @@ export function TripWizard({
                       setStep((step - 1) as Step)
                     }}
                     aria-label={st('Back')}
-                    className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c]"
+                    className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c] max-sm:h-10 max-sm:w-10"
                   >
                     <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   </button>
+                ) : (
+                  <span aria-hidden="true" className="inline-block h-12 w-12 max-sm:h-10 max-sm:w-10" />
                 )}
-                <button type="submit" disabled={busy} className={PRIMARY_BUTTON}>
+                <button type="submit" disabled={busy} className={cn(PRIMARY_BUTTON, 'max-sm:h-11 max-sm:px-5')}>
                   {busy ? st('Building your plan…') : step === LAST_STEP ? st('Create my plan') : st('Continue')}
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />}
                 </button>
@@ -853,8 +896,8 @@ export function TripWizard({
           </form>
 
           {/* Map */}
-          <div className="relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]">
-            <CityMap destinations={destinations} activeKey={mapCity.key} onSelect={selectOnMap} airport={airport ?? null} points={mapPoints} />
+          <div className={cn('relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]', !mapOnPhone && 'max-sm:hidden')}>
+            <CityMap destinations={destinations} activeKey={mapCity.key} onSelect={selectOnMap} airport={airport ?? null} points={mapPoints} bottomInset={sheetInset} />
             <MapCityCard
               city={mapCity}
               onDetails={() => setDetailsOpen(true)}
@@ -889,17 +932,17 @@ export function TripWizard({
 function MapCityCard({ city, onDetails, className }: { city: Destination; onDetails: () => void; className?: string }) {
   const st = useSt()
   return (
-    <div className={cn('flex items-center gap-3 rounded-[20px] bg-white/90 p-2.5 shadow-[0_20px_38px_-20px_rgba(30,33,57,0.6)] backdrop-blur', className)}>
-      <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl">
+    <div className={cn('flex items-center gap-3 rounded-[20px] bg-white/90 p-2.5 shadow-[0_20px_38px_-20px_rgba(30,33,57,0.6)] backdrop-blur max-sm:gap-2.5 max-sm:p-2', className)}>
+      <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-xl max-sm:h-10 max-sm:w-10">
         <Image src={city.image} alt="" fill sizes="48px" className="object-cover" style={{ objectPosition: city.focus }} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-bold leading-tight">{city.name}</p>
+        <p className="truncate text-[14px] font-bold leading-tight max-sm:text-[13px]">{city.name}</p>
         <p className="flex items-center gap-1 truncate text-[11.5px] text-[#6b7280]">
           <span className="truncate">{city.tagline}</span>
         </p>
       </div>
-      <button type="button" onClick={onDetails} className="h-9 shrink-0 rounded-full border border-[#f97316] px-3 text-[11px] font-bold text-[#ea580c] transition-colors hover:bg-[#fff4ec]">
+      <button type="button" onClick={onDetails} className="h-9 shrink-0 rounded-full border border-[#f97316] px-3 text-[11px] font-bold text-[#ea580c] transition-colors hover:bg-[#fff4ec] max-sm:h-8 max-sm:px-2.5 max-sm:text-[10.5px]">
         {st('View details')}
       </button>
     </div>
@@ -907,7 +950,7 @@ function MapCityCard({ city, onDetails, className }: { city: Destination; onDeta
 }
 
 function StepTitle({ children }: { children: ReactNode }) {
-  return <h2 className="font-serif text-[23px] font-bold leading-tight sm:text-[26px]">{children}</h2>
+  return <h2 className="font-serif text-[23px] font-bold leading-tight max-sm:text-[19px] sm:text-[26px]">{children}</h2>
 }
 
 /** One option of a single-choice group. */

@@ -216,9 +216,9 @@ export function categoryLabelFor(slug: string, categories: CategoryRow[] = []): 
   return slug.charAt(0).toUpperCase() + slug.slice(1)
 }
 
-export const FIELD_LABEL = 'mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#6b7280]'
+export const FIELD_LABEL = 'mb-1.5 block text-[11px] font-bold uppercase tracking-[0.12em] text-[#6b7280] max-sm:mb-1 max-sm:text-[10px]'
 export const FIELD_INPUT =
-  'h-12 w-full rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-4 text-sm font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#b3b7c4] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10'
+  'h-12 w-full rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-4 text-sm font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#b3b7c4] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10 max-sm:h-11'
 
 export const PRIMARY_BUTTON =
   'group inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-7 text-sm font-bold text-white shadow-[0_16px_30px_-12px_rgba(234,88,12,0.9)] transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70'

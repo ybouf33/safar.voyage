@@ -2298,3 +2298,20 @@ html.lang-switching::view-transition-new(root) {
   --p-shadow: 0 2px 6px 0 var(--admin-shadow);
   --p-shadow-pop: 0 1rem 2.5rem -0.5rem rgb(var(--r-shade) / 0.45);
 }
+
+/* ---------- Phone: follow the visible area, not the layout viewport ----------
+   The on-screen keyboard does not shrink the page on a phone, it is drawn over the
+   bottom of it, so a panel anchored to the bottom of the page ends up behind the keys.
+   `.vv-panel` pins a panel to the part of the screen that is really visible; the two
+   variables are written by use-visual-viewport. Without them it behaves like inset-0. */
+@media (max-width: 639px) {
+  /* Doubled so it wins over the max-sm utilities Tailwind emits after this file. */
+  .vv-panel.vv-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vv-top, 0px);
+    bottom: auto;
+    height: var(--vv-height, 100dvh);
+  }
+}

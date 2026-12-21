@@ -6,6 +6,7 @@ import { Check, ChevronDown, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useSt } from './start-i18n'
 import { FIELD_LABEL, PinGlyph } from './start-trip-page'
+import { useVisualViewport } from './use-visual-viewport'
 
 /**
  * The arrival-city chooser: one control on every screen size.
@@ -57,6 +58,8 @@ export function CityPicker({
   const [listMax, setListMax] = useState(288)
   // A phone gets the sheet instead of the panel under the field.
   const [narrow, setNarrow] = useState(false)
+  // Phone: the sheet has to sit above the on-screen keyboard while the list is filtered.
+  useVisualViewport()
 
   const rootRef = useRef<HTMLDivElement>(null)
   // The sheet is portalled to the body, so it is outside rootRef: it needs its own handle
@@ -262,7 +265,7 @@ export function CityPicker({
       role="listbox"
       aria-multiselectable={multiple || undefined}
       aria-labelledby={labelId}
-      className="mt-2 min-h-0 touch-pan-y overflow-y-auto overscroll-contain"
+      className="mt-2 min-h-0 flex-auto touch-pan-y overflow-y-auto overscroll-contain"
       style={style}
     >
       {filtered.map((option, index) => {
@@ -350,7 +353,7 @@ export function CityPicker({
             openPanel()
           }
         }}
-        className="flex h-12 w-full items-center gap-2.5 rounded-xl border border-[#f97316] bg-[#fff6ef] px-3.5 text-start text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-[#f97316]/20"
+        className="flex h-12 w-full items-center gap-2.5 rounded-xl border border-[#f97316] bg-[#fff6ef] px-3.5 text-start text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-[#f97316]/20 max-sm:h-11 max-sm:px-3"
       >
         <PinGlyph className="h-5 w-5 shrink-0 text-[#f97316]" />
         <span
@@ -402,14 +405,14 @@ export function CityPicker({
       {/* On a phone the list rises as a sheet, the way the city details already do, over a
           dimmed backdrop; the search field and the rows are the same as in the panel. */}
       {open && narrow && typeof document !== 'undefined' && createPortal(
-        <div className="fixed inset-0 z-[70] flex items-end justify-center bg-[#1e2139]/50 p-3 backdrop-blur-sm" onClick={() => closePanel()}>
+        <div className="vv-panel fixed inset-0 z-[70] flex items-end justify-center bg-[#1e2139]/50 p-3 backdrop-blur-sm" onClick={() => closePanel()}>
           <div
             ref={sheetRef}
             role="dialog"
             aria-modal="true"
             aria-label={label}
             onClick={(event) => event.stopPropagation()}
-            className="tw-step flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-white p-2 shadow-[0_24px_50px_-24px_rgba(30,33,57,0.45)]"
+            className="tw-step flex max-h-[85%] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-white p-2 shadow-[0_24px_50px_-24px_rgba(30,33,57,0.45)]"
           >
             <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5">
               <span className={cn(FIELD_LABEL, 'mb-0')}>{label}</span>
@@ -423,7 +426,7 @@ export function CityPicker({
               </button>
             </div>
             {searchField}
-            {renderList({ maxHeight: '52vh', WebkitOverflowScrolling: 'touch' })}
+            {renderList({ WebkitOverflowScrolling: 'touch' })}
             <div className="h-[env(safe-area-inset-bottom)]" aria-hidden="true" />
           </div>
         </div>,
