@@ -152,6 +152,9 @@ export function TripWizard({
   const [sheetIn, setSheetIn] = useState(true)
   // Whether this device wants the entrance at all, and whether we are on a phone.
   const [sheetMotion, setSheetMotion] = useState(false)
+  // Whether the phone's step indicators are in, so the cities step can bring them in late.
+  const [railIn, setRailIn] = useState(true)
+  const railMotion = sheetMotion
   const formRef = useRef<HTMLFormElement>(null)
   const cityRowRef = useRef<HTMLDivElement>(null)
   const [cityKey, setCityKey] = useState(() => {
@@ -597,10 +600,22 @@ export function TripWizard({
       return
     }
     setSheetIn(false)
-    // A short beat so the map is seen before the sheet covers it.
-    const timer = window.setTimeout(() => setSheetIn(true), 90)
+    // A short beat so the map is seen before the sheet covers it. The cities step holds
+    // that beat longer: the map lands first, then the indicators fade in, then the sheet.
+    const timer = window.setTimeout(() => setSheetIn(true), step === 2 ? 360 : 90)
     return () => window.clearTimeout(timer)
   }, [step])
+
+  // The step indicators follow the map on the cities step instead of arriving with it.
+  useEffect(() => {
+    if (!railMotion || step !== 2) {
+      setRailIn(true)
+      return
+    }
+    setRailIn(false)
+    const timer = window.setTimeout(() => setRailIn(true), 260)
+    return () => window.clearTimeout(timer)
+  }, [step, railMotion])
 
   useEffect(() => {
     const viewport = window.visualViewport
@@ -653,7 +668,7 @@ export function TripWizard({
       {/* Phone: the step indicators ride at the top of the screen over the map, small,
           leaving the sheet to hold nothing but the step. */}
       <div className="pointer-events-none absolute inset-x-3 top-2 z-30 sm:hidden">
-        <div className="pointer-events-auto py-1.5">
+        <div className={cn('pointer-events-auto py-1.5 transition-opacity duration-300', !railIn && 'opacity-0')}>
           {stepRail()}
         </div>
       </div>
@@ -894,7 +909,7 @@ export function TripWizard({
                           data-city-selected={on ? 'true' : undefined}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[118px] max-sm:w-[132px] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-[22px]',
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[104px] max-sm:w-[132px] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-[22px]',
                             on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
