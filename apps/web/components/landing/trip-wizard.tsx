@@ -139,6 +139,9 @@ export function TripWizard({
   // How much of the screen the sheet covers on a phone, so the map can keep the picked
   // city in the strip above it instead of centring it behind the sheet.
   const [sheetInset, setSheetInset] = useState(0)
+  // A phone draws the keyboard over the page, so the sheet has to step aside while it is
+  // up: the search and its results take the visible area, and the sheet comes back after.
+  const [keyboardOpen, setKeyboardOpen] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
   const [cityKey, setCityKey] = useState(() => {
     const live = destinations.filter((dest) => !dest.comingSoon)
@@ -511,11 +514,33 @@ export function TripWizard({
   )
 
   useEffect(() => {
+    const viewport = window.visualViewport
+    const read = () => {
+      const visible = viewport ? viewport.height : window.innerHeight
+      // A phone keyboard takes at least this much; smaller changes are browser chrome.
+      setKeyboardOpen(window.matchMedia('(max-width: 639px)').matches && visible < window.innerHeight - 140)
+    }
+    read()
+    viewport?.addEventListener('resize', read)
+    viewport?.addEventListener('scroll', read)
+    window.addEventListener('resize', read)
+    return () => {
+      viewport?.removeEventListener('resize', read)
+      viewport?.removeEventListener('scroll', read)
+      window.removeEventListener('resize', read)
+    }
+  }, [])
+
+  useEffect(() => {
     const form = formRef.current
     if (!form) return
     const measure = () => {
       const phone = window.matchMedia('(max-width: 639px)').matches
-      setSheetInset(phone ? Math.round(form.getBoundingClientRect().height) : 0)
+      const height = Math.round(form.getBoundingClientRect().height)
+      // While the sheet is hidden its height is 0; keep the last real one so it returns
+      // to the same place instead of jumping.
+      if (phone && height > 0) setSheetInset(height)
+      else if (!phone) setSheetInset(0)
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -547,8 +572,13 @@ export function TripWizard({
       {/* Phone: the search lives over the map, in its own panel under the indicators,
           so the sheet keeps only what the step needs. */}
       {(step === 2 || (step === 4 && stayMode === 'booked')) && (
-        <div className="pointer-events-none absolute inset-x-2 z-30 sm:hidden" style={{ bottom: sheetInset + 8 }}>
-          <div className="pointer-events-auto max-h-[calc(100dvh-12rem)] overflow-y-auto rounded-[20px] bg-white/95 p-2 shadow-[0_18px_34px_-22px_rgba(30,33,57,0.65)] backdrop-blur">
+        <div className="pointer-events-none absolute inset-x-2 z-30 sm:hidden" style={{ bottom: keyboardOpen ? 8 : sheetInset + 8 }}>
+          <div
+            className={cn(
+              'pointer-events-auto overflow-y-auto rounded-[20px] bg-white/95 p-2 shadow-[0_18px_34px_-22px_rgba(30,33,57,0.65)] backdrop-blur',
+              keyboardOpen ? 'max-h-[calc(100dvh-6rem)]' : 'max-h-[calc(100dvh-12rem)]',
+            )}
+          >
             {step === 2 ? (
               <div className="flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 focus-within:border-[#f97316]">
                 <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
@@ -634,6 +664,8 @@ export function TripWizard({
               noValidate
               className={cn(
                 'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
+                // Keyboard up on a search step: the sheet steps aside completely.
+                keyboardOpen && (step === 2 || (step === 4 && stayMode === 'booked')) && 'max-sm:hidden',
                 // With the map behind it the sheet stops short of the top; on the steps
                 // that do not need the map it takes the whole screen.
                 // The indicators are pinned above the sheet on a phone, so the sheet
