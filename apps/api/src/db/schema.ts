@@ -4,6 +4,7 @@ import {
   boolean,
   date,
   double,
+  index,
   decimal,
   int,
   json,
@@ -217,6 +218,18 @@ export const passwordResets = mysqlTable('password_resets', {
   usedAt: timestamp('used_at'),
 })
 
+// One-time codes sent by WhatsApp to prove a phone number at sign-up. Stored hashed, short-lived.
+export const phoneVerifications = mysqlTable('phone_verifications', {
+  id: id(),
+  phone: varchar('phone', { length: 20 }).notNull(),
+  codeHash: varchar('code_hash', { length: 64 }).notNull(),
+  ip: varchar('ip', { length: 64 }),
+  attempts: int('attempts').notNull().default(0),
+  expiresAt: timestamp('expires_at').notNull(),
+  usedAt: timestamp('used_at'),
+  createdAt: timestamp('created_at').notNull().defaultNow(),
+})
+
 // Partner and admin accounts are created by invite only. Single-use token, stored hashed.
 export const invites = mysqlTable('invites', {
   id: id(),
@@ -335,6 +348,30 @@ export const whatsappMessages = mysqlTable('whatsapp_messages', {
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
+// Outgoing WhatsApp messages waiting their turn. One worker sends them oldest first,
+// one at a time with a pause between each, so many trips at once never burst.
+export const whatsappOutbox = mysqlTable(
+  'whatsapp_outbox',
+  {
+    id: id(),
+    toNumber: varchar('to_number', { length: 40 }).notNull(),
+    message: text('message').notNull(),
+    kind: mysqlEnum('kind', ['test', 'partner', 'client']).default('partner').notNull(),
+    // 'confirm' sends the text with a Confirm / Decline poll under it.
+    mode: mysqlEnum('mode', ['text', 'confirm']).default('text').notNull(),
+    planId: varchar('plan_id', { length: 36 }),
+    partnerId: varchar('partner_id', { length: 36 }),
+    status: mysqlEnum('status', ['pending', 'sending', 'sent', 'failed']).default('pending').notNull(),
+    attempts: int('attempts').default(0).notNull(),
+    notBefore: timestamp('not_before').defaultNow().notNull(),
+    externalId: varchar('external_id', { length: 160 }),
+    error: text('error'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+    sentAt: timestamp('sent_at'),
+  },
+  (table) => [index('whatsapp_outbox_queue_idx').on(table.status, table.notBefore, table.createdAt)],
+)
+
 // Confirm / decline prompts sent over WhatsApp. The recipient answers in the chat
 // (1 / yes to confirm, 2 / no to decline) and the inbound listener records it.
 export const whatsappConfirmations = mysqlTable('whatsapp_confirmations', {
@@ -345,6 +382,9 @@ export const whatsappConfirmations = mysqlTable('whatsapp_confirmations', {
   // that arrives without a phone number can still be matched.
   toLid: varchar('to_lid', { length: 80 }),
   question: text('question').notNull(),
+  // Set for a partner's booking request: the answer accepts or declines their lines of this trip.
+  planId: varchar('plan_id', { length: 36 }),
+  partnerId: varchar('partner_id', { length: 36 }),
   status: mysqlEnum('status', ['pending', 'confirmed', 'declined', 'expired']).default('pending').notNull(),
   externalId: varchar('external_id', { length: 160 }),
   replyText: text('reply_text'),

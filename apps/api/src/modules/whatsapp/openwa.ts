@@ -13,6 +13,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys'
 import { db } from '../../db/index.js'
 import {
+  planItems,
   whatsappConfirmations,
   whatsappMessages,
   whatsappSessions,
@@ -556,6 +557,28 @@ async function handleInbound(msg: WAMessage) {
 
 type MessageKind = 'test' | 'partner' | 'client'
 
+// Every outgoing message waits its turn: one at a time, with 8 to 10 seconds between two
+// sends, so a burst of automatic messages never looks like spam to WhatsApp.
+const SEND_GAP_MIN_MS = 8_000
+const SEND_GAP_MAX_MS = 10_000
+let sendQueue: Promise<unknown> = Promise.resolve()
+let lastSendAt = 0
+
+function spaced<T>(send: () => Promise<T>): Promise<T> {
+  const turn = sendQueue.then(async () => {
+    const gap = SEND_GAP_MIN_MS + Math.random() * (SEND_GAP_MAX_MS - SEND_GAP_MIN_MS)
+    const wait = lastSendAt + gap - Date.now()
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+    try {
+      return await send()
+    } finally {
+      lastSendAt = Date.now()
+    }
+  })
+  sendQueue = turn.catch(() => undefined)
+  return turn
+}
+
 async function sendText(toNumber: string, message: string, kind: MessageKind) {
   const jid = toJid(toNumber)
   const cleanNumber = `+${digitsOnly(toNumber)}`
@@ -569,7 +592,8 @@ async function sendText(toNumber: string, message: string, kind: MessageKind) {
   }
 
   try {
-    const sent = await activeSocket.sendMessage(jid, { text: message })
+    const socket = activeSocket
+    const sent = await spaced(() => socket.sendMessage(jid, { text: message }))
     const stored = await insertMessage({
       direction: 'outbound',
       toNumber: cleanNumber,
@@ -669,7 +693,7 @@ function loadPoll(id: string): StoredPoll | undefined {
 const optionHash = (name: string) => createHash('sha256').update(Buffer.from(name)).digest('hex')
 
 /** Sends the question as a poll; long questions go first as text, then a short poll. */
-async function sendConfirmationPoll(toNumber: string, question: string) {
+async function sendConfirmationPoll(toNumber: string, question: string, pollName = 'Do you confirm?') {
   const jid = toJid(toNumber)
   const cleanNumber = `+${digitsOnly(toNumber)}`
   const promptText = `${question.trim()}\n\n${POLL_CONFIRM} / ${POLL_DECLINE}`
@@ -684,10 +708,11 @@ async function sendConfirmationPoll(toNumber: string, question: string) {
 
   try {
     const short = question.trim().length <= POLL_NAME_MAX
-    if (!short) await activeSocket.sendMessage(jid, { text: question.trim() })
-    const sent = await activeSocket.sendMessage(jid, {
-      poll: { name: short ? question.trim() : 'Do you confirm?', values: [POLL_CONFIRM, POLL_DECLINE], selectableCount: 1 },
-    })
+    const socket = activeSocket
+    if (!short) await spaced(() => socket.sendMessage(jid, { text: question.trim() }))
+    const sent = await spaced(() => socket.sendMessage(jid, {
+      poll: { name: short ? question.trim() : pollName, values: [POLL_CONFIRM, POLL_DECLINE], selectableCount: 1 },
+    }))
     const pollId = sent?.key?.id ?? null
     if (pollId && sent?.message) savePoll(pollId, sent.message)
     const stored = await insertMessage({
@@ -738,8 +763,14 @@ async function handlePollVote(pollId: string, updates: PollUpdate[]) {
   await applyConfirmationAnswer(match, answer, answer === 'confirmed' ? POLL_CONFIRM : POLL_DECLINE, voterName)
 }
 
-export async function sendWhatsappConfirmation(input: { toNumber: string; question: string }) {
-  const { stored, jid, sentJid } = await sendConfirmationPoll(input.toNumber, input.question)
+export async function sendWhatsappConfirmation(input: {
+  toNumber: string
+  question: string
+  pollName?: string
+  planId?: string | null
+  partnerId?: string | null
+}) {
+  const { stored, jid, sentJid } = await sendConfirmationPoll(input.toNumber, input.question, input.pollName)
 
   let toLid: string | null = sentJid && sentJid.endsWith('@lid') ? sentJid : null
   if (!toLid) {
@@ -758,6 +789,8 @@ export async function sendWhatsappConfirmation(input: { toNumber: string; questi
     toNumber: stored.toNumber,
     toLid,
     question: input.question.trim(),
+    planId: input.planId ?? null,
+    partnerId: input.partnerId ?? null,
     status: 'pending',
     externalId: stored.externalId,
   })
@@ -822,7 +855,33 @@ async function applyConfirmationAnswer(
   const rows = await db.select().from(whatsappConfirmations).where(eq(whatsappConfirmations.id, match.id)).limit(1)
   emitRealtime({ type: 'confirmation', confirmation: serializeConfirmation(rows[0]!) })
 
+  // A partner's booking request: the answer accepts or declines their open lines of the trip.
+  if (match.planId && match.partnerId) {
+    const done = await applyPartnerBookingAnswer(match.planId, match.partnerId, answer).catch(() => 0)
+    const ack =
+      answer === 'confirmed'
+        ? `✅ Réservation confirmée — merci ! ${done ? `(${done} prestation${done > 1 ? 's' : ''})` : ''}`.trim()
+        : '❌ Réservation refusée — merci, nous proposons une autre option au voyageur.'
+    await sendText(match.toNumber, ack, 'partner').catch(() => undefined)
+    return
+  }
+
   // Close the loop in the chat so the person knows the answer was received.
   const ack = answer === 'confirmed' ? '✅ Confirmed — thank you!' : '❌ Declined — thank you, we have noted your answer.'
   await sendText(match.toNumber, ack, 'test').catch(() => undefined)
+}
+
+/** Accepts (at the proposed price) or declines every line of this trip still waiting on this partner. */
+async function applyPartnerBookingAnswer(planId: string, partnerId: string, answer: 'confirmed' | 'declined'): Promise<number> {
+  // Loaded on use: the planner itself queues WhatsApp messages, so a static import would be circular.
+  const { acceptItem, declineItem } = await import('../plans/planner.js')
+  const open = await db
+    .select()
+    .from(planItems)
+    .where(and(eq(planItems.planId, planId), eq(planItems.partnerId, partnerId), eq(planItems.status, 'sent')))
+  for (const item of open) {
+    if (answer === 'confirmed') await acceptItem(item.id, item.proposedTotalCents, 'Confirmed by the partner on WhatsApp')
+    else await declineItem(item.id, 'Declined by the partner on WhatsApp')
+  }
+  return open.length
 }

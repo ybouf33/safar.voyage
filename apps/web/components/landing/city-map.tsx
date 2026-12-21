@@ -53,7 +53,24 @@ export function CityMap({
   controlsInset,
   controlsHidden = false,
   onPointClick,
+  onReady,
+  overview = false,
+  noSelection = false,
+  airports,
+  onAirportSelect,
+  hideCities = false,
 }: {
+  /** Every airport as a plane pin (arrival step); the `airport` prop is the chosen one. */
+  airports?: Airport[]
+  onAirportSelect?: (code: string) => void
+  /** Hide the city photo pins, e.g. while the traveller picks an airport. */
+  hideCities?: boolean
+  /** Show the whole of Morocco with every city pulsing, instead of zooming on one. */
+  overview?: boolean
+  /** No city is chosen yet: no pin is highlighted. */
+  noSelection?: boolean
+  /** Called once the map has drawn (or failed), so the page can stage what comes after it. */
+  onReady?: () => void
   destinations: Destination[]
   activeKey: string
   onSelect: (key: string) => void
@@ -82,8 +99,14 @@ export function CityMap({
 
   const active = destinations.find((d) => d.key === activeKey) ?? destinations[0]
 
+  const onReadyRef = useRef(onReady)
+  onReadyRef.current = onReady
+  useEffect(() => {
+    if (ready || failed) onReadyRef.current?.()
+  }, [ready, failed])
+
   const routeRef = useRef<() => void>(() => undefined)
-  routeRef.current = () => mapRef.current && drawRoute(mapRef.current, airport, active)
+  routeRef.current = () => mapRef.current && drawRoute(mapRef.current, null, active)
 
   // Create the map once, with the provider that answers.
   useEffect(() => {
@@ -174,24 +197,40 @@ export function CityMap({
     })
   }, [destinations, mapReady])
 
-  // Plane pin for the chosen arrival airport.
-  const airportMarkerRef = useRef<Marker | null>(null)
+  // Plane pins: every airport on the arrival step (or just the chosen one), each one
+  // selectable; the chosen one grows into a label with its name.
+  const airportMarkersRef = useRef<Marker[]>([])
+  const onAirportSelectRef = useRef(onAirportSelect)
+  onAirportSelectRef.current = onAirportSelect
   useEffect(() => {
     const map = mapRef.current
-    airportMarkerRef.current?.remove()
-    airportMarkerRef.current = null
-    if (!map || !airport) return
-    const el = document.createElement('div')
-    el.className = 'cm-airport'
-    el.innerHTML = '<span class="cm-airport__icon">✈</span><span class="cm-airport__code"></span>'
-    el.querySelector('.cm-airport__code')!.textContent = airport.code
-    el.title = airport.name
-    airportMarkerRef.current = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([airport.lon, airport.lat]).addTo(map)
+    airportMarkersRef.current.forEach((marker) => marker.remove())
+    airportMarkersRef.current = []
+    if (!map) return
+    const list = airports ?? (airport ? [airport] : [])
+    airportMarkersRef.current = list.map((item) => {
+      const el = document.createElement('button')
+      el.type = 'button'
+      const chosen = item.code === airport?.code
+      el.className = chosen ? 'cm-airport is-active' : 'cm-airport'
+      el.innerHTML =
+        '<span class="cm-airport__ring"></span><span class="cm-airport__icon"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></span><span class="cm-airport__code"></span><span class="cm-airport__name"></span>'
+      el.querySelector('.cm-airport__code')!.textContent = item.code
+      el.querySelector('.cm-airport__name')!.textContent = item.city
+      el.title = item.name
+      el.setAttribute('aria-label', item.name)
+      el.addEventListener('click', (event) => {
+        event.stopPropagation()
+        onAirportSelectRef.current?.(item.code)
+      })
+      if (chosen) el.style.zIndex = '6'
+      return new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([item.lon, item.lat]).addTo(map)
+    })
     return () => {
-      airportMarkerRef.current?.remove()
-      airportMarkerRef.current = null
+      airportMarkersRef.current.forEach((marker) => marker.remove())
+      airportMarkersRef.current = []
     }
-  }, [airport, mapReady])
+  }, [airport, airports, mapReady])
 
   // The canvas has to follow its box: it changes size with the phone sheet, and on a phone
   // the map is hidden entirely on the steps that do not need it.
@@ -252,12 +291,42 @@ export function CityMap({
   useEffect(() => {
     const map = mapRef.current
     if (!map || !active) return
+    const selectedKey = noSelection ? null : active.key
     markersRef.current.forEach((marker, key) => {
       const el = marker.getElement()
-      el.classList.toggle('is-active', key === active.key)
-      el.style.zIndex = key === active.key ? '5' : '1'
+      el.classList.toggle('is-active', key === selectedKey)
+      el.classList.toggle('is-overview', overview)
+      el.style.zIndex = key === selectedKey ? '5' : '1'
+      el.style.display = hideCities ? 'none' : ''
     })
     routeRef.current()
+    if (hideCities && airport) {
+      // Arrival step: centre on the chosen airport.
+      map.fitBounds(
+        [
+          [airport.lon - 0.6, airport.lat - 0.6],
+          [airport.lon + 0.6, airport.lat + 0.6],
+        ],
+        { padding: cameraPadding(), maxZoom: 8.6, pitch: 30, bearing: 0, duration: 1400 },
+      )
+      return
+    }
+    if (overview) {
+      // The whole country: every destination in view above the floating controls.
+      map.fitBounds(
+        [
+          [-13.4, 27.4],
+          [-1.0, 35.95],
+        ],
+        {
+          padding: bottomInset > 0 ? { top: 110, bottom: Math.round(bottomInset) + 70, left: 24, right: 24 } : { top: 60, bottom: 60, left: 40, right: 40 },
+          pitch: 0,
+          bearing: 0,
+          duration: 1400,
+        },
+      )
+      return
+    }
     if (street) {
       map.flyTo({
         center: [active.lon, active.lat],
@@ -282,7 +351,7 @@ export function CityMap({
       bearing: -12,
       duration: 1600,
     })
-  }, [active, airport, street, points, mapReady, bottomInset])
+  }, [active, airport, street, points, mapReady, bottomInset, overview, noSelection, hideCities])
 
   /** Room to leave around the camera: the whole map, or only the strip above the sheet. */
   function cameraPadding() {

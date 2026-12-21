@@ -1,5 +1,6 @@
-import { RegisterForm } from '@/components/auth/forms'
+import { redirect } from 'next/navigation'
 
+/** Traveller sign-up lives on the traveller login page, with its WhatsApp code step. */
 export default function RegisterPage() {
-  return <RegisterForm />
+  redirect('/login/traveller?tab=signup')
 }

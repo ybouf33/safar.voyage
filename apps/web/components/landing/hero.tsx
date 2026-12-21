@@ -34,18 +34,20 @@ const CARD_THEMES = [
 ] as const
 
 /** How long each destination stays open before the slider advances on its own. */
-const AUTO_ADVANCE_MS = 4000
+const AUTO_ADVANCE_MS = 6000
 /** Front card opening into the new full-bleed backdrop (sync with `.hero-opening-box`). */
-const OPEN_MS = 520
+const OPEN_MS = 900
 /** Keep in sync with the counter enter/exit animations in globals.css. */
 const COUNTER_ROLL_MS = 500
 /** How long the outgoing copy stays mounted while the new copy reveals itself. */
-const COPY_SWAP_MS = 660
+const COPY_SWAP_MS = 900
 /** Cap the per-character stagger so very long headlines still finish in time. */
 const MAX_CHAR_STAGGER = 22
 /** Rail glide duration when the next card takes the stage (transform-only FLIP). */
-const RAIL_SLIDE_MS = 500
-const RAIL_EASE = 'cubic-bezier(0.25, 0.85, 0.3, 1)'
+const RAIL_SLIDE_MS = 720
+/** The rail waits for the opening card to be mostly expanded before the others glide over. */
+const RAIL_DELAY_MS = 380
+const RAIL_EASE = 'cubic-bezier(0.65, 0, 0.35, 1)'
 
 type DestinationCard = {
   id: string
@@ -162,6 +164,8 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
   const [counterPrev, setCounterPrev] = useState<number | null>(null)
   const [copyKey, setCopyKey] = useState(0)
   const [prevCopyKey, setPrevCopyKey] = useState<number | null>(null)
+  // Slide whose copy is sliding out, so the outgoing layer keeps its own text.
+  const [prevCopyIndex, setPrevCopyIndex] = useState(0)
   const [railOrder, setRailOrder] = useState<number[]>(() => slides.map((_, i) => i))
   const [opening, setOpening] = useState<HeroOpening | null>(null)
   const heroRef = useRef<HTMLElement>(null)
@@ -176,6 +180,9 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
   const railFlipRef = useRef<Map<number, { left: number; width: number }> | null>(null)
   const railAnimsRef = useRef<Animation[]>([])
   const preloadedRef = useRef<HTMLImageElement[]>([])
+  const backdropImgRefs = useRef<Array<HTMLImageElement | null>>([])
+  // Activation waiting for its backdrop to decode (only the latest one runs).
+  const pendingActivationRef = useRef(0)
 
   const cards = useMemo<DestinationCard[]>(
     () =>
@@ -333,6 +340,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         const previousKey = copyKeyRef.current
         const nextKey = previousKey + 1
         copyKeyRef.current = nextKey
+        setPrevCopyIndex(current)
         if (!reduce) setPrevCopyKey(previousKey)
         setCopyKey(nextKey)
       }
@@ -439,7 +447,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         animations.push(
           element.animate(
             [{ translate: `${delta}px 0px` }, { translate: '0px 0px' }],
-            { duration: RAIL_SLIDE_MS, easing: RAIL_EASE },
+            { duration: RAIL_SLIDE_MS, delay: RAIL_DELAY_MS, easing: RAIL_EASE, fill: 'backwards' },
           ),
         )
       } else {
@@ -452,7 +460,12 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
               { opacity: 0, translate: `${offset}px 0px`, scale: '0.96' },
               { opacity: 1, translate: '0px 0px', scale: '1' },
             ],
-            { duration: RAIL_SLIDE_MS, easing: RAIL_EASE },
+            {
+              duration: RAIL_SLIDE_MS,
+              delay: RAIL_DELAY_MS + 120,
+              easing: RAIL_EASE,
+              fill: 'backwards',
+            },
           ),
         )
       }
@@ -475,7 +488,24 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
       // transition can start right away instead of waiting for a scroll. The
       // slot rect is read straight after, which reflects the new scroll offset.
       if (!isCardInView(index)) scrollToCard(index, 'auto')
-      commitActivation(index)
+
+      // Start the expand only once the new backdrop is decoded, so the opening
+      // card never shows an empty (dark) frame while the photo paints. Capped
+      // so a slow image can't stall the slider.
+      const ticket = (pendingActivationRef.current += 1)
+      const run = () => {
+        if (ticket !== pendingActivationRef.current) return
+        commitActivation(index)
+      }
+      const image = backdropImgRefs.current[index]
+      if (image && typeof image.decode === 'function' && !prefersReducedMotion()) {
+        void Promise.race([
+          image.decode().catch(() => {}),
+          new Promise((resolve) => window.setTimeout(resolve, 180)),
+        ]).then(run)
+      } else {
+        run()
+      }
     },
     [commitActivation, isCardInView, scrollToCard],
   )
@@ -521,11 +551,20 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
   }, [activate, isRtl, total])
 
   const ArrowIcon = isRtl ? ArrowLeft : ArrowRight
-  // Headline and subtitle are stored in `hero_copy` (one row per locale),
-  // seeded with the current wording. Dictionary strings are the fallback.
+  // Each slide's headline and subtitle come from its `hero_slides` row (title +
+  // description). The locale's `hero_copy` row, then the dictionary, fill in
+  // when a slide leaves a field empty or no slides exist.
   const storedCopy = heroCopy.find((row) => row.locale === locale)
-  const heroTitle = storedCopy?.title || t.hero.title
-  const heroSubtitle = storedCopy?.subtitle || t.hero.promise
+  const fallbackTitle = storedCopy?.title || t.hero.title
+  const fallbackSubtitle = storedCopy?.subtitle || t.hero.promise
+  const copyFor = (index: number) => {
+    const card = cards[index]
+    return {
+      title: card?.name || fallbackTitle,
+      subtitle: card?.tagline || fallbackSubtitle,
+      comingSoon: Boolean(card?.comingSoon),
+    }
+  }
 
   const copyLayerClass = (variant: 'in' | 'out' | 'idle') =>
     cn(
@@ -538,7 +577,9 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
       ? ({ '--copy-exit-x': isRtl ? '28px' : '-28px' } as CSSProperties)
       : undefined
 
-  const renderTitle = (variant: 'in' | 'out' | 'idle') => (
+  const renderTitle = (variant: 'in' | 'out' | 'idle', index = activeIndex) => {
+    const copy = copyFor(index)
+    return (
     <div
       className={copyLayerClass(variant)}
       style={copyLayerStyle(variant)}
@@ -557,7 +598,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
       </div>
 
       {/* Coming soon pill for the active slide when its city is not created yet */}
-      {activeCard?.comingSoon ? (
+      {copy.comingSoon ? (
         <div
           className="hero-fade mb-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#D86A2B]/90 px-3.5 py-1.5 shadow-sm backdrop-blur-md sm:mb-4 sm:px-4"
           style={{ '--copy-delay': '90ms' } as CSSProperties}
@@ -581,13 +622,14 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         style={{ '--copy-delay': '100ms' } as CSSProperties}
       >
         <span className="block">
-          <SplitTitle text={heroTitle} isRtl={isRtl} />
+          <SplitTitle text={copy.title} isRtl={isRtl} />
         </span>
       </h1>
     </div>
-  )
+    )
+  }
 
-  const renderBody = (variant: 'in' | 'out' | 'idle') => (
+  const renderBody = (variant: 'in' | 'out' | 'idle', index = activeIndex) => (
     <div
       className={copyLayerClass(variant)}
       style={copyLayerStyle(variant)}
@@ -600,7 +642,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         className="hero-fade max-w-[560px] text-[15px] font-normal leading-[1.6] text-white/90 drop-shadow-[0_1px_10px_rgba(0,0,0,0.3)] rtl:leading-[1.8] sm:text-[16px] lg:text-[16px] xl:text-[17px] 2xl:text-[18px] min-[1800px]:text-[19px]"
         style={{ '--copy-delay': '160ms' } as CSSProperties}
       >
-        {heroSubtitle}
+        {copyFor(index).subtitle}
       </p>
 
       {/* Action buttons stay anchored with the copy at the bottom of the hero */}
@@ -715,7 +757,6 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
     opening && opening.fromIndex >= 0 && opening.fromIndex < cards.length
       ? opening.fromIndex
       : activeIndex
-  const baseCard = cards[baseIndex] ?? activeCard
   const openingCard =
     opening && opening.toIndex >= 0 && opening.toIndex < cards.length
       ? cards[opening.toIndex]
@@ -730,26 +771,35 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
       {/* Full-bleed destination backdrop. The active destination owns the
           hero; while a card opens, the previous backdrop stays as the canvas. */}
       <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-        <div
-          key={baseCard.id}
-          className={cn(
-            'absolute inset-0 bg-gradient-to-br',
-            CARD_THEMES[baseIndex % CARD_THEMES.length],
-          )}
-        >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={baseCard.backdrop}
-            alt=""
-            draggable={false}
-            loading="eager"
-            decoding="async"
-            className="h-full w-full select-none object-cover object-center"
-          />
-          {/* Cool slate wash pulls every photo toward the same dusk-blue mood
-              while keeping the warm highlights alive. */}
-          <div className="absolute inset-0 bg-[#142a45]/20" />
-        </div>
+        {/* Every backdrop stays mounted and decoded; only the base one is shown.
+            Swapping visibility instead of remounting the <img> removes the
+            one-frame flash when the opening card hands off to the backdrop. */}
+        {cards.map((card, index) => (
+          <div
+            key={card.id}
+            className={cn(
+              'absolute inset-0 bg-gradient-to-br',
+              CARD_THEMES[index % CARD_THEMES.length],
+              index === baseIndex ? 'opacity-100' : 'opacity-0',
+            )}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              ref={(element) => {
+                backdropImgRefs.current[index] = element
+              }}
+              src={card.backdrop}
+              alt=""
+              draggable={false}
+              loading="eager"
+              decoding="async"
+              className="h-full w-full select-none object-cover object-center"
+            />
+            {/* Cool slate wash pulls every photo toward the same dusk-blue mood
+                while keeping the warm highlights alive. */}
+            <div className="absolute inset-0 bg-[#142a45]/20" />
+          </div>
+        ))}
         {opening && (
           <div
             key={`dim-${opening.id}`}
@@ -771,6 +821,8 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
               '--open-top': `${opening.top}px`,
               '--open-right': `${Math.max(0, opening.fullWidth - opening.left - opening.width)}px`,
               '--open-bottom': `${Math.max(0, opening.fullHeight - opening.top - opening.height)}px`,
+              '--open-w': `${opening.width}px`,
+              '--open-h': `${opening.height}px`,
               '--open-ms': `${OPEN_MS}ms`,
             } as CSSProperties
           }
@@ -792,18 +844,9 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
           <div className="hero-opening-scrims pointer-events-none absolute inset-0">
             {renderScrims()}
           </div>
-          {/* Start frame: the clicked card's cropped photo sits in its original
-              slot and dissolves while the backdrop opens up from that exact
-              rectangle, so the whole move runs on clip/transform/opacity. */}
-          <div
-            className="hero-opening-card-frame"
-            style={{
-              left: `${opening.left}px`,
-              top: `${opening.top}px`,
-              width: `${opening.width}px`,
-              height: `${opening.height}px`,
-            }}
-          >
+          {/* The card itself: leaves its slot and grows with the opening edges
+              to fill the hero, dissolving into the backdrop as it lands. */}
+          <div className="hero-opening-card-frame">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={openingCard.image}
@@ -852,7 +895,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
             <div className="relative grid w-full">
               {prevCopyKey !== null && (
                 <div key={`title-out-${prevCopyKey}`} className="col-start-1 row-start-1 w-full">
-                  {renderTitle('out')}
+                  {renderTitle('out', prevCopyIndex)}
                 </div>
               )}
               <div key={`title-in-${copyKey}`} className="col-start-1 row-start-1 w-full">
@@ -863,7 +906,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
             <div className="relative mt-4 grid w-full sm:mt-5">
               {prevCopyKey !== null && (
                 <div key={`body-out-${prevCopyKey}`} className="col-start-1 row-start-1 w-full">
-                  {renderBody('out')}
+                  {renderBody('out', prevCopyIndex)}
                 </div>
               )}
               <div key={`body-in-${copyKey}`} className="col-start-1 row-start-1 w-full">

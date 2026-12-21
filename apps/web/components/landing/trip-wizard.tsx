@@ -3,7 +3,17 @@
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { useEffect, useMemo, useRef, useState, type FocusEvent, type FormEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import {
   ArrowLeft,
   ArrowRight,
@@ -22,7 +32,6 @@ import {
   Loader2,
   Mail,
   MapPin,
-  MessageCircle,
   Minus,
   Pencil,
   Plane,
@@ -36,7 +45,6 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { TripScene } from './trip-scene'
 import {
   type GeoPlaceDto,
   arrivalTimeOf,
@@ -62,6 +70,7 @@ import { cn } from '@/lib/utils'
 import { AIRPORTS } from './airports'
 import { INTEREST_INFO } from './interests'
 import { useLanguage } from './language'
+import { PhoneField } from './phone-field'
 import { useSt } from './start-i18n'
 import { ArrivalTimeField, TripCalendar } from './trip-date-time'
 import { CityPicker } from './city-picker'
@@ -129,10 +138,13 @@ export function TripWizard({
   destinations,
   categories,
   prefill,
+  embedded = false,
 }: {
   destinations: Destination[]
   categories: CategoryRow[]
   prefill: TripPrefill
+  /** Inside the traveller dashboard: fits under its bars and opens the new plan there. */
+  embedded?: boolean
 }) {
   const st = useSt()
   const { locale } = useLanguage()
@@ -154,7 +166,15 @@ export function TripWizard({
   const [sheetMotion, setSheetMotion] = useState(false)
   // Whether the phone's step indicators are in, so the cities step can bring them in late.
   const [railIn, setRailIn] = useState(true)
-  const railMotion = sheetMotion
+  // Phone: the map draws first, then the indicators drop in, then the sheet rises.
+  const [mapReady, setMapReady] = useState(false)
+  // Which way the step content slides: forward comes in from the end edge, back from the start.
+  const lastStepRef = useRef<Step>(step)
+  const stepDirRef = useRef<1 | -1>(1)
+  if (lastStepRef.current !== step) {
+    stepDirRef.current = step > lastStepRef.current ? 1 : -1
+    lastStepRef.current = step
+  }
   const formRef = useRef<HTMLFormElement>(null)
   const cityRowRef = useRef<HTMLDivElement>(null)
   const [cityKey, setCityKey] = useState(() => {
@@ -167,6 +187,12 @@ export function TripWizard({
       destinations[0].key
     )
   })
+  // The cities step starts empty: the default city above only seeds the arrival step, so
+  // the traveller's landing city is never shown as a city they chose to visit. A city
+  // handed over from the landing form counts as chosen.
+  const [cityChosen, setCityChosen] = useState(() =>
+    destinations.some((dest) => !dest.comingSoon && dest.name.toLowerCase() === prefill.city?.toLowerCase()),
+  )
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('all')
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -193,7 +219,7 @@ export function TripWizard({
   const [stayDetail, setStayDetail] = useState<{ id: string; title: string; price: string; lat: number; lon: number } | null>(null)
   // Phone: the map only sits behind the sheet on the steps where it earns the space,
   // and on the stay step when he has already booked and is placing his riad on the map.
-  const mapOnPhone = step === 1 || step === 2 || step === 4
+  const mapOnPhone = step === 1 || step === 2 || step === 3 || step === 4
   const [interests, setInterests] = useState<Interest[]>([])
   const [pace, setPace] = useState<Pace>('balanced')
   const [name, setName] = useState('')
@@ -204,6 +230,14 @@ export function TripWizard({
   const [editContact, setEditContact] = useState(false)
   const askPhone = !account || editContact || !isWhatsappNumber(account.phone)
   const askRest = !account || editContact
+  // A signed-in traveller with a name and WhatsApp number on file never sees the details step.
+  const skipDetails = account !== null && !editContact
+  const shownSteps = STEPS.map((item, index) => ({ ...item, number: (index + 1) as Step })).filter(
+    (item) => !(skipDetails && item.number === 6),
+  )
+  const railPos = (n: number) => Math.max(0, shownSteps.findIndex((item) => item.number === n))
+  const nextStep = (n: Step): Step => (skipDetails && n === 5 ? 7 : ((n + 1) as Step))
+  const prevStep = (n: Step): Step => (skipDetails && n === 7 ? 5 : ((n - 1) as Step))
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -233,9 +267,12 @@ export function TripWizard({
       .map((name) => ({ name, open: live.has(name), airports: AIRPORTS.filter((a) => a.city === name) }))
       .sort((a, b) => Number(b.open) - Number(a.open))
   }, [destinations])
-  const [arrivalCity, setArrivalCity] = useState<string | null>(null)
+  // Seeded once from the starting city, then independent: picking cities to visit never
+  // moves the airport the traveller lands at.
+  const [arrivalCity, setArrivalCity] = useState<string | null>(() => city.name)
   const [airportCode, setAirportCode] = useState<string | null>(null)
-  const arrival = arrivals.find((row) => row.open && row.name === (arrivalCity ?? city.name)) ?? arrivals.find((row) => row.open)
+  // Any city in Morocco with an airport can be the arrival, not only the live destinations.
+  const arrival = arrivals.find((row) => row.name === (arrivalCity ?? city.name)) ?? arrivals.find((row) => row.open)
   // The arrival step is one city: where the traveller lands. Several cities belong to the
   // "which cities do you want to visit" step, which is a separate control.
   const arrivalName = arrival?.name ?? city.name
@@ -410,7 +447,7 @@ export function TripWizard({
 
   function problemIn(target: Step): string | null {
     if (target === 1 && !airport) return st('Choose your arrival airport.')
-    if (target === 2 && city.comingSoon) return st('Choose a city to visit.')
+    if (target === 2 && (!cityChosen || city.comingSoon)) return st('Choose a city to visit.')
     if (target === 3) {
       if (!validDate || (minDate && startDate < minDate)) return st('Choose a start date for your trip.')
       if (budgetMode === 'set' && (!Number.isFinite(budgetValue) || budgetValue < 10)) return st('Budget must be at least 10 EUR.')
@@ -419,7 +456,8 @@ export function TripWizard({
     if (target === 5 && interests.length === 0) return st('Choose at least one interest.')
     if (target === 6 || target === 7) {
       if (name.trim().length < 2) return st('Enter your full name.')
-      if (!isWhatsappNumber(whatsapp))
+      // Signed in, the account is the contact: a WhatsApp number is only checked when one is typed.
+      if (account ? whatsapp.trim() !== '' && !isWhatsappNumber(whatsapp) : !isWhatsappNumber(whatsapp))
         return st('Enter your WhatsApp number with the country code, for example +212.')
       if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return st('Enter a valid email or leave it empty.')
     }
@@ -444,6 +482,7 @@ export function TripWizard({
   function chooseCity(key: string) {
     if (destinations.find((dest) => dest.key === key)?.comingSoon) return
     setCityKey(key)
+    setCityChosen(true)
     setError(null)
   }
 
@@ -460,17 +499,17 @@ export function TripWizard({
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (step < LAST_STEP) return goTo((step + 1) as Step)
+    if (step < LAST_STEP) return goTo(nextStep(step))
     const problem = problemIn(LAST_STEP)
     if (problem) return setError(problem)
     setError(null)
     setBusy(true)
     try {
-      const phone = whatsapp.trim().replace(/^00/, '+').replace(/^(?!\+)/, '+')
+      const phone = whatsapp.trim() ? whatsapp.trim().replace(/^00/, '+').replace(/^(?!\+)/, '+') : ''
       const input = createPlanSchema.parse({
         travellerName: name,
         travellerContact: email.trim() || phone,
-        whatsapp: phone,
+        whatsapp: phone || undefined,
         city: arrivalName,
         cities: [arrivalName],
         startDate,
@@ -495,7 +534,7 @@ export function TripWizard({
         await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
       rememberTrip(created.plan.id)
-      router.push(`/plan/${created.plan.id}`)
+      router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.id}`)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : st('Could not build the plan.'))
       setBusy(false)
@@ -505,46 +544,104 @@ export function TripWizard({
   // The phone's step rail: a thin warm hairline threaded through the circles. A step you
   // have passed is soft orange with a check, the step you are on is the solid orange disc
   // carrying that step's own icon, and the ones still ahead are quiet.
+  // The lens keeps its element between steps so it glides; each move replays the squish.
+  const lensRef = useRef<HTMLSpanElement>(null)
+  const lensStepRef = useRef(step)
+  useEffect(() => {
+    const prev = lensStepRef.current
+    if (prev === step) return
+    lensStepRef.current = step
+    const lens = lensRef.current
+    const track = lens?.parentElement
+    if (!lens || !track || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // A drop of water: it stretches out from the old step until it touches the new one,
+    // then its tail is pulled in and it wobbles as it settles.
+    const size = lens.offsetWidth
+    const unit = (track.clientWidth - size) / (shownSteps.length - 1)
+    const from = railPos(prev) * unit
+    const to = railPos(step) * unit
+    const lo = Math.min(from, to)
+    const span = Math.abs(to - from) + size
+    lens.animate(
+      [
+        { left: `${from}px`, width: `${size}px`, transform: 'translateY(-50%) scale(1, 1)', easing: 'cubic-bezier(0.5, 0, 0.3, 1)' },
+        { left: `${lo}px`, width: `${span}px`, transform: 'translateY(-50%) scale(1, 0.72)', offset: 0.45, easing: 'cubic-bezier(0.3, 0, 0.2, 1)' },
+        { left: `${to}px`, width: `${size}px`, transform: 'translateY(-50%) scale(1.12, 0.9)', offset: 0.78, easing: 'ease-out' },
+        { left: `${to}px`, width: `${size}px`, transform: 'translateY(-50%) scale(1, 1)' },
+      ],
+      { duration: 760 },
+    )
+  }, [step])
+
   const stepRail = () => (
-    <ol className="relative flex items-center justify-between px-1.5">
-      <span aria-hidden="true" className="absolute inset-x-6 top-1/2 h-px -translate-y-1/2 bg-[#f2d6c2]" />
-      {STEPS.map(({ title, Icon }, index) => {
-        const number = (index + 1) as Step
-        const active = step === number
-        const done = step > number
-        return (
-          <li key={title} className="relative z-10">
-            <button
-              type="button"
-              onClick={() => goTo(number)}
-              aria-current={active ? 'step' : undefined}
-              aria-label={st(title)}
-              className={cn(
-                'flex h-9 w-9 items-center justify-center rounded-full transition-colors',
-                active
-                  ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_10px_20px_-10px_rgba(234,88,12,0.95)]'
-                  : done
-                    ? 'bg-[#f8c7a4] text-white'
-                    : 'bg-[#fdf3ea] text-[#c8ab95] ring-1 ring-[#f2d6c2]',
-              )}
+    <div className="relative">
+      {/* Phone: a dark-to-clear shade at the top of the screen so the glass reads over any map. */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -inset-x-6 -top-8 -z-10 h-[calc(100%+5rem)] bg-gradient-to-b from-[#0f1424]/60 via-[#0f1424]/25 to-transparent sm:hidden"
+      />
+      {/* Liquid-glass rail: no panel behind it. Each step is its own floating glass
+          bubble, and a warm glass lens slides between them, stretching as it travels. */}
+      <ol className="relative flex items-center justify-between">
+        <span
+          ref={lensRef}
+          aria-hidden="true"
+          className="tw-lens pointer-events-none absolute top-1/2 h-10 w-10 -translate-y-1/2 rounded-full"
+          style={{ left: `calc((100% - 2.5rem) * ${railPos(step) / (shownSteps.length - 1)})` }}
+        />
+        {/* Ripple where the drop lands. */}
+        <span
+          key={`ripple-${step}`}
+          aria-hidden="true"
+          className="tw-ripple pointer-events-none absolute top-1/2 z-[4] h-10 w-10 rounded-full"
+          style={{ left: `calc((100% - 2.5rem) * ${railPos(step) / (shownSteps.length - 1)})` }}
+        />
+        {shownSteps.map(({ title, Icon, number }, index) => {
+          const active = step === number
+          const done = step > number
+          return (
+            <li
+              key={title}
+              className={cn('tw-rail-dot relative z-10 flex h-10 w-10 items-center justify-center', railIn && 'tw-rail-dot--in')}
+              style={{ '--dot-i': index } as CSSProperties}
             >
-              {done ? (
-                <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
-              ) : (
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-          </li>
-        )
-      })}
-    </ol>
+              <button
+                type="button"
+                onClick={() => goTo(number)}
+                aria-current={active ? 'step' : undefined}
+                aria-label={st(title)}
+                className={cn(
+                  'tw-glass relative flex h-9 w-9 items-center justify-center rounded-full transition-[transform,color,background] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-90',
+                  active ? 'tw-glass--active text-white' : done ? 'text-[#ea580c]' : 'text-[#7c6a5e]',
+                )}
+              >
+                {done && !active ? (
+                  <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+                ) : (
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </li>
+          )
+        })}
+      </ol>
+      {/* Where you are, in words: a small glass pill that rolls in with each step. */}
+      <div className="mt-1.5 flex justify-center">
+        <p key={step} className="tw-rail-label tw-glass flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold">
+          <span className="text-[#ea580c]">
+            {railPos(step) + 1}/{shownSteps.length}
+          </span>
+          <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[#e7a57a]" />
+          <span className="text-[#1e2139]">{st(STEPS[step - 1].title)}</span>
+        </p>
+      </div>
+    </div>
   )
 
   // The step tabs: above the card on a desktop, the top row of the sheet on a phone.
   const stepTabs = (className?: string) => (
     <ol className={cn('flex gap-1 rounded-[22px]', className)}>
-          {STEPS.map(({ title, Icon }, index) => {
-            const number = (index + 1) as Step
+          {shownSteps.map(({ title, Icon, number }) => {
             const active = step === number
             const done = step > number
             return (
@@ -590,32 +687,42 @@ export function TripWizard({
     if (card) row.scrollLeft = Math.max(0, card.offsetLeft - 10)
   }, [step, cityKey])
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return
+  // Phone entrance, played once: the map loads and is seen on its own, then the step
+  // indicators drop in one after another, then the sheet rises over the map. Steps
+  // after that keep the sheet in place and only slide their content.
+  const introDoneRef = useRef(false)
+  useLayoutEffect(() => {
     const phone = window.matchMedia('(max-width: 639px)').matches
     const wantsMotion = window.matchMedia('(prefers-reduced-motion: no-preference)').matches
     setSheetMotion(phone && wantsMotion)
     if (!phone || !wantsMotion) {
-      setSheetIn(true)
+      introDoneRef.current = true
       return
     }
     setSheetIn(false)
-    // A short beat so the map is seen before the sheet covers it. The cities step holds
-    // that beat longer: the map lands first, then the indicators fade in, then the sheet.
-    const timer = window.setTimeout(() => setSheetIn(true), step === 2 ? 360 : 90)
-    return () => window.clearTimeout(timer)
-  }, [step])
+    setRailIn(false)
+  }, [])
 
-  // The step indicators follow the map on the cities step instead of arriving with it.
   useEffect(() => {
-    if (!railMotion || step !== 2) {
-      setRailIn(true)
+    if (introDoneRef.current || !sheetMotion) return
+    // No map on this step, or the map takes too long: don't keep the traveller waiting.
+    const waitForMap = mapOnPhone && !mapReady
+    // Once the entrance starts it always finishes: a later change must not cancel it.
+    const play = () => {
+      if (introDoneRef.current) return
+      introDoneRef.current = true
+      window.setTimeout(() => setRailIn(true), 220)
+      window.setTimeout(() => setSheetIn(true), 620)
+    }
+    if (!waitForMap) {
+      play()
       return
     }
-    setRailIn(false)
-    const timer = window.setTimeout(() => setRailIn(true), 260)
-    return () => window.clearTimeout(timer)
-  }, [step, railMotion])
+    const wait = window.setTimeout(play, 3000)
+    return () => window.clearTimeout(wait)
+  }, [sheetMotion, mapReady, mapOnPhone])
+
+
 
   useEffect(() => {
     const viewport = window.visualViewport
@@ -664,11 +771,11 @@ export function TripWizard({
   }
 
   return (
-    <section id="start-planner" className="vv-panel relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:mt-0 max-sm:h-[100dvh] max-sm:p-0 sm:px-6 lg:px-8">
+    <section id="start-planner" className={cn('vv-panel relative z-10 scroll-mt-28 max-sm:mt-0 max-sm:p-0', embedded ? 'tw-embedded' : '-mt-4 px-3 max-sm:h-[100dvh] sm:px-6 lg:px-8')}>
       {/* Phone: the step indicators ride at the top of the screen over the map, small,
           leaving the sheet to hold nothing but the step. */}
-      <div className="pointer-events-none absolute inset-x-3 top-2 z-30 sm:hidden">
-        <div className={cn('pointer-events-auto py-1.5 transition-opacity duration-300', !railIn && 'opacity-0')}>
+      <div className={cn('pointer-events-none absolute inset-x-3 top-2 z-30 sm:hidden', embedded && 'hidden')}>
+        <div className={cn('pointer-events-auto py-1 transition-[opacity,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]', !railIn && '-translate-y-3 opacity-0')}>
           {stepRail()}
         </div>
       </div>
@@ -677,7 +784,12 @@ export function TripWizard({
           cream. It sits under the rail and behind the sheet, and needs no asset to load. */}
       {!mapOnPhone && (
         <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden sm:hidden">
-          <TripScene />
+          {/* A real photo of the chosen city, washed toward the page colour so the
+              headline stays readable: cream in light mode, night navy in dark mode. */}
+          <div className="tw-scene-photo absolute inset-x-0 top-0 h-[64%]">
+            <Image src={city.image} alt="" fill sizes="100vw" priority className="object-cover" style={{ objectPosition: city.focus }} />
+          </div>
+          <div className="tw-scene-veil absolute inset-0" />
         </div>
       )}
 
@@ -687,7 +799,8 @@ export function TripWizard({
         <div className="pointer-events-none absolute inset-x-2 z-30 sm:hidden" style={{ bottom: keyboardOpen ? 8 : sheetInset + 8 }}>
           <div
             className={cn(
-              'pointer-events-auto overflow-y-auto',
+              // The cities step has nothing to scroll; clipping would cut the glass shadow flat.
+              step === 2 ? 'pointer-events-auto overflow-visible' : 'pointer-events-auto overflow-y-auto',
               // The cities step has no list under the field, so the pill floats on the map
               // with nothing around it. The stay step keeps its panel for the result list.
               step === 2
@@ -697,15 +810,15 @@ export function TripWizard({
             )}
           >
             {step === 2 ? (
-              <div className="flex h-[52px] items-center gap-3 rounded-full border border-[#f6ece4] bg-white px-5 shadow-[0_18px_32px_-22px_rgba(30,33,57,0.55)] focus-within:border-[#f97316]">
-                <Search className="h-[18px] w-[18px] shrink-0 text-[#9ca3af]" aria-hidden="true" />
+              <div className="tw-search-glass flex h-[52px] items-center gap-3 rounded-full px-5">
+                <Search className="h-5 w-5 shrink-0 text-[#1e2139]/80" strokeWidth={2.4} aria-hidden="true" />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
                   placeholder={st('Search for a destination...')}
                   aria-label={st('Search destinations')}
-                  className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#a1a5b3]"
+                  className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium text-[#1e2139] outline-none placeholder:text-[#1e2139]/55"
                 />
               </div>
             ) : (
@@ -729,7 +842,7 @@ export function TripWizard({
                         <button
                           type="button"
                           onClick={() => { setStayName(cleanServiceTitle(match.title)); setGeoPick(null); setError(null) }}
-                          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
+                          className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-[13px] font-bold text-[#1e2139]">{cleanServiceTitle(match.title)}</span>
@@ -744,7 +857,7 @@ export function TripWizard({
                         <button
                           type="button"
                           onClick={() => { setStayName(place.name); setGeoPick(place); setError(null) }}
-                          className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
+                          className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
                         >
                           <span className="min-w-0">
                             <span className="block truncate text-[13px] font-bold text-[#1e2139]">{place.name}</span>
@@ -771,7 +884,7 @@ export function TripWizard({
       )}
       <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4">
         {/* Progress tabs (desktop; on a phone they are pinned over the map) */}
-        {stepTabs('bg-[#fdf1e8] p-1.5 max-sm:hidden')}
+        {!embedded && stepTabs('bg-[#fdf1e8] p-1.5 max-sm:hidden')}
 
         <div className="mt-3 grid gap-3 max-sm:contents lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
           <form
@@ -780,18 +893,18 @@ export function TripWizard({
                 sheetMotion && !sheetIn
                   ? { transform: 'translateY(100%)', transition: 'none' }
                   : sheetMotion
-                    ? { transform: 'translateY(0)', transition: 'transform 300ms ease-out' }
+                    ? { transform: 'translateY(0)', transition: 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)' }
                     : undefined
               }
               onSubmit={submit}
               onFocus={keepFocusInView}
               noValidate
               className={cn(
-                'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
+                'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:tw-sheet-glass max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
                 // The sheet rises into place on a step change; reduced motion gets it flat.
                 'max-sm:will-change-transform',
                 // The review step floats its card on the scene: no white sheet behind it.
-                step === 7 && 'max-sm:bg-transparent max-sm:shadow-none',
+                step === 7 && 'max-sm:tw-sheet-clear',
                 // The cities row is full-bleed, so the sheet and the step give up their
                 // side padding here; the step's own blocks carry the inset instead.
                 step === 2 && 'max-sm:px-0',
@@ -806,8 +919,8 @@ export function TripWizard({
                   ? // Placing a booked stay needs a real map above the sheet, not a sliver.
                     'max-sm:max-h-[62%]'
                   : mapOnPhone
-                    ? 'max-sm:max-h-[calc(100%-5.5rem)]'
-                    : 'max-sm:max-h-[calc(100%-3.5rem)]',
+                    ? 'max-sm:max-h-[calc(100%-7rem)]'
+                    : 'max-sm:max-h-[calc(100%-6.25rem)]',
               )}
             >
             {/* Phone sheet: the grab handle, then the step itself. */}
@@ -815,14 +928,17 @@ export function TripWizard({
               aria-hidden="true"
               className={cn('mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden', step === 7 && 'max-sm:hidden')}
             />
-            <div key={step} className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
+            <div
+              key={step}
+              data-dir={stepDirRef.current === 1 ? 'fwd' : 'back'}
+              className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
                   <div className="mt-4 max-sm:mt-2.5">
                     <CityPicker
                       label={st('Arrival city')}
-                      options={arrivals.map((row) => ({ key: row.name, name: row.name, comingSoon: !row.open }))}
+                      options={arrivals.map((row) => ({ key: row.name, name: row.name, comingSoon: false }))}
                       value={arrival ? [arrival.name] : []}
                       onChange={(names) => {
                         setArrivalCity(names[0] ?? null)
@@ -874,7 +990,7 @@ export function TripWizard({
                   </div>
                   {/* Phone: one row that slides off the edge instead of wrapping, with a
                       fade so the row reads as scrollable. Desktop keeps wrapping. */}
-                  <div className="relative mt-3 max-sm:mt-1.5 max-sm:px-3.5">
+                  <div className="relative mt-3 max-sm:pointer-events-auto max-sm:mt-2 max-sm:px-3">
                     <div className="flex flex-wrap gap-2 max-sm:-mx-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
                       <button
@@ -884,7 +1000,9 @@ export function TripWizard({
                         aria-pressed={category === key}
                         className={cn(
                           'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all max-sm:h-9 max-sm:gap-1.5 max-sm:px-3 max-sm:text-[12px]',
-                          category === key ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
+                          category === key
+                            ? 'bg-[#ea580c] text-white max-sm:shadow-[0_10px_22px_-12px_rgba(234,88,12,0.9)]'
+                            : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4] max-sm:border-white/80 max-sm:bg-white/92 max-sm:shadow-[0_10px_22px_-16px_rgba(30,33,57,0.6)] max-sm:backdrop-blur',
                         )}
                       >
                         {Icon && <Icon className={cn('h-3.5 w-3.5', category === key ? 'text-white' : iconClass)} aria-hidden="true" />}
@@ -892,12 +1010,12 @@ export function TripWizard({
                       </button>
                     ))}
                     </div>
-                    <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 w-10 bg-gradient-to-l from-white to-transparent sm:hidden" />
+                    
                   </div>
 
-                  <div ref={cityRowRef} className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-2 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-3.5 max-sm:py-2 max-sm:scroll-px-3.5 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
+                  <div ref={cityRowRef} className="mt-4 max-sm:pointer-events-auto grid grid-cols-2 gap-3 max-sm:mt-2 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-3.5 max-sm:py-2 max-sm:scroll-px-3.5 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
                     {visible.map((dest) => {
-                      const on = dest.key === cityKey
+                      const on = cityChosen && dest.key === cityKey
                       const soon = Boolean(dest.comingSoon)
                       return (
                         <button
@@ -909,8 +1027,8 @@ export function TripWizard({
                           data-city-selected={on ? 'true' : undefined}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[104px] max-sm:w-[132px] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-[22px]',
-                            on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all duration-300 disabled:cursor-not-allowed max-sm:h-[112px] max-sm:w-[138px] max-sm:shrink-0 max-sm:snap-start',
+                            on ? 'ring-2 ring-[#f97316] ring-offset-2 max-sm:-translate-y-1 max-sm:ring-offset-transparent max-sm:ring-[3px]' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
                           <Image
@@ -965,8 +1083,13 @@ export function TripWizard({
                 <>
                   <StepTitle>{st('When, how many, how much?')}</StepTitle>
                   <div className="mt-4 grid grid-cols-2 gap-4 max-sm:mt-2.5 max-sm:gap-2 sm:grid-cols-2">
-                    <div className="col-span-2">
-                      <label className={FIELD_LABEL} htmlFor="tw-date">{st('Start date')}</label>
+                    {/* Arrival: the day and the landing time belong together. */}
+                    <div className="col-span-2 rounded-[18px] border border-[#f6e3d4] bg-white/70 p-3 shadow-[0_14px_30px_-24px_rgba(234,88,12,0.55)] max-sm:p-2.5">
+                      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#ea580c]">
+                        <Plane className="h-3.5 w-3.5" aria-hidden="true" />
+                        {st('Your arrival')}
+                      </p>
+                      <label className={FIELD_LABEL} htmlFor="tw-date">{st('Arrival day')}</label>
                       <TripCalendar
                         id="tw-date"
                         value={startDate}
@@ -978,28 +1101,26 @@ export function TripWizard({
                           setError(null)
                         }}
                       />
+                      <p className={cn(FIELD_LABEL, 'mt-2.5')}>{st('When do you land?')}</p>
+                      <ArrivalTimeField value={arrivalClock} onChange={setArrivalClock} />
                     </div>
                     <Stepper label={st('Nights')} value={nights} min={1} max={60} onChange={setNights} />
                     <Stepper label={st('Travellers')} value={people} min={1} max={20} onChange={setPeople} />
-                    <div className="col-span-2">
-                      <p className={FIELD_LABEL}>{st('When do you land?')}</p>
-                      <ArrivalTimeField value={arrivalClock} onChange={setArrivalClock} />
-                    </div>
                     <div className="col-span-2">
                       <p className={FIELD_LABEL}>{st('Level of service')}</p>
                       <div role="radiogroup" aria-label={st('Level of service')} className="grid grid-cols-3 gap-2">
                         {LEVELS.map((value) => {
                           const { label, hint, Icon } = LEVEL_INFO[value]
                           return (
-                            <Choice key={value} on={level === value} onClick={() => setLevel(value)} className="flex flex-col items-start gap-1.5 p-2 text-start sm:gap-2 sm:p-3">
-                              <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl max-sm:h-7 max-sm:w-7', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
+                            <Choice key={value} on={level === value} onClick={() => setLevel(value)} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-2.5 text-start sm:gap-x-2.5 sm:p-3">
+                              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl max-sm:h-7 max-sm:w-7', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
                                 <Icon className="h-5 w-5 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="block text-[14px] font-bold max-sm:text-[12px] max-sm:leading-tight">{st(label)}</span>
                                 <span className="mt-0.5 block text-[12px] leading-snug text-[#6b7280] max-sm:hidden">{st(hint)}</span>
                               </span>
-                              {estimates && <span className="shrink-0 text-[14px] font-extrabold text-[#c2410c] max-sm:mt-auto max-sm:text-[11px]">≈ {money(estimates[value])}</span>}
+                              {estimates && <span className="w-full shrink-0 text-[14px] font-extrabold text-[#c2410c] max-sm:text-[11px]">≈ {money(estimates[value])}</span>}
                             </Choice>
                           )
                         })}
@@ -1020,7 +1141,7 @@ export function TripWizard({
                       </div>
                     </div>
                     {budgetMode === 'set' && (
-                    <div className="tw-step sm:col-span-2">
+                    <div className="tw-step col-span-2">
                       <label className={FIELD_LABEL} htmlFor="tw-budget">{st('Total budget (EUR)')}</label>
                       <input
                         id="tw-budget"
@@ -1120,7 +1241,7 @@ export function TripWizard({
                               <button
                                 type="button"
                                 onClick={() => { setStayName(cleanServiceTitle(match.title)); setGeoPick(null); setError(null) }}
-                                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#f0e4da] bg-white px-3.5 py-2.5 text-start transition-colors hover:border-[#fdba74] max-sm:py-2"
+                                className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2.5 text-start transition-colors hover:border-[#fdba74] max-sm:py-2"
                               >
                                 <span className="min-w-0">
                                   <span className="block truncate text-[13.5px] font-bold text-[#1e2139]">{cleanServiceTitle(match.title)}</span>
@@ -1139,7 +1260,7 @@ export function TripWizard({
                               <button
                                 type="button"
                                 onClick={() => { setStayName(place.name); setGeoPick(place); setError(null) }}
-                                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#f0e4da] bg-white px-3.5 py-2.5 text-start transition-colors hover:border-[#fdba74] max-sm:py-2"
+                                className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2.5 text-start transition-colors hover:border-[#fdba74] max-sm:py-2"
                               >
                                 <span className="min-w-0">
                                   <span className="block truncate text-[13.5px] font-bold text-[#1e2139]">{place.name}</span>
@@ -1197,9 +1318,9 @@ export function TripWizard({
                       </div>
                       {services !== null && (
                         <ul className="mt-4 grid gap-2 max-sm:hidden">
-                          {stays.length === 0 && <li className="rounded-2xl bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
+                          {stays.length === 0 && <li className="rounded-[18px] bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
                           {stays.slice(0, 3).map((s) => (
-                            <li key={s.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#fdf6f1] px-4 py-3">
+                            <li key={s.id} className="flex items-center justify-between gap-3 rounded-[18px] bg-[#fdf6f1] px-4 py-3">
                               <span className="min-w-0">
                                 <span className="block truncate text-[13px] font-bold">{cleanServiceTitle(s.title)}</span>
                                 {s.location && <span className="flex items-center gap-1 text-[12px] text-[#6b7280]"><MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="truncate">{s.location}</span></span>}
@@ -1232,13 +1353,19 @@ export function TripWizard({
                             setInterests((list) => (on ? list.filter((i) => i !== interest) : [...list, interest]))
                           }}
                           className={cn(
-                            'relative flex items-center gap-3 rounded-2xl border p-3 text-start transition-all active:scale-[0.98]',
+                            'relative flex items-center gap-3 rounded-[18px] border p-3 text-start transition-all active:scale-[0.98]',
                             on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]',
                           )}
                         >
                           <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
-                            {on ? <Check className="h-5 w-5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-5 w-5" aria-hidden="true" />}
+                            <Icon className="h-5 w-5" aria-hidden="true" />
                           </span>
+                          {/* The icon stays; a small tick in the corner marks the choice. */}
+                          {on && (
+                            <span className="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#f97316] text-white">
+                              <Check className="h-3 w-3" strokeWidth={3.5} aria-hidden="true" />
+                            </span>
+                          )}
                           <span className="min-w-0">
                             <span className="block text-[13px] font-bold leading-tight">{st(label)}</span>
                             <span className="mt-0.5 hidden text-[11.5px] leading-snug text-[#6b7280] sm:block">{st(hint)}</span>
@@ -1269,7 +1396,7 @@ export function TripWizard({
                   <StepTitle>{st('Where do we send your plan?')}</StepTitle>
                   <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('You get your trip link on WhatsApp, then the timeline once you confirm it.')}</p>
                   {account && !editContact && (
-                    <div className="mt-4 flex items-center gap-3 rounded-2xl border border-[#f0e4da] bg-[#fffdfb] p-3">
+                    <div className="mt-4 flex items-center gap-3 rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ea580c] text-base font-bold text-white" aria-hidden="true">{(name.trim()[0] ?? 'S').toUpperCase()}</span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[14px] font-bold">{name}</p>
@@ -1283,9 +1410,20 @@ export function TripWizard({
                     {askRest && <Field id="tw-name" label={st('Full name')} Icon={UserRound}>
                       <input id="tw-name" autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={cn(FIELD_INPUT, 'ps-11')} />
                     </Field>}
-                    {askPhone && <Field id="tw-wa" label={st('WhatsApp number')} Icon={MessageCircle}>
-                      <input id="tw-wa" type="tel" autoComplete="tel" dir="ltr" maxLength={24} placeholder="+212 6…" value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} className={cn(FIELD_INPUT, 'ps-11 rtl:text-right')} />
-                    </Field>}
+                    {askPhone && (
+                      <div>
+                        <label className={FIELD_LABEL} htmlFor="tw-wa">{st('WhatsApp number')}</label>
+                        <PhoneField
+                          id="tw-wa"
+                          value={whatsapp}
+                          onChange={(next) => { setWhatsapp(next); setError(null) }}
+                          locale={locale}
+                          searchLabel={st('Search a country or code')}
+                          noResults={st('No country found')}
+                          inputClassName={FIELD_INPUT}
+                        />
+                      </div>
+                    )}
                     {askRest && <Field id="tw-email" label={st('Email (optional)')} Icon={Mail}>
                       <input id="tw-email" type="email" autoComplete="email" dir="ltr" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} className={cn(FIELD_INPUT, 'ps-11 rtl:text-right')} />
                     </Field>}
@@ -1307,7 +1445,7 @@ export function TripWizard({
                       {st('One last look. You can change anything before we build it.')}
                     </p>
                   </div>
-                  <ul className="mt-4 divide-y divide-[#f3e9e1] overflow-hidden rounded-2xl border border-[#f0e4da] bg-white max-sm:mt-5 max-sm:rounded-[26px] max-sm:border-0 max-sm:shadow-[0_22px_46px_-32px_rgba(30,33,57,0.6)]">
+                  <ul className="mt-4 divide-y divide-[#f3e9e1] overflow-hidden rounded-[18px] tw-review-list border border-[#f0e4da] bg-white max-sm:mt-5 max-sm:border-0 max-sm:shadow-[0_22px_46px_-32px_rgba(30,33,57,0.6)]">
                     <ReviewRow Icon={Plane} label={st('Arrival')} value={airport ? `${airport.name} · ${airport.code}` : '–'} onEdit={() => setStep(1)} editLabel={st('Change arrival')} />
                     <ReviewRow Icon={Building2} label={st('Cities')} value={city.name} onEdit={() => setStep(2)} editLabel={st('Change cities')} />
                     <ReviewRow
@@ -1336,7 +1474,10 @@ export function TripWizard({
                       Icon={Send}
                       label={st('We send it to')}
                       value={[name, askPhone ? whatsapp : whatsapp, email].filter(Boolean).join(' · ')}
-                      onEdit={() => setStep(6)}
+                      onEdit={() => {
+                        setEditContact(true)
+                        setStep(6)
+                      }}
                       editLabel={st('Change contact')}
                     />
                   </ul>
@@ -1358,12 +1499,39 @@ export function TripWizard({
                 the bar. On a desktop it keeps its order: total on the left, buttons right. */}
             <div
               className={cn(
-                'flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4',
+                'flex items-center justify-between gap-3 rounded-[18px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4',
                 step === 7 && 'max-sm:bg-transparent max-sm:px-0.5 max-sm:pb-1 max-sm:pt-3',
                 step === 2 && 'max-sm:relative max-sm:z-10 max-sm:bg-transparent max-sm:p-1 max-sm:pb-1.5',
               )}
             >
-              <p className="min-w-0 text-[12px] leading-tight text-[#6b7280] max-sm:order-2 max-sm:flex-1 max-sm:px-1 max-sm:text-center" aria-live="polite">
+              {embedded && (
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 max-sm:order-2 sm:order-2">
+                  <ol className="flex items-center gap-1.5" aria-label={`${railPos(step) + 1}/${shownSteps.length} · ${st(STEPS[step - 1].title)}`}>
+                    {shownSteps.map(({ title, number }) => {
+                      const active = number === step
+                      const done = number < step
+                      return (
+                        <li key={title}>
+                          <button
+                            type="button"
+                            onClick={() => goTo(number)}
+                            aria-label={st(title)}
+                            aria-current={active ? 'step' : undefined}
+                            className={cn(
+                              'block h-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)]',
+                              active ? 'w-6 bg-gradient-to-r from-[#fb923c] to-[#ea580c]' : done ? 'w-1.5 bg-[#f97316]/70 hover:bg-[#f97316]' : 'w-1.5 bg-[#d9cfc6] hover:bg-[#c4b6aa]',
+                            )}
+                          />
+                        </li>
+                      )
+                    })}
+                  </ol>
+                  <span className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#9ca3af]">
+                    {railPos(step) + 1}/{shownSteps.length} · {st(STEPS[step - 1].title)}
+                  </span>
+                </div>
+              )}
+              <p className={cn('min-w-0 text-[12px] leading-tight text-[#6b7280] max-sm:order-2 max-sm:flex-1 max-sm:px-1 max-sm:text-center', embedded && 'hidden')} aria-live="polite">
                 {estimate > 0 && (
                   <>
                     {st('Estimated total')}
@@ -1378,7 +1546,7 @@ export function TripWizard({
                     type="button"
                     onClick={() => {
                       setError(null)
-                      setStep((step - 1) as Step)
+                      setStep(prevStep(step))
                     }}
                     aria-label={st('Back')}
                     className={cn(
@@ -1400,7 +1568,7 @@ export function TripWizard({
           </form>
 
           {/* Map */}
-          <div className={cn('relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]', !mapOnPhone && 'max-sm:hidden')}>
+          <div className={cn('tw-map-light relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]', !mapOnPhone && 'max-sm:hidden')}>
             {/* The airport pin and its route belong to the arrival step; every other step keeps the map clean. */}
             <CityMap
               destinations={step === 2 && query.trim().length > 0 ? visible : destinations}
@@ -1411,11 +1579,23 @@ export function TripWizard({
                 if (step === 1 && window.matchMedia('(max-width: 639px)').matches) setDetailsOpen(true)
               }}
               airport={step === 1 ? (airport ?? null) : null}
+              airports={step === 1 ? AIRPORTS : undefined}
+              hideCities={step === 1}
+              onAirportSelect={(code) => {
+                const picked = AIRPORTS.find((a) => a.code === code)
+                if (!picked) return
+                setArrivalCity(picked.city)
+                setAirportCode(code)
+                setError(null)
+              }}
               points={mapPoints}
               bottomInset={sheetInset}
               controlsInset={sheetInset + (step === 2 || (step === 4 && stayMode === 'booked') ? 76 : 0)}
               controlsHidden={step === 2 ? query.trim().length > 0 : step === 4 && stayMode === 'booked' ? stayName.trim().length > 0 : false}
               onPointClick={(point) => setStayDetail(point)}
+              onReady={() => setMapReady(true)}
+              overview={step === 2}
+              noSelection={step === 2 && !cityChosen}
             />
             <MapCityCard
               city={mapCity}
@@ -1544,7 +1724,7 @@ function Choice({ on, onClick, className, children }: { on: boolean; onClick: ()
       role="radio"
       aria-checked={on}
       onClick={onClick}
-      className={cn('rounded-[20px] border transition-all active:scale-[0.98]', on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]', className)}
+      className={cn('rounded-[18px] border transition-all active:scale-[0.98]', on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]', className)}
     >
       {children}
     </button>
@@ -1601,7 +1781,7 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
   return (
     <div role="group" aria-label={label}>
       <p className={FIELD_LABEL}>{label}</p>
-      <div className="inline-flex h-12 items-center gap-3 rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-1.5 max-sm:h-11 max-sm:gap-3">
+      <div className="inline-flex h-12 items-center gap-3 rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] px-1.5 max-sm:h-11 max-sm:gap-3">
         {/* Compact on purpose: the two buttons hug the number instead of the row's edges. */}
         <button type="button" aria-label={`${label} −1`} disabled={value <= min} onClick={() => onChange(value - 1)} className={button}>
           <Minus className="h-4 w-4" aria-hidden="true" />

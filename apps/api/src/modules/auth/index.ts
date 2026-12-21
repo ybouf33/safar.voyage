@@ -1,19 +1,20 @@
-import { randomUUID } from 'node:crypto'
-import { and, eq, gt, isNull, or } from 'drizzle-orm'
+import { randomInt, randomUUID } from 'node:crypto'
+import { and, count, desc, eq, gt, isNull, or } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   acceptInviteSchema,
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
+  phoneCodeRequestSchema,
   registerSchema,
   resetPasswordSchema,
   type Role,
 } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { invites, partners, passwordResets, users, type UserRow } from '../../db/schema.js'
+import { invites, partners, passwordResets, phoneVerifications, users, type UserRow } from '../../db/schema.js'
 import { env } from '../../env.js'
-import { randomToken, sha256Hex } from '../../lib/crypto.js'
+import { randomToken, safeEqual, sha256Hex } from '../../lib/crypto.js'
 import { httpError } from '../../lib/http-error.js'
 import { getDummyHash, hashPassword, verifyPassword } from '../../lib/password.js'
 import { guard } from '../../plugins/auth-guard.js'
@@ -30,6 +31,7 @@ import {
   type SessionUser,
 } from '../../plugins/session.js'
 import { serializeUser } from '../serialize.js'
+import { sendWhatsappMessage } from '../whatsapp/openwa.js'
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const RESET_TTL_MS = 60 * 60 * 1000
@@ -107,6 +109,105 @@ async function handleLogin(
   return reply.send(await userDto(user))
 }
 
+// ---------------------------------------------------------------------------
+// Phone verification: a 6-digit code sent by WhatsApp, checked when the account is created.
+// ---------------------------------------------------------------------------
+
+const CODE_TTL_MS = 10 * 60 * 1000
+const CODE_RESEND_MS = 60 * 1000
+const CODE_MAX_ATTEMPTS = 5
+const CODES_PER_PHONE_PER_HOUR = 5
+const CODES_PER_IP_PER_HOUR = 10
+
+const codeHash = (phone: string, code: string) => sha256Hex(`${env.SESSION_SECRET}:phone:${phone}:${code}`)
+
+const CODE_TEXT: Record<string, (code: string) => string> = {
+  en: (code) => `Your Safar verification code is ${code}.\nIt expires in 10 minutes. Never share it with anyone.`,
+  fr: (code) => `Votre code de vérification Safar est ${code}.\nIl expire dans 10 minutes. Ne le partagez avec personne.`,
+  es: (code) => `Su código de verificación de Safar es ${code}.\nCaduca en 10 minutos. No lo comparta con nadie.`,
+  ar: (code) => `رمز التحقق الخاص بك في Safar هو ${code}.\nتنتهي صلاحيته بعد 10 دقائق. لا تشاركه مع أي شخص.`,
+}
+
+async function handleSendPhoneCode(request: FastifyRequest, reply: FastifyReply) {
+  const input = phoneCodeRequestSchema.parse(request.body)
+  const hourAgo = new Date(Date.now() - 60 * 60 * 1000)
+
+  if (input.email) {
+    const taken = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
+    if (taken[0]) return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
+  }
+
+  const last = (
+    await db
+      .select({ createdAt: phoneVerifications.createdAt })
+      .from(phoneVerifications)
+      .where(eq(phoneVerifications.phone, input.phone))
+      .orderBy(desc(phoneVerifications.createdAt))
+      .limit(1)
+  )[0]
+  const waitMs = last ? last.createdAt.getTime() + CODE_RESEND_MS - Date.now() : 0
+  if (waitMs > 0) {
+    reply.header('retry-after', String(Math.ceil(waitMs / 1000)))
+    return reply.status(429).send({ error: 'TooManyRequests', message: 'Please wait a minute before asking for a new code.' })
+  }
+  const [perPhone] = await db
+    .select({ n: count() })
+    .from(phoneVerifications)
+    .where(and(eq(phoneVerifications.phone, input.phone), gt(phoneVerifications.createdAt, hourAgo)))
+  const [perIp] = await db
+    .select({ n: count() })
+    .from(phoneVerifications)
+    .where(and(eq(phoneVerifications.ip, request.ip), gt(phoneVerifications.createdAt, hourAgo)))
+  if ((perPhone?.n ?? 0) >= CODES_PER_PHONE_PER_HOUR || (perIp?.n ?? 0) >= CODES_PER_IP_PER_HOUR) {
+    return reply.status(429).send({ error: 'TooManyRequests', message: 'Too many codes asked. Try again in an hour.' })
+  }
+
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+  // Only the newest code of a number works.
+  await db
+    .update(phoneVerifications)
+    .set({ usedAt: new Date() })
+    .where(and(eq(phoneVerifications.phone, input.phone), isNull(phoneVerifications.usedAt)))
+  const rowId = randomUUID()
+  await db.insert(phoneVerifications).values({
+    id: rowId,
+    phone: input.phone,
+    codeHash: codeHash(input.phone, code),
+    ip: request.ip,
+    expiresAt: new Date(Date.now() + CODE_TTL_MS),
+  })
+
+  if (env.NODE_ENV !== 'production') request.log.info({ phone: input.phone, code }, 'phone verification code (dev only)')
+  try {
+    await sendWhatsappMessage({ toNumber: input.phone, message: (CODE_TEXT[input.locale ?? 'en'] ?? CODE_TEXT.en!)(code), kind: 'client' })
+  } catch (error) {
+    await db.delete(phoneVerifications).where(eq(phoneVerifications.id, rowId))
+    const message = error instanceof Error && error.message ? error.message : 'We could not send the WhatsApp code.'
+    return reply.status(502).send({ error: 'BadGateway', message })
+  }
+  return reply.send({ expiresInSeconds: CODE_TTL_MS / 1000, resendInSeconds: CODE_RESEND_MS / 1000 })
+}
+
+/** Checks the code for this number; marks it used when right, counts the try when wrong. */
+async function checkPhoneCode(phone: string, code: string): Promise<string | null> {
+  const row = (
+    await db
+      .select()
+      .from(phoneVerifications)
+      .where(and(eq(phoneVerifications.phone, phone), isNull(phoneVerifications.usedAt), gt(phoneVerifications.expiresAt, new Date())))
+      .orderBy(desc(phoneVerifications.createdAt))
+      .limit(1)
+  )[0]
+  if (!row) return 'This code has expired. Ask for a new one.'
+  if (row.attempts >= CODE_MAX_ATTEMPTS) return 'Too many wrong codes. Ask for a new one.'
+  if (!safeEqual(row.codeHash, codeHash(phone, code))) {
+    await db.update(phoneVerifications).set({ attempts: row.attempts + 1 }).where(eq(phoneVerifications.id, row.id))
+    return 'This code is not correct.'
+  }
+  await db.update(phoneVerifications).set({ usedAt: new Date() }).where(eq(phoneVerifications.id, row.id))
+  return null
+}
+
 async function handleRegister(
   request: FastifyRequest,
   reply: FastifyReply,
@@ -118,11 +219,14 @@ async function handleRegister(
     return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
   }
 
+  const codeProblem = await checkPhoneCode(input.phone, input.code)
+  if (codeProblem) return reply.status(400).send({ error: 'BadRequest', message: codeProblem })
+
   const passwordHash = await hashPassword(input.password)
   const userId = randomUUID()
   await db
     .insert(users)
-    .values({ id: userId, email: input.email, name: input.name, passwordHash, role, lastLoginAt: new Date() })
+    .values({ id: userId, email: input.email, name: input.name, phone: input.phone, passwordHash, role, lastLoginAt: new Date() })
   const user = (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0]!
 
   const ua = typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : undefined
@@ -136,6 +240,8 @@ export async function authModule(app: FastifyInstance): Promise<void> {
   app.get('/auth/csrf', async (request) => ({ token: request.csrfToken }))
 
   // Role-separated registration endpoints
+  // Sign-up step 1: send a 6-digit code to the phone number by WhatsApp.
+  app.post('/auth/phone/code', (request, reply) => handleSendPhoneCode(request, reply))
   app.post('/auth/traveller/register', (request, reply) => handleRegister(request, reply, 'traveller'))
   app.post('/auth/partner/register', (request, reply) => handleRegister(request, reply, 'partner'))
   // Backwards-compatible self-register (traveller only)

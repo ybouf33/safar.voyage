@@ -17,6 +17,12 @@ export const AIRPORTS: Airport[] = [
   { code: 'OUD', name: 'Oujda Angads', city: 'Oujda', lat: 34.7872, lon: -1.924 },
   { code: 'EUN', name: 'Laâyoune Hassan I', city: 'Laâyoune', lat: 27.1517, lon: -13.2192 },
   { code: 'VIL', name: 'Dakhla', city: 'Dakhla', lat: 23.7183, lon: -15.932 },
+  { code: 'AHU', name: 'Al Hoceima Cherif Al Idrissi', city: 'Al Hoceima', lat: 35.1771, lon: -3.8395 },
+  { code: 'BEM', name: 'Béni Mellal', city: 'Béni Mellal', lat: 32.4019, lon: -6.3159 },
+  { code: 'GLN', name: 'Guelmim', city: 'Guelmim', lat: 29.0267, lon: -10.0503 },
+  { code: 'TTA', name: 'Tan-Tan Plage Blanche', city: 'Tan-Tan', lat: 28.4482, lon: -11.1613 },
+  { code: 'UAR', name: 'Bouarfa', city: 'Bouarfa', lat: 32.5143, lon: -1.9831 },
+  { code: 'SMW', name: 'Smara', city: 'Smara', lat: 26.7318, lon: -11.6847 },
 ]
 
 /** Great-circle distance in km. */

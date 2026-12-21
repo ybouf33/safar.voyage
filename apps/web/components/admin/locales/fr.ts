@@ -1,6 +1,17 @@
 // Admin panel strings not in the dashboard dictionary (WhatsApp, notifications, menus),
 // keyed by the English text. Missing keys fall back to English.
 export const FR: Record<string, string> = {
+  'Declined by the partner on WhatsApp': 'Refusée par le partenaire sur WhatsApp',
+  '{n} booking(s) confirmed by the partner.': '{n} réservation(s) confirmée(s) par le partenaire.',
+  '{n} booking(s) declined by the partner.': '{n} réservation(s) refusée(s) par le partenaire.',
+  'Partner answers': 'Réponses des partenaires',
+  'Updates here as soon as a partner answers.': 'Mis à jour ici dès qu’un partenaire répond.',
+  'Every partner has answered.': 'Tous les partenaires ont répondu.',
+  '{n} confirmed': '{n} confirmée(s)',
+  '{n} waiting': '{n} en attente',
+  '{n} declined': '{n} refusée(s)',
+  'In {n} days': 'Dans {n} jours',
+  'Your trips': 'Vos voyages',
   'WhatsApp Integration (OpenWA)': 'Intégration WhatsApp (OpenWA)',
   'Link your WhatsApp once — it stays connected on the server, receives messages in real time and collects confirmations.':
     'Liez votre WhatsApp une seule fois : il reste connecté sur le serveur, reçoit les messages en temps réel et collecte les confirmations.',

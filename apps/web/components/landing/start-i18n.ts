@@ -3,6 +3,7 @@
 import { useCallback } from 'react'
 import { useLanguage } from './language'
 import { START_ES } from './locales/start-es'
+import { START_AR_POLISH, START_EN_POLISH, START_ES_POLISH, START_FR_POLISH } from './locales/start-polish'
 
 /**
  * Translations for the trip planner (/start), keyed by the English text.
@@ -547,7 +548,12 @@ export function planNote(translate: (text: string, vars?: Record<string, string>
     : translate(message)
 }
 
-const TABLES: Record<string, Table> = { fr: FR, ar: AR, es: START_ES }
+const TABLES: Record<string, Table> = {
+  en: START_EN_POLISH,
+  fr: { ...FR, ...START_FR_POLISH },
+  ar: { ...AR, ...START_AR_POLISH },
+  es: { ...START_ES, ...START_ES_POLISH },
+}
 
 export function translateSt(locale: string, text: string, vars?: Record<string, string | number>): string {
   let out = TABLES[locale]?.[text] ?? text

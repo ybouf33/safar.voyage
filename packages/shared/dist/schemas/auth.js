@@ -4,10 +4,26 @@ export const PASSWORD_MIN_LENGTH = 10;
 const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(128);
 const tokenSchema = z.string().min(16).max(256);
 const emailSchema = z.string().trim().toLowerCase().email();
+/** A phone number with its country code, as the sign-up forms send it: "+212612345678". */
+export const intlPhoneSchema = z
+    .string()
+    .trim()
+    .transform((value) => `+${value.replace(/\D/g, '')}`)
+    .refine((value) => /^\+[1-9]\d{7,14}$/.test(value), 'Enter a valid phone number with its country code.');
+/** Step 1 of sign-up: ask for a WhatsApp code on this number. */
+export const phoneCodeRequestSchema = z.object({
+    phone: intlPhoneSchema,
+    /** Checked first so a taken email is reported before a code is sent. */
+    email: emailSchema.optional(),
+    locale: z.enum(['en', 'fr', 'ar', 'es']).optional(),
+});
 export const registerSchema = z.object({
     email: emailSchema,
     password: passwordSchema,
     name: z.string().trim().min(2).max(120),
+    /** Step 2: the number and the 6-digit code received on WhatsApp. */
+    phone: intlPhoneSchema,
+    code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
 });
 export const loginSchema = z.object({
     email: emailSchema,

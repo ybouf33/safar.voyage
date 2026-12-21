@@ -1,6 +1,27 @@
 import type { ApiError as ApiErrorShape } from '@safar/shared'
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '')
+const CONFIGURED_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '')
+
+/**
+ * The API address the browser should call. When the site is opened from another device
+ * on the network (a phone tapping a WhatsApp link to http://<this PC>:3000), "localhost"
+ * would point at that phone, so the API is reached on the same host the page came from.
+ */
+function apiBase(): string {
+  if (typeof window === 'undefined') return CONFIGURED_API_URL
+  try {
+    const url = new URL(CONFIGURED_API_URL)
+    const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
+    const here = window.location.hostname
+    if (local && here && here !== 'localhost' && here !== '127.0.0.1') {
+      url.hostname = here
+      return url.toString().replace(/\/$/, '')
+    }
+  } catch {
+    // Not a URL: use it as configured.
+  }
+  return CONFIGURED_API_URL
+}
 const CSRF_COOKIE = 'safar_csrf'
 
 export class ApiError extends Error {
@@ -38,7 +59,7 @@ async function ensureCsrf(force = false): Promise<string> {
     return fromCookie
   }
   if (!csrfRequest) {
-    csrfRequest = fetch(`${API_URL}/v1/auth/csrf`, { credentials: 'include' })
+    csrfRequest = fetch(`${apiBase()}/v1/auth/csrf`, { credentials: 'include' })
       .then(async (response) => {
         const payload = (await response.json().catch(() => null)) as { token?: string } | null
         if (payload?.token) csrfToken = payload.token
@@ -57,7 +78,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const mutating = !['GET', 'HEAD', 'OPTIONS'].includes(method)
 
   const send = async (token: string | null) =>
-    fetch(`${API_URL}${path}`, {
+    fetch(`${apiBase()}${path}`, {
       ...init,
       credentials: 'include',
       headers: {
@@ -90,4 +111,4 @@ export function apiPath(path: string): string {
 }
 
 /** Absolute URL of the API for links (for example the public status page is on the web origin). */
-export const API_ORIGIN = API_URL
+export const API_ORIGIN = apiBase()

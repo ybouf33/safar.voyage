@@ -4,10 +4,12 @@ import type { Interest, PlanDto, PlanResponse, ServiceType, TotalsDto } from '@s
 import { ANSWER_TARGET_DISCLAIMER, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { bookable } from '../../lib/availability.js'
-import { events, planItems, plans, services } from '../../db/schema.js'
+import { events, partners, planItems, plans, services } from '../../db/schema.js'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
 import { isHighSeason } from '../catalog/index.js'
 import { notifyPartnerAnswer } from './notify.js'
+import { publicLink } from '../../lib/public-link.js'
+import { enqueueWhatsapp } from '../whatsapp/outbox.js'
 import { serializeEvent, serializeItem, serializePlan, toPublicPlan } from '../serialize.js'
 
 const SERVICE_FEE_RATE = 0.15
@@ -509,6 +511,76 @@ export async function sendPlan(planId: string, onlyPartnerIds?: string[]): Promi
     note: 'Partners are asked to answer within 24 hours. ' + ANSWER_TARGET_DISCLAIMER,
   })
   await recomputePlanStatus(planId)
+  await queuePartnerRequests(planId, targets)
+}
+
+const euros = (cents: number) => `${(cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`
+
+function dayDate(startDate: string, dayIndex: number): string {
+  const date = new Date(`${startDate}T12:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + dayIndex)
+  return date.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+}
+
+/**
+ * One WhatsApp per partner with every line of this trip that is theirs. The messages go
+ * into the outbox, which sends them one at a time with a pause between each, so several
+ * trips sent at once never fire a burst.
+ */
+async function queuePartnerRequests(planId: string, items: PlanItemRow[]): Promise<void> {
+  try {
+    const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1)
+    if (!plan) return
+    const partnerIds = [...new Set(items.map((item) => item.partnerId))]
+    const serviceIds = [...new Set(items.map((item) => item.serviceId))]
+    const partnerRows = await db.select().from(partners).where(inArray(partners.id, partnerIds))
+    const serviceRows = serviceIds.length ? await db.select().from(services).where(inArray(services.id, serviceIds)) : []
+    const titleOf = new Map(serviceRows.map((row) => [row.id, row.title]))
+
+    for (const partner of partnerRows) {
+      const number = partner.whatsapp || partner.phone
+      if (!number) continue
+      const mine = items
+        .filter((item) => item.partnerId === partner.id)
+        .sort((a, b) => a.dayIndex - b.dayIndex)
+      const lines = mine.map(
+        (item) =>
+          `• ${dayDate(plan.startDate, item.dayIndex)} — ${titleOf.get(item.serviceId) ?? 'Service'} — x${item.quantity} — ${euros(item.proposedTotalCents)}`,
+      )
+      const total = mine.reduce((sum, item) => sum + item.proposedTotalCents, 0)
+      const contactLine = plan.travellerContact && plan.travellerContact !== plan.whatsapp ? plan.travellerContact : null
+      const message = [
+        `🧭 *Safar — Nouvelle demande de réservation*`,
+        `Réf. ${plan.id.slice(0, 8).toUpperCase()}`,
+        ``,
+        `Bonjour ${partner.name},`,
+        `Un voyageur souhaite réserver chez vous.`,
+        ``,
+        `👤 *Voyageur*`,
+        `Nom : ${plan.travellerName}`,
+        ...(plan.whatsapp ? [`Téléphone : ${plan.whatsapp}`] : []),
+        ...(contactLine ? [`Contact : ${contactLine}`] : []),
+        `Personnes : ${plan.people}`,
+        ``,
+        `🗓️ *Séjour*`,
+        `Arrivée : ${dayDate(plan.startDate, 0)}${plan.arrivalClock ? ` à ${plan.arrivalClock}` : ''}${plan.arrivalAirport ? ` (aéroport ${plan.arrivalAirport})` : ''}`,
+        `Départ : ${dayDate(plan.startDate, plan.nights)} · ${plan.nights} nuit${plan.nights > 1 ? 's' : ''}`,
+        `Ville : ${plan.city}`,
+        ``,
+        `📋 *Votre réservation*`,
+        ...lines,
+        `Total : *${euros(total)}*`,
+        ``,
+        `👉 Merci de répondre au sondage ci-dessous : *✅ Confirm* pour accepter, *❌ Decline* pour refuser (sous 24 h).`,
+        `Vous pouvez aussi répondre depuis votre espace partenaire :`,
+        publicLink('/partner/inbox'),
+      ].join('\n')
+      await enqueueWhatsapp({ toNumber: number, message, kind: 'partner', mode: 'confirm', planId, partnerId: partner.id })
+    }
+  } catch (error) {
+    // A message that could not be queued must never undo sending the trip to partners.
+    console.error('partner WhatsApp queue failed', error)
+  }
 }
 
 export async function acceptItem(itemId: string, confirmedPriceCents: number, message?: string | null) {

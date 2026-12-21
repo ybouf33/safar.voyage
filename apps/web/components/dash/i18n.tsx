@@ -1,6 +1,7 @@
 'use client'
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, ChevronDown, Globe } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import type { Unit } from '@safar/shared'
 import { isLocale, LOCALES, LOCALE_NAME, LOCALE_SHORT, type Locale } from '@/components/landing/dictionary'
@@ -116,51 +117,109 @@ export function useDash(): DashContextValue {
 }
 
 /** Language switch. `tone="dark"` is used on the dark admin chrome, `tone="partner"` on the partner workspace. */
-export function DashLanguageSwitch({ tone = 'light', className }: { tone?: 'light' | 'dark' | 'partner'; className?: string }) {
+export function DashLanguageSwitch({
+  tone = 'light',
+  className,
+}: {
+  tone?: 'light' | 'dark' | 'partner' | 'glass'
+  className?: string
+}) {
   const { locale, locales, setLocale, t } = useDash()
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  // Close on a click outside or on Escape.
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const trigger =
+    tone === 'glass'
+      ? 'border-white/35 bg-white/15 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_10px_24px_-14px_rgba(0,0,0,0.6)] backdrop-blur-xl hover:bg-white/25'
+      : tone === 'partner'
+        ? 'border-partner-line bg-partner-surface text-partner-ink hover:border-partner-brand/40'
+        : tone === 'dark'
+          ? 'border-white/15 bg-white/[0.04] text-sneat-ink hover:bg-white/[0.08]'
+          : 'border-dash-line bg-white text-dash-ink hover:border-dash-atlas/40'
 
   return (
-    <div
-      role="group"
-      aria-label={t('common.language')}
-      className={cn(
-        'inline-flex items-center rounded-full border p-0.5',
-        tone === 'light'
-          ? 'border-dash-line bg-white'
-          : tone === 'partner'
-            ? 'border-partner-line bg-partner-surface'
-            : 'border-white/15 bg-white/[0.04]',
-        className,
-      )}
-    >
-      {locales.map((code) => {
-        const active = locale === code
-        return (
-          <button
-            key={code}
-            type="button"
-            onClick={() => setLocale(code)}
-            aria-pressed={active}
-            aria-label={LOCALE_NAME[code]}
-            className={cn(
-              'rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2',
-              tone === 'light'
-                ? active
-                  ? 'bg-dash-atlas text-white focus-visible:ring-dash-atlas/40'
-                  : 'text-dash-muted hover:text-dash-ink focus-visible:ring-dash-atlas/40'
-                : tone === 'partner'
-                  ? active
-                    ? 'bg-partner-ink text-white focus-visible:ring-partner-brand/30'
-                    : 'text-partner-muted hover:text-partner-ink focus-visible:ring-partner-brand/30'
-                  : active
-                    ? 'bg-sneat-teal text-white focus-visible:ring-sneat-teal/50'
-                    : 'text-sneat-muted hover:text-sneat-ink focus-visible:ring-sneat-teal/50',
-            )}
-          >
-            {LOCALE_SHORT[code]}
-          </button>
-        )
-      })}
+    <div ref={rootRef} className={cn('relative inline-block', className)}>
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`${t('common.language')}: ${LOCALE_NAME[locale]}`}
+        className={cn(
+          'inline-flex h-10 items-center gap-2 rounded-full border ps-2 pe-3 text-[12.5px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]/50 active:scale-[0.97]',
+          trigger,
+        )}
+      >
+        <span
+          className={cn(
+            'flex h-7 w-7 items-center justify-center rounded-full',
+            tone === 'glass' ? 'bg-white/20' : 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white',
+          )}
+          aria-hidden="true"
+        >
+          <Globe className="h-3.5 w-3.5" />
+        </span>
+        <span className="tracking-wide">{LOCALE_SHORT[locale]}</span>
+        <ChevronDown className={cn('h-3.5 w-3.5 opacity-70 transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
+      </button>
+
+      <div
+        role="listbox"
+        aria-label={t('common.language')}
+        className={cn(
+          'absolute end-0 top-[calc(100%+8px)] z-50 w-[200px] origin-top-right overflow-hidden rounded-[18px] border border-[#f3e7de] bg-white/95 p-1.5 shadow-[0_24px_50px_-22px_rgba(30,33,57,0.55)] backdrop-blur-xl transition-all duration-200 rtl:origin-top-left',
+          open ? 'pointer-events-auto translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-95 opacity-0',
+        )}
+      >
+        {locales.map((code) => {
+          const active = locale === code
+          return (
+            <button
+              key={code}
+              type="button"
+              role="option"
+              aria-selected={active}
+              tabIndex={open ? 0 : -1}
+              onClick={() => {
+                setLocale(code)
+                setOpen(false)
+              }}
+              className={cn(
+                'flex w-full items-center gap-3 rounded-[12px] px-2.5 py-2 text-start transition-colors',
+                active ? 'bg-[#fff1e6]' : 'hover:bg-[#fdf6f0]',
+              )}
+            >
+              <span
+                className={cn(
+                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[11px] font-extrabold tracking-wide',
+                  active ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white' : 'bg-[#f6efe8] text-[#6b7280]',
+                )}
+              >
+                {LOCALE_SHORT[code]}
+              </span>
+              <span className={cn('flex-1 text-[13.5px] font-semibold', active ? 'text-[#c2410c]' : 'text-[#1e2139]')}>{LOCALE_NAME[code]}</span>
+              {active && <Check className="h-4 w-4 text-[#ea580c]" aria-hidden="true" />}
+            </button>
+          )
+        })}
+      </div>
     </div>
   )
 }

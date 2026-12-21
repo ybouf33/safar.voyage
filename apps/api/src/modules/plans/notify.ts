@@ -3,6 +3,7 @@ import { buildTimeline, cleanServiceTitle, type ItemStatus, type TimelineSlot } 
 import { db } from '../../db/index.js'
 import { events, partners, planItems, plans, services, users, type PlanRow } from '../../db/schema.js'
 import { env } from '../../env.js'
+import { publicLink } from '../../lib/public-link.js'
 import { serializeItem } from '../serialize.js'
 import { sendWhatsappMessage } from '../whatsapp/openwa.js'
 
@@ -170,7 +171,7 @@ async function loadPlan(planId: string) {
 
 type LoadedPlan = NonNullable<Awaited<ReturnType<typeof loadPlan>>>
 
-const planLink = (plan: PlanRow) => `${env.WEB_ORIGIN}/plan/${plan.id}`
+const planLink = (plan: PlanRow) => publicLink(`/plan/${plan.id}`)
 
 function itinerary({ plan, items: all }: LoadedPlan): string {
   const items = all.filter((item) => item.status !== 'declined' && item.status !== 'expired')

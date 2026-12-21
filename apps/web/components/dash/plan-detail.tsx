@@ -1,14 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ArrowLeft, Check, Copy, ExternalLink, RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, Check, Clock3, Copy, ExternalLink, RefreshCw, X as XIcon } from 'lucide-react'
 import type { PlanItemDto, PlanResponse, ServiceDto } from '@safar/shared'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { planNote, translateSt } from '@/components/landing/start-i18n'
 import type { DashKey } from './dict'
 import { useDash } from './i18n'
+import { useTx } from '@/components/admin/wa-i18n'
 import { TripChat, TripReviews } from './trip-care'
 import {
   Button,
@@ -61,6 +62,52 @@ export function PlanDetail({ planId }: { planId: string }) {
   useEffect(() => {
     void load()
   }, [load])
+
+  // Partners answer on WhatsApp or in their inbox at any moment: while a booking is
+  // waiting, the page checks again on its own and when the traveller comes back to it.
+  const tx = useTx()
+  const statusesRef = useRef<Map<string, string> | null>(null)
+  const [changed, setChanged] = useState<Set<string>>(new Set())
+  const waiting = data?.items.some((item) => item.status === 'sent') ?? false
+  useEffect(() => {
+    if (!data) return
+    const before = statusesRef.current
+    const now = new Map(data.items.map((item) => [item.id, item.status]))
+    statusesRef.current = now
+    if (!before) return
+    const moved = data.items.filter((item) => before.get(item.id) === 'sent' && item.status !== 'sent')
+    if (moved.length === 0) return
+    const accepted = moved.filter((item) => item.status === 'accepted').length
+    const declined = moved.filter((item) => item.status === 'declined').length
+    setNotice(
+      [
+        accepted ? tx('{n} booking(s) confirmed by the partner.', { n: accepted }) : '',
+        declined ? tx('{n} booking(s) declined by the partner.', { n: declined }) : '',
+      ]
+        .filter(Boolean)
+        .join(' '),
+    )
+    setChanged(new Set(moved.map((item) => item.id)))
+    const timer = window.setTimeout(() => setChanged(new Set()), 6000)
+    return () => window.clearTimeout(timer)
+  }, [data, tx])
+  useEffect(() => {
+    if (!waiting) return
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return
+      apiFetch<PlanResponse>(apiPath(`/me/plans/${planId}`))
+        .then(setData)
+        .catch(() => undefined) // A missed check is tried again on the next tick.
+    }
+    const timer = window.setInterval(refresh, 10_000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [waiting, planId])
 
   async function patchItems(nextItems: PlanItemDto[], successKey?: DashKey): Promise<boolean> {
     if (!data) return false
@@ -217,6 +264,44 @@ export function PlanDetail({ planId }: { planId: string }) {
           />
         ) : null}
         {notice ? <Notice>{notice}</Notice> : null}
+        {(() => {
+          const asked = items.filter((item) => item.status !== 'proposed')
+          if (asked.length === 0) return null
+          const yes = asked.filter((item) => item.status === 'accepted').length
+          const no = asked.filter((item) => item.status === 'declined' || item.status === 'expired').length
+          const open = asked.length - yes - no
+          return (
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-semibold text-dash-ink">{tx('Partner answers')}</p>
+                  <p className="mt-0.5 text-xs text-dash-muted">
+                    {open > 0 ? tx('Updates here as soon as a partner answers.') : tx('Every partner has answered.')}
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-emerald-600 dark:text-emerald-400">
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" /> {tx('{n} confirmed', { n: yes })}
+                  </span>
+                  {open > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-2.5 py-1 text-amber-600">
+                      <Clock3 className="h-3.5 w-3.5 animate-pulse" aria-hidden="true" /> {tx('{n} waiting', { n: open })}
+                    </span>
+                  ) : null}
+                  {no > 0 ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/15 px-2.5 py-1 text-rose-600">
+                      <XIcon className="h-3.5 w-3.5" aria-hidden="true" /> {tx('{n} declined', { n: no })}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+              <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-dash-line">
+                <span className="bg-emerald-500 transition-all duration-700" style={{ width: `${(yes / asked.length) * 100}%` }} />
+                <span className="bg-rose-500 transition-all duration-700" style={{ width: `${(no / asked.length) * 100}%` }} />
+              </div>
+            </Card>
+          )
+        })()}
         {plan.status === 'cancelled' ? <Notice>{t('status.cancelled')}</Notice> : null}
         {proposedCount > 0 && plan.status !== 'cancelled' ? (
           <p className="text-xs text-dash-faint">
@@ -252,7 +337,16 @@ export function PlanDetail({ planId }: { planId: string }) {
                   )
                   const editing = editingId === item.id
                   return (
-                    <div key={item.id} className="rounded-xl border border-dash-line p-4">
+                    <div
+                      key={item.id}
+                      className={cn(
+                        'rounded-xl border border-dash-line p-4 transition-[box-shadow,border-color] duration-700',
+                        changed.has(item.id) &&
+                          (item.status === 'accepted'
+                            ? 'border-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,0.18)]'
+                            : 'border-rose-500 shadow-[0_0_0_4px_rgba(244,63,94,0.16)]'),
+                      )}
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                           <p className="font-medium text-dash-ink">{service?.title ?? '—'}</p>
@@ -271,7 +365,7 @@ export function PlanDetail({ planId }: { planId: string }) {
                               </span>
                             ) : null}
                             {item.status === 'declined' && item.declineReason ? (
-                              <span className="text-xs text-dash-muted">{item.declineReason}</span>
+                              <span className="text-xs text-dash-muted">{tx(item.declineReason)}</span>
                             ) : null}
                           </div>
                         </div>

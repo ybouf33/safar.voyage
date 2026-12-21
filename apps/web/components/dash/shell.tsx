@@ -4,7 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Building2, CalendarDays, Globe2, Inbox, LayoutDashboard, Layers, LogOut, PlusCircle, Star, UserRound, type LucideIcon } from 'lucide-react'
+import { Building2, CalendarDays, ChevronRight, Globe2, Inbox, LayoutDashboard, Layers, LogOut, Menu, PlusCircle, Star, UserRound, X, type LucideIcon } from 'lucide-react'
 import type { PartnerProfileDto, PartnerSummaryDto, Role, UserDto } from '@safar/shared'
 import { BackToTop, useAdminReveal, useAdminRipple, useScrollChrome } from '@/components/admin/motion'
 import { BTN_OUTLINE, CARD, TOP_ICON } from '@/components/admin/styles'
@@ -26,7 +26,7 @@ type NavItem = { href: string; key: DashKey; Icon: LucideIcon; exact?: boolean }
 const NAV: Record<PanelRole, NavItem[]> = {
   traveller: [
     { href: '/me', key: 'sections.trips', Icon: LayoutDashboard },
-    { href: '/start', key: 'nav.newTrip', Icon: PlusCircle },
+    { href: '/me/new', key: 'nav.newTrip', Icon: PlusCircle },
     { href: '/me/account', key: 'nav.account', Icon: UserRound },
   ],
   partner: [
@@ -84,6 +84,81 @@ function CountBadge({ count, className }: { count: number; className?: string })
 }
 
 /** Avatar that opens the account menu (same look as the admin's). */
+/** Phone: the section links live behind one menu button that drops a list down from the bar. */
+function MobileNav({ items, activeHref, awaiting }: { items: NavItem[]; activeHref: string | undefined; awaiting: number }) {
+  const { t } = useDash()
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  const current = items.find((item) => item.href === activeHref)
+
+  return (
+    <div ref={rootRef} className="sm:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-label={t('common.menu')}
+        className={cn(TOP_ICON, 'relative')}
+      >
+        {open ? <X className="h-[20px] w-[20px]" strokeWidth={1.9} aria-hidden="true" /> : <Menu className="h-[20px] w-[20px]" strokeWidth={1.9} aria-hidden="true" />}
+        {!open && awaiting > 0 ? <span className="absolute end-1 top-1 h-2 w-2 rounded-full bg-sneat-teal" aria-hidden="true" /> : null}
+      </button>
+      <div
+        className={cn(
+          'absolute inset-x-3 top-[calc(100%+8px)] z-50 origin-top rounded-[22px] border border-sneat-lineSoft bg-sneat-card p-2 shadow-[0_28px_60px_-24px_rgba(0,0,0,0.55)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
+          open ? 'pointer-events-auto translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-2 scale-[0.97] opacity-0',
+        )}
+      >
+        <nav aria-label={t('common.menu')} className="grid gap-1">
+          {items.map((item, index) => {
+            const active = item.href === current?.href
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                tabIndex={open ? 0 : -1}
+                aria-current={active ? 'page' : undefined}
+                style={{ transitionDelay: open ? `${60 + index * 40}ms` : '0ms' }}
+                className={cn(
+                  'flex items-center gap-3 rounded-[16px] px-3 py-2.5 text-[15px] font-semibold transition-all duration-300',
+                  open ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0',
+                  active ? 'bg-sneat-teal text-white shadow-[0_10px_22px_-12px_rgb(var(--admin-teal-rgb)/0.9)]' : 'text-sneat-ink hover:bg-sneat-hover',
+                )}
+              >
+                <span className={cn('flex h-9 w-9 items-center justify-center rounded-[12px]', active ? 'bg-white/20' : 'bg-[rgb(var(--admin-teal-rgb)/0.14)] text-sneat-teal')}>
+                  <item.Icon className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
+                </span>
+                <span className="flex-1">{t(item.key)}</span>
+                {item.href === '/partner/inbox' ? <CountBadge count={awaiting} /> : null}
+                <ChevronRight className={cn('h-4 w-4 rtl:rotate-180', active ? 'text-white/80' : 'text-sneat-muted')} aria-hidden="true" />
+              </Link>
+            )
+          })}
+        </nav>
+      </div>
+    </div>
+  )
+}
+
 function AccountMenu({ user, items, awaiting, signingOut, onSignOut }: { user: UserDto; items: NavItem[]; awaiting: number; signingOut: boolean; onSignOut: () => void }) {
   const { t } = useDash()
   const tx = useTx()
@@ -282,7 +357,7 @@ function PanelInner({ role, children }: { role: PanelRole; children: ReactNode }
   return (
     <div dir={dir} className={scope} style={{ ['--admin-chrome-h' as string]: hidden ? '53px' : '117px' }}>
       <header className="sticky z-40 transition-[top] duration-300 ease-[cubic-bezier(0.22,0.8,0.24,1)]" style={{ top: hidden ? -TOP_BAR_PX : 0 }}>
-        <div className={cn('border-b border-sneat-lineSoft bg-sneat-card transition-opacity duration-300', hidden ? 'opacity-0' : 'opacity-100')}>
+        <div className={cn('relative border-b border-sneat-lineSoft bg-sneat-card transition-opacity duration-300', hidden ? 'opacity-0' : 'opacity-100')}>
           <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
             <Link href="/" className="group flex min-w-0 items-center gap-2.5" aria-label="Safar">
               <Image
@@ -308,6 +383,7 @@ function PanelInner({ role, children }: { role: PanelRole; children: ReactNode }
                 </Link>
               ) : null}
               <AccountMenu user={user} items={items} awaiting={awaiting} signingOut={signingOut} onSignOut={() => void signOut()} />
+              <MobileNav items={items} activeHref={activeHref} awaiting={awaiting} />
             </div>
           </div>
         </div>
@@ -315,7 +391,7 @@ function PanelInner({ role, children }: { role: PanelRole; children: ReactNode }
         <nav
           aria-label={t('common.menu')}
           className={cn(
-            'relative border-b transition-[background-color,box-shadow,border-color] duration-300',
+            'relative border-b transition-[background-color,box-shadow,border-color] duration-300 max-sm:hidden',
             scrolled
               ? 'border-transparent bg-[var(--admin-glass)] shadow-[0_6px_18px_-6px_var(--admin-top-shadow)] backdrop-blur-md'
               : 'border-sneat-lineSoft bg-sneat-card shadow-[0_2px_6px_0_var(--admin-top-shadow)]',
