@@ -68,6 +68,7 @@ export function serializePlan(row: PlanRow): PlanDto {
     travellerContact: row.travellerContact,
     whatsapp: row.whatsapp ?? null,
     city: row.city,
+    cities: row.cities && row.cities.length > 0 ? row.cities : [row.city],
     startDate: row.startDate,
     nights: row.nights,
     people: row.people,

@@ -93,6 +93,12 @@ async function withRetry<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The cities of a trip, in order; a plan made before the list existed shows its single city. */
+function tripCities(plan: { city: string; cities?: string[] }): string {
+  const list = plan.cities && plan.cities.length > 0 ? plan.cities : [plan.city]
+  return list.join(' · ')
+}
+
 export function PlanTimelinePage({ id }: { id: string }) {
   const st = useSt()
   const { locale } = useLanguage()
@@ -338,7 +344,9 @@ export function PlanTimelinePage({ id }: { id: string }) {
             </Link>
           </div>
           <div>
-            <h1 className="text-balance font-serif text-[30px] font-bold leading-tight sm:text-6xl">{st('Your trip to {city}', { city: plan.city })}</h1>
+            <h1 className="text-balance font-serif text-[30px] font-bold leading-tight sm:text-6xl">
+              {st('Your trip to {city}', { city: tripCities(plan) })}
+            </h1>
             <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] font-semibold sm:mt-4 sm:gap-x-5 sm:text-sm text-white/90">
               <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden="true" />{date(plan.startDate)} · {st('{n} nights', { n: plan.nights })}</span>
               <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" />{plan.people}</span>

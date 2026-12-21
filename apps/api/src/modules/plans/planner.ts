@@ -298,6 +298,8 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       travellerContact: input.travellerContact,
       whatsapp: input.whatsapp?.trim() ? input.whatsapp.trim() : null,
       city: input.city,
+      // The list as sent, or just the one city when an older client sends no list.
+      cities: input.cities.length > 0 ? input.cities : [input.city],
       startDate: input.startDate,
       nights: generated.nights,
       people: input.people,

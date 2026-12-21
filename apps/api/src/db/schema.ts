@@ -82,6 +82,9 @@ export const plans = mysqlTable('plans', {
   travellerContact: varchar('traveller_contact', { length: 255 }).notNull(),
   whatsapp: varchar('whatsapp', { length: 40 }),
   city: varchar('city', { length: 120 }).notNull(),
+  // Ordered list of the cities the trip covers; the first one is the arrival city.
+  // Null on plans created before the list existed: readers fall back to `city`.
+  cities: json('cities').$type<string[]>(),
   startDate: date('start_date', { mode: 'string' }).notNull(),
   nights: int('nights').notNull(),
   people: int('people').notNull(),

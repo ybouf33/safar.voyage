@@ -131,6 +131,8 @@ export type PlanDto = {
   travellerContact: string
   whatsapp: string | null
   city: string
+  /** The cities of the trip in order; the first one is the arrival city. Always at least one. */
+  cities: string[]
   startDate: string
   nights: number
   people: number

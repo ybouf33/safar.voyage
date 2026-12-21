@@ -332,6 +332,7 @@ export function TripWizard({
         travellerContact: email.trim() || phone,
         whatsapp: phone,
         city: chosenArrivals[0] ?? city.name,
+        cities: chosenArrivals.length > 0 ? chosenArrivals : [city.name],
         startDate,
         nights,
         people,
