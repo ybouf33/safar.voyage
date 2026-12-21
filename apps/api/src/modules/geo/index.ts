@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify'
+import { getGeocoderKey } from '../../lib/geocoder-settings.js'
 
 /**
  * Free-text place search for the stay step.
@@ -114,7 +115,7 @@ async function locationIqSearch(query: string, key: string, bias: Bias | null): 
  * foreign address still finds it, and "riad" stops answering with Riyadh.
  */
 async function lookup(query: string, bias: Bias | null, near: string | null): Promise<Place[]> {
-  const key = process.env.LOCATIONIQ_KEY?.trim()
+  const key = await getGeocoderKey()
   const tries = [near ? `${query}, ${near}, Morocco` : `${query}, Morocco`, query]
   for (const attempt of tries) {
     if (key) {

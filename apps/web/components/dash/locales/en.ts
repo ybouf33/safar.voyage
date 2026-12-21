@@ -583,6 +583,7 @@ export const en = {
   'admin.nav.hero': 'Hero slides',
   'admin.nav.whatsapp': 'WhatsApp',
   'admin.nav.map': 'Map',
+  'admin.nav.keys': 'API keys',
   'admin.hero.title': 'Hero slides',
   'admin.hero.subtitle': 'The landing hero shows these slides as a timed card rail. Each slide has a full-bleed backdrop photo, a card photo, a title and a short description. The hero is empty until you add a slide.',
   'admin.hero.add': 'Add slide',

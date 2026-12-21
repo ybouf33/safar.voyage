@@ -170,6 +170,8 @@ export function TripWizard({
   // Free-text geocoding from the API: the browser never calls the provider itself.
   const [geoPlaces, setGeoPlaces] = useState<GeoPlaceDto[]>([])
   const [geoPick, setGeoPick] = useState<GeoPlaceDto | null>(null)
+  // Third-party rates for geocoded places, only where the server actually got one.
+  const [geoRates, setGeoRates] = useState<Record<string, { provider: string; amount: number; currency: string }>>({})
   // Phone: the map only sits behind the sheet on the steps where it earns the space,
   // and on the stay step when he has already booked and is placing his riad on the map.
   const mapOnPhone = step === 1 || step === 2 || step === 4
@@ -291,6 +293,43 @@ export function TripWizard({
       window.clearTimeout(timer)
     }
   }, [stayName, stayMode, city.lat, city.lon, city.name])
+  const geoResultKey = geoPlaces.map((place) => place.id).join(',')
+  useEffect(() => {
+    const places = geoPlaces.slice(0, 3)
+    if (places.length === 0 || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return
+    let cancelled = false
+    const checkOut = addDaysIso(startDate, nights)
+    Promise.all(
+      places.map(async (place) => {
+        const query = new URLSearchParams({
+          city: city.name,
+          name: place.name,
+          checkIn: startDate,
+          checkOut,
+          adults: String(people),
+          rooms: '1',
+        })
+        try {
+          const answer = await apiFetch<{ rate: { provider: string; amount: number; currency: string } | null }>(
+            apiPath(`/geo/rate?${query.toString()}`),
+          )
+          return [place.id, answer.rate] as const
+        } catch {
+          return [place.id, null] as const
+        }
+      }),
+    ).then((rows) => {
+      if (cancelled) return
+      const next: Record<string, { provider: string; amount: number; currency: string }> = {}
+      for (const [id, rate] of rows) if (rate) next[id] = rate
+      setGeoRates(next)
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geoResultKey, city.name, startDate, nights, people])
+
   const catalogueNames = new Set(stayMatches.map((match) => cleanServiceTitle(match.title).toLowerCase()))
   const geoResults = geoPlaces.filter((place) => !catalogueNames.has(place.name.toLowerCase()))
   const money = (cents: number) =>
@@ -508,8 +547,8 @@ export function TripWizard({
       {/* Phone: the search lives over the map, in its own panel under the indicators,
           so the sheet keeps only what the step needs. */}
       {(step === 2 || (step === 4 && stayMode === 'booked')) && (
-        <div className="pointer-events-none absolute inset-x-2 top-14 z-30 sm:hidden">
-          <div className="pointer-events-auto rounded-[20px] bg-white/95 p-2 shadow-[0_18px_34px_-22px_rgba(30,33,57,0.65)] backdrop-blur">
+        <div className="pointer-events-none absolute inset-x-2 z-30 sm:hidden" style={{ bottom: sheetInset + 8 }}>
+          <div className="pointer-events-auto max-h-[calc(100dvh-12rem)] overflow-y-auto rounded-[20px] bg-white/95 p-2 shadow-[0_18px_34px_-22px_rgba(30,33,57,0.65)] backdrop-blur">
             {step === 2 ? (
               <div className="flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 focus-within:border-[#f97316]">
                 <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
@@ -563,6 +602,14 @@ export function TripWizard({
                           <span className="min-w-0">
                             <span className="block truncate text-[13px] font-bold text-[#1e2139]">{place.name}</span>
                             <span className="block truncate text-[11px] text-[#6b7280]">{place.address}</span>
+                            {geoRates[place.id] && (
+                              <span className="mt-0.5 block text-[10.5px] text-[#6b7280]">
+                                {st('Third-party rate')}: {geoRates[place.id].provider}{' '}
+                                <span className="font-bold text-[#1e2139]">
+                                  {new Intl.NumberFormat('en-GB', { style: 'currency', currency: geoRates[place.id].currency, maximumFractionDigits: 0 }).format(geoRates[place.id].amount)}
+                                </span>
+                              </span>
+                            )}
                           </span>
                           <span className="shrink-0 rounded-full bg-[#fdf6f1] px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wide text-[#c2410c]">{st('address')}</span>
                         </button>
@@ -742,8 +789,8 @@ export function TripWizard({
               {step === 3 && (
                 <>
                   <StepTitle>{st('When, how many, how much?')}</StepTitle>
-                  <div className="mt-4 grid gap-4 max-sm:mt-2.5 max-sm:gap-3 sm:grid-cols-2">
-                    <div className="sm:col-span-2">
+                  <div className="mt-4 grid grid-cols-2 gap-4 max-sm:mt-2.5 max-sm:gap-2 sm:grid-cols-2">
+                    <div className="col-span-2">
                       <label className={FIELD_LABEL} htmlFor="tw-date">{st('Start date')}</label>
                       <TripCalendar
                         id="tw-date"
@@ -759,11 +806,11 @@ export function TripWizard({
                     </div>
                     <Stepper label={st('Nights')} value={nights} min={1} max={60} onChange={setNights} />
                     <Stepper label={st('Travellers')} value={people} min={1} max={20} onChange={setPeople} />
-                    <div className="sm:col-span-2">
+                    <div className="col-span-2">
                       <p className={FIELD_LABEL}>{st('When do you land?')}</p>
                       <ArrivalTimeField value={arrivalClock} onChange={setArrivalClock} />
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="col-span-2">
                       <p className={FIELD_LABEL}>{st('Level of service')}</p>
                       <div role="radiogroup" aria-label={st('Level of service')} className="grid grid-cols-3 gap-2">
                         {LEVELS.map((value) => {
@@ -783,7 +830,7 @@ export function TripWizard({
                         })}
                       </div>
                     </div>
-                    <div className="sm:col-span-2">
+                    <div className="col-span-2">
                       <p className={FIELD_LABEL}>{st('Budget')}</p>
                       <div role="radiogroup" aria-label={st('Budget')} className="grid grid-cols-2 gap-2">
                         {(['auto', 'set'] as const).map((mode) => {
@@ -947,7 +994,7 @@ export function TripWizard({
                         ))}
                       </div>
                       {services !== null && (
-                        <ul className="mt-4 grid gap-2 max-sm:mt-2.5 max-sm:gap-1.5">
+                        <ul className="mt-4 grid gap-2 max-sm:hidden">
                           {stays.length === 0 && <li className="rounded-2xl bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
                           {stays.slice(0, 3).map((s) => (
                             <li key={s.id} className="flex items-center justify-between gap-3 rounded-2xl bg-[#fdf6f1] px-4 py-3">
@@ -1062,9 +1109,7 @@ export function TripWizard({
               )}
 
               {/* On a phone the city card lives in the sheet, since the map is behind it. */}
-              {step === 1 && (
-                <MapCityCard city={mapCity} onDetails={() => setDetailsOpen(true)} className="mt-3 max-sm:mt-2.5 sm:hidden" />
-              )}
+              {/* On a phone the city card is gone: the pin on the map opens the same details. */}
             </div>
 
             {/* On a phone the bar is Back on the left and Continue on the right, with the
@@ -1107,7 +1152,18 @@ export function TripWizard({
           {/* Map */}
           <div className={cn('relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]', !mapOnPhone && 'max-sm:hidden')}>
             {/* The airport pin and its route belong to the arrival step; every other step keeps the map clean. */}
-            <CityMap destinations={destinations} activeKey={mapCity.key} onSelect={selectOnMap} airport={step === 1 ? (airport ?? null) : null} points={mapPoints} bottomInset={sheetInset} />
+            <CityMap
+              destinations={destinations}
+              activeKey={mapCity.key}
+              onSelect={(key) => {
+                selectOnMap(key)
+                // A phone has no card in the sheet, so the pin opens the city's details.
+                if (step === 1 && window.matchMedia('(max-width: 639px)').matches) setDetailsOpen(true)
+              }}
+              airport={step === 1 ? (airport ?? null) : null}
+              points={mapPoints}
+              bottomInset={sheetInset}
+            />
             <MapCityCard
               city={mapCity}
               onDetails={() => setDetailsOpen(true)}

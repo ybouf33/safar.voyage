@@ -584,6 +584,7 @@ export const ar: DashDictionary = {
   'admin.nav.hero': "شرائح الواجهة",
   'admin.nav.whatsapp': 'واتساب',
   'admin.nav.map': 'الخريطة',
+  'admin.nav.keys': 'مفاتيح API',
   'admin.hero.title': "شرائح الواجهة الرئيسية",
   'admin.hero.subtitle': "تعرض واجهة الصفحة الرئيسية هذه الشرائح كبطاقات تتبدل تلقائيًا. تحتاج كل شريحة إلى صورة خلفية كاملة العرض، وصورة للبطاقة، وعنوان، ووصف قصير. تبقى الواجهة فارغة حتى تضيف أول شريحة.",
   'admin.hero.add': "إضافة شريحة",

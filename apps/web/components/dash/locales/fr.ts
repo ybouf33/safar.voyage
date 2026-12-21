@@ -584,6 +584,7 @@ export const fr: DashDictionary = {
   'admin.nav.hero': "Diaporama d’accueil",
   'admin.nav.whatsapp': 'WhatsApp',
   'admin.nav.map': 'Carte',
+  'admin.nav.keys': 'Clés API',
   'admin.hero.title': "Diaporama d’accueil",
   'admin.hero.subtitle': "Le hero de la page d’accueil affiche ces diapositives sous forme de cartes qui défilent. Chaque diapositive a une photo de fond pleine largeur, une photo de carte, un titre et une courte description. Le hero reste vide tant qu’aucune diapositive n’est ajoutée.",
   'admin.hero.add': "Ajouter une diapositive",

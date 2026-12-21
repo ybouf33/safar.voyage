@@ -47,6 +47,7 @@ const NAV_ITEMS: { href: string; key: DashKey; Icon: NavIcon; exact?: boolean }[
   { href: '/admin/catalogue', key: 'admin.nav.catalogue', Icon: IconLayers },
   { href: '/admin/cities', key: 'admin.nav.cities', Icon: IconMapPin },
   { href: '/admin/map', key: 'admin.nav.map', Icon: IconMap },
+  { href: '/admin/keys', key: 'admin.nav.keys', Icon: IconTag },
   { href: '/admin/categories', key: 'admin.nav.categories', Icon: IconTag },
   { href: '/admin/hero', key: 'admin.nav.hero', Icon: IconImage },
   { href: '/admin/whatsapp', key: 'admin.nav.whatsapp', Icon: IconMessageCircle },

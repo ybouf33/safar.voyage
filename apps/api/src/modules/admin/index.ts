@@ -23,6 +23,7 @@ import { db } from '../../db/index.js'
 import { categories, cities, heroSlides, invites, partners, planItems, plans, services, users, type InviteRow } from '../../db/schema.js'
 import { assertKnownCategory } from '../../lib/category.js'
 import { assertKnownCity } from '../../lib/city.js'
+import { clearGeocoderKey, getGeocoderKeyState, saveGeocoderKey } from '../../lib/geocoder-settings.js'
 import { getMapSettings, saveMapSettings } from '../../lib/map-settings.js'
 import { httpError } from '../../lib/http-error.js'
 import { hashPassword } from '../../lib/password.js'
@@ -636,6 +637,20 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
       partnerActive: row.partnerActive,
     }))
   })
+
+  app.get('/admin/settings/geocoder', { preHandler: guard('GET /v1/admin/settings/geocoder') }, async () => getGeocoderKeyState())
+
+  // The key goes in and comes back masked; there is no route that returns it.
+  app.post('/admin/settings/geocoder', { preHandler: guard('POST /v1/admin/settings/geocoder') }, async (request, reply) => {
+    const body = (request.body ?? {}) as { locationIqKey?: unknown }
+    const value = typeof body.locationIqKey === 'string' ? body.locationIqKey.trim() : ''
+    if (value.length < 12 || value.length > 120 || !/^[A-Za-z0-9._-]+$/.test(value)) {
+      return reply.status(400).send({ error: 'Bad Request', message: 'That does not look like a LocationIQ token.' })
+    }
+    return saveGeocoderKey(value)
+  })
+
+  app.delete('/admin/settings/geocoder', { preHandler: guard('DELETE /v1/admin/settings/geocoder') }, async () => clearGeocoderKey())
 
   app.get('/admin/settings/map', { preHandler: guard('GET /v1/admin/settings/map') }, async () => getMapSettings())
 
