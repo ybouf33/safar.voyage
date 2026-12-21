@@ -42,7 +42,23 @@ export function DashLanguageProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY)
-      if (isLocale(saved)) setLocaleState(saved)
+      if (isLocale(saved)) {
+        setLocaleState(saved)
+      } else {
+        // First visit from a /fr-style link: the proxy stored the language in a cookie.
+        const fromCookie = document.cookie
+          .split('; ')
+          .find((row) => row.startsWith(`${STORAGE_KEY}=`))
+          ?.slice(STORAGE_KEY.length + 1) ?? null
+        if (isLocale(fromCookie)) {
+          setLocaleState(fromCookie)
+          try {
+            savePref(STORAGE_KEY, fromCookie)
+          } catch {
+            // Ignore storage failures.
+          }
+        }
+      }
     } catch {
       // Storage can be blocked; the dashboard still works in English.
     }

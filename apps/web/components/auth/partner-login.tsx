@@ -13,8 +13,8 @@ import { StarMark, ZelligePattern } from '@/components/landing/bits'
 export function PartnerLogin() {
   const router = useRouter()
   const params = useSearchParams()
-  const [email, setEmail] = useState('partner@demo.test')
-  const [password, setPassword] = useState('safar-demo-2026')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

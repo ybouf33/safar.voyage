@@ -22,9 +22,25 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY)
-      if (isLocale(saved)) setLocaleState(saved)
+      if (isLocale(saved)) {
+        setLocaleState(saved)
+        return
+      }
     } catch {
-      // Storage can be blocked; the page still works in English.
+      // Storage can be blocked; fall through to the cookie / English.
+    }
+    // First visit from a /fr-style link: the proxy stored the language in a cookie.
+    const fromCookie = document.cookie
+      .split('; ')
+      .find((row) => row.startsWith(`${STORAGE_KEY}=`))
+      ?.slice(STORAGE_KEY.length + 1) ?? null
+    if (isLocale(fromCookie)) {
+      setLocaleState(fromCookie)
+      try {
+        window.localStorage.setItem(STORAGE_KEY, fromCookie)
+      } catch {
+        // Ignore storage failures.
+      }
     }
   }, [])
 
