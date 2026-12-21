@@ -1,5 +1,12 @@
+import type { Metadata } from 'next'
 import { StartTripPage } from '@/components/landing/start-trip-page'
 import type { CategoryRow, CityRow } from '@/components/landing/types'
+
+export const metadata: Metadata = {
+  title: 'Plan your Morocco trip — Safar',
+  description:
+    'Pick a city, your dates, nights, travellers and budget. Safar builds a day-by-day plan from partners in the catalogue and sends each line to its partner to confirm.',
+}
 
 const API_BASE = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '')
 

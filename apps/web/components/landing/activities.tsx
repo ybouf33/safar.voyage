@@ -7,58 +7,18 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Compass,
   Heart,
   MapPin,
   Plane,
   ShieldCheck,
-  Star,
   Zap,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useLanguage } from './language'
 import type { Locale } from './dictionary'
-
-type ActivityItem = {
-  key: string
-  title: string
-  location: string
-  duration: string
-  rating: string
-  price: string
-  image: string
-}
-
-const ACTIVITIES: readonly ActivityItem[] = [
-  {
-    key: 'quad',
-    title: 'Quad Biking Adventure',
-    location: 'Sahara Desert',
-    duration: '2 hours',
-    rating: '4.6',
-    price: '$75',
-    image: '/media/destinations/sahara.jpg',
-  },
-  {
-    key: 'balloon',
-    title: 'Hot Air Balloon Ride',
-    location: 'Marrakech',
-    duration: '1–2 hours',
-    rating: '4.8',
-    price: '$120',
-    image: '/media/destinations/marrakech.jpg',
-  },
-  {
-    key: 'walking',
-    title: 'Guided Walking Tour',
-    location: 'Chefchaouen',
-    duration: '2 hours',
-    rating: '4.7',
-    price: '$60',
-    image: '/media/destinations/chefchaouen.jpg',
-  },
-]
+import { formatMoney } from './format'
+import type { ActivityCard } from './types'
 
 type ActivitiesCopy = {
   badge: string
@@ -67,17 +27,15 @@ type ActivitiesCopy = {
   titleHighlight: string
   subtitle: string
   cta: string
-  perPerson: string
   viewDetails: string
   previous: string
   next: string
   favorite: string
+  /** Price suffix per catalogue unit, e.g. "/ person". */
+  perUnit: Record<'night' | 'person' | 'group' | 'day' | 'trip', string>
+  emptyTitle: string
+  emptyBody: string
   pillars: readonly [string, string, string]
-  items: readonly [
-    { title: string; location: string; duration: string },
-    { title: string; location: string; duration: string },
-    { title: string; location: string; duration: string },
-  ]
 }
 
 const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
@@ -88,17 +46,15 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     titleHighlight: 'activities',
     subtitle: 'From cultural experiences to thrilling adventures, explore the best activities in your destination.',
     cta: 'Explore all activities',
-    perPerson: '/ person',
     viewDetails: 'View details',
     previous: 'Previous activity',
     next: 'Next activity',
     favorite: 'Favorite',
+    perUnit: { night: '/ night', person: '/ person', group: '/ group', day: '/ day', trip: '/ trip' },
+    emptyTitle: 'Activities are being added city by city',
+    emptyBody:
+      'We list an activity only when a local partner in that city can confirm it. Until then, tell us what you would like to do and we will plan around it.',
     pillars: ['Trusted\nReviews', 'Top Rated\nActivities', 'Instant\nBooking'],
-    items: [
-      { title: 'Quad Biking Adventure', location: 'Sahara Desert', duration: '2 hours' },
-      { title: 'Hot Air Balloon Ride', location: 'Marrakech', duration: '1–2 hours' },
-      { title: 'Guided Walking Tour', location: 'Chefchaouen', duration: '2 hours' },
-    ],
   },
   es: {
     badge: 'Descubre Marruecos',
@@ -107,17 +63,15 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     titleHighlight: 'inolvidables',
     subtitle: 'De experiencias culturales a aventuras emocionantes, explora las mejores actividades de tu destino.',
     cta: 'Ver todas las actividades',
-    perPerson: '/ persona',
     viewDetails: 'Ver detalles',
     previous: 'Actividad anterior',
     next: 'Actividad siguiente',
     favorite: 'Añadir a favoritos',
+    perUnit: { night: '/ noche', person: '/ persona', group: '/ grupo', day: '/ día', trip: '/ trayecto' },
+    emptyTitle: 'Añadimos actividades ciudad por ciudad',
+    emptyBody:
+      'Solo publicamos una actividad cuando un socio local de esa ciudad puede confirmarla. Mientras tanto, cuéntanos qué te gustaría hacer y lo incluiremos en tu plan.',
     pillars: ['Reseñas\nfiables', 'Actividades\nmejor valoradas', 'Reserva\ninmediata'],
-    items: [
-      { title: 'Aventura en quad', location: 'Desierto del Sáhara', duration: '2 horas' },
-      { title: 'Paseo en globo aerostático', location: 'Marrakech', duration: '1–2 horas' },
-      { title: 'Visita guiada a pie', location: 'Chefchaouen', duration: '2 horas' },
-    ],
   },
   fr: {
     badge: 'Découvrez le Maroc',
@@ -126,17 +80,15 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     titleHighlight: 'inoubliables',
     subtitle: 'Des expériences culturelles aux aventures palpitantes, découvrez les meilleures activités de votre destination.',
     cta: 'Voir toutes les activités',
-    perPerson: '/ personne',
     viewDetails: 'Voir les détails',
     previous: 'Activité précédente',
     next: 'Activité suivante',
     favorite: 'Ajouter aux favoris',
+    perUnit: { night: '/ nuit', person: '/ personne', group: '/ groupe', day: '/ jour', trip: '/ trajet' },
+    emptyTitle: 'Les activités arrivent ville par ville',
+    emptyBody:
+      'Nous ne publions une activité que lorsqu’un partenaire local de cette ville peut la confirmer. En attendant, dites-nous ce que vous aimeriez faire et nous le prévoirons dans votre plan.',
     pillars: ['Avis\nfiables', 'Activités les\nmieux notées', 'Réservation\ninstantanée'],
-    items: [
-      { title: 'Aventure en quad', location: 'Désert du Sahara', duration: '2 heures' },
-      { title: 'Vol en montgolfière', location: 'Marrakech', duration: '1 à 2 heures' },
-      { title: 'Visite guidée à pied', location: 'Chefchaouen', duration: '2 heures' },
-    ],
   },
   ar: {
     badge: 'اكتشف المغرب',
@@ -145,17 +97,15 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     titleHighlight: 'لا تُنسى',
     subtitle: 'من التجارب الثقافية إلى المغامرات المثيرة، استكشف أفضل الأنشطة في وجهتك.',
     cta: 'استعرض جميع الأنشطة',
-    perPerson: '/ للشخص',
     viewDetails: 'عرض التفاصيل',
     previous: 'النشاط السابق',
     next: 'النشاط التالي',
     favorite: 'إضافة إلى المفضلة',
+    perUnit: { night: '/ لليلة', person: '/ للشخص', group: '/ للمجموعة', day: '/ لليوم', trip: '/ للرحلة' },
+    emptyTitle: 'نضيف الأنشطة مدينة بمدينة',
+    emptyBody:
+      'لا نعرض نشاطًا إلا عندما يستطيع شريك محلي في تلك المدينة تأكيده. إلى ذلك الحين، أخبرنا بما تودّ فعله وسنخطّط له.',
     pillars: ['تقييمات\nموثوقة', 'أنشطة\nالأعلى تقييماً', 'حجز\nفوري'],
-    items: [
-      { title: 'مغامرة ركوب الدراجات الرباعية', location: 'الصحراء الكبرى', duration: 'ساعتان' },
-      { title: 'رحلة منطاد هوائي', location: 'مراكش', duration: 'ساعة إلى ساعتين' },
-      { title: 'جولة مشي مصحوبة بمرشد', location: 'شفشاون', duration: 'ساعتان' },
-    ],
   },
 }
 
@@ -165,18 +115,22 @@ const TRUST_PILLARS = [
   { key: 'instant', label: 'Instant\nBooking', Icon: Zap },
 ] as const
 
-export function ActivitiesSection() {
+/** The deck shows the first few catalogue activities; the CTA opens the full list in the planner. */
+const DECK_SIZE = 3
+
+export function ActivitiesSection({ activities }: { activities: ActivityCard[] }) {
   const { locale } = useLanguage()
   const copy = ACTIVITIES_COPY[locale]
-  const [centerIndex, setCenterIndex] = useState(1)
+  const items = activities.slice(0, DECK_SIZE)
+  const [centerIndex, setCenterIndex] = useState(0)
   const [liked, setLiked] = useState<Record<string, boolean>>({})
   const [fanned, setFanned] = useState(false)
   const [staggerEntrance, setStaggerEntrance] = useState(false)
   const sectionRef = useRef<HTMLElement>(null)
 
-  const total = ACTIVITIES.length
-  const prevIndex = (centerIndex - 1 + total) % total
-  const nextIndex = (centerIndex + 1) % total
+  const total = items.length
+  const prevIndex = total > 0 ? (centerIndex - 1 + total) % total : 0
+  const nextIndex = total > 0 ? (centerIndex + 1) % total : 0
 
   useEffect(() => {
     const el = sectionRef.current
@@ -218,6 +172,7 @@ export function ActivitiesSection() {
   }, [])
 
   function step(delta: number) {
+    if (total < 2) return
     setCenterIndex((current) => (current + delta + total) % total)
   }
 
@@ -347,154 +302,177 @@ export function ActivitiesSection() {
           </div>
         </div>
 
-        {/* Right column: solitaire-style fanned 3-card deck */}
+        {/* Right column: catalogue activities, or the honest empty state */}
         <div>
-          <div className="relative mx-auto flex h-[27rem] items-center justify-center sm:h-[28.5rem]">
-            {ACTIVITIES.map((item, index) => {
-              const isCenter = index === centerIndex
-              const isLeft = index === prevIndex
-              const isRight = index === nextIndex
-              const isLiked = Boolean(liked[item.key])
-              const localized = copy.items[index]
-
-              const slotTransform = !fanned
-                ? 'translate-x-0 translate-y-4 rotate-0 scale-90 opacity-0'
-                : isCenter
-                  ? 'z-30 translate-x-0 translate-y-0 rotate-0 scale-100 opacity-100'
-                  : isLeft
-                    ? 'z-10 -translate-x-[58%] translate-y-3 -rotate-[6deg] scale-[0.88] opacity-95 hover:opacity-100 sm:-translate-x-[64%]'
-                    : isRight
-                      ? 'z-20 translate-x-[58%] translate-y-3 rotate-[6deg] scale-[0.88] opacity-95 hover:opacity-100 sm:translate-x-[64%]'
-                      : 'z-0 translate-x-0 translate-y-6 scale-75 opacity-0'
-
-              return (
-                <article
-                  key={item.key}
-                  onClick={() => {
-                    if (!isCenter) setCenterIndex(index)
-                  }}
-                  style={{
-                    transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
-                    transitionDelay: staggerEntrance ? `${index * 50}ms` : '0ms',
-                  }}
-                  className={cn(
-                    'absolute flex w-[17rem] flex-col overflow-hidden rounded-[1.6rem] border border-white bg-white p-2.5 shadow-[0_30px_65px_-22px_rgba(30,33,57,0.2)] transition-all duration-500 will-change-transform motion-reduce:transition-none sm:w-[19.5rem] sm:p-3',
-                    !isCenter && 'cursor-pointer',
-                    slotTransform,
-                  )}
-                >
-                  {/* Card image */}
-                  <div className="relative h-52 overflow-hidden rounded-[1.2rem] sm:h-56">
-                    <Image
-                      src={item.image}
-                      alt={localized.title}
-                      fill
-                      sizes="320px"
-                      className="object-cover"
-                    />
-                    <div
-                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-black/10"
-                      aria-hidden="true"
-                    />
-
-                    {/* Rating pill */}
-                    <span className="absolute start-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-bold text-[#1b1f3b] shadow-sm">
-                      <Star className="h-3 w-3 fill-[#f59e0b] text-[#f59e0b]" aria-hidden="true" />
-                      {item.rating}
-                    </span>
-
-                    {/* Favorite button */}
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation()
-                        toggleLike(item.key)
-                      }}
-                      aria-label={`${copy.favorite}: ${localized.title}`}
-                      className="absolute end-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-[#f06c21]"
-                    >
-                      <Heart
-                        className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  </div>
-
-                  {/* Clean card body */}
-                  <div className="px-2 pb-1.5 pt-3.5">
-                    <p className="flex items-center gap-1.5 text-xs font-medium text-[#6e738c]">
-                      <MapPin className="h-3.5 w-3.5 text-[#f06c21]" aria-hidden="true" />
-                      <span>{localized.location}</span>
-                    </p>
-
-                    <h3 className="mt-1 font-sans text-lg font-bold leading-snug text-[#1b1f3b]">
-                      {localized.title}
-                    </h3>
-
-                    <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#6e738c]">
-                      <Clock className="h-3.5 w-3.5 text-[#f06c21]" aria-hidden="true" />
-                      {localized.duration}
-                    </p>
-
-                    <div className="mt-3.5 flex items-center justify-between gap-2 pt-1">
-                      <p className="text-sm text-[#6e738c]">
-                        <strong className="text-base font-extrabold text-[#1b1f3b]">{item.price}</strong>
-                        <span className="text-xs"> {copy.perPerson}</span>
-                      </p>
-
-                      <Link
-                        href="/start"
-                        onClick={(event) => event.stopPropagation()}
-                        className="inline-flex items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[11px] font-semibold text-[#e86c25] transition-colors hover:bg-[#f06c21] hover:text-white"
-                      >
-                        {copy.viewDetails}
-                        <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-
-          {/* Carousel controls below the cards */}
-          <div className="mt-4 flex items-center justify-center gap-4">
-            <button
-              type="button"
-              onClick={() => step(-1)}
-              aria-label={copy.previous}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
-            >
-              <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-            </button>
-
-            <div className="flex items-center gap-2">
-              {ACTIVITIES.map((item, idx) => {
-                const active = idx === centerIndex
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setCenterIndex(idx)}
-                    aria-label={copy.items[idx].title}
-                    className={cn(
-                      'h-2.5 w-2.5 rounded-full transition-all',
-                      active ? 'bg-[#f06c21]' : 'bg-[#d9d2cc] hover:bg-[#f06c21]/50',
-                    )}
-                  />
-                )
-              })}
+          {total === 0 ? (
+            <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-[1.6rem] border border-dashed border-[#e0d3c8] bg-white/80 px-7 py-12 text-center shadow-[0_24px_55px_-34px_rgba(30,33,57,0.28)]">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1e6] text-[#f06c21]">
+                <Compass className="h-6 w-6" aria-hidden="true" />
+              </span>
+              <h3 className="mt-4 font-sans text-lg font-bold leading-snug text-[#1b1f3b]">
+                {copy.emptyTitle}
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-[#4f5470]">{copy.emptyBody}</p>
+              <Link
+                href="/start"
+                className="group mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#ff7e29] to-[#f05d19] px-6 text-sm font-semibold text-white shadow-[0_16px_32px_-14px_rgba(240,93,25,0.6)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f06c21] focus-visible:ring-offset-2"
+              >
+                <span>{copy.cta}</span>
+                <ArrowRight
+                  className="h-4 w-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180 rtl:group-hover:-translate-x-0.5"
+                  aria-hidden="true"
+                />
+              </Link>
             </div>
+          ) : (
+            <>
+              <div className="relative mx-auto flex h-[27rem] items-center justify-center sm:h-[28.5rem]">
+                {items.map((item, index) => {
+                  const isCenter = index === centerIndex
+                  const isLeft = total > 1 && index === prevIndex
+                  const isRight = total > 1 && index === nextIndex && !isLeft
+                  const isLiked = Boolean(liked[item.id])
 
-            <button
-              type="button"
-              onClick={() => step(1)}
-              aria-label={copy.next}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
-            >
-              <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-            </button>
-          </div>
+                  const slotTransform = !fanned
+                    ? 'translate-x-0 translate-y-4 rotate-0 scale-90 opacity-0'
+                    : isCenter
+                      ? 'z-30 translate-x-0 translate-y-0 rotate-0 scale-100 opacity-100'
+                      : isLeft
+                        ? 'z-10 -translate-x-[58%] translate-y-3 -rotate-[6deg] scale-[0.88] opacity-95 hover:opacity-100 sm:-translate-x-[64%]'
+                        : isRight
+                          ? 'z-20 translate-x-[58%] translate-y-3 rotate-[6deg] scale-[0.88] opacity-95 hover:opacity-100 sm:translate-x-[64%]'
+                          : 'z-0 translate-x-0 translate-y-6 scale-75 opacity-0'
+
+                  return (
+                    <article
+                      key={item.id}
+                      onClick={() => {
+                        if (!isCenter) setCenterIndex(index)
+                      }}
+                      style={{
+                        transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                        transitionDelay: staggerEntrance ? `${index * 50}ms` : '0ms',
+                      }}
+                      className={cn(
+                        'absolute flex w-[17rem] flex-col overflow-hidden rounded-[1.6rem] border border-white bg-white p-2.5 shadow-[0_30px_65px_-22px_rgba(30,33,57,0.2)] transition-all duration-500 will-change-transform motion-reduce:transition-none sm:w-[19.5rem] sm:p-3',
+                        !isCenter && 'cursor-pointer',
+                        slotTransform,
+                      )}
+                    >
+                      {/* Card image: the city the activity runs in, when the catalogue has one */}
+                      <div className="relative h-52 overflow-hidden rounded-[1.2rem] bg-gradient-to-br from-[#fff1e6] to-[#fae6da] sm:h-56">
+                        {item.image ? (
+                          <Image
+                            src={item.image}
+                            alt=""
+                            fill
+                            sizes="320px"
+                            className="object-cover"
+                            style={{ objectPosition: item.focus }}
+                          />
+                        ) : (
+                          <span className="flex h-full items-center justify-center text-[#e86c25]">
+                            <Compass className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" />
+                          </span>
+                        )}
+                        <div
+                          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-black/10"
+                          aria-hidden="true"
+                        />
+
+                        {/* Favorite button */}
+                        <button
+                          type="button"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            toggleLike(item.id)
+                          }}
+                          aria-label={`${copy.favorite}: ${item.title}`}
+                          className="absolute end-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-[#f06c21]"
+                        >
+                          <Heart
+                            className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      </div>
+
+                      {/* Clean card body: every line comes from the catalogue */}
+                      <div className="px-2 pb-1.5 pt-3.5">
+                        <p className="flex items-center gap-1.5 text-xs font-medium text-[#6e738c]">
+                          <MapPin className="h-3.5 w-3.5 text-[#f06c21]" aria-hidden="true" />
+                          <span>{item.city}</span>
+                        </p>
+
+                        <h3 className="mt-1 font-sans text-lg font-bold leading-snug text-[#1b1f3b]">
+                          {item.title}
+                        </h3>
+
+                        <div className="mt-3.5 flex items-center justify-between gap-2 pt-1">
+                          <p className="text-sm text-[#6e738c]">
+                            <strong className="text-base font-extrabold text-[#1b1f3b]">
+                              {formatMoney(item.priceCents, locale, item.currency)}
+                            </strong>
+                            <span className="text-xs"> {copy.perUnit[item.unit]}</span>
+                          </p>
+
+                          <Link
+                            href="/start"
+                            onClick={(event) => event.stopPropagation()}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[11px] font-semibold text-[#e86c25] transition-colors hover:bg-[#f06c21] hover:text-white"
+                          >
+                            {copy.viewDetails}
+                            <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
+                          </Link>
+                        </div>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+
+              {/* Carousel controls below the cards */}
+              {total > 1 && (
+                <div className="mt-4 flex items-center justify-center gap-4">
+                  <button
+                    type="button"
+                    onClick={() => step(-1)}
+                    aria-label={copy.previous}
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
+                  >
+                    <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    {items.map((item, idx) => {
+                      const active = idx === centerIndex
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => setCenterIndex(idx)}
+                          aria-label={item.title}
+                          className={cn(
+                            'h-2.5 w-2.5 rounded-full transition-all',
+                            active ? 'bg-[#f06c21]' : 'bg-[#d9d2cc] hover:bg-[#f06c21]/50',
+                          )}
+                        />
+                      )
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => step(1)}
+                    aria-label={copy.next}
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
+                  >
+                    <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </div>
       </div>
     </section>

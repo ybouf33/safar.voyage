@@ -63,7 +63,6 @@ import {
   FIELD_LABEL,
   PRIMARY_BUTTON,
   PinGlyph,
-  StarGlyph,
   buildCategoryPills,
   categoryLabelFor,
   type Destination,
@@ -847,12 +846,6 @@ export function TripWizard({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[14px] font-bold leading-tight">{city.name}</p>
                 <p className="flex items-center gap-1 truncate text-[11.5px] text-[#6b7280]">
-                  {city.rating > 0 && (
-                    <>
-                      <StarGlyph className="h-3.5 w-3.5 shrink-0 text-[#f59e0b]" />
-                      <strong className="text-[#1e2139]">{city.rating.toFixed(1)}</strong>
-                    </>
-                  )}
                   <span className="truncate">{city.tagline}</span>
                 </p>
               </div>

@@ -3,6 +3,7 @@ import { AdminFrame } from '@/components/admin/shell'
 
 export const metadata: Metadata = {
   title: 'Safar — Admin',
+  description: 'Safar back office: plans, partners, catalogue, reviews and the WhatsApp inbox.',
 }
 
 // Every /admin page shares the dark chrome by default (no public site header/footer).

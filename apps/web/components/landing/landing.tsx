@@ -14,20 +14,22 @@ import { Destinations, FinalCta, ForPartners, WhySafar } from './sections'
 import { Faq } from './faq'
 import { HowItWorks } from './how-it-works'
 import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
-import type { CityRow } from './types'
+import type { ActivityCard, CityRow } from './types'
 
 export function Landing({
   cities,
   slides,
   heroCopy,
+  activities,
 }: {
   cities: CityRow[]
   slides: HeroSlideDto[]
   heroCopy: HeroCopyDto[]
+  activities: ActivityCard[]
 }) {
   return (
     <LanguageProvider>
-      <LandingContent cities={cities} slides={slides} heroCopy={heroCopy} />
+      <LandingContent cities={cities} slides={slides} heroCopy={heroCopy} activities={activities} />
     </LanguageProvider>
   )
 }
@@ -36,10 +38,12 @@ function LandingContent({
   cities,
   slides,
   heroCopy,
+  activities,
 }: {
   cities: CityRow[]
   slides: HeroSlideDto[]
   heroCopy: HeroCopyDto[]
+  activities: ActivityCard[]
 }) {
   const { locale, dir } = useLanguage()
 
@@ -52,7 +56,7 @@ function LandingContent({
       <main>
         <Hero slides={slides} heroCopy={heroCopy} />
         <HowItWorks />
-        <ActivitiesSection />
+        <ActivitiesSection activities={activities} />
         <PlanPreview />
         <Destinations cities={cities} />
         <WhySafar />

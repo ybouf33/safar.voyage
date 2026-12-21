@@ -267,22 +267,63 @@ export function answerMessage(loaded: LoadedPlan, { title, partner, answer, pric
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref?.())
 
-/** `retries` holds the pauses before each new attempt, for messages that must survive a short WhatsApp disconnection. */
-async function deliver(plan: PlanRow, message: string, about: string, retries: number[] = []) {
-  const digits = (plan.whatsapp ?? '').replace(/\D/g, '')
-  if (!digits || digits === PLACEHOLDER_NUMBER) return
-  let sent = false
-  for (const pause of [0, ...retries]) {
+/** What really happened to one WhatsApp message, written to the trip's event trail. */
+type DeliveryOutcome = 'sent' | 'queued' | 'failed' | 'skipped'
+
+const digitsOf = (number: string | null | undefined) => (number ?? '').replace(/\D/g, '')
+
+/**
+ * Sends one message and records one event saying what actually happened.
+ *
+ * `whatsapp_sent` is written only when WhatsApp returned the id of the message it
+ * sent. A client that accepted the message without an id is `whatsapp_queued`, a
+ * send that failed every attempt is `whatsapp_failed`, and nothing that never left
+ * the server (no number, the demo number, a rate limit) is ever called sent: it is
+ * `whatsapp_skipped` with the reason. `retries` holds the pauses before each new
+ * attempt, for messages that must survive a short WhatsApp disconnection.
+ */
+async function deliver(
+  plan: PlanRow,
+  message: string,
+  about: string,
+  options: { retries?: number[]; skipReason?: string } = {},
+): Promise<DeliveryOutcome> {
+  const record = (type: string, payload: Record<string, unknown> = {}) =>
+    db.insert(events).values({ planId: plan.id, type, payload: { about, ...payload } })
+
+  const digits = digitsOf(plan.whatsapp)
+  if (!digits) {
+    await record('whatsapp_skipped', { reason: 'no_number' })
+    return 'skipped'
+  }
+  if (digits === PLACEHOLDER_NUMBER) {
+    await record('whatsapp_skipped', { reason: 'demo_number' })
+    return 'skipped'
+  }
+  if (options.skipReason) {
+    await record('whatsapp_skipped', { reason: options.skipReason })
+    return 'skipped'
+  }
+
+  let lastError = 'WhatsApp send failed.'
+  for (const pause of [0, ...(options.retries ?? [])]) {
     if (pause) await wait(pause)
     try {
-      await sendWhatsappMessage({ toNumber: digits, message, kind: 'client' })
-      sent = true
-      break
-    } catch {
+      const sent = await sendWhatsappMessage({ toNumber: digits, message, kind: 'client' })
+      if (sent.status === 'sent' && sent.externalId) {
+        await record('whatsapp_sent', { messageId: sent.externalId })
+        return 'sent'
+      }
+      // Accepted by the WhatsApp client but not confirmed with a message id.
+      await record('whatsapp_queued', { reason: 'no_message_id' })
+      return 'queued'
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : lastError
       // Tried again below; the last failure is written to the trip's events.
     }
   }
-  await db.insert(events).values({ planId: plan.id, type: sent ? 'whatsapp_sent' : 'whatsapp_failed', payload: { about } })
+  await record('whatsapp_failed', { error: lastError })
+  return 'failed'
 }
 
 // Creating a plan needs no account, so cap how many messages one visitor or one phone number can trigger.
@@ -302,10 +343,12 @@ function allow(key: string, max: number): boolean {
 export async function notifyPlanCreated(planId: string, ip: string): Promise<void> {
   try {
     const loaded = await loadPlan(planId)
-    const digits = (loaded?.plan.whatsapp ?? '').replace(/\D/g, '')
-    if (!loaded || !digits) return
-    if (!allow(`ip:${ip}`, 10) || !allow(`to:${digits}`, 3)) return
-    await deliver(loaded.plan, createdMessage(loaded), 'plan_created')
+    if (!loaded) return
+    const digits = digitsOf(loaded.plan.whatsapp)
+    const rateLimited = digits ? !allow(`ip:${ip}`, 10) || !allow(`to:${digits}`, 3) : false
+    await deliver(loaded.plan, createdMessage(loaded), 'plan_created', {
+      skipReason: rateLimited ? 'rate_limited' : undefined,
+    })
   } catch (error) {
     console.error('Plan WhatsApp notification failed', error)
   }
@@ -315,11 +358,12 @@ export async function notifyPlanCreated(planId: string, ip: string): Promise<voi
 export async function notifyPlanConfirmed(planId: string, ip: string): Promise<void> {
   try {
     const loaded = await loadPlan(planId)
-    const digits = (loaded?.plan.whatsapp ?? '').replace(/\D/g, '')
-    if (!loaded || !digits) return
-    if (!allow(`confirm-ip:${ip}`, 10) || !allow(`confirm-to:${digits}`, 3)) return
-    await deliver(loaded.plan, confirmedMessage(loaded), 'plan_confirmed')
-    await deliver(loaded.plan, progressMessage(loaded), 'plan_progress')
+    if (!loaded) return
+    const digits = digitsOf(loaded.plan.whatsapp)
+    const rateLimited = digits ? !allow(`confirm-ip:${ip}`, 10) || !allow(`confirm-to:${digits}`, 3) : false
+    const skipReason = rateLimited ? 'rate_limited' : undefined
+    await deliver(loaded.plan, confirmedMessage(loaded), 'plan_confirmed', { skipReason })
+    await deliver(loaded.plan, progressMessage(loaded), 'plan_progress', { skipReason })
   } catch (error) {
     console.error('Plan confirmation WhatsApp notification failed', error)
   }
@@ -344,8 +388,9 @@ export async function notifyPartnerAnswer(planId: string, itemId: string, answer
       const [owner] = await db.select({ phone: users.phone }).from(users).where(eq(users.id, loaded.plan.userId)).limit(1)
       whatsapp = owner?.phone ?? null
     }
-    if (!whatsapp) return
-    await deliver({ ...loaded.plan, whatsapp }, answerMessage(loaded, { ...row, answer, note, replaced }), `item_${answer}`, [30_000, 120_000])
+    await deliver({ ...loaded.plan, whatsapp }, answerMessage(loaded, { ...row, answer, note, replaced }), `item_${answer}`, {
+      retries: [30_000, 120_000],
+    })
   } catch (error) {
     console.error('Partner answer WhatsApp notification failed', error)
   }

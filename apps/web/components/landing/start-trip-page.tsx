@@ -36,8 +36,6 @@ export type Destination = {
   category: string
   image: string
   focus: string
-  rating: number
-  reviews: string
   lat: number
   lon: number
   description: string
@@ -55,8 +53,6 @@ export const DESTINATIONS: Destination[] = [
     category: 'cities',
     image: '/media/destinations/marrakech.jpg',
     focus: '50% 38%',
-    rating: 4.8,
-    reviews: '2.5k',
     lat: 31.6295,
     lon: -7.9811,
     description:
@@ -70,8 +66,6 @@ export const DESTINATIONS: Destination[] = [
     category: 'mountains',
     image: '/media/destinations/chefchaouen.jpg',
     focus: '50% 50%',
-    rating: 4.7,
-    reviews: '1.8k',
     lat: 35.1688,
     lon: -5.2636,
     description:
@@ -85,8 +79,6 @@ export const DESTINATIONS: Destination[] = [
     category: 'deserts',
     image: '/media/destinations/merzouga.jpg',
     focus: '50% 58%',
-    rating: 4.9,
-    reviews: '1.2k',
     lat: 31.0802,
     lon: -4.0134,
     description:
@@ -100,8 +92,6 @@ export const DESTINATIONS: Destination[] = [
     category: 'coast',
     image: '/media/destinations/agadir.jpg',
     focus: '50% 55%',
-    rating: 4.6,
-    reviews: '1.1k',
     lat: 30.4278,
     lon: -9.5981,
     description:
@@ -115,8 +105,6 @@ export const DESTINATIONS: Destination[] = [
     category: 'coast',
     image: '/media/destinations/essaouira.jpg',
     focus: '50% 55%',
-    rating: 4.7,
-    reviews: '0.9k',
     lat: 31.5085,
     lon: -9.7595,
     description:
@@ -153,8 +141,6 @@ export function buildDestinations(cities: CityRow[]): Destination[] {
       category: row.category ?? fallback?.category ?? 'cities',
       image: row.image || fallback?.image || DESTINATIONS[0].image,
       focus: row.focus || fallback?.focus || '50% 50%',
-      rating: row.rating || fallback?.rating || 0,
-      reviews: row.reviews || fallback?.reviews || '',
       lat: row.lat || fallback?.lat || DESTINATIONS[0].lat,
       lon: row.lon || fallback?.lon || DESTINATIONS[0].lon,
       description: row.description || fallback?.description || '',
@@ -257,14 +243,6 @@ export function PinGlyph({ className }: { className?: string }) {
         clipRule="evenodd"
         d="M12 2a7.2 7.2 0 0 0-7.2 7.2c0 5.4 6.1 12 7.2 12.8 1.1-.8 7.2-7.4 7.2-12.8A7.2 7.2 0 0 0 12 2Zm0 9.6a2.4 2.4 0 1 1 0-4.8 2.4 2.4 0 0 1 0 4.8Z"
       />
-    </svg>
-  )
-}
-
-export function StarGlyph({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden="true">
-      <path d="M12 2.6l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3.1 1.2-6.4L2.8 9.3l6.4-.8L12 2.6z" />
     </svg>
   )
 }

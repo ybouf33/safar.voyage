@@ -146,7 +146,7 @@ export function CityMap({
           <span class="cm-pin__img" style="background-image:url('${dest.image}');background-position:${dest.focus}"></span>
           <span class="cm-pin__text">
             <span class="cm-pin__name"></span>
-            <span class="cm-pin__meta">${dest.comingSoon ? 'Coming soon' : `★ ${dest.rating ? dest.rating.toFixed(1) : '–'}`}</span>
+            <span class="cm-pin__meta">${dest.comingSoon ? 'Coming soon' : ''}</span>
           </span>
         </span>
         <span class="cm-pin__tip"></span>

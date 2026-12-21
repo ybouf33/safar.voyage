@@ -2,8 +2,8 @@ import type { Locale, Plural } from './dictionary'
 
 const INTL_TAG: Record<Locale, string> = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-MA', es: 'es-ES' }
 
-export function formatMoney(cents: number, locale: Locale): string {
-  return new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR' }).format(cents / 100)
+export function formatMoney(cents: number, locale: Locale, currency = 'EUR'): string {
+  return new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency }).format(cents / 100)
 }
 
 export function formatDate(isoDate: string, locale: Locale): string {

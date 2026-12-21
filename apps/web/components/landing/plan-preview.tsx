@@ -16,7 +16,6 @@ import {
   MapPin,
   MoreVertical,
   Plane,
-  Plus,
   Share2,
   Sparkles,
   Users,
@@ -33,8 +32,6 @@ const CHROME: Record<
   Locale,
   {
     totalSpent: string
-    addItem: string
-    viewDetails: string
     item: string
     items: string
     steps: [string, string, string, string]
@@ -44,8 +41,6 @@ const CHROME: Record<
 > = {
   en: {
     totalSpent: 'Total spent',
-    addItem: 'Add new item',
-    viewDetails: 'View details',
     item: 'item',
     items: 'items',
     steps: ['Plan', 'Travel', 'Enjoy', 'Return'],
@@ -54,8 +49,6 @@ const CHROME: Record<
   },
   es: {
     totalSpent: 'Total gastado',
-    addItem: 'Añadir elemento',
-    viewDetails: 'Ver detalles',
     item: 'elemento',
     items: 'elementos',
     steps: ['Planificar', 'Viajar', 'Disfrutar', 'Volver'],
@@ -64,8 +57,6 @@ const CHROME: Record<
   },
   fr: {
     totalSpent: 'Total dépensé',
-    addItem: 'Ajouter un élément',
-    viewDetails: 'Voir le détail',
     item: 'élément',
     items: 'éléments',
     steps: ['Planifier', 'Voyager', 'Profiter', 'Retour'],
@@ -74,8 +65,6 @@ const CHROME: Record<
   },
   ar: {
     totalSpent: 'الإجمالي',
-    addItem: 'إضافة عنصر',
-    viewDetails: 'عرض التفاصيل',
     item: 'عنصر',
     items: 'عناصر',
     steps: ['التخطيط', 'السفر', 'الاستمتاع', 'العودة'],
@@ -477,15 +466,6 @@ export function PlanPreview() {
                   </ul>
                 )}
 
-                <Link
-                  href="/start"
-                  className="mt-3 flex h-10 items-center justify-center gap-2 rounded-xl border border-dashed border-[#d8deeb] bg-white/70 px-3 text-center text-xs font-semibold text-[#4f5470] transition-colors hover:border-[#e86c25] hover:text-[#e86c25]"
-                >
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#e86c25] text-white">
-                    <Plus className="h-3 w-3" strokeWidth={2.6} aria-hidden="true" />
-                  </span>
-                  {chrome.addItem}
-                </Link>
               </div>
             </div>
 
@@ -501,13 +481,6 @@ export function PlanPreview() {
                 </span>
               </div>
 
-              <Link
-                href="/start"
-                className="inline-flex h-10 w-full items-center justify-center gap-1 rounded-full border border-[#f5cbb0] bg-[#fff8f3] px-4 text-xs font-semibold text-[#e86c25] transition-colors hover:bg-[#e86c25] hover:text-white sm:h-9 sm:w-auto"
-              >
-                {chrome.viewDetails}
-                <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" aria-hidden="true" />
-              </Link>
             </div>
           </div>
 
