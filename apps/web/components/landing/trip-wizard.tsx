@@ -662,8 +662,8 @@ export function TripWizard({
             )}
           >
             {step === 2 ? (
-              <div className="flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 focus-within:border-[#f97316]">
-                <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
+              <div className="flex h-[52px] items-center gap-3 rounded-full border border-[#f6ece4] bg-white px-5 shadow-[0_18px_32px_-22px_rgba(30,33,57,0.55)] focus-within:border-[#f97316]">
+                <Search className="h-[18px] w-[18px] shrink-0 text-[#9ca3af]" aria-hidden="true" />
                 <input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
@@ -814,7 +814,15 @@ export function TripWizard({
 
               {step === 2 && (
                 <>
-                  <StepTitle>{st('Which cities do you want to visit?')}</StepTitle>
+                  <div className="flex items-start gap-2.5 max-sm:gap-2.5">
+                    <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fff1e6] text-[#f97316] max-sm:flex">
+                      <PinGlyph className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <StepTitle>{st('Which cities do you want to visit?')}</StepTitle>
+                      <p className="hidden text-[13.5px] text-[#6b7280] max-sm:block max-sm:mt-1">{st('Choose from popular destinations')}</p>
+                    </div>
+                  </div>
                   <div className="mt-3 flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 transition-colors focus-within:border-[#f97316] max-sm:hidden">
                     <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
                     <input
@@ -837,7 +845,7 @@ export function TripWizard({
                         onClick={() => setCategory(key)}
                         aria-pressed={category === key}
                         className={cn(
-                          'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all',
+                          'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all max-sm:h-10 max-sm:gap-2 max-sm:px-4 max-sm:text-[13px]',
                           category === key ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
                         )}
                       >
@@ -862,7 +870,7 @@ export function TripWizard({
                           aria-pressed={on}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[92px] max-sm:w-[136px] max-sm:shrink-0',
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[164px] max-sm:w-[148px] max-sm:shrink-0 max-sm:rounded-[22px]',
                             on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
