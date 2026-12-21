@@ -18,6 +18,14 @@ const CACHE_TTL_MS = 10 * 60_000
 const CACHE_MAX = 500
 const USER_AGENT = 'Safar/1.0 (+https://safar.paloza.shop)'
 
+type Bias = { lat: number; lon: number }
+
+/** A box around the trip's city, in the left,top,right,bottom order both services use. */
+function viewbox(bias: Bias): string {
+  const d = 0.6
+  return [bias.lon - d, bias.lat + d, bias.lon + d, bias.lat - d].map((n) => n.toFixed(4)).join(',')
+}
+
 const cache = new Map<string, { at: number; places: Place[] }>()
 const inFlight = new Map<string, Promise<Place[]>>()
 let lastNominatimAt = 0
@@ -43,12 +51,17 @@ async function fetchJson(url: string, init: RequestInit): Promise<unknown | null
   }
 }
 
-async function nominatimSearch(query: string): Promise<Place[]> {
+async function nominatimSearch(query: string, bias: Bias | null): Promise<Place[]> {
   const url = new URL('https://nominatim.openstreetmap.org/search')
   url.searchParams.set('q', query)
   url.searchParams.set('format', 'jsonv2')
   url.searchParams.set('limit', String(MAX_RESULTS))
   url.searchParams.set('accept-language', 'en')
+  url.searchParams.set('countrycodes', 'ma')
+  if (bias) {
+    url.searchParams.set('viewbox', viewbox(bias))
+    url.searchParams.set('bounded', '0')
+  }
 
   await respectNominatimRate()
   const body = await fetchJson(url.toString(), {
@@ -67,13 +80,20 @@ async function nominatimSearch(query: string): Promise<Place[]> {
     .filter((place) => place.name.length > 0 && Number.isFinite(place.lat) && Number.isFinite(place.lon))
 }
 
-async function locationIqSearch(query: string, key: string): Promise<Place[]> {
+async function locationIqSearch(query: string, key: string, bias: Bias | null): Promise<Place[]> {
   const url = new URL('https://api.locationiq.com/v1/autocomplete')
   url.searchParams.set('key', key)
   url.searchParams.set('q', query)
   url.searchParams.set('format', 'json')
   url.searchParams.set('limit', String(MAX_RESULTS))
   url.searchParams.set('accept-language', 'en')
+  // Morocco first, then the trip's own city. Not bounded: a traveller searching a
+  // foreign address still gets it, just below the local matches.
+  url.searchParams.set('countrycodes', 'ma')
+  if (bias) {
+    url.searchParams.set('viewbox', viewbox(bias))
+    url.searchParams.set('bounded', '0')
+  }
 
   const body = await fetchJson(url.toString(), { headers: { Accept: 'application/json' } })
   if (!Array.isArray(body)) return []
@@ -89,28 +109,41 @@ async function locationIqSearch(query: string, key: string): Promise<Place[]> {
     .filter((place) => place.name.length > 0 && Number.isFinite(place.lat) && Number.isFinite(place.lon))
 }
 
-async function lookup(query: string): Promise<Place[]> {
+/**
+ * Morocco first, then the trip's city, then the bare query: a traveller searching a
+ * foreign address still finds it, and "riad" stops answering with Riyadh.
+ */
+async function lookup(query: string, bias: Bias | null, near: string | null): Promise<Place[]> {
   const key = process.env.LOCATIONIQ_KEY?.trim()
-  if (key) {
-    const places = await locationIqSearch(query, key)
+  const tries = [near ? `${query}, ${near}, Morocco` : `${query}, Morocco`, query]
+  for (const attempt of tries) {
+    if (key) {
+      const places = await locationIqSearch(attempt, key, bias)
+      if (places.length > 0) return places
+    }
+    const places = await nominatimSearch(attempt, bias)
     if (places.length > 0) return places
   }
-  return nominatimSearch(query)
+  return []
 }
 
 export async function geoModule(app: FastifyInstance): Promise<void> {
   app.get('/geo/search', async (request) => {
-    const raw = (request.query as { q?: unknown } | undefined)?.q
-    const query = typeof raw === 'string' ? raw.trim().slice(0, 120) : ''
+    const params = (request.query ?? {}) as { q?: unknown; lat?: unknown; lon?: unknown; near?: unknown }
+    const query = typeof params.q === 'string' ? params.q.trim().slice(0, 120) : ''
     if (query.length < 3) return { places: [] as Place[] }
+    const lat = Number(params.lat)
+    const lon = Number(params.lon)
+    const bias = Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : null
+    const near = typeof params.near === 'string' ? params.near.trim().slice(0, 80) : null
 
-    const key = query.toLowerCase()
+    const key = `${query.toLowerCase()}|${bias ? `${lat.toFixed(2)},${lon.toFixed(2)}` : 'none'}|${near ?? ''}`
     const cached = cache.get(key)
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return { places: cached.places }
 
     let pending = inFlight.get(key)
     if (!pending) {
-      pending = lookup(query).finally(() => inFlight.delete(key))
+      pending = lookup(query, bias, near).finally(() => inFlight.delete(key))
       inFlight.set(key, pending)
     }
     const places = await pending

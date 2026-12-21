@@ -234,7 +234,7 @@ export function CityPicker({
   }
 
   const searchField = (
-    <div className="flex h-11 items-center gap-2 rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-3 transition-colors focus-within:border-[#f97316] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f97316]/10">
+    <div className="flex h-11 w-full shrink-0 items-center gap-2 rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-3 transition-colors focus-within:border-[#f97316] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f97316]/10">
       <Search className="h-4 w-4 shrink-0 text-[#9aa0ae]" aria-hidden="true" />
       <input
         ref={searchRef}
@@ -414,7 +414,7 @@ export function CityPicker({
             onClick={(event) => event.stopPropagation()}
             className="tw-step flex max-h-[85%] w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-white p-2 shadow-[0_24px_50px_-24px_rgba(30,33,57,0.45)]"
           >
-            <div className="flex items-center justify-between gap-2 px-2 pb-1 pt-1.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 px-2 pb-2.5 pt-1.5">
               <span className={cn(FIELD_LABEL, 'mb-0')}>{label}</span>
               <button
                 type="button"
