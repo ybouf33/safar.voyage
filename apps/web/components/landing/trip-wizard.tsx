@@ -36,7 +36,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import { FooterSkyline, TripScene } from './trip-scene'
+import { TripScene } from './trip-scene'
 import {
   type GeoPlaceDto,
   arrivalTimeOf,
@@ -667,7 +667,12 @@ export function TripWizard({
         <div className="pointer-events-none absolute inset-x-2 z-30 sm:hidden" style={{ bottom: keyboardOpen ? 8 : sheetInset + 8 }}>
           <div
             className={cn(
-              'pointer-events-auto overflow-y-auto rounded-[20px] bg-white/95 p-2 shadow-[0_18px_34px_-22px_rgba(30,33,57,0.65)] backdrop-blur',
+              'pointer-events-auto overflow-y-auto',
+              // The cities step has no list under the field, so the pill floats on the map
+              // with nothing around it. The stay step keeps its panel for the result list.
+              step === 2
+                ? 'rounded-none bg-transparent p-0 shadow-none'
+                : 'rounded-[20px] bg-white/95 p-2 shadow-[0_18px_34px_-22px_rgba(30,33,57,0.65)] backdrop-blur',
               keyboardOpen ? 'max-h-[calc(100dvh-6rem)]' : 'max-h-[calc(100dvh-12rem)]',
             )}
           >
@@ -881,7 +886,7 @@ export function TripWizard({
                           data-city-selected={on ? 'true' : undefined}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[164px] max-sm:w-[148px] max-sm:shrink-0 max-sm:rounded-[22px]',
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[145px] max-sm:w-[148px] max-sm:shrink-0 max-sm:rounded-[22px]',
                             on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
@@ -1328,11 +1333,6 @@ export function TripWizard({
             {/* On a phone the bar is Back on the left and Continue on the right, with the
                 total between them; the wrapper dissolves so the two buttons are the ends of
                 the bar. On a desktop it keeps its order: total on the left, buttons right. */}
-            {step === 2 && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-0 hidden h-[112px] max-sm:block">
-                <FooterSkyline />
-              </div>
-            )}
             <div
               className={cn(
                 'flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4',
@@ -1391,6 +1391,7 @@ export function TripWizard({
               points={mapPoints}
               bottomInset={sheetInset}
               controlsInset={sheetInset + (step === 2 || (step === 4 && stayMode === 'booked') ? 76 : 0)}
+              controlsHidden={step === 2 ? query.trim().length > 0 : step === 4 && stayMode === 'booked' ? stayName.trim().length > 0 : false}
               onPointClick={(point) => setStayDetail(point)}
             />
             <MapCityCard

@@ -51,6 +51,7 @@ export function CityMap({
   points = NO_POINTS,
   bottomInset = 0,
   controlsInset,
+  controlsHidden = false,
   onPointClick,
 }: {
   destinations: Destination[]
@@ -63,6 +64,8 @@ export function CityMap({
   bottomInset?: number
   /** Where the phone's control cluster should sit; defaults to the sheet's height. */
   controlsInset?: number
+  /** Fade the phone cluster out while a search list covers the map. */
+  controlsHidden?: boolean
   /** A phone taps a pin to open its detail instead of hovering it. */
   onPointClick?: (point: { id: string; title: string; price: string; lat: number; lon: number }) => void
 }) {
@@ -310,18 +313,18 @@ export function CityMap({
           reaches it, and moves up with the sheet because the inset is the sheet's height.
           Desktop keeps its vertical pill at the top right. */}
       <div
-        className="absolute end-4 z-10 hidden items-center gap-2 transition-[bottom] duration-200 max-sm:flex"
+        className={cn('absolute end-4 z-10 hidden flex-col items-end gap-2 transition-[bottom,opacity] duration-200 max-sm:flex', controlsHidden && 'max-sm:pointer-events-none max-sm:opacity-0')}
         style={{ bottom: Math.round(controlsInset ?? bottomInset) + 16 }}
       >
-        <div className="flex items-center overflow-hidden rounded-2xl bg-white/95 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur">
+        <div className="flex flex-col items-center overflow-hidden rounded-2xl bg-white/95 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur">
           <button type="button" aria-label={st('Zoom in')} onClick={() => mapRef.current?.zoomIn()} className="cm-btn">
             <Plus className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span className="my-2 h-4 w-px bg-[#f0ece8]" aria-hidden="true" />
+          <span className="mx-auto h-px w-6 bg-[#f0ece8]" aria-hidden="true" />
           <button type="button" aria-label={st('Zoom out')} onClick={() => mapRef.current?.zoomOut()} className="cm-btn">
             <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span className="my-2 h-4 w-px bg-[#f0ece8]" aria-hidden="true" />
+          <span className="mx-auto h-px w-6 bg-[#f0ece8]" aria-hidden="true" />
           <button
             type="button"
             aria-label={st('3D street view')}
