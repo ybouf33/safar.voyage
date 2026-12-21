@@ -138,8 +138,6 @@ export function TripWizard({
   // How much of the screen the sheet covers on a phone, so the map can keep the picked
   // city in the strip above it instead of centring it behind the sheet.
   const [sheetInset, setSheetInset] = useState(0)
-  // Phone: the map only sits behind the sheet on the steps where it earns the space.
-  const mapOnPhone = step === 1
   const formRef = useRef<HTMLFormElement>(null)
   const [cityKey, setCityKey] = useState(() => {
     const live = destinations.filter((dest) => !dest.comingSoon)
@@ -168,6 +166,9 @@ export function TripWizard({
   const [stayMode, setStayMode] = useState<StayMode>('recommend')
   const [stayKind, setStayKind] = useState<StayKind | null>(null)
   const [stayName, setStayName] = useState('')
+  // Phone: the map only sits behind the sheet on the steps where it earns the space,
+  // and on the stay step when he has already booked and is placing his riad on the map.
+  const mapOnPhone = step === 1 || (step === 4 && stayMode === 'booked')
   const [interests, setInterests] = useState<Interest[]>([])
   const [pace, setPace] = useState<Pace>('balanced')
   const [name, setName] = useState('')
@@ -259,6 +260,13 @@ export function TripWizard({
   const stays = fitting
     .filter((s) => s.type === 'stay' && (stayKind === null || s.stayKind === stayKind))
     .sort((a, b) => Number(b.level === level) - Number(a.level === level))
+  // "I already booked": match what he typed against the stays the app already knows,
+  // which carry real coordinates. No geocoder is involved.
+  const stayNeedle = stayName.trim().toLowerCase()
+  const stayMatches =
+    stayNeedle.length > 1
+      ? stays.filter((s) => s.lat !== null && s.lon !== null && cleanServiceTitle(s.title).toLowerCase().includes(stayNeedle)).slice(0, 3)
+      : []
   const money = (cents: number) =>
     new Intl.NumberFormat(locale === 'ar' ? 'ar-MA' : locale, { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
   const longDate = (iso: string) =>
@@ -284,12 +292,21 @@ export function TripWizard({
     }
   }, [city.name, startDate, nights, people, interests, pace, arrivalTime, stayMode, stayKind])
   const mapPoints = useMemo(() => {
-    const list = step === 4 && stayMode === 'recommend' ? stays : step === 5 ? matching : []
+    const list =
+      step === 4 && stayMode === 'booked'
+        ? // One pin for the top match: the medina puts every riad on the same corner,
+          // and three pins there just stack on top of each other.
+          stayMatches.slice(0, 1)
+        : step === 4 && stayMode === 'recommend'
+          ? stays
+          : step === 5
+            ? matching
+            : []
     return list
       .filter((s) => s.lat !== null && s.lon !== null)
       .map((s) => ({ id: s.id, title: cleanServiceTitle(s.title), price: money(s.priceCents), lat: s.lat!, lon: s.lon! }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, stayMode, stayKind, level, interests, services, people, locale])
+  }, [step, stayMode, stayKind, level, interests, services, people, locale, stayMatches])
   const estimate = estimates?.[level] ?? 0
   const overBudget = budgetMode === 'set' && estimate > budgetValue * 100
 
@@ -389,7 +406,7 @@ export function TripWizard({
 
   // The step tabs: above the card on a desktop, the top row of the sheet on a phone.
   const stepTabs = (className?: string) => (
-    <ol className={cn('flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5 max-sm:gap-0.5 max-sm:p-1', className)}>
+    <ol className={cn('flex gap-1 rounded-[22px]', className)}>
           {STEPS.map(({ title, Icon }, index) => {
             const number = (index + 1) as Step
             const active = step === number
@@ -402,14 +419,18 @@ export function TripWizard({
                   aria-current={active ? 'step' : undefined}
                   aria-label={st(title)}
                   className={cn(
-                    'flex w-full items-center justify-center gap-2.5 rounded-[18px] px-1.5 py-2.5 transition-all max-sm:gap-1 max-sm:py-1.5 sm:px-3',
+                    'flex w-full items-center justify-center gap-2.5 rounded-[18px] px-1.5 py-2.5 transition-all max-sm:gap-1 max-sm:py-1 sm:px-3',
                     active ? 'bg-white shadow-[0_12px_24px_-16px_rgba(180,85,45,0.8)]' : 'hover:bg-white/50',
                   )}
                 >
                   <span
                     className={cn(
-                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors max-sm:h-7 max-sm:w-7',
-                      active || done ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white' : 'bg-white text-[#6b7280]',
+                      'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors max-sm:h-6 max-sm:w-6',
+                      active
+                        ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_6px_14px_-6px_rgba(234,88,12,0.85)]'
+                        : done
+                          ? 'bg-[#fdba74] text-white'
+                          : 'bg-white text-[#b0b5c2]',
                     )}
                   >
                     {done ? <Check className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />}
@@ -450,9 +471,16 @@ export function TripWizard({
 
   return (
     <section id="start-planner" className="vv-panel relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:mt-0 max-sm:h-[100dvh] max-sm:p-0 sm:px-6 lg:px-8">
+      {/* Phone: the step indicators ride at the top of the screen over the map, small,
+          leaving the sheet to hold nothing but the step. */}
+      <div className="pointer-events-none absolute inset-x-2 top-2 z-30 sm:hidden">
+        <div className="pointer-events-auto">
+          {stepTabs('bg-[#fdf1e8]/95 p-1 shadow-[0_14px_26px_-20px_rgba(30,33,57,0.6)] backdrop-blur')}
+        </div>
+      </div>
       <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4">
-        {/* Progress tabs (desktop; on a phone they sit inside the sheet) */}
-        {stepTabs('max-sm:hidden')}
+        {/* Progress tabs (desktop; on a phone they are pinned over the map) */}
+        {stepTabs('bg-[#fdf1e8] p-1.5 max-sm:hidden')}
 
         <div className="mt-3 grid gap-3 max-sm:contents lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
           <form
@@ -464,13 +492,20 @@ export function TripWizard({
                 'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
                 // With the map behind it the sheet stops short of the top; on the steps
                 // that do not need the map it takes the whole screen.
-                mapOnPhone ? 'max-sm:max-h-[calc(100%-4.5rem)]' : 'max-sm:max-h-full',
+                // The indicators are pinned above the sheet on a phone, so the sheet
+                // starts under them and never covers them.
+                'max-sm:mt-14',
+                step === 4 && stayMode === 'booked'
+                  ? // Placing a booked stay needs a real map above the sheet, not a sliver.
+                    'max-sm:max-h-[52%]'
+                  : mapOnPhone
+                    ? 'max-sm:max-h-[calc(100%-5.5rem)]'
+                    : 'max-sm:max-h-[calc(100%-3.5rem)]',
               )}
             >
-            {/* Phone sheet: grab handle, then the step tabs, then the step itself. */}
+            {/* Phone sheet: the grab handle, then the step itself. */}
             <div aria-hidden="true" className="mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden" />
-            {stepTabs('shrink-0 sm:hidden')}
-            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-6 max-sm:pt-1.5 sm:px-3">
+            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(4.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3">
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
@@ -748,6 +783,25 @@ export function TripWizard({
                       <Field id="tw-stay" label={st('Name or address of your riad or hotel')} Icon={MapPin}>
                         <input id="tw-stay" maxLength={200} value={stayName} onChange={(e) => { setStayName(e.target.value); setError(null) }} className={cn(FIELD_INPUT, 'ps-11')} />
                       </Field>
+                      {stayMatches.length > 0 && (
+                        <ul className="mt-2 space-y-1.5">
+                          {stayMatches.map((match) => (
+                            <li key={match.id}>
+                              <button
+                                type="button"
+                                onClick={() => { setStayName(cleanServiceTitle(match.title)); setError(null) }}
+                                className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#f0e4da] bg-white px-3.5 py-2.5 text-start transition-colors hover:border-[#fdba74] max-sm:py-2"
+                              >
+                                <span className="min-w-0">
+                                  <span className="block truncate text-[13.5px] font-bold text-[#1e2139]">{cleanServiceTitle(match.title)}</span>
+                                  <span className="block text-[11.5px] text-[#6b7280]">{money(match.priceCents)} / night</span>
+                                </span>
+                                <MapPin className="h-4 w-4 shrink-0 text-[#f97316]" aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
                     </div>
                   ) : (
                     <>

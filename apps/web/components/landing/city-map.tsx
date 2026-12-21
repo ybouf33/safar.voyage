@@ -261,7 +261,7 @@ export function CityMap({
     const bounds = new maplibregl.LngLatBounds()
     destinations.forEach((d) => bounds.extend([d.lon, d.lat]))
     map.fitBounds(bounds, {
-      padding: bottomInset > 0 ? { top: 40, bottom: Math.round(bottomInset) + 24, left: 32, right: 32 } : { top: 90, bottom: 110, left: 40, right: 40 },
+      padding: bottomInset > 0 ? { top: 72, bottom: Math.round(bottomInset) + 24, left: 32, right: 32 } : { top: 90, bottom: 110, left: 40, right: 40 },
       pitch: 30,
       duration: 1200,
     })
