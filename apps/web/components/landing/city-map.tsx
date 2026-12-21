@@ -203,7 +203,8 @@ export function CityMap({
     const elements: Array<{ el: HTMLDivElement; lat: number; lon: number }> = []
     const markers = points.map((point) => {
       const el = document.createElement('div')
-      el.className = 'cm-point'
+      // A place found by the search is not a stay price: it gets its own look.
+      el.className = (point as { kind?: string }).kind === 'place' ? 'cm-point cm-point--place' : 'cm-point'
       el.title = point.title
       const title = document.createElement('span')
       title.className = 'cm-point__title'

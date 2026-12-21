@@ -2138,6 +2138,8 @@ html.lang-switching::view-transition-new(root) {
   .cm-point { padding: 2px 7px; font-size: 11px; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.55), 0 0 0 1.5px #fff; }
   .cm-point__title { display: none; }
 }
+/* A place from the search, not a stay price: white pill with an orange ring. */
+.cm-point--place { background: #fff; color: #1e2139; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.45), 0 0 0 1.5px #f97316; max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
 .cm-point__title { display: none; margin-inline-start: 6px; }
 .cm-point:hover { z-index: 9; background: #ea580c; }
 .cm-point:hover .cm-point__title { display: inline; }

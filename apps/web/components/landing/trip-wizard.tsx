@@ -368,13 +368,22 @@ export function TripWizard({
   }, [city.name, startDate, nights, people, interests, pace, arrivalTime, stayMode, stayKind])
   const mapPoints = useMemo(() => {
     if (step === 4 && stayMode === 'booked') {
-      if (geoPick) return [{ id: geoPick.id, title: geoPick.name, price: '', lat: geoPick.lat, lon: geoPick.lon }]
-      // One pin for the top match: the medina puts every riad on the same corner,
-      // and three pins there just stack on top of each other.
-      return stayMatches
+      if (geoPick) return [{ id: geoPick.id, title: geoPick.name, price: geoPick.name, kind: 'place', lat: geoPick.lat, lon: geoPick.lon }]
+      // The catalogue match keeps its price pin; every geocoded result becomes a place
+      // pin, so the search answers on the map instead of only in the list.
+      const catalogue = stayMatches
         .slice(0, 1)
         .filter((s) => s.lat !== null && s.lon !== null)
-        .map((s) => ({ id: s.id, title: cleanServiceTitle(s.title), price: money(s.priceCents), lat: s.lat!, lon: s.lon! }))
+        .map((s) => ({ id: s.id, title: cleanServiceTitle(s.title), price: money(s.priceCents), kind: 'stay', lat: s.lat!, lon: s.lon! }))
+      const places = geoResults.slice(0, 4).map((place) => ({
+        id: place.id,
+        title: place.name,
+        price: place.name,
+        kind: 'place',
+        lat: place.lat,
+        lon: place.lon,
+      }))
+      return [...catalogue, ...places]
     }
     const list = step === 4 && stayMode === 'recommend' ? stays : step === 5 ? matching : []
     return list
@@ -628,7 +637,7 @@ export function TripWizard({
                   />
                 </div>
                 {(stayMatches.length > 0 || geoResults.length > 0) && (
-                  <ul className="mt-1.5 max-h-[38vh] space-y-1.5 overflow-y-auto pe-0.5">
+                  <ul className="mt-1.5 max-h-[9.5rem] space-y-1.5 overflow-y-auto pe-0.5">
                     {stayMatches.map((match) => (
                       <li key={match.id}>
                         <button
@@ -1270,7 +1279,7 @@ export function TripWizard({
           <div className={cn('relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]', !mapOnPhone && 'max-sm:hidden')}>
             {/* The airport pin and its route belong to the arrival step; every other step keeps the map clean. */}
             <CityMap
-              destinations={destinations}
+              destinations={step === 2 && query.trim().length > 0 ? visible : destinations}
               activeKey={mapCity.key}
               onSelect={(key) => {
                 selectOnMap(key)
