@@ -1390,6 +1390,7 @@ export function TripWizard({
               airport={step === 1 ? (airport ?? null) : null}
               points={mapPoints}
               bottomInset={sheetInset}
+              controlsInset={sheetInset + (step === 2 || (step === 4 && stayMode === 'booked') ? 76 : 0)}
               onPointClick={(point) => setStayDetail(point)}
             />
             <MapCityCard

@@ -50,6 +50,7 @@ export function CityMap({
   airport = null,
   points = NO_POINTS,
   bottomInset = 0,
+  controlsInset,
   onPointClick,
 }: {
   destinations: Destination[]
@@ -60,6 +61,8 @@ export function CityMap({
   points?: MapPoint[]
   /** Phone: how many pixels of the map the step sheet covers at the bottom. */
   bottomInset?: number
+  /** Where the phone's control cluster should sit; defaults to the sheet's height. */
+  controlsInset?: number
   /** A phone taps a pin to open its detail instead of hovering it. */
   onPointClick?: (point: { id: string; title: string; price: string; lat: number; lon: number }) => void
 }) {
@@ -303,7 +306,44 @@ export function CityMap({
       {!ready && !failed && <div className="cm-loading absolute inset-0" aria-hidden="true" />}
       {failed && <p className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm font-semibold text-[#4b5563]">{st('The map is not available right now. You can still plan your trip.')}</p>}
 
-      <div className="absolute right-3 top-3 z-10 flex flex-col overflow-hidden rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur">
+      {/* Phone: the cluster sits at the bottom right, above the sheet's edge, where the thumb
+          reaches it, and moves up with the sheet because the inset is the sheet's height.
+          Desktop keeps its vertical pill at the top right. */}
+      <div
+        className="absolute end-4 z-10 hidden items-center gap-2 transition-[bottom] duration-200 max-sm:flex"
+        style={{ bottom: Math.round(controlsInset ?? bottomInset) + 16 }}
+      >
+        <div className="flex items-center overflow-hidden rounded-2xl bg-white/95 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur">
+          <button type="button" aria-label={st('Zoom in')} onClick={() => mapRef.current?.zoomIn()} className="cm-btn">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <span className="my-2 h-4 w-px bg-[#f0ece8]" aria-hidden="true" />
+          <button type="button" aria-label={st('Zoom out')} onClick={() => mapRef.current?.zoomOut()} className="cm-btn">
+            <Minus className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <span className="my-2 h-4 w-px bg-[#f0ece8]" aria-hidden="true" />
+          <button
+            type="button"
+            aria-label={st('3D street view')}
+            title={st('3D street view')}
+            aria-pressed={street}
+            onClick={() => setStreet((v) => !v)}
+            className={cn('cm-btn', street && 'text-[#f26c21]')}
+          >
+            <Box className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={fitAll}
+          aria-label={st('Show all destinations')}
+          className="cm-btn h-10 w-10 rounded-full bg-white/95 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur"
+        >
+          <LocateFixed className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="absolute right-3 top-3 z-10 flex flex-col overflow-hidden rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur max-sm:hidden">
         <button type="button" aria-label={st('Zoom in')} onClick={() => mapRef.current?.zoomIn()} className="cm-btn">
           <Plus className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -328,7 +368,7 @@ export function CityMap({
         type="button"
         onClick={fitAll}
         aria-label={st('Show all destinations')}
-        className="cm-btn absolute right-3 top-[8.25rem] z-10 h-10 w-10 rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur"
+        className="cm-btn absolute right-3 top-[8.25rem] z-10 h-10 w-10 rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur max-sm:hidden"
       >
         <LocateFixed className="h-4 w-4" aria-hidden="true" />
       </button>
