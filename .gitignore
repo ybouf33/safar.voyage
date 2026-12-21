@@ -33,3 +33,6 @@ Thumbs.db
 
 # workspace
 .workbuddy-ai/
+
+# WhatsApp linked-device credentials (never commit)
+apps/api/.wa-auth/
