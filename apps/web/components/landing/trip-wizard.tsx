@@ -800,7 +800,7 @@ export function TripWizard({
               aria-hidden="true"
               className={cn('mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden', step === 7 && 'max-sm:hidden')}
             />
-            <div key={step} className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3', step === 2 && 'max-sm:px-0')}>
+            <div key={step} className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
@@ -837,13 +837,13 @@ export function TripWizard({
 
               {step === 2 && (
                 <>
-                  <div className="flex items-start gap-2.5 max-sm:gap-2.5 max-sm:px-3.5">
-                    <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#fff1e6] text-[#f97316] max-sm:flex">
-                      <PinGlyph className="h-5 w-5" />
+                  <div className="flex items-start gap-2.5 max-sm:gap-2 max-sm:px-3.5 max-sm:pt-0.5">
+                    <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fff1e6] text-[#f97316] max-sm:flex">
+                      <PinGlyph className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
-                      <StepTitle>{st('Which cities do you want to visit?')}</StepTitle>
-                      <p className="hidden text-[13.5px] text-[#6b7280] max-sm:block max-sm:mt-1">{st('Choose from popular destinations')}</p>
+                      <h2 className="font-serif text-[23px] font-bold leading-tight max-sm:text-[18px] max-sm:leading-[1.15] sm:text-[26px]">{st('Which cities do you want to visit?')}</h2>
+                      <p className="hidden text-[13.5px] text-[#6b7280] max-sm:mt-0.5 max-sm:block max-sm:text-[12px]">{st('Choose from popular destinations')}</p>
                     </div>
                   </div>
                   <div className="mt-3 flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 transition-colors focus-within:border-[#f97316] max-sm:hidden">
@@ -859,7 +859,7 @@ export function TripWizard({
                   </div>
                   {/* Phone: one row that slides off the edge instead of wrapping, with a
                       fade so the row reads as scrollable. Desktop keeps wrapping. */}
-                  <div className="relative mt-3 max-sm:px-3.5">
+                  <div className="relative mt-3 max-sm:mt-1.5 max-sm:px-3.5">
                     <div className="flex flex-wrap gap-2 max-sm:-mx-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
                       <button
@@ -868,7 +868,7 @@ export function TripWizard({
                         onClick={() => setCategory(key)}
                         aria-pressed={category === key}
                         className={cn(
-                          'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all max-sm:h-10 max-sm:gap-2 max-sm:px-4 max-sm:text-[13px]',
+                          'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all max-sm:h-9 max-sm:gap-1.5 max-sm:px-3 max-sm:text-[12px]',
                           category === key ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
                         )}
                       >
@@ -880,7 +880,7 @@ export function TripWizard({
                     <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 end-0 w-10 bg-gradient-to-l from-white to-transparent sm:hidden" />
                   </div>
 
-                  <div ref={cityRowRef} className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-2.5 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-3.5 max-sm:pb-0.5 max-sm:scroll-px-3.5 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
+                  <div ref={cityRowRef} className="mt-4 grid grid-cols-2 gap-3 max-sm:mt-2 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-3.5 max-sm:py-2 max-sm:scroll-px-3.5 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
                     {visible.map((dest) => {
                       const on = dest.key === cityKey
                       const soon = Boolean(dest.comingSoon)
@@ -894,7 +894,7 @@ export function TripWizard({
                           data-city-selected={on ? 'true' : undefined}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[145px] max-sm:w-[148px] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-[22px]',
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed max-sm:h-[118px] max-sm:w-[132px] max-sm:shrink-0 max-sm:snap-start max-sm:rounded-[22px]',
                             on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
@@ -1345,7 +1345,7 @@ export function TripWizard({
               className={cn(
                 'flex items-center justify-between gap-3 rounded-[22px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4',
                 step === 7 && 'max-sm:bg-transparent max-sm:px-0.5 max-sm:pb-1 max-sm:pt-3',
-                step === 2 && 'max-sm:relative max-sm:z-10 max-sm:bg-transparent max-sm:pb-3',
+                step === 2 && 'max-sm:relative max-sm:z-10 max-sm:bg-transparent max-sm:p-1 max-sm:pb-1.5',
               )}
             >
               <p className="min-w-0 text-[12px] leading-tight text-[#6b7280] max-sm:order-2 max-sm:flex-1 max-sm:px-1 max-sm:text-center" aria-live="polite">
