@@ -1,0 +1,262 @@
+'use client'
+
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { Check, ChevronDown, Search } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { useSt } from './start-i18n'
+import { FIELD_LABEL, PinGlyph } from './start-trip-page'
+
+/**
+ * The arrival-city chooser: one control on every screen size.
+ *
+ * A button shows the current city (or the placeholder) and opens a panel with a
+ * search field and the list. Cities that are not live yet stay in the list, dimmed
+ * and marked, and cannot be picked.
+ *
+ * Accessibility: the trigger is a button with aria-haspopup="listbox" and
+ * aria-expanded; the search field inside the panel is the combobox
+ * (role="combobox", aria-expanded="true", aria-controls the listbox,
+ * aria-activedescendant the highlighted option) because it holds focus while the
+ * panel is open, which is what screen readers announce. Options are role="option"
+ * with aria-selected; a coming-soon option is aria-disabled.
+ */
+export type CityOption = {
+  key: string
+  name: string
+  comingSoon?: boolean
+}
+
+export function CityPicker({
+  options,
+  value,
+  onChange,
+  label,
+}: {
+  options: CityOption[]
+  value: string | null
+  onChange: (key: string) => void
+  label: string
+}) {
+  const st = useSt()
+  const baseId = useId()
+  const labelId = `${baseId}-label`
+  const triggerId = `${baseId}-trigger`
+  const listId = `${baseId}-listbox`
+  const optionId = (key: string) => `${baseId}-option-${key}`
+
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
+
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+
+  // Live cities first, then the ones that are not bookable yet.
+  const ordered = useMemo(
+    () => [...options].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon))),
+    [options],
+  )
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return ordered.filter((option) => option.name.toLowerCase().includes(needle))
+  }, [ordered, query])
+
+  const selected = ordered.find((option) => option.key === value) ?? null
+  const active = filtered[activeIndex]
+  const activeId = active ? optionId(active.key) : undefined
+
+  function openPanel() {
+    const index = filtered.findIndex((option) => option.key === value && !option.comingSoon)
+    setQuery('')
+    setActiveIndex(index >= 0 ? index : 0)
+    setOpen(true)
+  }
+
+  function closePanel(refocus = true) {
+    setOpen(false)
+    setQuery('')
+    if (refocus) triggerRef.current?.focus()
+  }
+
+  function choose(option: CityOption | undefined) {
+    if (!option || option.comingSoon) return
+    onChange(option.key)
+    closePanel()
+  }
+
+  // Focus the search field as soon as the panel opens.
+  useEffect(() => {
+    if (open) searchRef.current?.focus()
+  }, [open])
+
+  // Outside click closes the panel.
+  useEffect(() => {
+    if (!open) return
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [open])
+
+  // Keep the highlighted option visible while walking the list with the keyboard.
+  useEffect(() => {
+    if (!open || !activeId) return
+    const node = listRef.current?.querySelector<HTMLElement>(`[id="${activeId}"]`)
+    node?.scrollIntoView({ block: 'nearest' })
+  }, [open, activeId])
+
+  /** Arrow keys skip the cities that cannot be chosen. */
+  function move(delta: 1 | -1) {
+    if (filtered.length === 0) return
+    let next = activeIndex
+    for (let step = 0; step < filtered.length; step += 1) {
+      next = (next + delta + filtered.length) % filtered.length
+      if (!filtered[next]?.comingSoon) break
+    }
+    setActiveIndex(next)
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      move(1)
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      move(-1)
+    } else if (event.key === 'Home') {
+      event.preventDefault()
+      setActiveIndex(0)
+    } else if (event.key === 'End') {
+      event.preventDefault()
+      setActiveIndex(Math.max(0, filtered.length - 1))
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      choose(active)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      closePanel()
+    } else if (event.key === 'Tab') {
+      setOpen(false)
+    }
+  }
+
+  return (
+    <div ref={rootRef} className="relative">
+      <span id={labelId} className={FIELD_LABEL}>
+        {label}
+      </span>
+
+      <button
+        id={triggerId}
+        ref={triggerRef}
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-labelledby={`${labelId} ${triggerId}`}
+        onClick={() => (open ? closePanel(false) : openPanel())}
+        onKeyDown={(event) => {
+          if (!open && (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ')) {
+            event.preventDefault()
+            openPanel()
+          }
+        }}
+        className="flex h-12 w-full items-center gap-2.5 rounded-xl border border-[#f97316] bg-[#fff6ef] px-3.5 text-start text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-[#f97316]/20"
+      >
+        <PinGlyph className="h-5 w-5 shrink-0 text-[#f97316]" />
+        <span
+          className={cn(
+            'min-w-0 flex-1 truncate',
+            selected ? 'font-semibold text-[#1e2139]' : 'font-normal text-[#9aa0ae]',
+          )}
+        >
+          {selected ? selected.name : st('Choose a city...')}
+        </span>
+        <ChevronDown
+          className={cn('h-5 w-5 shrink-0 text-[#f97316] transition-transform', open && 'rotate-180')}
+          aria-hidden="true"
+        />
+      </button>
+
+      {open && (
+        <div className="absolute inset-x-0 top-full z-40 mt-2 rounded-2xl border border-[#f1e4d9] bg-white p-2 shadow-[0_24px_50px_-24px_rgba(30,33,57,0.35)]">
+          <div className="flex h-11 items-center gap-2 rounded-xl bg-[#f3f4f7] px-3">
+            <Search className="h-4 w-4 shrink-0 text-[#9aa0ae]" aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="text"
+              role="combobox"
+              aria-expanded="true"
+              aria-controls={listId}
+              aria-autocomplete="list"
+              aria-activedescendant={activeId}
+              aria-labelledby={labelId}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setActiveIndex(0)
+              }}
+              onKeyDown={onKeyDown}
+              placeholder={st('Search a city...')}
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1e2139] outline-none placeholder:text-[#9aa0ae]"
+              autoComplete="off"
+            />
+          </div>
+
+          <ul
+            ref={listRef}
+            id={listId}
+            role="listbox"
+            aria-labelledby={labelId}
+            className="mt-2 max-h-72 overflow-y-auto overscroll-contain"
+          >
+            {filtered.map((option, index) => {
+              const isSelected = option.key === value
+              const isActive = index === activeIndex
+              return (
+                <li
+                  key={option.key}
+                  id={optionId(option.key)}
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-disabled={option.comingSoon || undefined}
+                  // Keep focus in the search field while clicking an option.
+                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onClick={() => choose(option)}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm',
+                    isSelected && 'bg-[#fdece0]',
+                    isActive && !isSelected && 'bg-[#f6f7fa]',
+                    option.comingSoon && 'cursor-not-allowed bg-[#f7f7f8] text-[#9aa0ae]',
+                  )}
+                >
+                  <PinGlyph className={cn('h-4 w-4 shrink-0', option.comingSoon ? 'text-[#b9bcc7]' : 'text-[#6b7280]')} />
+                  <span className={cn('min-w-0 flex-1 truncate', isSelected ? 'font-semibold text-[#1e2139]' : 'font-medium')}>
+                    {option.name}
+                  </span>
+                  {option.comingSoon ? (
+                    <span className="shrink-0 rounded-full bg-[#eef0f3] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#8a8fa6]">
+                      {st('Coming soon')}
+                    </span>
+                  ) : isSelected ? (
+                    <Check className="h-4 w-4 shrink-0 text-[#ea580c]" strokeWidth={3} aria-hidden="true" />
+                  ) : null}
+                </li>
+              )
+            })}
+
+            {filtered.length === 0 && (
+              <li className="px-3 py-6 text-center text-sm text-[#6b7280]" role="presentation">
+                {st('No destinations found')}
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
+    </div>
+  )
+}

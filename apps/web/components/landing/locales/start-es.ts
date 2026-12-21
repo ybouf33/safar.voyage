@@ -227,6 +227,8 @@ export const START_ES: Record<string, string> = {
   'Service fee (15%)': 'Comisión de servicio (15 %)',
   'Where do you land?': '¿Dónde aterrizas?',
   'Arrival city': 'Ciudad de llegada',
+  'Choose a city...': 'Elegir una ciudad…',
+  'Search a city...': 'Buscar una ciudad…',
   'Which cities do you want to visit?': '¿Qué ciudades quieres visitar?',
   'Choose your arrival airport.': 'Elige tu aeropuerto de llegada.',
   'Choose a city to visit.': 'Elige una ciudad para visitar.',

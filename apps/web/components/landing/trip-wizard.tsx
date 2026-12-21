@@ -27,7 +27,6 @@ import {
   Plane,
   Plus,
   Sparkles,
-  Search,
   UserRound,
   X,
   type LucideIcon,
@@ -58,12 +57,12 @@ import { INTEREST_INFO } from './interests'
 import { useLanguage } from './language'
 import { useSt } from './start-i18n'
 import { ArrivalTimeField, TripCalendar } from './trip-date-time'
+import { CityPicker } from './city-picker'
 import {
   FIELD_INPUT,
   FIELD_LABEL,
   PRIMARY_BUTTON,
   PinGlyph,
-  buildCategoryPills,
   categoryLabelFor,
   type Destination,
 } from './start-trip-page'
@@ -140,8 +139,6 @@ export function TripWizard({
       destinations[0].key
     )
   })
-  const [query, setQuery] = useState('')
-  const [category, setCategory] = useState('all')
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [startDate, setStartDate] = useState(prefill.start ?? '')
   const [minDate, setMinDate] = useState('')
@@ -226,14 +223,6 @@ export function TripWizard({
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [detailsOpen])
-
-  const visible = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    return destinations
-      .filter((dest) => category === 'all' || dest.category === category)
-      .filter((dest) => `${dest.name} ${dest.tagline}`.toLowerCase().includes(needle))
-      .sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
-  }, [destinations, category, query])
 
   const fitting = useMemo(() => (services ?? []).filter((s) => s.capacity >= people), [services, people])
   const activities = fitting.filter((s) => s.type === 'activity')
@@ -454,96 +443,13 @@ export function TripWizard({
               {step === 2 && (
                 <>
                   <StepTitle>{st('Which cities do you want to visit?')}</StepTitle>
-                  <div className="mt-3 flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 transition-colors focus-within:border-[#f97316]">
-                    <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
-                    <input
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                      onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
-                      placeholder={st('Search for a destination...')}
-                      aria-label={st('Search destinations')}
-                      className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#a1a5b3]"
+                  <div className="mt-4">
+                    <CityPicker
+                      label={st('Arrival city')}
+                      options={destinations}
+                      value={cityKey}
+                      onChange={chooseCity}
                     />
-                  </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => setCategory(key)}
-                        aria-pressed={category === key}
-                        className={cn(
-                          'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[12px] font-semibold transition-all',
-                          category === key ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
-                        )}
-                      >
-                        {Icon && <Icon className={cn('h-3.5 w-3.5', category === key ? 'text-white' : iconClass)} aria-hidden="true" />}
-                        {st(label)}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {visible.map((dest) => {
-                      const on = dest.key === cityKey
-                      const soon = Boolean(dest.comingSoon)
-                      return (
-                        <button
-                          key={dest.key}
-                          type="button"
-                          onClick={() => chooseCity(dest.key)}
-                          disabled={soon}
-                          aria-pressed={on}
-                          aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
-                          className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all disabled:cursor-not-allowed',
-                            on ? 'ring-2 ring-[#f97316] ring-offset-2' : !soon && 'hover:-translate-y-0.5',
-                          )}
-                        >
-                          <Image
-                            src={dest.image}
-                            alt=""
-                            fill
-                            sizes="(min-width: 1024px) 220px, 45vw"
-                            className={cn('object-cover transition-transform duration-500', soon ? 'brightness-[0.8] grayscale-[0.85]' : 'group-hover:scale-105')}
-                            style={{ objectPosition: dest.focus }}
-                          />
-                          <span className="absolute inset-0 bg-gradient-to-t from-[#0f1424]/90 via-[#0f1424]/15 to-transparent" aria-hidden="true" />
-                          {soon && (
-                            <span className="absolute start-2.5 top-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#c2410c]">
-                              {st('Coming soon')}
-                            </span>
-                          )}
-                          {on && (
-                            <span className="absolute end-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#f97316] text-white">
-                              <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
-                            </span>
-                          )}
-                          <span className="absolute inset-x-3 bottom-2.5 text-white">
-                            <span className="flex items-center gap-1.5 text-[13px] font-bold">
-                              <PinGlyph className="h-3.5 w-3.5 shrink-0" />
-                              <span className="truncate">{dest.name}</span>
-                            </span>
-                            <span className="block truncate text-[11px] text-white/80">{dest.tagline}</span>
-                          </span>
-                        </button>
-                      )
-                    })}
-                    {visible.length === 0 && (
-                      <div className="col-span-full rounded-[18px] border border-dashed border-[#f3e2d6] bg-[#fffaf6] px-4 py-10 text-center">
-                        <p className="text-sm font-bold">{st('No destinations found')}</p>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setQuery('')
-                            setCategory('all')
-                          }}
-                          className="mt-1 text-xs font-bold text-[#ea580c] hover:underline"
-                        >
-                          {st('Clear filters')}
-                        </button>
-                      </div>
-                    )}
                   </div>
                 </>
               )}
