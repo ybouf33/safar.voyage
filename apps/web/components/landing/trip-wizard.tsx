@@ -377,11 +377,9 @@ export function TripWizard({
     }
   }
 
-  return (
-    <section id="start-planner" className="relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:h-[calc(100dvh-7rem)] max-sm:p-0 sm:px-6 lg:px-8">
-      <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4">
-        {/* Progress tabs */}
-        <ol className="flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5 max-sm:absolute max-sm:inset-x-3 max-sm:top-3 max-sm:z-30 max-sm:bg-[#fdf1e8]/95 max-sm:shadow-[0_16px_30px_-18px_rgba(30,33,57,0.45)] max-sm:backdrop-blur">
+  // The step tabs: above the card on a desktop, the top row of the sheet on a phone.
+  const stepTabs = (className?: string) => (
+    <ol className={cn('flex gap-1 rounded-[22px] bg-[#fdf1e8] p-1.5', className)}>
           {STEPS.map(({ title, Icon }, index) => {
             const number = (index + 1) as Step
             const active = step === number
@@ -413,14 +411,24 @@ export function TripWizard({
               </li>
             )
           })}
-        </ol>
+    </ol>
+  )
+
+  return (
+    <section id="start-planner" className="relative z-10 -mt-4 scroll-mt-28 px-3 max-sm:mt-0 max-sm:h-[100dvh] max-sm:p-0 sm:px-6 lg:px-8">
+      <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4">
+        {/* Progress tabs (desktop; on a phone they sit inside the sheet) */}
+        {stepTabs('max-sm:hidden')}
 
         <div className="mt-3 grid gap-3 max-sm:contents lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
           <form
               onSubmit={submit}
               noValidate
-              className="flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:max-h-[calc(100%-4.5rem)] max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-2 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]"
+              className="flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:max-h-[calc(100%-5.5rem)] max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:bg-white max-sm:px-3 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-2 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]"
             >
+            {/* Phone sheet: grab handle, then the step tabs, then the step itself. */}
+            <div aria-hidden="true" className="mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden" />
+            {stepTabs('shrink-0 sm:hidden')}
             <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain sm:px-3">
               {step === 1 && (
                 <>
