@@ -470,7 +470,7 @@ export function TripWizard({
             {/* Phone sheet: grab handle, then the step tabs, then the step itself. */}
             <div aria-hidden="true" className="mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden" />
             {stepTabs('shrink-0 sm:hidden')}
-            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-3 max-sm:pt-1.5 sm:px-3">
+            <div key={step} className="tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-6 max-sm:pt-1.5 sm:px-3">
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
@@ -633,19 +633,19 @@ export function TripWizard({
                     </div>
                     <div className="sm:col-span-2">
                       <p className={FIELD_LABEL}>{st('Level of service')}</p>
-                      <div role="radiogroup" aria-label={st('Level of service')} className="grid gap-2 sm:grid-cols-3">
+                      <div role="radiogroup" aria-label={st('Level of service')} className="grid grid-cols-3 gap-2">
                         {LEVELS.map((value) => {
                           const { label, hint, Icon } = LEVEL_INFO[value]
                           return (
-                            <Choice key={value} on={level === value} onClick={() => setLevel(value)} className="flex items-center gap-3 p-3 text-start sm:flex-col sm:items-start sm:gap-2">
-                              <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
-                                <Icon className="h-5 w-5" aria-hidden="true" />
+                            <Choice key={value} on={level === value} onClick={() => setLevel(value)} className="flex flex-col items-start gap-1.5 p-2 text-start sm:gap-2 sm:p-3">
+                              <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl max-sm:h-7 max-sm:w-7', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
+                                <Icon className="h-5 w-5 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="block text-[14px] font-bold">{st(label)}</span>
-                                <span className="mt-0.5 block text-[12px] leading-snug text-[#6b7280]">{st(hint)}</span>
+                                <span className="block text-[14px] font-bold max-sm:text-[12px] max-sm:leading-tight">{st(label)}</span>
+                                <span className="mt-0.5 block text-[12px] leading-snug text-[#6b7280] max-sm:hidden">{st(hint)}</span>
                               </span>
-                              {estimates && <span className="shrink-0 text-[14px] font-extrabold text-[#c2410c]">≈ {money(estimates[value])}</span>}
+                              {estimates && <span className="shrink-0 text-[14px] font-extrabold text-[#c2410c] max-sm:mt-auto max-sm:text-[11px]">≈ {money(estimates[value])}</span>}
                             </Choice>
                           )
                         })}
@@ -672,10 +672,16 @@ export function TripWizard({
                         id="tw-budget"
                         type="number"
                         inputMode="numeric"
+                        pattern="[0-9]*"
                         min={10}
                         step={50}
                         value={budget}
                         onChange={(event) => setBudget(event.target.value)}
+                        // On a phone this field appears because he tapped "I have a budget",
+                        // so it takes the focus and the number pad with it.
+                        ref={(el) => {
+                          if (el && window.matchMedia('(max-width: 639px)').matches) el.focus({ preventScroll: true })
+                        }}
                         className={cn(FIELD_INPUT, 'text-lg font-bold')}
                       />
                       <input
@@ -686,9 +692,9 @@ export function TripWizard({
                         step={50}
                         value={Math.min(5000, Math.max(200, budgetValue || 200))}
                         onChange={(event) => setBudget(event.target.value)}
-                        className="mt-4 w-full cursor-pointer accent-[#ea580c]"
+                        className="mt-4 w-full cursor-pointer accent-[#ea580c] max-sm:hidden"
                       />
-                      <div className="mt-3 flex flex-wrap gap-2">
+                      <div className="mt-3 flex flex-wrap gap-2 max-sm:hidden">
                         {BUDGETS.map((value) => (
                           <button
                             key={value}
@@ -717,13 +723,20 @@ export function TripWizard({
                     {(['recommend', 'booked'] as const).map((mode) => {
                       const Icon = mode === 'recommend' ? Sparkles : CheckCircle2
                       return (
-                        <Choice key={mode} on={stayMode === mode} onClick={() => { setStayMode(mode); setError(null) }} className="flex flex-col items-start p-4 text-start">
-                          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f97316] text-white">
-                            <Icon className="h-5 w-5" aria-hidden="true" />
+                        <Choice
+                          key={mode}
+                          on={stayMode === mode}
+                          onClick={() => { setStayMode(mode); setError(null) }}
+                          className="flex items-center gap-3 p-2.5 text-start sm:flex-col sm:items-start sm:p-4"
+                        >
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white max-sm:h-9 max-sm:w-9 max-sm:rounded-[10px]">
+                            <Icon className="h-5 w-5 max-sm:h-4 max-sm:w-4" aria-hidden="true" />
                           </span>
-                          <span className="mt-3 block text-[15px] font-bold">{st(mode === 'recommend' ? 'Find one for me' : 'I already booked')}</span>
-                          <span className="mt-1 block text-[12.5px] leading-snug text-[#6b7280]">
-                            {st(mode === 'recommend' ? 'We choose a riad or hotel that fits your budget and group.' : 'We plan around it and take you there from the airport.')}
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[15px] font-bold max-sm:text-[13.5px]">{st(mode === 'recommend' ? 'Find one for me' : 'I already booked')}</span>
+                            <span className={cn('mt-1 block text-[12.5px] leading-snug text-[#6b7280] max-sm:mt-0.5 max-sm:text-[11px] max-sm:leading-tight', stayMode !== mode && 'max-sm:hidden')}>
+                              {st(mode === 'recommend' ? 'We choose a riad or hotel that fits your budget and group.' : 'We plan around it and take you there from the airport.')}
+                            </span>
                           </span>
                         </Choice>
                       )

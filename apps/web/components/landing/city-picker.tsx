@@ -234,7 +234,7 @@ export function CityPicker({
   }
 
   const searchField = (
-    <div className="flex h-11 items-center gap-2 rounded-xl bg-[#f3f4f7] px-3">
+    <div className="flex h-11 items-center gap-2 rounded-xl border border-[#f0e4da] bg-[#fffdfb] px-3 transition-colors focus-within:border-[#f97316] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f97316]/10">
       <Search className="h-4 w-4 shrink-0 text-[#9aa0ae]" aria-hidden="true" />
       <input
         ref={searchRef}
@@ -265,7 +265,7 @@ export function CityPicker({
       role="listbox"
       aria-multiselectable={multiple || undefined}
       aria-labelledby={labelId}
-      className="mt-2 min-h-0 flex-auto touch-pan-y overflow-y-auto overscroll-contain"
+      className="mt-2 min-h-0 flex-auto touch-pan-y space-y-1.5 overflow-y-auto overscroll-contain"
       style={style}
     >
       {filtered.map((option, index) => {

@@ -1,10 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Moon, Sun, Sunrise, Sunset } from 'lucide-react'
 import { addDaysIso } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { useSt } from './start-i18n'
+import { useVisualViewport } from './use-visual-viewport'
 
 const isoOf = (year: number, month: number, day: number) => new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10)
 const utc = (iso: string) => new Date(`${iso}T00:00:00Z`)
@@ -28,7 +30,23 @@ export function TripCalendar({
   const st = useSt()
   const intl = locale === 'ar' ? 'ar-MA' : locale
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(value)
-  const [open, setOpen] = useState(!valid)
+  const [open, setOpen] = useState(false)
+  // A phone gets the grid as a popup over the step, closed until the field is tapped; a
+  // desktop keeps the grid under the field, open until a date is chosen.
+  const [phone, setPhone] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 639px)').matches,
+  )
+  useVisualViewport()
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 639px)')
+    const apply = () => setPhone(query.matches)
+    apply()
+    query.addEventListener('change', apply)
+    return () => query.removeEventListener('change', apply)
+  }, [])
+  useEffect(() => {
+    if (!phone && !valid) setOpen(true)
+  }, [phone, valid])
   // First day of the visible month; empty until the browser date is known.
   const [month, setMonth] = useState('')
   useEffect(() => {
@@ -45,6 +63,55 @@ export function TripCalendar({
   const canGoBack = month !== '' && month.slice(0, 7) > min.slice(0, 7)
   const arrow = 'flex h-10 w-10 items-center justify-center rounded-full text-[#ea580c] transition-colors hover:bg-[#fff1e6] disabled:pointer-events-none disabled:opacity-30'
 
+  const grid = (
+    <div className={cn('tw-step p-3 sm:px-4', !phone && 'border-t border-[#f3e7de]')}>
+        <div className="flex items-center justify-between">
+          <button type="button" className={arrow} disabled={!canGoBack} aria-label={st('Previous month')} onClick={() => setMonth(isoOf(year, monthIndex - 1, 1))}>
+            <ChevronLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+          </button>
+          <p aria-live="polite" className="font-serif text-[17px] font-bold capitalize">{format(month, { month: 'long', year: 'numeric' })}</p>
+          <button type="button" className={arrow} aria-label={st('Next month')} onClick={() => setMonth(isoOf(year, monthIndex + 1, 1))}>
+            <ChevronRight className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="mt-2 grid grid-cols-7 gap-y-1 text-center">
+          {/* 1 January 2024 is a Monday */}
+          {Array.from({ length: 7 }, (_, i) => (
+            <span key={i} className="pb-1 text-[11.5px] font-semibold text-[#6b7280]" aria-hidden="true">{format(isoOf(2024, 0, 1 + i), { weekday: 'short' })}</span>
+          ))}
+          {Array.from({ length: total }, (_, i) => {
+            const day = isoOf(year, monthIndex, i + 1)
+            const edge = valid && (day === value || day === end)
+            const inside = valid && day >= value && day <= end
+            return (
+              <span
+                key={day}
+                style={i === 0 ? { gridColumnStart: blanks + 1 } : undefined}
+                className={cn(inside && 'bg-[#ffe9d9]', valid && day === value && 'rounded-s-full', valid && day === end && 'rounded-e-full')}
+              >
+                <button
+                  type="button"
+                  disabled={min !== '' && day < min}
+                  aria-pressed={day === value}
+                  aria-label={format(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                  onClick={() => {
+                    onChange(day)
+                    setOpen(false)
+                  }}
+                  className={cn(
+                    'mx-auto flex h-10 w-10 items-center justify-center rounded-full text-[14px] font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:text-[#c3c6d0]',
+                    edge ? 'bg-[#ea580c] text-white' : inside ? 'text-[#9a3412] hover:bg-white' : 'enabled:hover:bg-[#fff1e6] enabled:hover:text-[#c2410c]',
+                  )}
+                >
+                  {i + 1}
+                </button>
+              </span>
+            )
+          })}
+        </div>
+    </div>
+  )
+
   return (
     <div className={cn('rounded-2xl border bg-[#fffdfb] transition-colors', open ? 'border-[#f97316]' : 'border-[#f0e4da] hover:border-[#f7c7a4]')}>
       <button id={id} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-14 w-full items-center gap-3 rounded-2xl px-3 text-start">
@@ -56,54 +123,14 @@ export function TripCalendar({
         <ChevronDown className={cn('h-4 w-4 shrink-0 text-[#6b7280] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
       </button>
 
-      {open && first && (
-        <div className="tw-step border-t border-[#f3e7de] p-3 sm:px-4">
-          <div className="flex items-center justify-between">
-            <button type="button" className={arrow} disabled={!canGoBack} aria-label={st('Previous month')} onClick={() => setMonth(isoOf(year, monthIndex - 1, 1))}>
-              <ChevronLeft className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
-            </button>
-            <p aria-live="polite" className="font-serif text-[17px] font-bold capitalize">{format(month, { month: 'long', year: 'numeric' })}</p>
-            <button type="button" className={arrow} aria-label={st('Next month')} onClick={() => setMonth(isoOf(year, monthIndex + 1, 1))}>
-              <ChevronRight className="h-5 w-5 rtl:rotate-180" aria-hidden="true" />
-            </button>
+      {open && first && (phone && typeof document !== 'undefined' ? createPortal(
+        <div className="vv-panel fixed inset-0 z-[70] flex items-end justify-center bg-[#1e2139]/50 p-3 backdrop-blur-sm" onClick={() => setOpen(false)}>
+          <div role="dialog" aria-modal="true" aria-label={st('Start date')} onClick={(event) => event.stopPropagation()} className="w-full max-w-md overflow-hidden rounded-[28px] bg-white pb-1 shadow-[0_24px_50px_-24px_rgba(30,33,57,0.45)]">
+            {grid}
           </div>
-          <div className="mt-2 grid grid-cols-7 gap-y-1 text-center">
-            {/* 1 January 2024 is a Monday */}
-            {Array.from({ length: 7 }, (_, i) => (
-              <span key={i} className="pb-1 text-[11.5px] font-semibold text-[#6b7280]" aria-hidden="true">{format(isoOf(2024, 0, 1 + i), { weekday: 'short' })}</span>
-            ))}
-            {Array.from({ length: total }, (_, i) => {
-              const day = isoOf(year, monthIndex, i + 1)
-              const edge = valid && (day === value || day === end)
-              const inside = valid && day >= value && day <= end
-              return (
-                <span
-                  key={day}
-                  style={i === 0 ? { gridColumnStart: blanks + 1 } : undefined}
-                  className={cn(inside && 'bg-[#ffe9d9]', valid && day === value && 'rounded-s-full', valid && day === end && 'rounded-e-full')}
-                >
-                  <button
-                    type="button"
-                    disabled={min !== '' && day < min}
-                    aria-pressed={day === value}
-                    aria-label={format(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                    onClick={() => {
-                      onChange(day)
-                      setOpen(false)
-                    }}
-                    className={cn(
-                      'mx-auto flex h-10 w-10 items-center justify-center rounded-full text-[14px] font-semibold tabular-nums transition-colors disabled:cursor-not-allowed disabled:text-[#c3c6d0]',
-                      edge ? 'bg-[#ea580c] text-white' : inside ? 'text-[#9a3412] hover:bg-white' : 'enabled:hover:bg-[#fff1e6] enabled:hover:text-[#c2410c]',
-                    )}
-                  >
-                    {i + 1}
-                  </button>
-                </span>
-              )
-            })}
-          </div>
-        </div>
-      )}
+        </div>,
+        document.body,
+      ) : grid)}
     </div>
   )
 }
