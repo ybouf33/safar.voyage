@@ -350,6 +350,8 @@ export function TripWizard({
   const fitting = useMemo(() => (services ?? []).filter((s) => s.capacity >= people), [services, people])
   const activities = fitting.filter((s) => s.type === 'activity')
   const matching = interests.length === 0 ? activities : activities.filter((s) => s.interests.some((i) => interests.includes(i)))
+  // What this city can actually plan, so an interest with no coverage is known before the commit.
+  const coveredInterests = useMemo(() => new Set(activities.flatMap((activity) => activity.interests)), [activities])
   const stays = fitting
     .filter((s) => s.type === 'stay' && (stayKind === null || s.stayKind === stayKind))
     .sort((a, b) => Number(b.level === level) - Number(a.level === level))
@@ -1188,6 +1190,9 @@ export function TripWizard({
                           )
                         })}
                       </div>
+                      <p className="mt-2 text-[11.5px] leading-snug text-[#6b7280]">
+                        {st('Our 15% service fee is included in what you see, and charged only if you approve the plan.')}
+                      </p>
                     </div>
                     {budgetMode === 'set' && (
                     <div className="tw-step col-span-2">
@@ -1365,9 +1370,16 @@ export function TripWizard({
                           </Choice>
                         ))}
                       </div>
+                      {services !== null && areaStays.length === 0 && (
+                        <div className="mt-4 rounded-[18px] border border-[#f3ece6] bg-[#fdf6f1] px-4 py-3.5">
+                          <p className="text-[13.5px] font-bold text-[#1e2139]">{st('We are still adding stays in {city}', { city: city.name })}</p>
+                          <p className="mt-1 text-[12.5px] leading-snug text-[#6b7280]">
+                            {st('Tell us how you like to sleep and we will confirm a riad or hotel with our local partner before you pay anything.')}
+                          </p>
+                        </div>
+                      )}
                       {services !== null && (
                         <ul className="mt-4 grid gap-2 max-sm:hidden">
-                          {areaStays.length === 0 && <li className="rounded-[18px] bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
                           {areaStays.slice(0, 3).map((s) => (
                             <li key={s.id} className="flex items-center justify-between gap-3 rounded-[18px] bg-[#fdf6f1] px-4 py-3">
                               <span className="min-w-0">
@@ -1387,23 +1399,32 @@ export function TripWizard({
               {step === 5 && (
                 <>
                   <StepTitle>{st('What do you love?')}</StepTitle>
-                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('Choose one or more. We pick the activities and fill every day for you.')}</p>
+                  <p className="mt-1.5 text-[13px] text-[#6b7280]">
+                    {st('Choose what you love. We show the interests we can plan in {city} today and mark the rest as coming soon.', { city: city.name })}
+                  </p>
                   <div className="mt-4 grid grid-cols-2 gap-2.5 max-sm:mt-2.5 max-sm:gap-2">
                     {INTERESTS.map((interest) => {
                       const { label, hint, Icon } = INTEREST_INFO[interest]
                       const on = interests.includes(interest)
+                      // Only an interest this city can plan is offered, so the traveller learns
+                      // what is missing here instead of after committing.
+                      const covered = coveredInterests.has(interest)
                       return (
                         <button
                           key={interest}
                           type="button"
                           aria-pressed={on}
+                          disabled={!covered}
+                          aria-disabled={!covered}
                           onClick={() => {
+                            if (!covered) return
                             setError(null)
                             setInterests((list) => (on ? list.filter((i) => i !== interest) : [...list, interest]))
                           }}
                           className={cn(
                             'relative flex items-center gap-3 rounded-[18px] border p-3 text-start transition-all active:scale-[0.98]',
                             on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]',
+                            !covered && 'cursor-not-allowed border-[#f0ece8] opacity-60',
                           )}
                         >
                           <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
@@ -1417,7 +1438,7 @@ export function TripWizard({
                           )}
                           <span className="min-w-0">
                             <span className="block text-[13px] font-bold leading-tight">{st(label)}</span>
-                            <span className="mt-0.5 hidden text-[11.5px] leading-snug text-[#6b7280] sm:block">{st(hint)}</span>
+                            <span className="mt-0.5 block text-[11.5px] leading-snug text-[#6b7280]">{covered ? st(hint) : st('Coming soon in {city}', { city: city.name })}</span>
                           </span>
                         </button>
                       )
@@ -1434,7 +1455,9 @@ export function TripWizard({
                   </div>
                   {services !== null && interests.length > 0 && (
                     <p className="mt-4 text-[13px] font-semibold text-[#9a3412]" aria-live="polite">
-                      {matching.length > 0 ? st('{n} activities match. See them on the map.', { n: matching.length }) : st('Nothing matches yet in {city}. We will suggest other activities.', { city: city.name })}
+                      {matching.length > 0
+                        ? st('{n} activities match in {city}. See them on the map.', { n: matching.length, city: city.name })
+                        : st('No activities for this mix in {city} yet. You can still continue and our partner will confirm what is possible.', { city: city.name })}
                     </p>
                   )}
                 </>
@@ -1471,6 +1494,9 @@ export function TripWizard({
                           noResults={st('No country found')}
                           inputClassName={FIELD_INPUT}
                         />
+                        <p className="mt-1.5 text-[11.5px] leading-snug text-[#6b7280]">
+                          {st('We use this number only for this trip: one message now, then the updates you ask for. Nothing is shared without your consent, and you can reply STOP at any time.')}
+                        </p>
                       </div>
                     )}
                     {askRest && <Field id="tw-email" label={st('Email (optional)')} Icon={Mail}>
@@ -1512,6 +1538,9 @@ export function TripWizard({
                       onEdit={() => setStep(4)}
                       editLabel={st('Change stay')}
                     />
+                    <p className="mt-3 rounded-[14px] bg-[#fdf6f1] px-3 py-2 text-[12px] leading-snug text-[#6b7280]">
+                      {st('Service fee 15%, charged only if you approve the plan.')}
+                    </p>
                     <ReviewRow
                       Icon={Heart}
                       label={st('Interests')}
