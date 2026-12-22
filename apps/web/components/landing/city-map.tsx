@@ -303,6 +303,13 @@ export function CityMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, mapReady])
 
+  // The sheet's height is read when a flight starts and again when it settles, never as a
+  // dependency of the flight itself: while the sheet opens its height changes several times,
+  // and re-running the flight on each change restarted the animation, so on a slow phone the
+  // camera never reached the city that was just picked.
+  const insetRef = useRef(bottomInset)
+  insetRef.current = bottomInset
+
   // Highlight + fly to the selected city.
   useEffect(() => {
     const map = mapRef.current
@@ -316,80 +323,87 @@ export function CityMap({
       el.style.display = hideCities ? 'none' : ''
     })
     routeRef.current()
-    // A pick that arrives mid-flight must win: stop the running animation first.
-    map.stop()
-    if (hideCities && airport) {
-      // Arrival step: centre on the chosen airport.
-      map.fitBounds(
-        [
-          [airport.lon - 0.6, airport.lat - 0.6],
-          [airport.lon + 0.6, airport.lat + 0.6],
-        ],
-        { padding: cameraPadding(), maxZoom: 8.6, pitch: 30, bearing: 0, duration: 1400 },
-      )
-      return
-    }
-    if (overview) {
-      // The whole country: every destination in view above the floating controls.
-      map.fitBounds(
-        [
-          [-13.4, 27.4],
-          [-1.0, 35.95],
-        ],
-        {
-          padding: bottomInset > 0 ? { top: 110, bottom: Math.round(bottomInset) + 70, left: 24, right: 24 } : { top: 60, bottom: 60, left: 40, right: 40 },
-          pitch: 0,
-          bearing: 0,
-          duration: 1400,
-        },
-      )
-      return
-    }
-    if (street) {
-      map.flyTo({
-        center: [anchor.lon, anchor.lat],
-        zoom: 15.6,
-        pitch: 62,
-        bearing: -20,
-        speed: 1.1,
-        offset: [0, -Math.round(bottomInset / 2)],
-      })
-      return
-    }
-    const bounds = new maplibregl.LngLatBounds([anchor.lon, anchor.lat], [anchor.lon, anchor.lat])
-    // A wrong or distant airport would zoom the camera out to the whole country, which is
-    // what made the map look like it never went to the chosen city. Only a nearby one counts.
-    if (airport && distanceKm(airport.lat, airport.lon, anchor.lat, anchor.lon) < 250) {
-      bounds.extend([airport.lon, airport.lat])
-    }
-    // Far day trips stay off screen so the pins in town remain readable.
-    points.filter((p) => distanceKm(p.lat, p.lon, anchor.lat, anchor.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
-    map.fitBounds(bounds, {
-      // On a phone the sheet covers the bottom of the map, so the city is fitted into the
-      // strip above it instead of the middle of the screen behind the sheet.
-      padding: cameraPadding(),
-      maxZoom: 12.4,
-      pitch: 45,
-      bearing: -12,
-      duration: 1600,
-    })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchor, anchor?.lat, anchor?.lon, focusNonce, active, airport?.code, street, points, mapReady, bottomInset, overview, noSelection, hideCities])
 
-  /** Room to leave around the camera: the whole map, or only the strip above the sheet. */
-  function cameraPadding() {
-    if (bottomInset <= 0) return { top: 120, bottom: 130, left: 70, right: 90 }
-    // The selected pin is a wide card: keep it clear of the right edge on a narrow screen.
-    return { top: 64, bottom: Math.round(bottomInset) + 32, left: 56, right: 128 }
-  }
+    const fly = (duration: number) => {
+      // The sheet's height at the moment the flight starts. It is capped so the strip above
+      // the sheet always keeps at least 40% of the map: a taller reading (the city list is
+      // still open, or the sheet is mid-animation) would leave a sliver of map and
+      // fitBounds would answer with a country-wide zoom, which reads as "the map did not move".
+      const height = map.getContainer().clientHeight || 844
+      const inset = Math.min(insetRef.current, Math.max(0, height - 64 - Math.round(height * 0.4)))
+      // Room to leave around the camera: the whole map, or only the strip above the sheet.
+      // The selected pin is a wide card, so it keeps clear of the right edge on a phone.
+      const pad = inset <= 0 ? { top: 120, bottom: 130, left: 70, right: 90 } : { top: 64, bottom: Math.round(inset) + 32, left: 56, right: 128 }
+      // A pick that arrives mid-flight must win: stop the running animation first.
+      map.stop()
+      if (hideCities && airport) {
+        // Arrival step: centre on the chosen airport.
+        map.fitBounds(
+          [
+            [airport.lon - 0.6, airport.lat - 0.6],
+            [airport.lon + 0.6, airport.lat + 0.6],
+          ],
+          { padding: pad, maxZoom: 8.6, pitch: 30, bearing: 0, duration },
+        )
+        return
+      }
+      if (overview) {
+        // The whole country: every destination in view above the floating controls.
+        map.fitBounds(
+          [
+            [-13.4, 27.4],
+            [-1.0, 35.95],
+          ],
+          {
+            padding: inset > 0 ? { top: 110, bottom: Math.round(inset) + 70, left: 24, right: 24 } : { top: 60, bottom: 60, left: 40, right: 40 },
+            pitch: 0,
+            bearing: 0,
+            duration,
+          },
+        )
+        return
+      }
+      if (street) {
+        map.flyTo({
+          center: [anchor.lon, anchor.lat],
+          zoom: 15.6,
+          pitch: 62,
+          bearing: -20,
+          speed: 1.1,
+          offset: [0, -Math.round(inset / 2)],
+        })
+        return
+      }
+      const bounds = new maplibregl.LngLatBounds([anchor.lon, anchor.lat], [anchor.lon, anchor.lat])
+      // A wrong or distant airport would zoom the camera out to the whole country, which is
+      // what made the map look like it never went to the chosen city. Only a nearby one counts.
+      if (airport && distanceKm(airport.lat, airport.lon, anchor.lat, anchor.lon) < 250) {
+        bounds.extend([airport.lon, airport.lat])
+      }
+      // Far day trips stay off screen so the pins in town remain readable.
+      points.filter((p) => distanceKm(p.lat, p.lon, anchor.lat, anchor.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
+      map.fitBounds(bounds, {
+        // On a phone the sheet covers the bottom of the map, so the city is fitted into the
+        // strip above it instead of the middle of the screen behind the sheet.
+        padding: pad,
+        maxZoom: 12.4,
+        pitch: 45,
+        bearing: -12,
+        duration,
+      })
+    }
+    fly(1600)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchor, anchor?.lat, anchor?.lon, focusNonce, active, airport?.code, street, points, mapReady, overview, noSelection, hideCities])
 
   function fitAll() {
     const map = mapRef.current
     if (!map || destinations.length === 0) return
     const bounds = new maplibregl.LngLatBounds()
     destinations.forEach((d) => bounds.extend([d.lon, d.lat]))
+    const inset = insetRef.current
     map.fitBounds(bounds, {
-      padding: bottomInset > 0 ? { top: 72, bottom: Math.round(bottomInset) + 24, left: 32, right: 32 } : { top: 90, bottom: 110, left: 40, right: 40 },
+      padding: inset > 0 ? { top: 72, bottom: Math.round(inset) + 24, left: 32, right: 32 } : { top: 90, bottom: 110, left: 40, right: 40 },
       pitch: 30,
       duration: 1200,
     })
