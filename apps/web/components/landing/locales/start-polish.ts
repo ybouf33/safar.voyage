@@ -25,6 +25,7 @@ export const START_EN_POLISH: Table = {
   'Change budget': 'Change budget',
   'We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.':
     'We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.',
+  '{n} fields need your attention before you continue.': '{n} fields need your attention before you continue.',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'Select what appeals to you. If you skip this, we will suggest activities for you.',
   'What do you love?': 'What interests you?',
@@ -77,6 +78,7 @@ export const START_FR_POLISH: Table = {
   'Change budget': 'Modifier le budget',
   'We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.':
     'Nous vous envoyons le lien de votre voyage sur WhatsApp. Ensuite, nous ne vous écrivons que pour ce voyage, et vous pouvez répondre STOP à tout moment.',
+  '{n} fields need your attention before you continue.': '{n} champs sont à corriger avant de continuer.',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'Sélectionnez ce qui vous attire. Sans choix de votre part, nous vous proposerons des activités.',
   'Enter your full name.': 'Veuillez saisir votre nom complet.',
@@ -156,6 +158,7 @@ export const START_ES_POLISH: Table = {
   'Change budget': 'Cambiar el presupuesto',
   'We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.':
     'Te enviamos el enlace de tu viaje por WhatsApp. Después solo te escribimos sobre este viaje, y puedes responder STOP cuando quieras.',
+  '{n} fields need your attention before you continue.': '{n} campos necesitan tu atención antes de continuar.',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'Selecciona lo que te atraiga. Si no eliges nada, te propondremos actividades.',
   'Enter your full name.': 'Introduce tu nombre completo.',
@@ -240,6 +243,7 @@ export const START_AR_POLISH: Table = {
   'Change budget': 'تغيير الميزانية',
   'We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.':
     'نرسل رابط رحلتك على واتساب. بعد ذلك لا نراسلك إلا بخصوص هذه الرحلة، ويمكنك الرد بـ STOP في أي وقت.',
+  '{n} fields need your attention before you continue.': 'يجب تصحيح {n} حقول قبل المتابعة.',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'اختر ما يستهويك. وإن لم تختر شيئًا، سنقترح عليك أنشطة مناسبة.',
   'Enter your full name.': 'يُرجى إدخال اسمك الكامل.',

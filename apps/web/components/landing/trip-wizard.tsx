@@ -607,8 +607,8 @@ export function TripWizard({
       if (blocking.length > 0) {
         setStep(current as Step)
         setTried((previous) => [...new Set([...previous, ...blocking.map((problem) => problem.field)])])
-        // The arrival step has no single field to hang a message under, so it keeps the bar.
-        setError(blocking.some((problem) => problem.field === 'airport') ? blocking[0].message : null)
+        // Every field now carries its own message, the arrival included.
+        setError(null)
         focusField(blocking[0].field)
         return
       }
@@ -1234,6 +1234,7 @@ export function TripWizard({
                       </div>
                     </div>
                   )}
+                  {fieldMessage('airport')}
                 </>
               )}
 
@@ -1408,6 +1409,14 @@ export function TripWizard({
                           )
                         })}
                       </div>
+                      {/* The three levels used to differ by name only on a phone, where their
+                          descriptions are hidden inside the cards. This line says what the
+                          chosen level adds, at every width. */}
+                      <p className="mt-2 text-[12px] leading-snug text-[#6b7280]" aria-live="polite">
+                        <strong className="font-bold text-[#1e2139]">{st(LEVEL_INFO[level].label)}</strong>
+                        {' — '}
+                        {st(LEVEL_INFO[level].hint)}
+                      </p>
                       {noPriceYet && (
                         <p className="mt-2 text-[11.5px] leading-snug text-[#6b7280]">
                           {st('We cannot price a level in {city} yet: there are no stays or activities here to price against. The estimate appears once there are.', { city: city.name })}
@@ -1817,6 +1826,13 @@ export function TripWizard({
               {error && (
                 <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 text-[13px] font-semibold text-red-700">
                   {error}
+                </p>
+              )}
+
+              {/* One message per field, and a count here only when there is more than one. */}
+              {shownProblems.length > 1 && (
+                <p role="status" className="mt-3 rounded-[10px] bg-red-50 px-2.5 py-1.5 text-[12px] font-semibold text-red-700">
+                  {st('{n} fields need your attention before you continue.', { n: shownProblems.length })}
                 </p>
               )}
 
