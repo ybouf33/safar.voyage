@@ -1723,7 +1723,7 @@ html[data-intro='on'] .safar-intro { display: block; }
 }
 .al-pop { animation: al-pop 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
 @keyframes al-pop {
-  from { opacity: 0; transform: translate3d(0, 28px, 0) scale(0.94); filter: blur(6px); }
+  from { opacity: 0; transform: translate3d(0, 30px, 0); filter: blur(6px); }
   to { opacity: 1; transform: rotateX(var(--rx)) rotateY(var(--ry)); filter: blur(0); }
 }
 .al-shake { animation: al-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
@@ -1734,7 +1734,7 @@ html[data-intro='on'] .safar-intro { display: block; }
   40%, 60% { transform: translate3d(8px, 0, 0); }
 }
 .al-card--done { animation: al-done 0.65s cubic-bezier(0.6, 0, 0.4, 1) 0.2s both; }
-@keyframes al-done { to { opacity: 0; transform: translate3d(0, -16px, 0) scale(0.96); filter: blur(4px); } }
+@keyframes al-done { to { opacity: 0; transform: translate3d(0, -16px, 0); filter: blur(4px); } }
 .al-stagger > * { animation: al-rise-up 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .al-stagger > *:nth-child(1) { animation-delay: 0.25s; }
 .al-stagger > *:nth-child(2) { animation-delay: 0.32s; }
@@ -1988,8 +1988,8 @@ html[data-intro='on'] .safar-intro { display: block; }
 }
 [dir='rtl'] .lg-drop { transform-origin: top left; }
 @keyframes lg-drop-in {
-  from { opacity: 0; transform: translate3d(0, -8px, 0) scale(0.88); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: translate3d(0, -10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .lg-drop-item { animation: lg-item-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
 @keyframes lg-item-in { from { opacity: 0; transform: translate3d(0, -4px, 0); } }
