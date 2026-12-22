@@ -1195,8 +1195,8 @@ html[data-intro='on'] .safar-intro { display: block; }
 }
 
 @keyframes safar-nav-menu {
-  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1379,7 +1379,7 @@ html[data-intro='on'] .safar-intro { display: block; }
 /* Cards reveal on scroll (only once JS has armed it, so nothing hides without it). */
 .admin-reveal-armed .admin-card:not(.admin-in) {
   opacity: 0;
-  transform: translateY(18px) scale(0.985);
+  transform: translateY(18px);
 }
 .admin-reveal-armed .admin-card {
   transition:
@@ -1437,7 +1437,7 @@ html[data-intro='on'] .safar-intro { display: block; }
   animation: admin-dialog-in 0.45s cubic-bezier(0.45, 0, 0.55, 1) both;
 }
 @keyframes admin-dialog-in {
-  from { opacity: 0; transform: translateY(18px) scale(0.96); filter: blur(4px); }
+  from { opacity: 0; transform: translateY(20px); filter: blur(4px); }
   to { opacity: 1; transform: none; filter: none; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1456,7 +1456,7 @@ html[data-intro='on'] .safar-intro { display: block; }
   animation: admin-pop 0.2s cubic-bezier(0.22, 0.8, 0.24, 1) both;
 }
 @keyframes admin-pop {
-  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  from { opacity: 0; transform: translateY(-8px); }
   to { opacity: 1; transform: none; }
 }
 
@@ -2196,7 +2196,7 @@ html.lang-switching::view-transition-new(root) {
 .tw-step[data-dir="back"] { --tw-step-x: -36px; }
 [dir="rtl"] .tw-step { --tw-step-x: -36px; }
 [dir="rtl"] .tw-step[data-dir="back"] { --tw-step-x: 36px; }
-@keyframes tw-step { from { opacity: 0; transform: translateX(var(--tw-step-x)) scale(0.985); } }
+@keyframes tw-step { from { opacity: 0; transform: translateX(var(--tw-step-x)); } }
 /* Children of a step settle one after another, so the step reads top to bottom. */
 .tw-step > * { animation: tw-step-child 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 .tw-step > *:nth-child(2) { animation-delay: 60ms; }
@@ -2379,7 +2379,7 @@ html.lang-switching::view-transition-new(root) {
 .trip-tabs { scrollbar-width: none; }
 .trip-tabs::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .trip-day > section { opacity: 0; transform: translateY(36px) scale(0.985); transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+  .trip-day > section { opacity: 0; transform: translateY(36px); transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
   .trip-day.is-in > section { opacity: 1; transform: none; }
   .trip-day .trip-row { opacity: 0; translate: 0 14px; transition: opacity 0.5s ease, translate 0.6s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s; transition-delay: calc(120ms + var(--row, 0) * 70ms), calc(120ms + var(--row, 0) * 70ms), 0s; }
   .trip-day.is-in .trip-row { opacity: 1; translate: 0 0; }
@@ -2945,5 +2945,5 @@ html.lang-switching::view-transition-new(root) {
 
 /* Desktop arrival-day calendar: floats over the step, the page keeps its height. */
 .tw-cal-pop { transform-origin: top center; animation: tw-cal-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
-@keyframes tw-cal-pop { from { opacity: 0; transform: translateY(-6px) scale(0.97); } }
+@keyframes tw-cal-pop { from { opacity: 0; transform: translateY(-8px); } }
 @media (prefers-reduced-motion: reduce) { .tw-cal-pop { animation: none; } }
