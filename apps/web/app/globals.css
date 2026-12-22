@@ -2265,8 +2265,22 @@ html.lang-switching::view-transition-new(root) {
   letter-spacing: 0.06em;
   color: #c2410c;
 }
-.cm-pin.is-soon { opacity: 0.7; }
+/* A coming-soon pill says so in a quiet word, in the same pill as every other marker. */
+.cm-pin.is-soon .cm-pin__meta {
+  display: inline;
+  color: #6b7280;
+  letter-spacing: 0.08em;
+}
+.cm-pin__body {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+/* MapLibre writes an inline opacity on the marker element, so the dimming lives on the
+   wrapper: a coming-soon pill stays visibly quieter than an available one on the live site. */
+.cm-pin.is-soon .cm-pin__body { opacity: 0.62; }
 .cm-pin.is-soon .cm-point__icon { background: #9ca3af; }
+.cm-pin.is-soon .cm-pin__name { color: #6b7280; }
 .cm-pin.is-active,
 .cm-airport.is-active {
   background: #f97316;

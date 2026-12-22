@@ -299,17 +299,22 @@ export function CityMap({
       el.style.animationDelay = `${index * 70}ms`
       el.setAttribute('aria-label', dest.comingSoon ? `${dest.name} — coming soon` : dest.name)
       if (dest.comingSoon) el.setAttribute('aria-disabled', 'true')
-      el.append(pillIcon('pin'))
+      // The pill's contents sit in their own wrapper: MapLibre writes an inline opacity on the
+      // marker element itself, which would override any dimming applied to it directly.
+      const body = document.createElement('span')
+      body.className = 'cm-pin__body'
+      body.append(pillIcon('pin'))
       const name = document.createElement('span')
       name.className = 'cm-pin__name'
       name.textContent = dest.name
-      el.append(name)
+      body.append(name)
       if (dest.comingSoon) {
         const meta = document.createElement('span')
         meta.className = 'cm-pin__meta'
-        meta.textContent = st('Coming soon')
-        el.append(meta)
+        meta.textContent = st('Soon')
+        body.append(meta)
       }
+      el.append(body)
       el.addEventListener('click', (event) => {
         event.stopPropagation()
         if (dest.comingSoon) return
