@@ -1737,12 +1737,20 @@ export function TripWizard({
                     <ReviewRow Icon={Building2} label={st('Cities')} value={city.name} onEdit={() => setStep(2)} editLabel={st('Change cities')} />
                     <ReviewRow
                       Icon={CalendarDays}
-                      label={st('Dates')}
+                      label={st('Dates & budget')}
                       value={validDate ? `${longDate(startDate)}, ${arrivalClock} → ${longDate(addDaysIso(startDate, nights))}` : '–'}
                       onEdit={() => setStep(3)}
                       editLabel={st('Change dates')}
                     />
-                    <ReviewRow Icon={Users} label={st('Travellers')} value={`${people} · ${st(PACE_INFO[pace].label)}`} onEdit={() => setStep(3)} editLabel={st('Change travellers')} />
+                    <ReviewRow Icon={Users} label={st('Travellers')} value={String(people)} onEdit={() => setStep(3)} editLabel={st('Change travellers')} />
+                    <ReviewRow Icon={Sparkles} label={st('Pace')} value={st(PACE_INFO[pace].label)} onEdit={() => setStep(3)} editLabel={st('Change pace')} />
+                    <ReviewRow
+                      Icon={Wallet}
+                      label={st('Budget')}
+                      value={budgetMode === 'set' ? money(budgetValue * 100) : st('Calculated from your level')}
+                      onEdit={() => setStep(3)}
+                      editLabel={st('Change budget')}
+                    />
                     <ReviewRow
                       Icon={Star}
                       label={st('Your stay')}
@@ -1750,9 +1758,6 @@ export function TripWizard({
                       onEdit={() => setStep(4)}
                       editLabel={st('Change stay')}
                     />
-                    <p className="mt-3 rounded-[14px] bg-[#fdf6f1] px-3 py-2 text-[12px] leading-snug text-[#6b7280]">
-                      {st('Service fee 15%, charged only if you approve the plan.')}
-                    </p>
                     <ReviewRow
                       Icon={Heart}
                       label={st('Interests')}
@@ -1771,6 +1776,11 @@ export function TripWizard({
                       editLabel={st('Change contact')}
                     />
                   </ul>
+                  {/* The fee belongs to the plan, not to one row, and a paragraph inside the
+                      list broke the list's semantics for assistive tech. */}
+                  <p className="mt-3 rounded-[14px] bg-[#fdf6f1] px-3 py-2 text-[12px] leading-snug text-[#6b7280]">
+                    {st('Service fee 15%, charged only if you approve the plan.')}
+                  </p>
                 </>
               )}
 

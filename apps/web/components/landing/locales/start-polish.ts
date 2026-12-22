@@ -19,6 +19,10 @@ export const START_EN_POLISH: Table = {
   'Your arrival': 'Your arrival',
   'Arrival day': 'Arrival day',
   'When, how many, how much?': 'Dates, travellers and budget',
+  'Dates & budget': 'Dates, travellers and budget',
+  'Calculated from your level': 'Calculated from your level',
+  'Change pace': 'Change pace',
+  'Change budget': 'Change budget',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'Select what appeals to you. If you skip this, we will suggest activities for you.',
   'What do you love?': 'What interests you?',
@@ -65,6 +69,10 @@ export const START_FR_POLISH: Table = {
     'Réservez dès maintenant et vivez la magie du Maroc : chaque prestation est confirmée par un partenaire avant tout paiement.',
   'Beach Getaways': 'Escapades balnéaires',
   'When, how many, how much?': 'Dates, voyageurs et budget',
+  'Dates & budget': 'Dates, voyageurs et budget',
+  'Calculated from your level': 'Calculé selon votre niveau',
+  'Change pace': 'Modifier le rythme',
+  'Change budget': 'Modifier le budget',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'Sélectionnez ce qui vous attire. Sans choix de votre part, nous vous proposerons des activités.',
   'Enter your full name.': 'Veuillez saisir votre nom complet.',
@@ -138,6 +146,10 @@ export const START_ES_POLISH: Table = {
   'Your 15% service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
     'La comisión de servicio del 15 % se muestra por separado en el siguiente paso. Nada se confirma hasta que cada proveedor acepte tu solicitud.',
   'When, how many, how much?': 'Fechas, viajeros y presupuesto',
+  'Dates & budget': 'Fechas, viajeros y presupuesto',
+  'Calculated from your level': 'Calculado según tu nivel',
+  'Change pace': 'Cambiar el ritmo',
+  'Change budget': 'Cambiar el presupuesto',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'Selecciona lo que te atraiga. Si no eliges nada, te propondremos actividades.',
   'Enter your full name.': 'Introduce tu nombre completo.',
@@ -216,6 +228,10 @@ export const START_AR_POLISH: Table = {
   'Where do you want to go?': 'إلى أين تودّ السفر؟',
   'What would you like to do?': 'ماذا تودّ أن تفعل؟',
   'When, how many, how much?': 'التواريخ وعدد المسافرين والميزانية',
+  'Dates & budget': 'التواريخ وعدد المسافرين والميزانية',
+  'Calculated from your level': 'محسوب حسب مستواك',
+  'Change pace': 'تغيير الوتيرة',
+  'Change budget': 'تغيير الميزانية',
   'Tap what you like. Pick nothing and we will suggest activities for you.':
     'اختر ما يستهويك. وإن لم تختر شيئًا، سنقترح عليك أنشطة مناسبة.',
   'Enter your full name.': 'يُرجى إدخال اسمك الكامل.',
