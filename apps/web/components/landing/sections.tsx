@@ -544,7 +544,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                 </div>
               </div>
 
-              <span className="inline-flex shrink-0 items-center gap-2.5 self-start whitespace-nowrap rounded-full bg-white px-5 py-3 text-[13.5px] font-semibold text-[#DF621B] shadow-[0_12px_28px_rgba(0,0,0,0.22)] transition-all duration-200 group-hover:bg-[#FFF0E5] sm:self-end">
+              <span className="inline-flex shrink-0 items-center gap-2.5 self-start whitespace-nowrap rounded-full bg-white px-5 py-3 text-[13.5px] font-semibold text-safar-orangeInk shadow-[0_12px_28px_rgba(0,0,0,0.22)] transition-all duration-200 group-hover:bg-[#FFF0E5] sm:self-end">
                 <span>{copy.startMarrakech}</span>
                 <ArrowRight
                   className={`h-4 w-4 shrink-0 transition-transform duration-200 ${

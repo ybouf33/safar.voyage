@@ -311,7 +311,7 @@ export function CityPicker({
               'flex min-h-[2.75rem] cursor-pointer items-center gap-2.5 rounded-[20px] px-3 py-2.5 text-sm',
               isSelected && 'bg-[#fdece0]',
               isActive && !isSelected && 'bg-[#f6f7fa]',
-              option.comingSoon && 'cursor-not-allowed bg-[#f7f7f8] text-[#9aa0ae]',
+              option.comingSoon && 'cursor-not-allowed bg-[#f7f7f8] text-[#5f6673]',
             )}
           >
             <PinGlyph className={cn('h-4 w-4 shrink-0', option.comingSoon ? 'text-[#b9bcc7]' : 'text-[#6b7280]')} />
@@ -319,7 +319,7 @@ export function CityPicker({
               {option.name}
             </span>
             {option.comingSoon ? (
-              <span className="shrink-0 rounded-full bg-[#eef0f3] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-[#8a8fa6]">
+              <span className="shrink-0 rounded-full bg-[#eef0f3] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-[#5f6673]">
                 {st('Coming soon')}
               </span>
             ) : isSelected ? (
@@ -430,7 +430,7 @@ export function CityPicker({
                 type="button"
                 onClick={() => closePanel()}
                 aria-label={st('Close')}
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f3f4f7] text-[#6b7280] transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f3f4f7] text-[#5f6673] transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

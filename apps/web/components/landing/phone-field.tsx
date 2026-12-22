@@ -190,7 +190,7 @@ export function PhoneField({
               <div className="flex items-center justify-between px-5 pb-1 pt-3">
                 <span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-[#e7dcd3]" />
                 <span className="mt-2 text-[15px] font-bold text-[#1e2139]">{searchLabel}</span>
-                <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="mt-2 flex h-11 w-11 items-center justify-center rounded-full bg-[#fdf3ea] text-[#6b7280]"><X className="h-4 w-4" aria-hidden="true" /></button>
+                <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="mt-2 flex h-11 w-11 items-center justify-center rounded-full bg-[#fdf3ea] text-[#5f6673]"><X className="h-4 w-4" aria-hidden="true" /></button>
               </div>
             )}
           <div className={cn('flex items-center gap-2 border-b border-[#f6ece4] px-3', phone && 'mx-4 mb-1 rounded-full border bg-[#fdf6f1] px-4')}>
@@ -247,7 +247,7 @@ export function PhoneField({
               <div className="flex items-center justify-between px-5 pb-1 pt-3">
                 <span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-[#e7dcd3]" />
                 <span className="mt-2 text-[15px] font-bold text-[#1e2139]">{searchLabel}</span>
-                <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="mt-2 flex h-11 w-11 items-center justify-center rounded-full bg-[#fdf3ea] text-[#6b7280]"><X className="h-4 w-4" aria-hidden="true" /></button>
+                <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="mt-2 flex h-11 w-11 items-center justify-center rounded-full bg-[#fdf3ea] text-[#5f6673]"><X className="h-4 w-4" aria-hidden="true" /></button>
               </div>
             )}
           <div className={cn('flex items-center gap-2 border-b border-[#f6ece4] px-3', phone && 'mx-4 mb-1 rounded-full border bg-[#fdf6f1] px-4')}>

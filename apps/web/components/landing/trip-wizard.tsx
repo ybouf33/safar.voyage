@@ -1048,8 +1048,8 @@ export function TripWizard({
                       active
                         ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_6px_14px_-6px_rgba(234,88,12,0.85)]'
                         : done
-                          ? 'bg-[#fdba74] text-white'
-                          : 'bg-white text-[#b0b5c2]',
+                          ? 'bg-[#fdba74] text-[#7c2d12]'
+                          : 'bg-white text-[#767c90]',
                     )}
                   >
                     {done ? <Check className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />}
@@ -1701,7 +1701,7 @@ export function TripWizard({
                           const { label, hint, Icon } = LEVEL_INFO[value]
                           return (
                             <Choice key={value} on={level === value} onClick={() => setLevel(value)} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-2.5 text-start sm:gap-x-2.5 sm:p-3">
-                              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl max-sm:h-7 max-sm:w-7', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
+                              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl max-sm:h-7 max-sm:w-7', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
                                 <Icon className="h-5 w-5 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />
                               </span>
                               <span className="min-w-0 flex-1">
@@ -2015,7 +2015,7 @@ export function TripWizard({
                                 : 'border-[#f3ece6] hover:border-[#f7c7a4]',
                           )}
                         >
-                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', interestsOptional ? 'bg-[#f1eae3] text-[#9a8b7d]' : on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
+                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', interestsOptional ? 'bg-[#f1eae3] text-[#8A7A6D]' : on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
                             <Icon className="h-5 w-5" aria-hidden="true" />
                           </span>
                           {/* The icon stays; a small tick in the corner marks the choice. */}
@@ -2350,7 +2350,7 @@ export function TripWizard({
                 type="button"
                 onClick={() => setStayDetail(null)}
                 aria-label={st('Close')}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f3f4f7] text-[#6b7280] transition-colors hover:bg-red-600 hover:text-white"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#f3f4f7] text-[#5f6673] transition-colors hover:bg-red-600 hover:text-white"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -2498,7 +2498,7 @@ function Field({ id, label, Icon, children }: { id: string; label: string; Icon:
 }
 
 function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void }) {
-  const button = 'flex h-11 w-11 items-center justify-center rounded-full bg-[#fff1e6] text-[#ea580c] transition-all hover:bg-[#ea580c] hover:text-white active:scale-90 disabled:pointer-events-none disabled:opacity-40'
+  const button = 'flex h-11 w-11 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk transition-all hover:bg-[#ea580c] hover:text-white active:scale-90 disabled:pointer-events-none disabled:opacity-40'
   return (
     <div role="group" aria-label={label}>
       <p className={FIELD_LABEL}>{label}</p>

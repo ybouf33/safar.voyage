@@ -436,7 +436,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                           onClick={() => setClosedDays((list) => (open ? [...list, day.dayIndex] : list.filter((d) => d !== day.dayIndex)))}
                           className="flex min-h-[2.75rem] w-full items-center gap-3 rounded-2xl px-1 text-start"
                         >
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e4ecfd] text-[#2563eb] sm:hidden">
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e4ecfd] text-[#1d4ed8] sm:hidden">
                             <DayIcon className="h-5 w-5" aria-hidden="true" />
                           </span>
                           <span className="min-w-0 flex-1">

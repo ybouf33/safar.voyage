@@ -752,7 +752,7 @@ export function HowItWorks() {
                       cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
                     } ${
                       step.accent
-                        ? 'bg-[#FFF0E5] text-[#DF621B] group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
+                        ? 'bg-[#FFF0E5] text-safar-orangeInk group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
                         : 'bg-[#F2F4F7] text-[#263342] group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
                     }`}
                     style={{ transitionDelay: `${index * 100 + 300}ms` }}

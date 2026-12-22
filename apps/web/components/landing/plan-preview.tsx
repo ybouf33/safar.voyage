@@ -226,7 +226,7 @@ export function PlanPreview() {
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end" data-plan-reveal="header">
           <div className="max-w-xl">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-xs font-semibold text-[#e26928]">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-xs font-semibold text-safar-orangeInk">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 {p.eyebrow}
               </span>
@@ -353,7 +353,7 @@ export function PlanPreview() {
                             ? 'bg-[#e86c25] text-white'
                             : isCurrent
                               ? 'bg-[#e86c25] text-white ring-4 ring-[#fae6da]'
-                              : 'bg-[#eef1f6] text-[#989eb3] group-hover:bg-[#fae6da] group-hover:text-[#e86c25]',
+                              : 'bg-[#eef1f6] text-[#5f6673] group-hover:bg-[#fae6da] group-hover:text-[#e86c25]',
                         )}
                       >
                         {isCompleted ? (
@@ -386,7 +386,7 @@ export function PlanPreview() {
               <div key={activeDay} className="plan-day-panel mt-5 rounded-2xl border border-[#eef1f6] bg-[#fafbfd] p-3 sm:mt-6 sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#e8f0fe] text-[#3b82f6]">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#e8f0fe] text-[#1d4ed8]">
                       <Car className="h-4 w-4" aria-hidden="true" />
                     </span>
                     <h4 className="min-w-0 font-sans text-[13px] font-bold leading-snug text-[#1e2139] sm:text-sm">

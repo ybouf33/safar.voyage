@@ -86,7 +86,7 @@ export function TripForm({ cities }: { cities: CityRow[] }) {
             <p className="text-xs text-safar-ink/60">{f.cityHint}</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-[12px] font-semibold text-safar-clay">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-[12px] font-semibold text-safar-clayDark">
           <span className="h-1.5 w-1.5 rounded-full bg-safar-clay" aria-hidden="true" />
           {f.budgetHint}
         </span>

@@ -256,7 +256,7 @@ export function TravellerHome({ user }: { user: UserDto }) {
                           <span className="block text-[11px] font-semibold text-dash-muted">{t('me.total')}</span>
                           <span dir="ltr" className="text-[16px] font-extrabold tabular-nums text-dash-ink">{money(totals.totalCents)}</span>
                         </span>
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1e6] text-[#ea580c] transition-all group-hover:bg-[#ea580c] group-hover:text-white">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk transition-all group-hover:bg-[#ea580c] group-hover:text-white">
                           <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                         </span>
                       </span>

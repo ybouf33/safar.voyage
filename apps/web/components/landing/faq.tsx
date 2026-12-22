@@ -261,7 +261,7 @@ export function Faq() {
                             className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
                               isOpen
                                 ? 'bg-[#F26C21] text-white shadow-[0_8px_18px_rgba(242,108,33,0.26)]'
-                                : 'bg-[#FFEFE3] text-[#E56720] group-hover:bg-[#FDE2CE]'
+                                : 'bg-[#FFEFE3] text-safar-orangeInk group-hover:bg-[#FDE2CE]'
                             }`}
                           >
                             <Icon className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden="true" />

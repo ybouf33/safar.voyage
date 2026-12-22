@@ -209,7 +209,7 @@ export function DashLanguageSwitch({
               <span
                 className={cn(
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[11px] font-extrabold tracking-wide',
-                  active ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white' : 'bg-[#f6efe8] text-[#6b7280]',
+                  active ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white' : 'bg-[#f6efe8] text-[#5f6673]',
                 )}
               >
                 {LOCALE_SHORT[code]}
