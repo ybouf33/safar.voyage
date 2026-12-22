@@ -39,6 +39,14 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
     }
   }, [variant])
 
+  // The hero slider must not advance behind an open menu (finding 42).
+  useEffect(() => {
+    document.body.dataset.heroPaused = open ? 'true' : 'false'
+    return () => {
+      delete document.body.dataset.heroPaused
+    }
+  }, [open])
+
   // At the top of the hero the bar is full-width, transparent, and sits directly
   // on the dark dusk photo with white type. Scrolling (or opening the menu)
   // morphs it into a floating glass pill: dark glass over the hero photo, soft

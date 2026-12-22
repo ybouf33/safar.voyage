@@ -11,12 +11,13 @@ import {
   useState,
   type CSSProperties,
 } from 'react'
-import { ArrowLeft, ArrowRight, Clock, MapPin, UserRound } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Clock, MapPin, Pause, Play, UserRound } from 'lucide-react'
 import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
 import { HERO_CROP_DEFAULT, heroCropImageStyle } from '@/lib/hero-crop'
 import { cn } from '@/lib/utils'
 import { useLanguage } from './language'
 import { RoleLink } from './role-link'
+import { useSt } from './start-i18n'
 
 const CARD_THEMES = [
   'from-[#b4552d] via-[#8f3f1f] to-[#2a1710]',
@@ -214,6 +215,16 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
 
   const activeRef = useRef(activeIndex)
   activeRef.current = activeIndex
+
+  // Finding 42 (WCAG 2.2.2): the slider must be stoppable. It holds while the
+  // pointer or keyboard focus is inside the hero, while the pause button is on,
+  // and it stops for good once every destination has had its turn.
+  const st = useSt()
+  const [pointerPause, setPointerPause] = useState(false)
+  const [paused, setPaused] = useState(false)
+  const [reducedMotion, setReducedMotion] = useState(false)
+  const cycleRef = useRef(0)
+  useEffect(() => setReducedMotion(prefersReducedMotion()), [])
   const railOrderRef = useRef(railOrder)
   railOrderRef.current = railOrder
   const cardsRef = useRef(cards)
@@ -478,9 +489,12 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
   }, [activeIndex, isRtl, railOrder])
 
   const activate = useCallback(
-    (rawIndex: number) => {
+    (rawIndex: number, byUser = false) => {
       const count = cardsRef.current.length
       if (count === 0) return
+      // A deliberate move restarts the one-cycle count. A manual pause is the
+      // visitor's own decision and survives it: only the button clears that.
+      if (byUser) cycleRef.current = 0
       const index = ((rawIndex % count) + count) % count
       if (index === activeRef.current) return
 
@@ -521,17 +535,22 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
     return () => window.cancelAnimationFrame(frame)
   }, [activeIndex])
 
-  // Auto-advance: the first card in the rail opens on its own after the timer
-  // line fills, continuing even while the cursor is inside the hero.
+  // Auto-advance: one full cycle at most, never while the pointer or focus is
+  // inside the hero, never behind an open menu or a hidden tab.
   useEffect(() => {
     if (total < 2) return
-    if (prefersReducedMotion()) return
+    if (reducedMotion) return
+    if (paused || pointerPause) return
+    if (cycleRef.current >= total - 1) return
     const timer = window.setInterval(() => {
+      if (document.hidden) return
+      if (document.body.dataset.heroPaused === 'true') return
+      cycleRef.current += 1
       const nextIndex = railOrderRef.current[1] ?? (activeRef.current + 1) % total
       activate(nextIndex)
     }, AUTO_ADVANCE_MS)
     return () => window.clearInterval(timer)
-  }, [total, activeIndex, activate])
+  }, [total, activeIndex, activate, paused, pointerPause, reducedMotion])
 
   // Arrow keys open the previous / next destination (mirrored in RTL).
   useEffect(() => {
@@ -544,7 +563,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         return
       }
       const forward = event.key === 'ArrowRight' ? 1 : -1
-      activate(activeRef.current + (isRtl ? -forward : forward))
+      activate(activeRef.current + (isRtl ? -forward : forward), true)
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
@@ -762,10 +781,20 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
       ? cards[opening.toIndex]
       : null
 
+  // The control reads "Play" whenever the slider is holding: paused by hand, or
+  // finished with its single cycle.
+  const slideshowHeld = paused || cycleRef.current >= total - 1
+
   return (
     <section
       ref={heroRef}
       id="top"
+      onPointerEnter={() => setPointerPause(true)}
+      onPointerLeave={() => setPointerPause(false)}
+      onFocus={() => setPointerPause(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPointerPause(false)
+      }}
       className="relative isolate flex min-h-[100svh] w-full flex-col overflow-hidden bg-[#1B3046] pt-[68px] sm:pt-[76px] lg:pt-[84px]"
     >
       {/* Full-bleed destination backdrop. The active destination owns the
@@ -879,7 +908,10 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         <div className="pointer-events-none absolute inset-x-0 top-0 z-[8] h-[3px]" aria-hidden="true">
           <span
             key={`timer-${activeIndex}`}
-            className="hero-timer block h-full origin-left bg-gradient-to-r from-[#f0a882] via-[#ecb36a] to-[#e5b85a] rtl:origin-right rtl:bg-gradient-to-l"
+            className={cn(
+              'hero-timer block h-full origin-left bg-gradient-to-r from-[#f0a882] via-[#ecb36a] to-[#e5b85a] rtl:origin-right rtl:bg-gradient-to-l',
+              (paused || pointerPause || cycleRef.current >= total - 1) && 'hero-timer--paused',
+            )}
             style={{ '--timer-ms': `${AUTO_ADVANCE_MS}ms` } as CSSProperties}
           />
         </div>
@@ -1022,7 +1054,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
                           type="button"
                           onClick={(event) => {
                             event.stopPropagation()
-                            activate(index)
+                            activate(index, true)
                           }}
                           aria-label={arrowLabel}
                           className={ARROW_CLASS}
@@ -1036,7 +1068,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
                     <button
                       type="button"
                       tabIndex={isActive ? -1 : 0}
-                      onClick={() => activate(index)}
+                      onClick={() => activate(index, true)}
                       aria-label={`${card.name}${card.tagline ? ` — ${card.tagline}` : ''}`}
                       className="absolute inset-0 z-[5] cursor-pointer rounded-[22px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white/80"
                     />
@@ -1070,7 +1102,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
                 role="tab"
                 aria-selected={isActive}
                 aria-label={`${padCount(idx + 1)} — ${card.name}`}
-                onClick={() => activate(idx)}
+                onClick={() => activate(idx, true)}
                 className="group flex h-11 min-w-[2.75rem] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span
@@ -1118,6 +1150,27 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
             / {padCount(total)}
           </span>
         </p>
+
+        {total > 1 && !reducedMotion && (
+          <button
+            type="button"
+            onClick={() => {
+              // Toggle, never "set it to what it already is": pressing while it plays
+              // has to stop it, and pressing while it is held has to start it again
+              // with a fresh cycle, which is also what a finished cycle needs.
+              if (slideshowHeld) {
+                cycleRef.current = 0
+                setPaused(false)
+              } else {
+                setPaused(true)
+              }
+            }}
+            aria-label={slideshowHeld ? st('Play the destination slideshow') : st('Pause the destination slideshow')}
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/30 bg-black/25 text-white backdrop-blur-md transition-colors hover:bg-black/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+          >
+            {slideshowHeld ? <Play className="h-4 w-4" aria-hidden="true" /> : <Pause className="h-4 w-4" aria-hidden="true" />}
+          </button>
+        )}
         </div>
       </div>
     </section>

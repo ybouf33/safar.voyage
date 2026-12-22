@@ -1025,6 +1025,9 @@ html[data-intro='on'] .safar-intro { display: block; }
   will-change: transform;
 }
 
+/* Paused or finished: the line holds where it stopped instead of refilling. */
+.hero-timer--paused { animation-play-state: paused; }
+
 @keyframes safar-hero-timer {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }

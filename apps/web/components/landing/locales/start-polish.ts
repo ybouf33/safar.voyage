@@ -191,6 +191,8 @@ export const START_FR_POLISH: Table = {
   "Plan a trip": "Planifier un voyage",
   "See destinations": "Voir les destinations",
   "Back to safar.voyage": "Retour à safar.voyage",
+  "Pause the destination slideshow": "Mettre le diaporama des destinations en pause",
+  "Play the destination slideshow": "Lire le diaporama des destinations",
   "{n} stays in {city} are on the map, and your arrival airport is linked to the city.": "{n} hébergements à {city} sont sur la carte, et votre aéroport d’arrivée est relié à la ville.",
 }
 
@@ -335,6 +337,8 @@ export const START_ES_POLISH: Table = {
   "Plan a trip": "Planificar un viaje",
   "See destinations": "Ver destinos",
   "Back to safar.voyage": "Volver a safar.voyage",
+  "Pause the destination slideshow": "Pausar el pase de diapositivas de destinos",
+  "Play the destination slideshow": "Reproducir el pase de diapositivas de destinos",
   "{n} stays in {city} are on the map, and your arrival airport is linked to the city.": "{n} alojamientos de {city} están en el mapa y tu aeropuerto de llegada está enlazado con la ciudad.",
 }
 
@@ -485,5 +489,7 @@ export const START_AR_POLISH: Table = {
   "Plan a trip": "خطط لرحلة",
   "See destinations": "اطّلع على الوجهات",
   "Back to safar.voyage": "العودة إلى safar.voyage",
+  "Pause the destination slideshow": "إيقاف عرض الوجهات مؤقتًا",
+  "Play the destination slideshow": "تشغيل عرض الوجهات",
   "{n} stays in {city} are on the map, and your arrival airport is linked to the city.": "{n} إقامات في {city} على الخريطة، ومطار وصولك مرتبط بالمدينة.",
 }
