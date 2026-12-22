@@ -558,14 +558,16 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
           </Link>
 
           {/* Right 2×2 Coming Soon Cards */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:col-span-6">
+          {/* Phones get one horizontal strip instead of a stacked 2x2 wall: the same four
+              cards, reachable with a swipe, a thousand pixels shorter. */}
+          <div className="grid grid-cols-1 gap-4 max-sm:-mx-1 max-sm:flex max-sm:flex-nowrap max-sm:gap-3 max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-1 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-2 sm:gap-5 max-sm:[&::-webkit-scrollbar]:hidden lg:col-span-6">
             {comingSoonCards.map((city, index) => {
               return (
                 <article
                   key={city.id}
                   data-reveal
                   style={{ '--reveal-delay': `${40 + index * 40}ms` } as CSSProperties}
-                  className="group relative flex min-h-[192px] cursor-pointer flex-col justify-between overflow-hidden rounded-[22px] border-[3px] border-white shadow-[0_16px_38px_rgba(195,120,70,0.12)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_24px_52px_rgba(216,106,43,0.2)] sm:min-h-[198px]"
+                  className="group relative flex min-h-[192px] cursor-pointer flex-col justify-between overflow-hidden rounded-[22px] border-[3px] border-white shadow-[0_16px_38px_rgba(195,120,70,0.12)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_24px_52px_rgba(216,106,43,0.2)] max-sm:w-[76%] max-sm:shrink-0 max-sm:snap-start sm:min-h-[198px]"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img

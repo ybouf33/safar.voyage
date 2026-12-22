@@ -54,15 +54,18 @@ function LandingContent({
       <LandingInteractions />
       <SiteNav />
       <main>
+        {/* Order set by the audit: what Safar is, how it works, what a plan looks like,
+            what it costs, the questions people ask before they trust it - and only then
+            the destination wall. Nothing was removed, only moved. */}
         <Hero slides={slides} heroCopy={heroCopy} />
         <HowItWorks />
-        <ActivitiesSection activities={activities} />
         <PlanPreview />
-        <Destinations cities={cities} />
-        <WhySafar />
         <Pricing />
-        <ForPartners />
         <Faq />
+        <Destinations cities={cities} />
+        <ActivitiesSection activities={activities} />
+        <WhySafar />
+        <ForPartners />
         <FinalCta />
       </main>
       <SiteFooter />
