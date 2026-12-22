@@ -178,18 +178,20 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
     <div
       dir={dir}
       lang={locale}
-      className="landing-page min-h-screen bg-[#fdf3ea] font-sans text-[#1e2139] antialiased max-sm:h-[100dvh] max-sm:min-h-0 max-sm:overflow-hidden"
+      className="landing-page min-h-screen bg-[#fdf3ea] font-sans text-[#1e2139] antialiased max-sm:h-[100dvh] max-sm:min-h-0 max-sm:overflow-hidden lg:h-[100dvh] lg:min-h-0 lg:overflow-hidden"
     >
       <ScrollReveal />
-      <div className="max-sm:hidden">
+      {/* The wizard owns the desktop screen: no marketing header, hero, CTA band or footer
+          behind it. They stay on tablets and phones where the wizard is a sheet. */}
+      <div className="max-sm:hidden lg:hidden">
         <SiteNav variant="light" />
       </div>
 
-      <main className="relative overflow-hidden max-sm:h-full">
+      <main className="relative overflow-hidden max-sm:h-full lg:h-full">
         {/* ================================================================ */}
         {/*  HERO                                                            */}
         {/* ================================================================ */}
-        <section className="relative overflow-hidden pb-12 pt-24 max-sm:hidden sm:pb-16 sm:pt-28">
+        <section className="relative overflow-hidden pb-12 pt-24 max-sm:hidden sm:pb-16 sm:pt-28 lg:hidden">
           {/* Faded Marrakech photo on the right */}
           <div
             className="pointer-events-none absolute inset-y-0 right-0 w-[74%] sm:w-[68%] lg:w-[64%]"
@@ -281,12 +283,12 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
 
         <TripWizard destinations={destinations} categories={categories} prefill={prefill} />
 
-        <div className="h-14 max-sm:hidden sm:h-16" aria-hidden="true" />
+        <div className="h-14 max-sm:hidden sm:h-16 lg:hidden" aria-hidden="true" />
 
         {/* ================================================================ */}
         {/*  READY TO GO BANNER                                              */}
         {/* ================================================================ */}
-        <section className="mx-auto max-w-[1380px] px-4 pb-20 pt-2 max-sm:hidden sm:px-8">
+        <section className="mx-auto max-w-[1380px] px-4 pb-20 pt-2 max-sm:hidden sm:px-8 lg:hidden">
           <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-r from-[#1e2139] via-[#22264a] to-[#171830] p-8 text-white shadow-[0_34px_66px_-32px_rgba(23,24,48,0.9)] sm:p-11">
             <div
               className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-[#f97316]/25 blur-3xl"
@@ -325,7 +327,7 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
         </section>
       </main>
 
-      <div className="max-sm:hidden">
+      <div className="max-sm:hidden lg:hidden">
         <SiteFooter />
       </div>
     </div>

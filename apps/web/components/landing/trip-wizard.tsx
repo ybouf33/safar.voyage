@@ -298,6 +298,8 @@ export function TripWizard({
   // Cities the traveller can actually land in today: one of them makes the arrival a fact
   // rather than a choice, which is what the step shows.
   const openArrivals = arrivals.filter((row) => row.open)
+  // Airport codes a traveller can land at today: the map dims the rest and explains a tap.
+  const openAirports = openArrivals.flatMap((row) => row.airports.map((a) => a.code))
   // Seeded once from the starting city, then independent: picking cities to visit never
   // moves the airport the traveller lands at.
   const [arrivalCity, setArrivalCity] = useState<string | null>(() => city.name)
@@ -976,7 +978,7 @@ export function TripWizard({
   }
 
   return (
-    <section id="start-planner" className={cn('vv-panel relative z-10 scroll-mt-28 max-sm:mt-0 max-sm:p-0', embedded ? 'tw-embedded' : '-mt-4 px-3 max-sm:h-[100dvh] sm:px-6 lg:px-8')}>
+    <section id="start-planner" className={cn('vv-panel relative z-10 scroll-mt-28 max-sm:mt-0 max-sm:p-0', embedded ? 'tw-embedded' : '-mt-4 px-3 max-sm:h-[100dvh] sm:px-6 lg:mt-0 lg:h-[100dvh] lg:p-3')}>
       {/* Phone: the step indicators ride at the top of the screen over the map, small,
           leaving the sheet to hold nothing but the step. */}
       <div className={cn('pointer-events-none absolute inset-x-3 top-2 z-30 sm:hidden', embedded && 'hidden')}>
@@ -1087,11 +1089,11 @@ export function TripWizard({
           </div>
         </div>
       )}
-      <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4">
+      <div ref={cardRef} className="mx-auto max-w-[1380px] scroll-mt-24 rounded-[30px] bg-white p-3 shadow-[0_36px_80px_-44px_rgba(143,63,31,0.45)] max-sm:contents sm:p-4 lg:flex lg:h-full lg:flex-col lg:rounded-[24px]">
         {/* Progress tabs (desktop; on a phone they are pinned over the map) */}
         {!embedded && stepTabs('bg-[#fdf1e8] p-1.5 max-sm:hidden')}
 
-        <div className="mt-3 grid gap-3 max-sm:contents lg:grid-cols-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] xl:gap-4">
+        <div className="mt-3 grid gap-3 max-sm:contents lg:mt-3 lg:grid-cols-[minmax(0,480px)_minmax(0,1fr)] lg:flex-1 lg:min-h-0 lg:gap-4">
           <form
               ref={formRef}
               style={
@@ -1109,6 +1111,9 @@ export function TripWizard({
               noValidate
               className={cn(
                 'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:tw-sheet-glass max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
+                // Desktop: the column fills the screen, the step scrolls inside it and the
+                // action row stays at the bottom, so Continue is never below the fold.
+                'lg:h-full lg:min-h-0 lg:px-4 lg:pb-1 lg:pt-0',
                 // The sheet rises into place on a step change; reduced motion gets it flat.
                 'max-sm:will-change-transform',
                 // Dragging must never select the sheet's text.
@@ -1171,7 +1176,7 @@ export function TripWizard({
             <div
               key={step}
               data-dir={stepDirRef.current === 1 ? 'fwd' : 'back'}
-              className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
+              className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3 lg:min-h-0 lg:overflow-y-auto', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
@@ -1893,7 +1898,7 @@ export function TripWizard({
           </form>
 
           {/* Map */}
-          <div className={cn('tw-map-light relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:min-h-[560px]', !mapOnPhone && 'max-sm:hidden')}>
+          <div className={cn('tw-map-light relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:h-full lg:min-h-0', !mapOnPhone && 'max-sm:hidden')}>
             {/* The airport pin and its route belong to the arrival step; every other step keeps the map clean. */}
             <CityMap
               destinations={step === 2 && query.trim().length > 0 ? visible : destinations}
@@ -1908,6 +1913,12 @@ export function TripWizard({
               }}
               airport={step === 1 || step === 3 ? (airport ?? null) : null}
               airports={step === 1 ? AIRPORTS : undefined}
+              openAirports={step === 1 ? openAirports : undefined}
+              onBlocked={(name) =>
+                setError(
+                  st('{city} is not open yet. We plan trips to Marrakech today and open each city as soon as we can deliver it there.', { city: name }),
+                )
+              }
               hideCities={step === 1}
               onAirportSelect={(code) => {
                 const picked = AIRPORTS.find((a) => a.code === code)

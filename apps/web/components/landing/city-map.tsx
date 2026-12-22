@@ -159,11 +159,17 @@ export function CityMap({
   noSelection = false,
   airports,
   onAirportSelect,
+  openAirports,
+  onBlocked,
   hideCities = false,
 }: {
   /** Every airport as a plane pin (arrival step); the `airport` prop is the chosen one. */
   airports?: Airport[]
   onAirportSelect?: (code: string) => void
+  /** Airport codes a traveller can actually land at today; the rest are shown dimmed. */
+  openAirports?: string[]
+  /** A tap on a city or airport we cannot plan yet: the caller says why, we never select it. */
+  onBlocked?: (name: string) => void
   /** Hide the city photo pins, e.g. while the traveller picks an airport. */
   hideCities?: boolean
   /** Show the whole of Morocco with every city pulsing, instead of zooming on one. */
@@ -324,7 +330,11 @@ export function CityMap({
       el.append(body)
       el.addEventListener('click', (event) => {
         event.stopPropagation()
-        if (dest.comingSoon) return
+        // A city we cannot plan yet explains itself rather than swallowing the tap.
+        if (dest.comingSoon) {
+          onBlockedRef.current?.(dest.name)
+          return
+        }
         onSelectRef.current(dest.key)
       })
       const marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: PILL_OFFSET }).setLngLat([dest.lon, dest.lat]).addTo(map)
@@ -344,6 +354,8 @@ export function CityMap({
   const airportMarkersRef = useRef<Marker[]>([])
   const onAirportSelectRef = useRef(onAirportSelect)
   onAirportSelectRef.current = onAirportSelect
+  const onBlockedRef = useRef(onBlocked)
+  onBlockedRef.current = onBlocked
   useEffect(() => {
     const map = mapRef.current
     airportMarkersRef.current.forEach((marker) => marker.remove())
@@ -355,7 +367,14 @@ export function CityMap({
       const el = document.createElement('button')
       el.type = 'button'
       const chosen = item.code === airport?.code
+      // An airport whose city we cannot plan yet stays on the map so the country reads
+      // honestly, but it is dimmed and a tap explains itself instead of moving the arrival.
+      const open = openAirports === undefined || openAirports.includes(item.code)
       el.className = chosen ? 'cm-airport is-active' : 'cm-airport'
+      if (!open) {
+        el.style.opacity = '0.55'
+        el.style.filter = 'grayscale(0.7)'
+      }
       el.append(pillIcon('plane'))
       const code = document.createElement('span')
       code.className = 'cm-airport__code'
@@ -364,10 +383,15 @@ export function CityMap({
       name.className = 'cm-airport__name'
       name.textContent = item.city
       el.append(code, name)
-      el.title = item.name
-      el.setAttribute('aria-label', item.name)
+      el.title = open ? item.name : `${item.name} — ${st('Coming soon')}`
+      el.setAttribute('aria-label', open ? item.name : `${item.name} — ${st('Coming soon')}`)
+      if (!open) el.setAttribute('aria-disabled', 'true')
       el.addEventListener('click', (event) => {
         event.stopPropagation()
+        if (!open) {
+          onBlockedRef.current?.(item.city)
+          return
+        }
         onAirportSelectRef.current?.(item.code)
       })
       if (chosen) el.style.zIndex = '6'
@@ -382,7 +406,7 @@ export function CityMap({
       airportMarkersRef.current.forEach((marker) => marker.remove())
       airportMarkersRef.current = []
     }
-  }, [airport, airports, mapReady])
+  }, [airport, airports, openAirports, mapReady])
 
   // The canvas has to follow its box: it changes size with the phone sheet, and on a phone
   // the map is hidden entirely on the steps that do not need it.
