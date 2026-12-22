@@ -112,7 +112,7 @@ export function TravellerLogin() {
   }
   const field =
     'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] text-[14px] font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#a1a5b3] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10'
-  const iconTile = 'pointer-events-none absolute start-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-[#fff1e6] text-[#ea580c]'
+  const iconTile = 'pointer-events-none absolute start-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-[#fff1e6] text-safar-orangeInk'
 
   const form = (
     <>
@@ -168,7 +168,7 @@ export function TravellerLogin() {
         </div>
       ) : (
       <div key={tab} className="tw-step mt-5">
-        <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#ea580c]">{tab === 'login' ? si('Welcome back!') : si('Start planning your Morocco trip')}</p>
+        <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-safar-orangeInk">{tab === 'login' ? si('Welcome back!') : si('Start planning your Morocco trip')}</p>
         <h2 className="mt-1 font-serif text-[26px] font-bold leading-tight text-[#1e2139]">
           {tab === 'login' ? si('Sign in to your account') : si('Create your account')}
         </h2>
@@ -230,7 +230,7 @@ export function TravellerLogin() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? si('Hide password') : si('Show password')}
-              className="absolute end-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#6b7280] transition-colors hover:bg-[#fff1e6] hover:text-[#ea580c]"
+              className="absolute end-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#6b7280] transition-colors hover:bg-[#fff1e6] hover:text-safar-orangeInk"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -242,7 +242,7 @@ export function TravellerLogin() {
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded accent-[#ea580c]" />
                 <span>{si('Remember me')}</span>
               </label>
-              <Link href="/forgot" className="font-bold text-[#ea580c] hover:underline">
+              <Link href="/forgot" className="font-bold text-safar-orangeInk hover:underline">
                 {si('Forgot password?')}
               </Link>
             </div>
@@ -289,13 +289,13 @@ export function TravellerLogin() {
 
       <p className="mt-4 text-center text-[12.5px] text-[#6b7280]">
         {tab === 'login' ? si("Don't have an account?") : si('Already have an account?')}{' '}
-        <button type="button" onClick={() => switchTab(tab === 'login' ? 'signup' : 'login')} className="font-bold text-[#ea580c] hover:underline">
+        <button type="button" onClick={() => switchTab(tab === 'login' ? 'signup' : 'login')} className="font-bold text-safar-orangeInk hover:underline">
           {tab === 'login' ? si('Sign up') : si('Sign in')}
         </button>
       </p>
 
       <div className="mt-3 flex items-center justify-center gap-3 text-[11.5px] font-semibold text-[#9ca3af]">
-        <Link href="/login/partner" className="hover:text-[#ea580c]">{si('Partner login')}</Link>
+        <Link href="/login/partner" className="hover:text-safar-orangeInk">{si('Partner login')}</Link>
         <span aria-hidden="true">·</span>
         <Link href="/login/admin" className="hover:text-[#ea580c]">{si('Admin login')}</Link>
       </div>
@@ -348,7 +348,7 @@ export function TravellerLogin() {
           <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-[#e7dcd3] sm:hidden" aria-hidden="true" />
           {form}
           <p className="mt-4 flex items-center justify-center gap-1.5 text-[11px] font-semibold text-[#9ca3af]">
-            <ShieldCheck className="h-3.5 w-3.5 text-[#ea580c]" aria-hidden="true" />
+            <ShieldCheck className="h-3.5 w-3.5 text-safar-orangeInk" aria-hidden="true" />
             {si('Your data is secure with us')}
           </p>
         </section>

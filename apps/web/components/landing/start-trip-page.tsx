@@ -243,7 +243,7 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
 
           <div className="relative mx-auto max-w-[1380px] px-4 sm:px-8">
             <div className="max-w-[620px]">
-              <p className="inline-flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.18em] text-[#f97316]">
+              <p className="inline-flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.18em] text-safar-orangeInk">
                 <Sparkle className="h-4 w-4" />
                 {st('Plan your trip')}
               </p>

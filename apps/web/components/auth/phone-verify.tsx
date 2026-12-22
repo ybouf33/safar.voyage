@@ -175,7 +175,7 @@ export function CodeStep({
               setResending(false)
             }
           }}
-          className="inline-flex items-center gap-1.5 text-[#ea580c] disabled:text-[#c3c6d0]"
+          className="inline-flex items-center gap-1.5 text-safar-orangeInk disabled:text-[#c3c6d0]"
         >
           <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
           {left > 0 ? t('Resend in {s}s', { s: left }) : resending ? t('Sending…') : t('Resend code')}

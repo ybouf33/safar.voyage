@@ -16,7 +16,7 @@ import { PhoneField } from '@/components/landing/phone-field'
 
 const FIELD =
   'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] text-[14px] font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#a1a5b3] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10'
-const ICON = 'pointer-events-none absolute start-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-[#fff1e6] text-[#ea580c]'
+const ICON = 'pointer-events-none absolute start-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-[#fff1e6] text-safar-orangeInk'
 
 /** Partner sign-up in two steps: details with a WhatsApp number, then the code sent to it. */
 export default function PartnerRegisterPage() {
@@ -92,7 +92,7 @@ export default function PartnerRegisterPage() {
         />
       ) : (
         <div className="tw-step">
-          <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#ea580c]">{si('Partner portal')}</p>
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.14em] text-safar-orangeInk">{si('Partner portal')}</p>
           <h1 className="mt-1 font-serif text-[26px] font-bold leading-tight text-[#1e2139]">{si('Create your account')}</h1>
           <p className="mt-1 text-[13.5px] leading-relaxed text-[#6b7280]">
             {si('Riads, guides and drivers: open your inbox, answer requests and manage services.')}
@@ -142,8 +142,8 @@ export default function PartnerRegisterPage() {
           </form>
 
           <div className="mt-5 flex items-center justify-between border-t border-[#f3e7de] pt-4 text-[12.5px] font-semibold text-[#6b7280]">
-            <Link href="/login/partner" className="hover:text-[#ea580c]">{si('Partner login')}</Link>
-            <Link href="/login/traveller?tab=signup" className="hover:text-[#ea580c]">{si('Sign Up')}</Link>
+            <Link href="/login/partner" className="hover:text-safar-orangeInk">{si('Partner login')}</Link>
+            <Link href="/login/traveller?tab=signup" className="hover:text-safar-orangeInk">{si('Sign Up')}</Link>
           </div>
         </div>
       )}

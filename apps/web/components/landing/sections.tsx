@@ -428,7 +428,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
       <div className="relative z-10 mx-auto max-w-[1220px] px-6 sm:px-10">
         {/* Centered header */}
         <div className="mx-auto mb-12 max-w-3xl text-center sm:mb-14" data-reveal>
-          <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
+          <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
@@ -631,7 +631,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
           className="mt-7 flex flex-col justify-between gap-4 rounded-[24px] border border-[#F2DEC9] bg-white/95 px-4 py-3 shadow-[0_14px_34px_rgba(195,120,70,0.1)] backdrop-blur-sm sm:px-5 lg:flex-row lg:items-center lg:rounded-full"
         >
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2 py-0.5">
-            <span className="shrink-0 whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.12em] text-[#E56720] rtl:tracking-normal">
+            <span className="shrink-0 whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.12em] text-safar-orangeInk rtl:tracking-normal">
               {copy.comingSoonLabel}
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -798,7 +798,7 @@ export function WhySafar() {
       <div className="relative z-10 mx-auto max-w-[1220px] px-6 sm:px-10">
         {/* Centered header matching the Destinations section */}
         <div className="mx-auto mb-12 max-w-4xl text-center sm:mb-14" data-reveal>
-          <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
+          <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
@@ -878,13 +878,13 @@ export function WhySafar() {
                 <div className="relative z-10">
                   {/* Top row: soft peach icon tile + number pill */}
                   <div className="mb-6 flex items-start justify-between gap-4">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFEFE3] text-[#F26C21] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-[#F26C21] group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(242,108,33,0.3)]">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-[#F26C21] group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(242,108,33,0.3)]">
                       <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                     </span>
                     <span
                       dir="ltr"
                       aria-hidden="true"
-                      className="inline-flex items-center justify-center rounded-full bg-[#FFF1E6] px-3.5 py-1 text-[13.5px] font-extrabold tabular-nums text-[#D95B1A] transition-colors duration-300 group-hover:bg-[#FFE4D1]"
+                      className="inline-flex items-center justify-center rounded-full bg-[#FFF1E6] px-3.5 py-1 text-[13.5px] font-extrabold tabular-nums text-safar-orangeInk transition-colors duration-300 group-hover:bg-[#FFE4D1]"
                     >
                       {String(index + 1).padStart(2, '0')}
                     </span>
@@ -909,7 +909,7 @@ export function WhySafar() {
           className="mt-7 flex flex-col items-start justify-between gap-4 rounded-[24px] border border-[#F2DEC9] bg-white/95 px-5 py-4 shadow-[0_14px_34px_rgba(195,120,70,0.1)] backdrop-blur-sm sm:flex-row sm:items-center sm:px-6 lg:rounded-full"
         >
           <div className="flex items-center gap-3.5">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFEFE3] text-[#E56720]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#FFEFE3] text-safar-orangeInk">
               <ShieldCheck className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
             </span>
             <p className="text-[13.5px] font-medium leading-snug text-[#162332] sm:text-sm">
@@ -1002,7 +1002,7 @@ export function ForPartners() {
       <div className="relative z-10 mx-auto max-w-[1220px] px-6 sm:px-10">
         {/* Centered header matching Destinations / Why Safar / Pricing */}
         <div className="mx-auto mb-12 max-w-4xl text-center sm:mb-14" data-reveal>
-          <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
+          <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
@@ -1071,7 +1071,7 @@ export function ForPartners() {
 
               <div className="relative z-10 mb-6 flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-[#F26C21] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-[#F26C21] group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(242,108,33,0.3)]">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-[#F26C21] group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(242,108,33,0.3)]">
                     <Handshake className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                   </span>
                   <h3 className="font-display text-[22px] font-bold leading-tight text-[#162332] sm:text-[25px]">
@@ -1081,7 +1081,7 @@ export function ForPartners() {
                 <span
                   dir="ltr"
                   aria-hidden="true"
-                  className="inline-flex items-center justify-center rounded-full bg-[#FFF1E6] px-3.5 py-1 text-[13.5px] font-extrabold tabular-nums text-[#D95B1A] transition-colors duration-300 group-hover:bg-[#FFE4D1]"
+                  className="inline-flex items-center justify-center rounded-full bg-[#FFF1E6] px-3.5 py-1 text-[13.5px] font-extrabold tabular-nums text-safar-orangeInk transition-colors duration-300 group-hover:bg-[#FFE4D1]"
                 >
                   01
                 </span>
@@ -1090,7 +1090,7 @@ export function ForPartners() {
               <ul className="relative z-10 space-y-3.5">
                 {p.gets.map((line) => (
                   <li key={line} className="flex gap-3.5 text-[14.5px] leading-[1.6] text-[#4D5968]">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFEFE3] text-[#E56720]">
+                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFEFE3] text-safar-orangeInk">
                       <Check className="h-3 w-3" strokeWidth={2.8} aria-hidden="true" />
                     </span>
                     <span>{line}</span>

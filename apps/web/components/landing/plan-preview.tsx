@@ -284,7 +284,7 @@ export function PlanPreview() {
               {/* Plan header */}
               <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:justify-between">
                 <div className="flex min-w-0 items-center gap-3 sm:flex-1 sm:gap-3.5">
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#fff1e6] text-[#e86c25] sm:h-11 sm:w-11">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#fff1e6] text-safar-orangeInk sm:h-11 sm:w-11">
                     <Calendar className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0">

@@ -14,7 +14,7 @@ const OPTIONS = [
     title: 'Traveller sign in',
     description: 'Sign in or create an account to plan trips and follow your requests.',
     icon: Compass,
-    accent: 'bg-[#fae6da] text-[#d0642b]',
+    accent: 'bg-[#fae6da] text-safar-orangeInk',
     ring: 'hover:border-[#d0642b]/60',
     cta: 'Traveller login',
   },
@@ -75,7 +75,7 @@ export function LoginChooser() {
           />
         </Link>
         <div className="flex items-center gap-4">
-          <Link href="/" className="hidden text-xs font-semibold text-[#6c5b50] transition-colors hover:text-[#d0642b] sm:block">
+          <Link href="/" className="hidden text-xs font-semibold text-[#6c5b50] transition-colors hover:text-safar-orangeInk sm:block">
             <span className="inline-block rtl:-scale-x-100" aria-hidden="true">←</span> {si('Back to home')}
           </Link>
           <DashLanguageSwitch />
@@ -83,7 +83,7 @@ export function LoginChooser() {
       </header>
 
       <main className="relative z-10 mx-auto flex max-w-6xl flex-col items-center px-5 pb-16 pt-12 sm:px-8 sm:pt-16">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d0642b]">{si('Sign In')}</p>
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-safar-orangeInk">{si('Sign In')}</p>
         <h1 className="mt-3 max-w-2xl text-center font-serif text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl">
           {si('Choose your')} <span className="text-[#d0642b]">{si('Safar space')}</span>
         </h1>
@@ -108,7 +108,7 @@ export function LoginChooser() {
                 </span>
                 <h2 className="mt-1 font-serif text-xl font-bold tracking-tight text-[#231914]">{si(option.title)}</h2>
                 <p className="mt-2 flex-1 text-sm leading-relaxed text-[#6c5b50]">{si(option.description)}</p>
-                <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-[#d0642b]">
+                <span className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-safar-orangeInk">
                   {si(option.cta)}
                   <ArrowRight
                     className="h-4 w-4 transition-transform group-hover:translate-x-0.5"

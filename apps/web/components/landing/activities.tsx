@@ -229,7 +229,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
         {/* Left column */}
         <div>
           <div data-reveal>
-            <span className="inline-flex items-center gap-2 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-xs font-semibold text-[#e86c25] shadow-sm">
+            <span className="inline-flex items-center gap-2 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-xs font-semibold text-safar-orangeInk shadow-sm">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f06c21] text-white">
                 <Compass className="h-3 w-3" aria-hidden="true" />
               </span>
@@ -291,7 +291,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                 key={key}
                 className="flex flex-col items-start px-3 first:ps-0 last:pe-0 sm:px-4"
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1e6] text-[#f06c21]">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk">
                   <Icon className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                 </span>
                 <p className="mt-2.5 whitespace-pre-line text-xs font-semibold leading-snug text-[#1b1f3b]">
@@ -306,7 +306,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
         <div>
           {total === 0 ? (
             <div className="mx-auto flex max-w-md flex-col items-center justify-center rounded-[1.6rem] border border-dashed border-[#e0d3c8] bg-white/80 px-7 py-12 text-center shadow-[0_24px_55px_-34px_rgba(30,33,57,0.28)]">
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1e6] text-[#f06c21]">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk">
                 <Compass className="h-6 w-6" aria-hidden="true" />
               </span>
               <h3 className="mt-4 font-sans text-lg font-bold leading-snug text-[#1b1f3b]">
@@ -419,7 +419,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                           <Link
                             href="/start"
                             onClick={(event) => event.stopPropagation()}
-                            className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-[#e86c25] transition-colors hover:bg-[#f06c21] hover:text-white"
+                            className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-safar-orangeInk transition-colors hover:bg-[#f06c21] hover:text-white"
                           >
                             {copy.viewDetails}
                             <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />

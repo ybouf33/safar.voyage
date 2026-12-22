@@ -27,6 +27,8 @@ export default {
           line: '#e3d9c8',
           saffron: '#c98a2e',
           majorelle: '#2b4f9e',
+          // Text-safe orange: see --safar-orange-ink in globals.css. Text only, never a fill.
+          orangeInk: 'var(--safar-orange-ink)',
         },
         // Dashboard tokens: values live in globals.css as RGB channels so every
         // token keeps Tailwind's /opacity modifiers and `.traveller-scope` can

@@ -620,7 +620,7 @@ export function HowItWorks() {
       <div className="relative z-10 max-w-[1160px] mx-auto px-6 sm:px-10">
         {/* Heading block */}
         <div className="max-w-2xl mb-12 sm:mb-14" data-reveal>
-          <div className="flex items-center gap-2 text-[#E56720] mb-5">
+          <div className="flex items-center gap-2 text-safar-orangeInk mb-5">
             <Sparkles className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
             <span className="text-[12px] font-bold tracking-[0.14em] uppercase">{copy.kicker}</span>
           </div>
@@ -713,8 +713,8 @@ export function HowItWorks() {
                         cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
                       } ${
                         step.accent
-                          ? 'bg-[#FFE4D1] text-[#D95B1A] group-hover:bg-[#F26C21] group-hover:text-white'
-                          : 'bg-[#EFF2F5] text-[#4C5665] group-hover:bg-[#FFE4D1] group-hover:text-[#D95B1A]'
+                          ? 'bg-[#FFE4D1] text-safar-orangeInk group-hover:bg-[#A8431A] group-hover:text-white'
+                          : 'bg-[#EFF2F5] text-[#4C5665] group-hover:bg-[#FFE4D1] group-hover:text-safar-orangeInk'
                       }`}
                       style={{ transitionDelay: `${index * 100 + 80}ms` }}
                     >

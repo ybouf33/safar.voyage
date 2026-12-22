@@ -88,7 +88,7 @@ export function Pricing() {
       <div className="relative z-10 mx-auto max-w-[1220px] px-6 sm:px-10">
         {/* Centered header matching Destinations / Why Safar */}
         <div className="mx-auto mb-12 max-w-4xl text-center sm:mb-14" data-reveal>
-          <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
+          <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
@@ -186,7 +186,7 @@ export function Pricing() {
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-center gap-3.5">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-[#F26C21]">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk">
                   <ReceiptText className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
                 </span>
                 <h3 className="font-display text-[22px] font-bold leading-tight text-[#162332] sm:text-[25px]">
@@ -213,7 +213,7 @@ export function Pricing() {
               </div>
 
               <div className="mb-3 mt-1 rounded-xl border border-[#F6D7BE] bg-[#FFF0E3] px-4 py-3.5">
-                <div className="flex items-center justify-between gap-3 font-semibold text-[#D95B1A]">
+                <div className="flex items-center justify-between gap-3 font-semibold text-safar-orangeInk">
                   <span className="flex flex-wrap items-center gap-2 text-sm">
                     {b.fee}
                     <span className="rounded-full bg-[#E5641C] px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-[0.08em] text-white rtl:tracking-normal">
@@ -253,7 +253,7 @@ export function Pricing() {
             <MoroccanRosette className="pointer-events-none absolute -bottom-14 -end-12 h-48 w-48 opacity-60" />
 
             <div className="relative flex items-center gap-3.5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-[#F26C21]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk">
                 <ListChecks className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
               </span>
               <h3 className="font-display text-[22px] font-bold leading-tight text-[#162332] sm:text-[25px]">
@@ -264,7 +264,7 @@ export function Pricing() {
             <ul className="relative mt-6 space-y-3.5">
               {p.covers.map((line) => (
                 <li key={line} className="flex gap-3.5 text-[14.5px] leading-[1.6] text-[#4D5968]">
-                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFEFE3] text-[#E56720]">
+                  <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#FFEFE3] text-safar-orangeInk">
                     <Check className="h-3 w-3" strokeWidth={2.8} aria-hidden="true" />
                   </span>
                   <span>{line}</span>
@@ -279,7 +279,7 @@ export function Pricing() {
             className="relative flex flex-col overflow-hidden rounded-[26px] border-2 border-white bg-white/95 p-7 shadow-[0_20px_48px_rgba(195,120,70,0.12)] backdrop-blur-sm sm:p-8 lg:col-span-6"
           >
             <div className="relative flex items-center gap-3.5">
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-[#F26C21]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk">
                 <CalendarClock className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
               </span>
               <h3 className="font-display text-[22px] font-bold leading-tight text-[#162332] sm:text-[25px]">
@@ -298,7 +298,7 @@ export function Pricing() {
                   )}
                   <span
                     dir="ltr"
-                    className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[#FFEFE3] font-display text-[13px] font-bold tabular-nums text-[#D95B1A]"
+                    className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full bg-[#FFEFE3] font-display text-[13px] font-bold tabular-nums text-safar-orangeInk"
                   >
                     {index + 1}
                   </span>
@@ -311,7 +311,7 @@ export function Pricing() {
             </ol>
 
             <div className="relative mt-6 rounded-2xl border border-[#F6D7BE] bg-[#FFF4EA] p-5">
-              <p className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-[#D95B1A] rtl:tracking-normal">
+              <p className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-safar-orangeInk rtl:tracking-normal">
                 <Wallet className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
                 {p.paymentTitle}
               </p>

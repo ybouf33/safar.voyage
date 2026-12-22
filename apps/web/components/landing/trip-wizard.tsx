@@ -909,7 +909,7 @@ export function TripWizard({
       {/* Where you are, in words: a small glass pill that rolls in with each step. */}
       <div className="mt-1.5 flex justify-center">
         <p key={step} className="tw-rail-label tw-glass flex items-center gap-1.5 rounded-full px-3 py-1 text-[12px] font-semibold">
-          <span className="text-[#ea580c]">
+          <span className="text-safar-orangeInk">
             {railPos(step) + 1}/{shownSteps.length}
           </span>
           <span aria-hidden="true" className="h-1 w-1 rounded-full bg-[#e7a57a]" />
@@ -1372,7 +1372,7 @@ export function TripWizard({
               {step === 2 && (
                 <>
                   <div className="flex items-start gap-2.5 max-sm:gap-2 max-sm:px-3.5 max-sm:pt-0.5">
-                    <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fff1e6] text-[#f97316] max-sm:flex">
+                    <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk max-sm:flex">
                       <PinGlyph className="h-4 w-4" />
                     </span>
                     <div className="min-w-0">
@@ -1489,7 +1489,7 @@ export function TripWizard({
                             setQuery('')
                             setCategory('all')
                           }}
-                          className="mt-1 text-xs font-bold text-[#ea580c] hover:underline"
+                          className="mt-1 text-xs font-bold text-safar-orangeInk hover:underline"
                         >
                           {st('Clear filters')}
                         </button>
@@ -1513,7 +1513,7 @@ export function TripWizard({
                     <div className={cn('col-span-2 grid grid-cols-2 gap-4 max-sm:gap-2', step3Pane !== 0 && 'max-sm:hidden')}>
                     {/* Arrival: the day and the landing time belong together. */}
                     <div className="col-span-2 rounded-[18px] border border-[#f6e3d4] bg-white/70 p-3 shadow-[0_14px_30px_-24px_rgba(234,88,12,0.55)] max-sm:p-2.5">
-                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#ea580c]">
+                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-safar-orangeInk">
                         <Plane className="h-3.5 w-3.5" aria-hidden="true" />
                         {st('Your arrival')}
                       </p>
@@ -2253,7 +2253,7 @@ function MapCityCard({ city, onDetails, className }: { city: Destination; onDeta
           <span className="truncate">{city.tagline}</span>
         </p>
       </div>
-      <button type="button" onClick={onDetails} className="h-11 shrink-0 rounded-full border border-[#f97316] px-3 text-[12px] font-bold text-[#ea580c] transition-colors hover:bg-[#fff4ec] max-sm:px-2.5 max-sm:text-[12px]">
+      <button type="button" onClick={onDetails} className="h-11 shrink-0 rounded-full border border-[#f97316] px-3 text-[12px] font-bold text-safar-orangeInk transition-colors hover:bg-[#fff4ec] max-sm:px-2.5 max-sm:text-[12px]">
         {st('View details')}
       </button>
     </div>
@@ -2283,7 +2283,7 @@ function ReviewRow({ Icon, label, value, onEdit, editLabel }: { Icon: LucideIcon
   return (
     <li className="flex items-start gap-3 px-4 py-3 max-sm:items-center max-sm:gap-3 max-sm:px-3.5 max-sm:py-3">
       {/* The icon tile is the phone's treatment; the desktop card keeps its plain rows. */}
-      <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-[15px] bg-[#fdeadd] text-[#f97316] max-sm:flex">
+      <span className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-[15px] bg-[#fdeadd] text-safar-orangeInk max-sm:flex">
         <Icon className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
       </span>
       <span className="min-w-0 flex-1">
@@ -2294,7 +2294,7 @@ function ReviewRow({ Icon, label, value, onEdit, editLabel }: { Icon: LucideIcon
         type="button"
         onClick={onEdit}
         aria-label={editLabel}
-        className="mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6] max-sm:mt-0 max-sm:flex max-sm:items-center max-sm:gap-1 max-sm:px-1 max-sm:text-[13px] max-sm:text-[#ea580c]"
+        className="mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6] max-sm:mt-0 max-sm:flex max-sm:items-center max-sm:gap-1 max-sm:px-1 max-sm:text-[13px] max-sm:text-safar-orangeInk"
       >
         <Pencil className="hidden max-sm:block" size={14} strokeWidth={2.4} aria-hidden="true" />
         Edit

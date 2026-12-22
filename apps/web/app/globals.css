@@ -26,6 +26,12 @@
        a desktop card instead of staying at phone size inside it. */
     --wiz-label: 12px;
     --wiz-body: 13px;
+
+    /* Orange for text only (finding 37). The brand orange #E56720 is a fill colour: as 12px
+       text on white it reads 3.34:1, under the 4.5:1 AA floor. This darker mix keeps the hue
+       at 6.03:1 on white, 5.45:1 on the #FFF1E6 chips and 5.73:1 on the cream page.
+       Fills, icons and large display type keep #E56720. Change the shade here, once. */
+    --safar-orange-ink: #A8431A;
   }
 
   @media (min-width: 1024px) {

@@ -99,7 +99,7 @@ export function PartnerForm() {
           </h3>
         </div>
         <div className="flex flex-1 flex-col p-7 sm:p-8">
-          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFEFE3] text-[#F26C21] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+          <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
             <Check className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
           </span>
           <p className="mt-4 text-sm leading-[1.65] text-[#4D5968]">{f.successBody}</p>
@@ -123,7 +123,7 @@ export function PartnerForm() {
     >
       <div className="relative flex items-start gap-4 overflow-hidden border-b border-[#F5E4D5] bg-[#FFFBF7] px-6 py-6 sm:px-8 sm:py-7">
         <MoroccanRosette className="pointer-events-none absolute -end-10 -top-12 h-40 w-40 opacity-70" />
-        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-[#F26C21] shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
+        <span className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)]">
           <Store className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
         </span>
         <div className="relative">
