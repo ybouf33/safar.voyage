@@ -9,6 +9,7 @@
 type Table = Record<string, string>
 
 export const START_EN_POLISH: Table = {
+  'Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.': 'Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.',
   'Clear search': 'Clear search',
   '{n} places on the map. Tap one to choose it.': '{n} places on the map. Tap one to choose it.',
   'No place matches “{query}”. Try a name, a street or a neighbourhood.': 'No place matches “{query}”. Try a name, a street or a neighbourhood.',
@@ -61,6 +62,8 @@ export const START_EN_POLISH: Table = {
 }
 
 export const START_FR_POLISH: Table = {
+  'Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.':
+    'Rien de ce que nous pouvons planifier à {city} n’est encore disponible : cette étape est facultative. Rien de ce que vous choisiriez ici ne pourrait être planifié aujourd’hui. Continuez et nous préparerons le reste de votre voyage sans cela.',
   "Clear search": "Effacer la recherche",
   "{n} places on the map. Tap one to choose it.": "{n} lieux sur la carte. Touchez-en un pour le choisir.",
   "No place matches “{query}”. Try a name, a street or a neighbourhood.": "Aucun lieu ne correspond à « {query} ». Essayez un nom, une rue ou un quartier.",
@@ -203,6 +206,8 @@ export const START_FR_POLISH: Table = {
 }
 
 export const START_ES_POLISH: Table = {
+  'Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.':
+    'Todavía no hay nada disponible de lo que podemos planificar en {city}, así que este paso es opcional: nada de lo que elijas aquí podría planificarse hoy. Continúa y prepararemos el resto de tu viaje sin ello.',
   "Clear search": "Borrar la búsqueda",
   "{n} places on the map. Tap one to choose it.": "{n} lugares en el mapa. Toca uno para elegirlo.",
   "No place matches “{query}”. Try a name, a street or a neighbourhood.": "Ningún lugar coincide con «{query}». Prueba con un nombre, una calle o un barrio.",
@@ -352,6 +357,8 @@ export const START_ES_POLISH: Table = {
 }
 
 export const START_AR_POLISH: Table = {
+  'Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.':
+    'لا يتوفر بعد أي شيء يمكننا تخطيطه في {city}، لذا هذه الخطوة اختيارية: لا يمكن تخطيط أي شيء تختاره هنا اليوم. تابع وسنُعدّ بقية رحلتك دون ذلك.',
   "Clear search": "مسح البحث",
   "{n} places on the map. Tap one to choose it.": "{n} أماكن على الخريطة. اضغط على أحدها لاختياره.",
   "No place matches “{query}”. Try a name, a street or a neighbourhood.": "لا يوجد مكان يطابق «{query}». جرّب اسمًا أو شارعًا أو حيًا.",

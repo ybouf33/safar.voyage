@@ -527,6 +527,9 @@ export function TripWizard({
   )
   // What this city can actually plan, so an interest with no coverage is known before the commit.
   const coveredInterests = useMemo(() => new Set(activities.flatMap((activity) => activity.interests)), [activities])
+  // Nothing real to tap means nothing to require. While the catalogue is still loading the
+  // step behaves as it always did, so a slow answer can never open the gate early.
+  const interestsOptional = services !== null && coveredInterests.size === 0
   const stays = useMemo(
     () =>
       fitting
@@ -691,7 +694,7 @@ export function TripWizard({
       if (budgetMode === 'set' && (!Number.isFinite(budgetValue) || budgetValue < 10)) problems.push({ field: 'budget', message: st('Budget must be at least 10 EUR.') })
     }
     if (target === 4 && stayMode === 'booked' && stayName.trim().length < 2) problems.push({ field: 'stay', message: st('Enter the name or address of your riad or hotel.') })
-    if (target === 5 && interests.length === 0) problems.push({ field: 'interests', message: st('Choose at least one interest.') })
+    if (target === 5 && !interestsOptional && interests.length === 0) problems.push({ field: 'interests', message: st('Choose at least one interest.') })
     if (target === 6 || target === 7) {
       if (name.trim().length < 2) problems.push({ field: 'name', message: st('Enter your full name.') })
       // Signed in, the account is the contact: a WhatsApp number is only checked when one is typed.
@@ -963,14 +966,14 @@ export function TripWizard({
           ref={lensRef}
           aria-hidden="true"
           className="tw-lens pointer-events-none absolute top-1/2 h-10 w-10 -translate-y-1/2 rounded-full"
-          style={{ left: `calc((100% - 2.5rem) * ${railPos(step) / (shownSteps.length - 1)})` }}
+          style={{ left: `calc((100% - 2.75rem) * ${railPos(step) / (shownSteps.length - 1)})` }}
         />
         {/* Ripple where the drop lands. */}
         <span
           key={`ripple-${step}`}
           aria-hidden="true"
           className="tw-ripple pointer-events-none absolute top-1/2 z-[4] h-10 w-10 rounded-full"
-          style={{ left: `calc((100% - 2.5rem) * ${railPos(step) / (shownSteps.length - 1)})` }}
+          style={{ left: `calc((100% - 2.75rem) * ${railPos(step) / (shownSteps.length - 1)})` }}
         />
         {shownSteps.map(({ title, Icon, number }, index) => {
           const active = step === number
@@ -978,24 +981,31 @@ export function TripWizard({
           return (
             <li
               key={title}
-              className={cn('tw-rail-dot relative z-10 flex h-10 w-10 items-center justify-center', railIn && 'tw-rail-dot--in')}
+              className={cn('tw-rail-dot relative z-10 flex h-11 w-11 shrink-0 items-center justify-center', railIn && 'tw-rail-dot--in')}
               style={{ '--dot-i': index } as CSSProperties}
             >
+              {/* The target is 44 square and the glass bubble inside stays 36, so the rail
+                  looks exactly as it did and every step is a real thumb target. The press
+                  squish moved onto the bubble, so the target cannot shrink under a press. */}
               <button
                 type="button"
                 onClick={() => goTo(number)}
                 aria-current={active ? 'step' : undefined}
                 aria-label={st(title)}
-                className={cn(
-                  'tw-glass relative flex h-9 w-9 items-center justify-center rounded-full transition-[transform,color,background] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-90',
-                  active ? 'tw-glass--active text-white' : done ? 'text-[#ea580c]' : 'text-[#7c6a5e]',
-                )}
+                className="group flex h-11 w-11 items-center justify-center rounded-full"
               >
-                {done && !active ? (
-                  <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
-                ) : (
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                )}
+                <span
+                  className={cn(
+                    'tw-glass flex h-9 w-9 items-center justify-center rounded-full transition-[transform,color,background] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-active:scale-90',
+                    active ? 'tw-glass--active text-white' : done ? 'text-[#ea580c]' : 'text-[#7c6a5e]',
+                  )}
+                >
+                  {done && !active ? (
+                    <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />
+                  ) : (
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </span>
               </button>
             </li>
           )
@@ -1971,7 +1981,9 @@ export function TripWizard({
                 <>
                   <StepTitle>{st('What do you love?')}</StepTitle>
                   <p className="mt-1.5 tw-body text-[#6b7280]">
-                    {st('Choose what you love. We show the interests we can plan in {city} today and mark the rest as coming soon.', { city: city.name })}
+                    {interestsOptional
+                      ? st('Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.', { city: city.name })
+                      : st('Choose what you love. We show the interests we can plan in {city} today and mark the rest as coming soon.', { city: city.name })}
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2.5 max-sm:mt-2.5 max-sm:gap-2">
                     {INTERESTS.map((interest) => {
@@ -1986,18 +1998,24 @@ export function TripWizard({
                           type="button"
                           data-interest={interest}
                           aria-pressed={on}
-                          // Coverage is a label, never a lock: a city with no activities would
-                          // otherwise leave every card disabled and the step unpassable.
+                          // A city with nothing live cannot ask for a choice: the cards say so and
+                          // the step passes without them. Where something is live, coverage stays a
+                          // label and never a lock.
+                          disabled={interestsOptional}
                           onClick={() => {
                             setError(null)
                             setInterests((list) => (on ? list.filter((i) => i !== interest) : [...list, interest]))
                           }}
                           className={cn(
                             'relative flex items-center gap-3 rounded-[18px] border p-3 text-start transition-all active:scale-[0.98]',
-                            on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]',
+                            interestsOptional
+                              ? 'cursor-default border-dashed border-[#e7dcd3] bg-[#fbf8f5]'
+                              : on
+                                ? 'border-[#f97316] bg-[#fff4ec]'
+                                : 'border-[#f3ece6] hover:border-[#f7c7a4]',
                           )}
                         >
-                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
+                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', interestsOptional ? 'bg-[#f1eae3] text-[#9a8b7d]' : on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>
                             <Icon className="h-5 w-5" aria-hidden="true" />
                           </span>
                           {/* The icon stays; a small tick in the corner marks the choice. */}

@@ -131,7 +131,9 @@ function placePills(
     }
     for (const item of inside) {
       const { x, y } = map.project([item.lon, item.lat])
-      const near = groups.find((group) => Math.abs(group.x - x) < 52 && Math.abs(group.y - y) < 30)
+      // The vertical band is the tap target's height, so two pins that could share a tap are
+      // grouped into one count pill instead of one of them stealing the other's tap.
+      const near = groups.find((group) => Math.abs(group.x - x) < 52 && Math.abs(group.y - y) < 44)
       if (near) {
         near.items.push(item)
         near.x = near.items.reduce((sum, one) => sum + map.project([one.lon, one.lat]).x, 0) / near.items.length
