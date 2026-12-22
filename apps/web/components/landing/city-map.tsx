@@ -18,16 +18,31 @@ maplibregl.setWorkerUrl('/vendor/maplibre-gl-worker.mjs')
 export type MapPoint = { id: string; title: string; price: string; lat: number; lon: number }
 const NO_POINTS: MapPoint[] = []
 
+/**
+ * The route the source was last given, as the geometry itself. Every `setData` makes the map
+ * render, and a render that ends is an `idle`, so pushing the same line again was a loop:
+ * setData, idle, setData. Comparing the coordinates is what ends it.
+ */
+type RouteMap = MlMap & { safarRoute?: string }
+
 /** Dashed line from the arrival airport to the city, under the labels. */
 function drawRoute(map: MlMap, from: Airport | null, to: { lat: number; lon: number } | undefined) {
   if (!map.isStyleLoaded()) return
+  const source = map.getSource('airport-route') as maplibregl.GeoJSONSource | undefined
+  const key = from && to ? `${from.lon},${from.lat}|${to.lon},${to.lat}` : ''
+  const holder = map as RouteMap
+  // A source that is gone (the provider switched and the style reloaded) always redraws.
+  if (source && holder.safarRoute === key) return
   const data: GeoJSON.Feature = {
     type: 'Feature',
     properties: {},
     geometry: { type: 'LineString', coordinates: from && to ? [[from.lon, from.lat], [to.lon, to.lat]] : [] },
   }
-  const source = map.getSource('airport-route') as maplibregl.GeoJSONSource | undefined
-  if (source) return source.setData(data)
+  if (source) {
+    source.setData(data)
+    holder.safarRoute = key
+    return
+  }
   map.addSource('airport-route', { type: 'geojson', data })
   map.addLayer({
     id: 'airport-route',
@@ -36,6 +51,8 @@ function drawRoute(map: MlMap, from: Airport | null, to: { lat: number; lon: num
     layout: { 'line-cap': 'round' },
     paint: { 'line-color': '#ea580c', 'line-width': 4, 'line-dasharray': [0.5, 2] },
   })
+  // Only remembered once the source actually took it: a throw here must be retried, not skipped.
+  holder.safarRoute = key
 }
 
 /**
@@ -217,12 +234,36 @@ export function CityMap({
   const active = destinations.find((d) => d.key === activeKey) ?? destinations[0]
   // The camera follows the focus point when there is one, so an arrival city the catalogue
   // has no pin for still gets the map instead of another city's position.
-  // Built from primitives so a parent re-render cannot hand the camera a new object and
-  // restart its animation on every render, which is what left it stuck between cities.
+  // Everything the map answers to is reduced to a primitive here. A parent that hands a
+  // fresh array or object on every render is normal React; it must not read to the map as
+  // new geography, because that rebuilt every pin and re-fitted the camera on every
+  // keystroke, every sheet move and every validation message.
+  const activeCityKey = active?.key ?? ''
+  const anchorLat = focusLat != null ? focusLat : active?.lat ?? null
+  const anchorLon = focusLon != null ? focusLon : active?.lon ?? null
   const anchor = useMemo(
-    () => (focusLat != null && focusLon != null ? { lat: focusLat, lon: focusLon } : active),
-    [focusLat, focusLon, active],
+    () => (anchorLat != null && anchorLon != null ? { lat: anchorLat, lon: anchorLon } : null),
+    [anchorLat, anchorLon],
   )
+  const destinationsKey = destinations.map((d) => `${d.key}:${d.lat}:${d.lon}:${d.comingSoon ? 1 : 0}`).join('|')
+  const pointsKey = points.map((p) => `${p.id}:${p.lat}:${p.lon}:${p.title}`).join('|')
+  const airportsKey = `${(airports ?? []).map((a) => `${a.code}:${a.lat}:${a.lon}`).join('|')}#${airport?.code ?? ''}#${
+    openAirports ? openAirports.join(',') : '*'
+  }`
+  // Read through refs inside the effects, so a new array with the same contents is invisible
+  // to them: the deps are the keys above.
+  const destinationsRef = useRef(destinations)
+  destinationsRef.current = destinations
+  const pointsRef = useRef(points)
+  pointsRef.current = points
+  const airportsRef = useRef(airports)
+  airportsRef.current = airports
+  const airportRef = useRef(airport)
+  airportRef.current = airport
+  const openAirportsRef = useRef(openAirports)
+  openAirportsRef.current = openAirports
+  const anchorRef = useRef(anchor)
+  anchorRef.current = anchor
 
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
@@ -241,7 +282,7 @@ export function CityMap({
   }, [mapReady])
 
   const routeRef = useRef<() => void>(() => undefined)
-  routeRef.current = () => mapRef.current && drawRoute(mapRef.current, airport, anchor)
+  routeRef.current = () => mapRef.current && drawRoute(mapRef.current, airport, anchor ?? undefined)
 
   // Create the map once, with the provider that answers.
   useEffect(() => {
@@ -268,8 +309,13 @@ export function CityMap({
     })
       const live = map
       live.scrollZoom.setWheelZoomRate(1 / 300)
-      live.on('load', () => setReady(true))
-      live.on('idle', () => routeRef.current())
+      live.on('load', () => {
+        setReady(true)
+        // Once the style is in, the route is drawn from the data, not from the map going idle.
+        routeRef.current()
+      })
+      // A provider switch reloads the style and takes the source with it: draw it again once.
+      live.on('style.load', () => routeRef.current())
       // Quota reached or key revoked while browsing: move to the other provider once.
       live.on('error', (event) => {
         const status = (event.error as { status?: number } | undefined)?.status
@@ -305,7 +351,7 @@ export function CityMap({
     markers.forEach((m) => m.remove())
     markers.clear()
     const items: Array<{ el: HTMLElement; lat: number; lon: number }> = []
-    destinations.forEach((dest, index) => {
+    destinationsRef.current.forEach((dest, index) => {
       const el = document.createElement('button')
       el.type = 'button'
       el.className = dest.comingSoon ? 'cm-pin is-soon' : 'cm-pin'
@@ -347,7 +393,7 @@ export function CityMap({
     return () => {
       cleanupGroups()
     }
-  }, [destinations, mapReady])
+  }, [destinationsKey, mapReady, st])
 
   // Plane pins: every airport on the arrival step (or just the chosen one), each one
   // selectable; the chosen one grows into a label with its name.
@@ -361,15 +407,15 @@ export function CityMap({
     airportMarkersRef.current.forEach((marker) => marker.remove())
     airportMarkersRef.current = []
     if (!map) return
-    const list = airports ?? (airport ? [airport] : [])
+    const list = airportsRef.current ?? (airportRef.current ? [airportRef.current] : [])
     const items: Array<{ el: HTMLElement; lat: number; lon: number }> = []
     airportMarkersRef.current = list.map((item) => {
       const el = document.createElement('button')
       el.type = 'button'
-      const chosen = item.code === airport?.code
+      const chosen = item.code === airportRef.current?.code
       // An airport whose city we cannot plan yet stays on the map so the country reads
       // honestly, but it is dimmed and a tap explains itself instead of moving the arrival.
-      const open = openAirports === undefined || openAirports.includes(item.code)
+      const open = openAirportsRef.current === undefined || openAirportsRef.current.includes(item.code)
       el.className = chosen ? 'cm-airport is-active' : 'cm-airport'
       if (!open) {
         el.style.opacity = '0.55'
@@ -406,7 +452,7 @@ export function CityMap({
       airportMarkersRef.current.forEach((marker) => marker.remove())
       airportMarkersRef.current = []
     }
-  }, [airport, airports, openAirports, mapReady])
+  }, [airportsKey, mapReady, st])
 
   // The canvas has to follow its box: it changes size with the phone sheet, and on a phone
   // the map is hidden entirely on the steps that do not need it.
@@ -422,7 +468,7 @@ export function CityMap({
     const map = mapRef.current
     if (!map) return
     const elements: Array<{ el: HTMLDivElement; lat: number; lon: number }> = []
-    const markers = points.map((point) => {
+    const markers = pointsRef.current.map((point) => {
       const isSelected = selectedPointRef.current === point.id
       const el = document.createElement('div')
       // A place found by the search is not a stay price: it gets its own look.
@@ -467,7 +513,7 @@ export function CityMap({
       cleanupGroups()
       markers.forEach((marker) => marker.remove())
     }
-  }, [points, mapReady])
+  }, [pointsKey, mapReady, st])
 
   // The sheet's height is read when a flight starts and again when it settles, never as a
   // dependency of the flight itself: while the sheet opens its height changes several times,
@@ -479,8 +525,10 @@ export function CityMap({
   // Highlight + fly to the selected city.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !anchor || !active) return
-    const selectedKey = noSelection ? null : active.key
+    const anchor = anchorRef.current
+    const airport = airportRef.current
+    if (!map || !anchor || !activeCityKey) return
+    const selectedKey = noSelection ? null : activeCityKey
     markersRef.current.forEach((marker, key) => {
       const el = marker.getElement()
       el.classList.toggle('is-active', key === selectedKey)
@@ -488,6 +536,7 @@ export function CityMap({
       el.style.zIndex = key === selectedKey ? '5' : '1'
       el.style.display = hideCities ? 'none' : ''
     })
+    // Idempotent: it returns immediately unless the airport or the city actually moved.
     routeRef.current()
 
     const fly = (duration: number) => {
@@ -564,7 +613,7 @@ export function CityMap({
         bounds.extend([airport.lon, airport.lat])
       }
       // Far day trips stay off screen so the pins in town remain readable.
-      points.filter((p) => distanceKm(p.lat, p.lon, anchor.lat, anchor.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
+      pointsRef.current.filter((p) => distanceKm(p.lat, p.lon, anchor.lat, anchor.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
       map.fitBounds(bounds, {
         // On a phone the sheet covers the bottom of the map, so the city is fitted into the
         // strip above it instead of the middle of the screen behind the sheet.
@@ -576,8 +625,10 @@ export function CityMap({
       })
     }
     fly(1600)
+    // Geography only. Nothing here changes when the sheet moves, a field is edited or a
+    // message appears, so none of those can move the camera or ask for new tiles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchor, anchor?.lat, anchor?.lon, focusNonce, active, airport?.code, street, points, mapReady, overview, noSelection, hideCities])
+  }, [anchorLat, anchorLon, activeCityKey, focusNonce, airport?.code, street, overview, noSelection, hideCities, mapReady, pointsKey, destinationsKey])
 
   function fitAll() {
     const map = mapRef.current

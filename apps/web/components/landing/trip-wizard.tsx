@@ -341,7 +341,7 @@ export function TripWizard({
   // rather than a choice, which is what the step shows.
   const openArrivals = arrivals.filter((row) => row.open)
   // Airport codes a traveller can land at today: the map dims the rest and explains a tap.
-  const openAirports = openArrivals.flatMap((row) => row.airports.map((a) => a.code))
+  const openAirports = useMemo(() => arrivals.filter((row) => row.open).flatMap((row) => row.airports.map((a) => a.code)), [arrivals])
   // Seeded once from the starting city, then independent: picking cities to visit never
   // moves the airport the traveller lands at.
   const [arrivalCity, setArrivalCity] = useState<string | null>(() => city.name)
@@ -423,13 +423,20 @@ export function TripWizard({
   }, [destinations, category, query])
 
   const fitting = useMemo(() => (services ?? []).filter((s) => s.capacity >= people), [services, people])
-  const activities = fitting.filter((s) => s.type === 'activity')
-  const matching = interests.length === 0 ? activities : activities.filter((s) => s.interests.some((i) => interests.includes(i)))
+  const activities = useMemo(() => fitting.filter((s) => s.type === 'activity'), [fitting])
+  const matching = useMemo(
+    () => (interests.length === 0 ? activities : activities.filter((s) => s.interests.some((i) => interests.includes(i)))),
+    [activities, interests],
+  )
   // What this city can actually plan, so an interest with no coverage is known before the commit.
   const coveredInterests = useMemo(() => new Set(activities.flatMap((activity) => activity.interests)), [activities])
-  const stays = fitting
-    .filter((s) => s.type === 'stay' && (stayKind === null || s.stayKind === stayKind))
-    .sort((a, b) => Number(b.level === level) - Number(a.level === level))
+  const stays = useMemo(
+    () =>
+      fitting
+        .filter((s) => s.type === 'stay' && (stayKind === null || s.stayKind === stayKind))
+        .sort((a, b) => Number(b.level === level) - Number(a.level === level)),
+    [fitting, stayKind, level],
+  )
   // "Search this area": the map reports the viewport it is showing and the stays are narrowed
   // to it, so the sheet lists what is on the map instead of the whole city.
   const [stayArea, setStayArea] = useState<{ north: number; south: number; east: number; west: number } | null>(null)
@@ -535,7 +542,9 @@ export function TripWizard({
       window.clearTimeout(timer)
     }
   }, [city.name, startDate, nights, people, interests, pace, arrivalTime, stayMode, stayKind])
-  const stayPins = stays.filter((s) => s.lat !== null && s.lon !== null).slice(0, 3)
+  // Memoised: this array is a map prop, and a fresh identity on every render re-fitted the
+  // camera and rebuilt the price pins on every keystroke.
+  const stayPins = useMemo(() => stays.filter((s) => s.lat !== null && s.lon !== null).slice(0, 3), [stays])
   const mapPoints = useMemo(() => {
     if (step === 4 && stayMode === 'booked') {
       if (geoPick) return [{ id: geoPick.id, title: geoPick.name, price: geoPick.name, kind: 'place', lat: geoPick.lat, lon: geoPick.lon }]
@@ -614,26 +623,6 @@ export function TripWizard({
       if (field === 'city') cityRowRef.current?.querySelector<HTMLElement>('button')?.focus()
       if (field === 'interests') formRef.current?.querySelector<HTMLElement>('[data-interest]')?.focus()
     }, 80)
-  }
-
-  /** The dates step's map caption: the city and the dates, then what the map is really showing. */
-  function tripMapNote() {
-    const pinned = stayPins.length
-    return (
-      <div className="rounded-[16px] border border-[#f3e7de] bg-white/95 px-3 py-2 shadow-[0_10px_24px_-18px_rgba(30,33,57,0.5)] backdrop-blur-sm">
-        <p className="text-[12px] font-bold text-[#1e2139]">
-          {city.name}
-          {validDate ? ` · ${longDate(startDate)} → ${longDate(addDaysIso(startDate, nights))}` : ` · ${st('no date yet')}`}
-        </p>
-        <p className="mt-0.5 text-[11.5px] leading-snug text-[#6b7280]">
-          {services === null
-            ? st('Checking stays in {city}…', { city: city.name })
-            : pinned > 0
-              ? st('{n} stays in {city} are on the map, and your arrival airport is linked to the city.', { n: pinned, city: city.name })
-              : st('No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.', { city: city.name })}
-        </p>
-      </div>
-    )
   }
 
   /** A field's message, under the control it belongs to, only while the field is still wrong. */
@@ -1473,8 +1462,6 @@ export function TripWizard({
 
               {step === 3 && (
                 <>
-                  {/* A phone has no room on the map, so the same caption sits at the top of the step. */}
-                  <div className="mb-2 sm:hidden">{tripMapNote()}</div>
                   <StepTitle>{st('When, how many, how much?')}</StepTitle>
                   <div className="mt-4 grid grid-cols-2 gap-4 max-sm:mt-2.5 max-sm:gap-2 sm:grid-cols-2">
                     {/* Pane one on a phone: when he lands and how many are coming. A desktop
@@ -1966,6 +1953,11 @@ export function TripWizard({
                   <p className="mt-3 rounded-[14px] bg-[#fdf6f1] px-3 py-2 text-[12px] leading-snug text-[#6b7280]">
                     {st('Service fee 15%, charged only if you approve the plan.')}
                   </p>
+                  {/* The dates step's summary card used to carry this promise; it is the one
+                      thing it said that nothing else on the way to payment said out loud. */}
+                  <p className="mt-2 px-1 text-[12px] leading-snug text-[#6b7280]">
+                    {st('We confirm your riad or hotel with our local partner before you pay.')}
+                  </p>
                 </>
               )}
 
@@ -2111,11 +2103,6 @@ export function TripWizard({
               onDetails={() => setDetailsOpen(true)}
               className="absolute inset-x-3 bottom-8 z-10 max-sm:hidden sm:inset-x-auto sm:start-3 sm:w-[340px]"
             /> : null}
-            {step === 3 && (
-              <div className="pointer-events-none absolute inset-x-3 top-3 z-10 max-sm:hidden sm:inset-x-auto sm:start-3 sm:w-[340px]">
-                {tripMapNote()}
-              </div>
-            )}
           </div>
         </div>
       </div>
