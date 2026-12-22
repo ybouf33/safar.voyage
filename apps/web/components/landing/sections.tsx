@@ -560,7 +560,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
           {/* Right 2×2 Coming Soon Cards */}
           {/* Phones get one horizontal strip instead of a stacked 2x2 wall: the same four
               cards, reachable with a swipe, a thousand pixels shorter. */}
-          <div className="grid grid-cols-1 gap-4 max-sm:-mx-1 max-sm:flex max-sm:flex-nowrap max-sm:gap-3 max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-1 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-2 sm:gap-5 max-sm:[&::-webkit-scrollbar]:hidden lg:col-span-6">
+          <div className="grid grid-cols-1 gap-4 max-sm:-mx-1 max-sm:flex max-sm:flex-nowrap max-sm:gap-3 max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-1 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-28px),transparent)] max-sm:rtl:[mask-image:linear-gradient(to_left,black_calc(100%-28px),transparent)] sm:grid-cols-2 sm:gap-5 max-sm:[&::-webkit-scrollbar]:hidden lg:col-span-6">
             {comingSoonCards.map((city, index) => {
               return (
                 <article
