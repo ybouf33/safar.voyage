@@ -24,8 +24,9 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
       const hero = document.getElementById('top')
       const heroBottom = hero ? hero.getBoundingClientRect().bottom : 0
       setScrolled(variant === 'light' || window.scrollY > 12)
-      // Scroll-linked morph (0 = flat bar in the hero, 1 = floating glass pill).
-      const p = variant === 'light' ? 1 : Math.min(1, Math.max(0, window.scrollY / 140))
+      // The bar is fully opaque glass 40px into the scroll, not 140: until it was, page
+      // headings ran under a half-transparent bar and collided with the logo.
+      const p = variant === 'light' ? 1 : Math.min(1, Math.max(0, window.scrollY / 40))
       headerRef.current?.style.setProperty('--p', p.toFixed(3))
       setOverHero(variant === 'hero' && heroBottom > pillBottom + 8)
     }

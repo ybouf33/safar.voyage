@@ -1263,6 +1263,10 @@ export function TripWizard({
                   {/* Phone: one row that slides off the edge instead of wrapping, with a
                       fade so the row reads as scrollable. Desktop keeps wrapping. */}
                   <div className="relative mt-3 max-sm:pointer-events-auto max-sm:mt-2 max-sm:px-3">
+                    {/* A fade at each end, so the row reads as continuing instead of as a
+                        chip cut in half at the edge of the screen. */}
+                    <span className="pointer-events-none absolute inset-y-0 start-3 z-10 w-5 bg-gradient-to-r from-white to-transparent sm:hidden" aria-hidden="true" />
+                    <span className="pointer-events-none absolute inset-y-0 end-3 z-10 w-6 bg-gradient-to-l from-white to-transparent sm:hidden" aria-hidden="true" />
                     <div className="flex flex-wrap gap-2 max-sm:-mx-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                     {buildCategoryPills(categories).map(({ key, label, Icon, iconClass }) => (
                       <button
@@ -1285,7 +1289,8 @@ export function TripWizard({
                     
                   </div>
 
-                  <div ref={cityRowRef} className="mt-4 max-sm:pointer-events-auto grid grid-cols-2 gap-3 max-sm:mt-2 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-3.5 max-sm:py-2 max-sm:scroll-px-3.5 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
+                  <div className="relative">
+                    <div ref={cityRowRef} className="mt-4 max-sm:pointer-events-auto grid grid-cols-2 gap-3 max-sm:mt-2 max-sm:flex max-sm:flex-nowrap max-sm:gap-2 max-sm:overflow-x-auto max-sm:px-3.5 max-sm:py-2 max-sm:scroll-px-3.5 max-sm:snap-x max-sm:snap-mandatory max-sm:[scrollbar-width:none] sm:grid-cols-3 max-sm:[&::-webkit-scrollbar]:hidden">
                     {visible.map((dest) => {
                       const on = cityChosen && dest.key === cityKey
                       const soon = Boolean(dest.comingSoon)
@@ -1355,6 +1360,10 @@ export function TripWizard({
                         </button>
                       </div>
                     )}
+                  </div>
+                  {/* The row scrolls on a phone: fade its trailing edge so the card cut at the
+                      edge reads as "there is more", not as a layout mistake. */}
+                  <span className="pointer-events-none absolute inset-y-0 end-0 z-10 w-6 bg-gradient-to-l from-white to-transparent sm:hidden" aria-hidden="true" />
                   </div>
                   {fieldMessage('city')}
                 </>

@@ -1092,6 +1092,9 @@
     inset 1px 0 0.5px rgba(255, 255, 255, 0.12),
     inset -1px 0 0.5px rgba(255, 255, 255, 0.12),
     inset 0 0 18px rgba(255, 255, 255, var(--lg-inner)),
+    /* A hairline under the bar: the boundary between the bar and the page, so a heading
+       scrolling under it reads as passing beneath a surface rather than through it. */
+    inset 0 -1px 0 0 rgba(28, 22, 16, 0.10),
     0 18px 44px -20px rgba(0, 0, 0, var(--lg-drop));
   transition: background 0.45s ease, box-shadow 0.45s ease;
 }
