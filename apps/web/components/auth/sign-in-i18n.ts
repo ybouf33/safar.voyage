@@ -9,6 +9,11 @@ const TEXT: Record<string, [string, string, string]> = {
   'Please enter your full name.': ['Veuillez saisir votre nom complet.', 'يُرجى إدخال اسمك الكامل.', 'Introduzca su nombre completo.'],
   'Enter your WhatsApp number with its country code.': ['Saisissez votre numéro WhatsApp avec l’indicatif du pays.', 'أدخل رقم واتساب مع رمز البلد.', 'Introduzca su número de WhatsApp con el prefijo del país.'],
   'We will send a verification code to this number on WhatsApp.': ['Nous enverrons un code de vérification à ce numéro sur WhatsApp.', 'سنرسل رمز تحقق إلى هذا الرقم عبر واتساب.', 'Enviaremos un código de verificación a este número por WhatsApp.'],
+  'Your trips appear here after your first plan. We send the trip link on WhatsApp, so you can open it without an account.': [
+    'Vos voyages apparaissent ici après votre premier plan. Nous envoyons le lien du voyage sur WhatsApp : il s’ouvre sans compte.',
+    'تظهر رحلاتك هنا بعد أول خطة لك. نرسل رابط الرحلة على واتساب، ويمكنك فتحه دون حساب.',
+    'Tus viajes aparecen aquí después de tu primer plan. Enviamos el enlace del viaje por WhatsApp, así que puedes abrirlo sin cuenta.',
+  ],
   'Search a country or code': ['Rechercher un pays ou un indicatif', 'ابحث عن بلد أو رمز', 'Buscar un país o prefijo'],
   'No country found': ['Aucun pays trouvé', 'لم يتم العثور على أي بلد', 'No se encontró ningún país'],
   'Sending the code…': ['Envoi du code…', 'جارٍ إرسال الرمز…', 'Enviando el código…'],
