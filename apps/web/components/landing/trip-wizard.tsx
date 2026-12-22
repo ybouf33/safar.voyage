@@ -154,6 +154,10 @@ export function TripWizard({
   useVisualViewport()
 
   const [step, setStep] = useState<Step>(1)
+  // Answers live in sessionStorage: a reload, a Back or a phone that drops the tab must not
+  // dump the traveller at step 1 with nothing filled in.
+  const WIZARD_KEY = 'safar.wizard.v1'
+  const restoredRef = useRef(false)
   // How much of the screen the sheet covers on a phone, so the map can keep the picked
   // city in the strip above it instead of centring it behind the sheet.
   const [sheetInset, setSheetInset] = useState(0)
@@ -521,6 +525,63 @@ export function TripWizard({
     setStep(target)
     if (window.innerWidth < 1024) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
+
+  // Restore once on mount, then keep the snapshot current on every change.
+  useEffect(() => {
+    if (restoredRef.current) return
+    restoredRef.current = true
+    try {
+      const raw = window.sessionStorage.getItem(WIZARD_KEY)
+      if (!raw) return
+      const saved = JSON.parse(raw) as Record<string, unknown>
+      const num = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
+      if (typeof saved.step === 'number') setStep(Math.min(LAST_STEP, Math.max(1, saved.step)) as Step)
+      if (typeof saved.cityKey === 'string') setCityKey(saved.cityKey)
+      if (typeof saved.cityChosen === 'boolean') setCityChosen(saved.cityChosen)
+      if (typeof saved.arrivalCity === 'string' || saved.arrivalCity === null) setArrivalCity(saved.arrivalCity as string | null)
+      if (typeof saved.airportCode === 'string' || saved.airportCode === null) setAirportCode(saved.airportCode as string | null)
+      if (typeof saved.startDate === 'string') setStartDate(saved.startDate)
+      if (typeof saved.nights === 'number') setNights(num(saved.nights, nights))
+      if (typeof saved.people === 'number') setPeople(num(saved.people, people))
+      if (typeof saved.budget === 'string') setBudget(saved.budget)
+      if (typeof saved.budgetMode === 'string') setBudgetMode(saved.budgetMode as typeof budgetMode)
+      if (typeof saved.level === 'string') setLevel(saved.level as typeof level)
+      if (typeof saved.pace === 'string') setPace(saved.pace as typeof pace)
+      if (Array.isArray(saved.interests)) setInterests(saved.interests as typeof interests)
+      if (typeof saved.stayMode === 'string') setStayMode(saved.stayMode as typeof stayMode)
+      if (saved.stayKind === null || typeof saved.stayKind === 'string') setStayKind(saved.stayKind as typeof stayKind)
+      if (typeof saved.stayName === 'string') setStayName(saved.stayName)
+      if (typeof saved.name === 'string') setName(saved.name)
+      if (typeof saved.email === 'string') setEmail(saved.email)
+      if (typeof saved.whatsapp === 'string') setWhatsapp(saved.whatsapp)
+    } catch {
+      // A corrupt snapshot is not worth a broken wizard: start clean.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useEffect(() => {
+    if (!restoredRef.current) return
+    const snapshot = { step, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp }
+    try {
+      window.sessionStorage.setItem(WIZARD_KEY, JSON.stringify(snapshot))
+    } catch {
+      // Storage can be full or blocked; the wizard keeps working without it.
+    }
+  }, [step, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp])
+
+  // Back moves one step back inside the wizard instead of leaving the page.
+  useEffect(() => {
+    if (!restoredRef.current) return
+    window.history.pushState({ safarStep: step }, '')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step])
+
+  useEffect(() => {
+    const onPop = () => setStep((current) => (current > 1 ? ((current - 1) as Step) : current))
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [])
 
   function chooseCity(key: string) {
     if (destinations.find((dest) => dest.key === key)?.comingSoon) return
