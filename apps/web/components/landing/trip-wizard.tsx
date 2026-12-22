@@ -245,6 +245,11 @@ export function TripWizard({
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
+  // The phone sheet drags by its handle and snaps between resting and lifted, so the map
+  // above it can be seen without leaving the step. Never a free-floating position.
+  const [sheetLift, setSheetLift] = useState(0)
+  const sheetDragRef = useRef<{ startY: number; startLift: number } | null>(null)
+  const SHEET_LIFT = 200
 
   useEffect(() => setMinDate(new Date().toISOString().slice(0, 10)), [])
   useEffect(() => {
@@ -999,9 +1004,12 @@ export function TripWizard({
               style={
                 sheetMotion && !sheetIn
                   ? { transform: 'translateY(100%)', transition: 'none' }
-                  : sheetMotion
-                    ? { transform: 'translateY(0)', transition: 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)' }
-                    : undefined
+                  : sheetLift > 0
+                    ? // Dragged up by the handle: follows the pointer, then snaps.
+                      { transform: `translateY(-${sheetLift}px)`, transition: 'transform 140ms ease-out' }
+                    : sheetMotion
+                      ? { transform: 'translateY(0)', transition: 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)' }
+                      : undefined
               }
               onSubmit={submit}
               onFocus={keepFocusInView}
@@ -1010,6 +1018,8 @@ export function TripWizard({
                 'flex min-w-0 flex-col max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:z-20 max-sm:overflow-hidden max-sm:rounded-t-[28px] max-sm:tw-sheet-glass max-sm:px-2.5 max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:pt-1.5 max-sm:shadow-[0_-30px_60px_-30px_rgba(30,33,57,0.45)]',
                 // The sheet rises into place on a step change; reduced motion gets it flat.
                 'max-sm:will-change-transform',
+                // Dragging must never select the sheet's text.
+                sheetDragRef.current ? 'max-sm:select-none' : '',
                 // The review step floats its card on the scene: no white sheet behind it.
                 step === 7 && 'max-sm:tw-sheet-clear',
                 // The cities row is full-bleed, so the sheet and the step give up their
@@ -1032,9 +1042,39 @@ export function TripWizard({
             >
             {/* Phone sheet: the grab handle, then the step itself. */}
             <div
-              aria-hidden="true"
-              className={cn('mx-auto mb-1.5 mt-0.5 h-1 w-10 shrink-0 rounded-full bg-[#e7dcd3] sm:hidden', step === 7 && 'max-sm:hidden')}
-            />
+              role="button"
+              tabIndex={0}
+              aria-label={st('Drag to resize')}
+              onPointerDown={(event) => {
+                sheetDragRef.current = { startY: event.clientY, startLift: sheetLift }
+                event.currentTarget.setPointerCapture(event.pointerId)
+              }}
+              onPointerMove={(event) => {
+                const drag = sheetDragRef.current
+                if (!drag) return
+                const next = Math.max(0, Math.min(SHEET_LIFT, drag.startLift + (drag.startY - event.clientY)))
+                setSheetLift(next)
+              }}
+              onPointerUp={() => {
+                if (!sheetDragRef.current) return
+                sheetDragRef.current = null
+                setSheetLift((current) => (current > SHEET_LIFT / 2 ? SHEET_LIFT : 0))
+              }}
+              onPointerCancel={() => {
+                sheetDragRef.current = null
+                setSheetLift(0)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowUp') setSheetLift(SHEET_LIFT)
+                if (event.key === 'ArrowDown') setSheetLift(0)
+              }}
+              className={cn(
+                'mx-auto mb-1.5 mt-0.5 flex h-4 w-16 shrink-0 touch-none select-none items-center justify-center rounded-full sm:hidden',
+                step === 7 && 'max-sm:hidden',
+              )}
+            >
+              <span className="h-1 w-10 rounded-full bg-[#e7dcd3]" aria-hidden="true" />
+            </div>
             <div
               key={step}
               data-dir={stepDirRef.current === 1 ? 'fwd' : 'back'}
