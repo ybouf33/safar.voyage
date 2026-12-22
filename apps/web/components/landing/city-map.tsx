@@ -44,6 +44,9 @@ function drawRoute(map: MlMap, from: Airport | null, to: { lat: number; lon: num
  * 3D tilt. Clicking a pin selects that city.
  */
 
+/** Height of the pill's tail in pixels: the marker is pushed down by it so the tip is the anchor. */
+const PILL_OFFSET: [number, number] = [0, 6]
+
 const PILL_GLYPHS = {
   bed: '<path d="M3 18V7"/><path d="M3 12h11a4 4 0 0 1 4 4v2"/><path d="M3 18h18"/>',
   pin: '<path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
@@ -120,7 +123,11 @@ function placePills(
       group.items.forEach((item) => {
         item.el.style.visibility = 'hidden'
       })
-      created.push(new maplibregl.Marker({ element: make(group.items.length, group.lat, group.lon), anchor: 'bottom' }).setLngLat([group.lon, group.lat]).addTo(map))
+      created.push(
+        new maplibregl.Marker({ element: make(group.items.length, group.lat, group.lon), anchor: 'bottom', offset: PILL_OFFSET })
+          .setLngLat([group.lon, group.lat])
+          .addTo(map),
+      )
     }
   }
   run()
@@ -320,7 +327,7 @@ export function CityMap({
         if (dest.comingSoon) return
         onSelectRef.current(dest.key)
       })
-      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([dest.lon, dest.lat]).addTo(map)
+      const marker = new maplibregl.Marker({ element: el, anchor: 'bottom', offset: PILL_OFFSET }).setLngLat([dest.lon, dest.lat]).addTo(map)
       markers.set(dest.key, marker)
       items.push({ el, lat: dest.lat, lon: dest.lon })
     })
@@ -365,7 +372,7 @@ export function CityMap({
       })
       if (chosen) el.style.zIndex = '6'
       items.push({ el, lat: item.lat, lon: item.lon })
-      return new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([item.lon, item.lat]).addTo(map)
+      return new maplibregl.Marker({ element: el, anchor: 'bottom', offset: PILL_OFFSET }).setLngLat([item.lon, item.lat]).addTo(map)
     })
     const cleanupGroups = placePills(map, items, (count, lat, lon) =>
       groupPill(count, 'plane', st('airports'), () => map.easeTo({ center: [lon, lat], zoom: Math.min(map.getZoom() + 2, 12), duration: 700 })),
@@ -425,7 +432,7 @@ export function CityMap({
         onPointClick?.(point)
       })
       elements.push({ el, lat: point.lat, lon: point.lon })
-      return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([point.lon, point.lat]).addTo(map)
+      return new maplibregl.Marker({ element: el, anchor: 'bottom', offset: PILL_OFFSET }).setLngLat([point.lon, point.lat]).addTo(map)
     })
 
     // Prices in a medina sit on top of each other: the shared pill layout groups them.
