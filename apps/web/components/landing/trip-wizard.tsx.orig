@@ -2076,20 +2076,19 @@ export function TripWizard({
             >
               {embedded && (
                 <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5 max-sm:order-2 sm:order-2">
-                  <ol className="flex items-center gap-1.5" aria-label={`${railPos(step) + 1}/${shownSteps.length} · ${st(STEPS[step - 1].title)}`}>
-                    {shownSteps.map(({ title, number }) => {
+                  {/* The dots are the state, not a control. Six pixels cannot be a target in a
+                      compact header, and the words beside them already say the step, so they are
+                      decoration and the planner's own Back and Continue are the way through. */}
+                  <ol className="flex items-center gap-1.5" aria-hidden="true">
+                    {shownSteps.map(({ number }) => {
                       const active = number === step
                       const done = number < step
                       return (
-                        <li key={title}>
-                          <button
-                            type="button"
-                            onClick={() => goTo(number)}
-                            aria-label={st(title)}
-                            aria-current={active ? 'step' : undefined}
+                        <li key={number}>
+                          <span
                             className={cn(
                               'block h-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)]',
-                              active ? 'w-6 bg-gradient-to-r from-[#fb923c] to-[#ea580c]' : done ? 'w-1.5 bg-[#f97316]/70 hover:bg-[#f97316]' : 'w-1.5 bg-[#d9cfc6] hover:bg-[#c4b6aa]',
+                              active ? 'w-6 bg-gradient-to-r from-[#fb923c] to-[#ea580c]' : done ? 'w-1.5 bg-[#f97316]/70' : 'w-1.5 bg-[#d9cfc6]',
                             )}
                           />
                         </li>

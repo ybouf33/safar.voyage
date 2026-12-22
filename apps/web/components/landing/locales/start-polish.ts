@@ -9,6 +9,9 @@
 type Table = Record<string, string>
 
 export const START_EN_POLISH: Table = {
+  'Clear search': 'Clear search',
+  '{n} places on the map. Tap one to choose it.': '{n} places on the map. Tap one to choose it.',
+  'No place matches “{query}”. Try a name, a street or a neighbourhood.': 'No place matches “{query}”. Try a name, a street or a neighbourhood.',
   'Selected': 'Selected',
   'We confirm your riad or hotel with our local partner before you pay.': 'We confirm your riad or hotel with our local partner before you pay.',
   'Show the form': 'Show the form',
@@ -58,6 +61,9 @@ export const START_EN_POLISH: Table = {
 }
 
 export const START_FR_POLISH: Table = {
+  "Clear search": "Effacer la recherche",
+  "{n} places on the map. Tap one to choose it.": "{n} lieux sur la carte. Touchez-en un pour le choisir.",
+  "No place matches “{query}”. Try a name, a street or a neighbourhood.": "Aucun lieu ne correspond à « {query} ». Essayez un nom, une rue ou un quartier.",
   "Selected": "Sélectionné",
   "We confirm your riad or hotel with our local partner before you pay.": "Nous confirmons votre riad ou hôtel avec notre partenaire local avant tout paiement.",
   "Show the form": "Afficher le formulaire",
@@ -197,6 +203,9 @@ export const START_FR_POLISH: Table = {
 }
 
 export const START_ES_POLISH: Table = {
+  "Clear search": "Borrar la búsqueda",
+  "{n} places on the map. Tap one to choose it.": "{n} lugares en el mapa. Toca uno para elegirlo.",
+  "No place matches “{query}”. Try a name, a street or a neighbourhood.": "Ningún lugar coincide con «{query}». Prueba con un nombre, una calle o un barrio.",
   "Selected": "Seleccionado",
   "We confirm your riad or hotel with our local partner before you pay.": "Confirmamos tu riad u hotel con nuestro socio local antes de que pagues nada.",
   "Show the form": "Mostrar el formulario",
@@ -343,6 +352,9 @@ export const START_ES_POLISH: Table = {
 }
 
 export const START_AR_POLISH: Table = {
+  "Clear search": "مسح البحث",
+  "{n} places on the map. Tap one to choose it.": "{n} أماكن على الخريطة. اضغط على أحدها لاختياره.",
+  "No place matches “{query}”. Try a name, a street or a neighbourhood.": "لا يوجد مكان يطابق «{query}». جرّب اسمًا أو شارعًا أو حيًا.",
   "Selected": "محدد",
   "We confirm your riad or hotel with our local partner before you pay.": "نؤكد رياضك أو فندقك مع شريكنا المحلي قبل أي دفع.",
   "Show the form": "إظهار النموذج",

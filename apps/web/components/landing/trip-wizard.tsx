@@ -94,6 +94,8 @@ const CityMap = dynamic(() => import('./city-map').then((m) => m.CityMap), {
 export type TripPrefill = { city?: string; start?: string; nights?: number; people?: number; budget?: number }
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7
+/** The part of a geocoded place this screen uses: what the pin needs and what the row says. */
+type StayPick = Pick<GeoPlaceDto, 'id' | 'name' | 'lat' | 'lon'>
 const LAST_STEP: Step = 7
 /** A field a step needs before it can move on. */
 type FieldId = 'airport' | 'city' | 'date' | 'budget' | 'stay' | 'interests' | 'name' | 'whatsapp' | 'email'
@@ -230,9 +232,22 @@ export function TripWizard({
   const [stayMode, setStayMode] = useState<StayMode>('recommend')
   const [stayKind, setStayKind] = useState<StayKind | null>(null)
   const [stayName, setStayName] = useState('')
+  // What he types is not what he chose: the query can be cleared with the X while the choice
+  // stays, which is what "the previous choice intact" means.
+  const [stayQuery, setStayQuery] = useState('')
+  // Search mode: the sheet is down, the field floats over the map and the results are on it.
+  const [searchOpen, setSearchOpen] = useState(false)
+  const [staySubmitted, setStaySubmitted] = useState(false)
+  const stayInputRef = useRef<HTMLInputElement>(null)
+  // Read by the Back handler, which is bound once.
+  const searchOpenRef = useRef(false)
+  searchOpenRef.current = searchOpen
   // Free-text geocoding from the API: the browser never calls the provider itself.
   const [geoPlaces, setGeoPlaces] = useState<GeoPlaceDto[]>([])
-  const [geoPick, setGeoPick] = useState<GeoPlaceDto | null>(null)
+  // What the wizard keeps from a geocoded place: the four fields it reads. The DTO carries an
+  // address and a price level too, and nothing here ever asks for either, so the state says
+  // what it uses rather than promising a whole DTO it never fills.
+  const [geoPick, setGeoPick] = useState<StayPick | null>(null)
   // Third-party rates for geocoded places, only where the server actually got one.
   const [geoRates, setGeoRates] = useState<Record<string, { provider: string; amount: number; currency: string }>>({})
   // A stay pin opens its own detail instead of hovering, which a phone cannot do.
@@ -291,6 +306,38 @@ export function TripWizard({
   function toggleSheet() {
     setCollapsed((current) => !current)
   }
+  /** Step 4's search: the sheet goes down, the map comes up, and every exit is the same one. */
+  function openStaySearch() {
+    if (!phone || searchOpen) return
+    setSearchOpen(true)
+    setStaySubmitted(false)
+    setCollapsed(true)
+    // Back is one of the ways out of search, so it gets its own history entry to pop.
+    if (typeof window !== 'undefined') window.history.pushState({ safarSearch: true }, '')
+    // A deliberate view change: one fit, with the collapsed sheet as the padding.
+    setFocusNonce((current) => current + 1)
+  }
+
+  function closeStaySearch(clearQuery: boolean) {
+    setSearchOpen(false)
+    setStaySubmitted(false)
+    if (clearQuery) setStayQuery('')
+    if (phone) {
+      setCollapsed(false)
+      setFocusNonce((current) => current + 1)
+    }
+    stayInputRef.current?.blur()
+  }
+
+  /** One tap on a result or a pin is the choice: no second confirm. */
+  function chooseStay(name: string, place: StayPick | null) {
+    setStayName(name)
+    setGeoPick(place)
+    setStayQuery(name)
+    setError(null)
+    closeStaySearch(false)
+  }
+
   /** Continue from the collapsed sheet has to open it first: the answer it needs is inside. */
   function expandSheet() {
     setCollapsed(false)
@@ -353,7 +400,12 @@ export function TripWizard({
   const [phone, setPhone] = useState(false)
   useEffect(() => {
     const query = window.matchMedia('(max-width: 639px)')
-    const sync = () => setPhone(query.matches)
+    const sync = () => {
+      setPhone(query.matches)
+      // A wider screen has no sheet to collapse: a rotation mid-search must not leave the
+      // desktop column capped to the height of the phone's action row.
+      if (!query.matches) setCollapsed(false)
+    }
     sync()
     query.addEventListener('change', sync)
     return () => query.removeEventListener('change', sync)
@@ -499,15 +551,15 @@ export function TripWizard({
   }, [stays, stayArea])
   // "I already booked": match what he typed against the stays the app already knows,
   // which carry real coordinates. No geocoder is involved.
-  const stayNeedle = stayName.trim().toLowerCase()
+  const stayNeedle = stayQuery.trim().toLowerCase()
   const stayMatches =
     stayNeedle.length > 1
       ? stays.filter((s) => s.lat !== null && s.lon !== null && cleanServiceTitle(s.title).toLowerCase().includes(stayNeedle)).slice(0, 3)
       : []
   // Only ask the geocoder once typing pauses, and never block on it.
   useEffect(() => {
-    const query = stayName.trim()
-    if (stayMode !== 'booked' || query.length < 3) {
+    const query = stayQuery.trim()
+    if (stayMode !== 'booked' || !searchOpen || query.length < 3) {
       setGeoPlaces([])
       return
     }
@@ -523,7 +575,7 @@ export function TripWizard({
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [stayName, stayMode, city.lat, city.lon, city.name])
+  }, [stayQuery, stayMode, searchOpen, city.lat, city.lon, city.name])
   const geoResultKey = geoPlaces.map((place) => place.id).join(',')
   useEffect(() => {
     const places = geoPlaces.slice(0, 3)
@@ -592,7 +644,13 @@ export function TripWizard({
   const stayPins = useMemo(() => stays.filter((s) => s.lat !== null && s.lon !== null).slice(0, 3), [stays])
   const mapPoints = useMemo(() => {
     if (step === 4 && stayMode === 'booked') {
-      if (geoPick) return [{ id: geoPick.id, title: geoPick.name, price: geoPick.name, kind: 'place', lat: geoPick.lat, lon: geoPick.lon }]
+      // On the map side of search the results appear when he searches, not while he types:
+      // otherwise every keystroke would move the camera onto a new set of pins.
+      const showResults = !searchOpen || staySubmitted
+      if (!showResults) {
+        return geoPick ? [{ id: geoPick.id, title: geoPick.name, price: geoPick.name, kind: 'place', lat: geoPick.lat, lon: geoPick.lon }] : []
+      }
+      if (geoPick && !staySubmitted) return [{ id: geoPick.id, title: geoPick.name, price: geoPick.name, kind: 'place', lat: geoPick.lat, lon: geoPick.lon }]
       // The catalogue match keeps its price pin; every geocoded result becomes a place
       // pin, so the search answers on the map instead of only in the list.
       const catalogue = stayMatches
@@ -614,7 +672,7 @@ export function TripWizard({
       .filter((s) => s.lat !== null && s.lon !== null)
       .map((s) => ({ id: s.id, title: cleanServiceTitle(s.title), price: money(s.priceCents), lat: s.lat!, lon: s.lon! }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, stayMode, stayKind, level, interests, services, people, locale, stayMatches, geoPick, areaStays, stayPins])
+  }, [step, stayMode, stayKind, level, interests, services, people, locale, stayMatches, geoPick, areaStays, stayPins, searchOpen, staySubmitted])
   const estimate = estimates?.[level] ?? 0
   // A city with no stays and no activities has nothing to price a level against. This note
   // is driven by the catalogue itself, not by the estimate call, so it still appears when
@@ -758,7 +816,14 @@ export function TripWizard({
   }, [step])
 
   useEffect(() => {
-    const onPop = () => setStep((current) => (current > 1 ? ((current - 1) as Step) : current))
+    const onPop = () => {
+      // Back leaves search mode before it leaves the step.
+      if (searchOpenRef.current) {
+        closeStaySearch(true)
+        return
+      }
+      setStep((current) => (current > 1 ? ((current - 1) as Step) : current))
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -1139,25 +1204,65 @@ export function TripWizard({
               </div>
             ) : (
               <>
-                <div className="relative">
-                  <MapPin className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#f97316]" aria-hidden="true" />
+                {/* The same pill as the cities step, in the same place: the field is the step's
+                    search, not a form field that happens to sit above the map. */}
+                <div className="tw-search-glass flex h-[52px] items-center gap-2 rounded-full ps-5 pe-1.5">
+                  <Search className="h-5 w-5 shrink-0 text-[#1e2139]/80" strokeWidth={2.4} aria-hidden="true" />
                   <input
+                    ref={stayInputRef}
                     id="tw-stay"
+                    type="search"
                     maxLength={200}
-                    value={stayName}
-                    onChange={(event) => { setStayName(event.target.value); setGeoPick(null); setError(null) }}
+                    value={stayQuery}
+                    onChange={(event) => {
+                      setStayQuery(event.target.value)
+                      setStaySubmitted(false)
+                      openStaySearch()
+                    }}
+                    onFocus={openStaySearch}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        // Enter searches here; it must not submit the step.
+                        event.preventDefault()
+                        setStaySubmitted(true)
+                        openStaySearch()
+                      }
+                      if (event.key === 'Escape') {
+                        event.preventDefault()
+                        closeStaySearch(true)
+                      }
+                    }}
                     placeholder={st('Riad, hotel or address')}
                     aria-label={st('Name or address of your riad or hotel')}
-                    className={cn(FIELD_INPUT, 'h-11 ps-10 text-[13.5px]')}
+                    className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium text-[#1e2139] outline-none placeholder:text-[#1e2139]/55 focus-visible:outline-none"
                   />
+                  {stayQuery.trim() !== '' && (
+                    <button
+                      type="button"
+                      onClick={() => closeStaySearch(true)}
+                      aria-label={st('Clear search')}
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#1e2139]/70 transition-colors hover:bg-[#1e2139]/10"
+                    >
+                      <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
+                {/* The answer lives on the map side, where the map is: the count, or why
+                    there is nothing to count. */}
+                {staySubmitted && (
+                  <p role="status" className="mt-1.5 rounded-[16px] bg-white/95 px-3.5 py-2 text-[12.5px] font-semibold leading-snug text-[#1e2139] shadow-[0_10px_24px_-18px_rgba(30,33,57,0.5)]">
+                    {stayMatches.length + geoResults.length > 0
+                      ? st('{n} places on the map. Tap one to choose it.', { n: stayMatches.length + geoResults.length })
+                      : st('No place matches “{query}”. Try a name, a street or a neighbourhood.', { query: stayQuery.trim() })}
+                  </p>
+                )}
                 {(stayMatches.length > 0 || geoResults.length > 0) && (
                   <ul className="mt-1.5 max-h-[9.5rem] space-y-1.5 overflow-y-auto pe-0.5">
                     {stayMatches.map((match) => (
                       <li key={match.id}>
                         <button
                           type="button"
-                          onClick={() => { setStayName(cleanServiceTitle(match.title)); setGeoPick(null); setError(null) }}
+                          onClick={() => chooseStay(cleanServiceTitle(match.title), null)}
                           className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
                         >
                           <span className="min-w-0">
@@ -1172,7 +1277,7 @@ export function TripWizard({
                       <li key={place.id}>
                         <button
                           type="button"
-                          onClick={() => { setStayName(place.name); setGeoPick(place); setError(null) }}
+                          onClick={() => chooseStay(place.name, place)}
                           className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
                         >
                           <span className="min-w-0">
@@ -1741,7 +1846,7 @@ export function TripWizard({
                     <div className="mt-4 max-sm:mt-2.5">
                       <div className="max-sm:hidden">
                         <Field id="tw-stay-desktop" label={st('Name or address of your riad or hotel')} Icon={MapPin}>
-                          <input id="tw-stay-desktop" maxLength={200} value={stayName} onChange={(e) => { setStayName(e.target.value); setGeoPick(null); setError(null) }} className={cn(FIELD_INPUT, 'ps-11')} />
+                          <input id="tw-stay-desktop" maxLength={200} value={stayName} onChange={(e) => { setStayName(e.target.value); setStayQuery(e.target.value); setGeoPick(null); setError(null) }} className={cn(FIELD_INPUT, 'ps-11')} />
                           {fieldMessage('stay')}
                         </Field>
                       </div>
@@ -2144,7 +2249,12 @@ export function TripWizard({
           </form>
 
           {/* Map */}
-          <div className={cn('tw-map-light relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:h-full lg:min-h-0', !mapOnPhone && 'max-sm:hidden')}>
+          <div
+            onClick={() => {
+              // Tapping the map outside the field leaves search mode, the same way the X does.
+              if (searchOpen) closeStaySearch(true)
+            }}
+            className={cn('tw-map-light relative min-h-[380px] overflow-hidden rounded-[24px] bg-[#e8f1f8] max-sm:absolute max-sm:inset-0 max-sm:min-h-0 max-sm:rounded-none lg:h-full lg:min-h-0', !mapOnPhone && 'max-sm:hidden')}>
             {/* The airport pin and its route belong to the arrival step; every other step keeps the map clean. */}
             <CityMap
               destinations={step === 2 && query.trim().length > 0 ? visible : destinations}
@@ -2174,10 +2284,17 @@ export function TripWizard({
                 setError(null)
               }}
               points={mapPoints}
-              bottomInset={restingInset}
+              bottomInset={searchOpen && phone ? collapsedHeight : restingInset}
               controlsInset={sheetInset + (step === 2 || (step === 4 && stayMode === 'booked') ? 76 : 0)}
               controlsHidden={step === 2 ? query.trim().length > 0 : step === 4 && stayMode === 'booked' ? stayName.trim().length > 0 : false}
-              onPointClick={(point) => setStayDetail(point)}
+              onPointClick={(point) => {
+                // In search mode a pin is an answer, so one tap chooses it.
+                if (searchOpen && step === 4 && stayMode === 'booked') {
+                  chooseStay(point.title, { id: point.id, name: point.title, lat: point.lat, lon: point.lon })
+                  return
+                }
+                setStayDetail(point)
+              }}
               onSearchArea={step === 4 ? (area) => setStayArea(area) : undefined}
               onReady={() => setMapReady(true)}
               overview={step === 2}
