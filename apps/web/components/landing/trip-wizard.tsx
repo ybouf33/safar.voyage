@@ -275,6 +275,12 @@ export function TripWizard({
   const [contentHeight, setContentHeight] = useState(0)
   const [dragHeight, setDragHeight] = useState<number | null>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  const handleRef = useRef<HTMLDivElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  // The height the sheet has when it is down: the handle, the action row, and the sheet's own
+  // vertical padding. Measured from the real layout, so a wrapped label or a safe-area inset
+  // changes it and nothing else has to know.
+  const [collapsedHeight, setCollapsedHeight] = useState(0)
   const sheetDragRef = useRef<{ startY: number; startHeight: number } | null>(null)
   // A drag ends with a click on some phones, and that click must not undo the drag. Recording
   // when it moved, rather than a flag, means the suppression expires and can never eat the
@@ -309,6 +315,30 @@ export function TripWizard({
     observer.observe(element)
     return () => observer.disconnect()
   }, [step, step3Pane, budgetMode])
+
+  useEffect(() => {
+    const form = formRef.current
+    const handle = handleRef.current
+    const row = rowRef.current
+    if (!form || !handle || !row) return
+    const measure = () => {
+      const style = window.getComputedStyle(form)
+      const pad = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0)
+      // A flex column does not collapse the handle's margins, so they are part of the space the
+      // sheet takes: without them the map would keep clear 8px less than the sheet needs.
+      const handleStyle = window.getComputedStyle(handle)
+      const margins = (parseFloat(handleStyle.marginTop) || 0) + (parseFloat(handleStyle.marginBottom) || 0)
+      const height =
+        handle.getBoundingClientRect().height + margins + row.getBoundingClientRect().height + pad
+      setCollapsedHeight(Math.ceil(height))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(handle)
+    observer.observe(row)
+    return () => observer.disconnect()
+  }, [step])
 
   // Every step opens with its sheet up, and reserves its own sheet height, not the last one's.
   useEffect(() => {
@@ -1178,7 +1208,9 @@ export function TripWizard({
               style={
                 // The entrance is the only time the sheet moves as a whole; after that it
                 // collapses by giving up its content, so its bottom edge never leaves the
-                // bottom of the screen.
+                // bottom of the screen. There is no cap to get wrong here: the content gives up
+                // all of its height, so the sheet is exactly the handle, the action row and its
+                // own padding, and nothing has to be added up to know that.
                 sheetMotion && !sheetIn ? { transform: 'translateY(100%)', transition: 'none' } : undefined
               }
               onSubmit={submit}
@@ -1216,6 +1248,7 @@ export function TripWizard({
             >
             {/* Phone sheet: the grab handle, then the step itself. */}
             <div
+              ref={handleRef}
               role="button"
               tabIndex={0}
               aria-label={sheetCollapsed ? st('Show the form') : st('Drag to resize')}
@@ -1297,6 +1330,11 @@ export function TripWizard({
                 // The content is what collapses: it gives up its height, the handle above it
                 // and the action row below it stay exactly where they were.
                 maxHeight: dragHeight !== null ? dragHeight : collapsed ? 0 : contentHeight || undefined,
+                // max-height cannot take the padding with it: a box keeps its padding even at
+                // zero height, which is the 30px that used to be left in the sheet. The padding
+                // goes with the height, so the content is gone rather than thin.
+                paddingTop: phone && collapsed ? 0 : undefined,
+                paddingBottom: phone && collapsed ? 0 : undefined,
                 // It fades out over the first part of the collapse, so the map is what is left.
                 opacity: dragHeight !== null ? Math.max(0, Math.min(1, dragHeight / 240)) : collapsed ? 0 : 1,
                 pointerEvents: sheetCollapsed ? 'none' : undefined,
@@ -1305,7 +1343,7 @@ export function TripWizard({
                 transition:
                   dragHeight !== null || !sheetMotion
                     ? 'none'
-                    : `max-height 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out${sheetCollapsed ? ', visibility 0s linear 420ms' : ', visibility 0s'}`,
+                    : `max-height 420ms cubic-bezier(0.22, 1, 0.36, 1), padding 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out${sheetCollapsed ? ', visibility 0s linear 420ms' : ', visibility 0s'}`,
               }}
               className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3 lg:min-h-0 lg:overflow-y-auto', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
               {step === 1 && (
@@ -2029,6 +2067,7 @@ export function TripWizard({
                 total between them; the wrapper dissolves so the two buttons are the ends of
                 the bar. On a desktop it keeps its order: total on the left, buttons right. */}
             <div
+              ref={rowRef}
               className={cn(
                 'flex items-center justify-between gap-3 rounded-[18px] bg-[#fdf6f1] p-3 max-sm:shrink-0 max-sm:gap-2 max-sm:p-2 sm:px-4',
                 step === 7 && 'max-sm:bg-transparent max-sm:px-0.5 max-sm:pb-1 max-sm:pt-3',
