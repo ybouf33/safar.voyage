@@ -31,6 +31,8 @@ export function TravellerLogin() {
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The WhatsApp send itself failed: the traveller needs a way forward on screen.
+  const [sendFailed, setSendFailed] = useState(false)
   const [busy, setBusy] = useState(false)
   const { cities } = useCities()
   const backdrop = cities.find((c) => c.image && /marrakech/i.test(c.city)) ?? cities.find((c) => c.image && !c.comingSoon)
@@ -38,6 +40,7 @@ export function TravellerLogin() {
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setError(null)
+    setSendFailed(false)
     setBusy(true)
     try {
       if (tab === 'login') {
@@ -64,7 +67,12 @@ export function TravellerLogin() {
           setBusy(false)
           return
         }
-        await requestPhoneCode({ phone, email, locale })
+        try {
+          await requestPhoneCode({ phone, email, locale })
+        } catch (caught) {
+          setSendFailed(true)
+          throw caught
+        }
         setCodeError(null)
         setStage('code')
         setBusy(false)
@@ -82,6 +90,7 @@ export function TravellerLogin() {
   const switchTab = (next: 'login' | 'signup') => {
     setTab(next)
     setError(null)
+    setSendFailed(false)
     setStage('details')
   }
 
@@ -140,7 +149,8 @@ export function TravellerLogin() {
               try {
                 await requestPhoneCode({ phone, email, locale })
               } catch (caught) {
-                setCodeError(caught instanceof Error && caught.message ? si(caught.message) : si('We could not send the WhatsApp code.'))
+                const base = caught instanceof Error && caught.message ? si(caught.message) : si('We could not send the WhatsApp code.')
+                setCodeError(`${base} ${si('You can still plan a trip and open it from the link we send on WhatsApp.')}`)
               }
             }}
             onBack={() => {
@@ -165,6 +175,11 @@ export function TravellerLogin() {
           {error && (
             <div role="alert" className="rounded-[18px] border border-red-200 bg-red-50 px-4 py-3 text-[12.5px] font-semibold text-red-700">
               {error}
+              {sendFailed && (
+                <p className="mt-1.5 font-medium">
+                  {si('You can still plan a trip and open it from the link we send on WhatsApp.')}
+                </p>
+              )}
             </div>
           )}
 

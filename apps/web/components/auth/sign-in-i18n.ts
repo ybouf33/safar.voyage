@@ -14,6 +14,11 @@ const TEXT: Record<string, [string, string, string]> = {
     'تُفتح الحسابات بتأكيد واتساب الذي نرسله إلى رقمك. تظهر رحلاتك هنا بعد أول خطة لك، ورابط الرحلة يعمل دون حساب: نرسله على واتساب، ويمكنك فتح خطتك من هناك.',
     'Las cuentas se abren con la confirmación de WhatsApp que enviamos a tu número. Tus viajes aparecen aquí después de tu primer plan, y el enlace del viaje funciona sin cuenta: lo enviamos por WhatsApp, así que puedes abrir tu plan desde allí.',
   ],
+  'You can still plan a trip and open it from the link we send on WhatsApp.': [
+    'Vous pouvez tout de même planifier un voyage et l’ouvrir depuis le lien que nous envoyons sur WhatsApp.',
+    'يمكنك مع ذلك تخطيط رحلة وفتحها من الرابط الذي نرسله على واتساب.',
+    'Aún puedes planificar un viaje y abrirlo desde el enlace que enviamos por WhatsApp.',
+  ],
   'Search a country or code': ['Rechercher un pays ou un indicatif', 'ابحث عن بلد أو رمز', 'Buscar un país o prefijo'],
   'No country found': ['Aucun pays trouvé', 'لم يتم العثور على أي بلد', 'No se encontró ningún país'],
   'Sending the code…': ['Envoi du code…', 'جارٍ إرسال الرمز…', 'Enviando el código…'],
