@@ -277,10 +277,6 @@ function LoginInner() {
                 <Link href="/login/traveller" className="al-link text-sneat-muted">
                   {tx('Traveller login')}
                 </Link>
-                <span className="h-4 w-px bg-sneat-line" />
-                <Link href="/login/partner" className="al-link text-sneat-muted">
-                  {tx('Partner login')}
-                </Link>
               </div>
             </div>
           </div>

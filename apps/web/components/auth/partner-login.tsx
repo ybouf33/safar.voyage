@@ -5,7 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { UserDto } from '@safar/shared'
-import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, MessageSquare, Shield } from 'lucide-react'
+import { ArrowRight, Building2, Eye, EyeOff, Lock, Mail, MessageSquare } from 'lucide-react'
 import { apiFetch, apiPath } from '@/lib/api'
 import { safeNextFor } from '@/components/dash/roles'
 import { StarMark, ZelligePattern } from '@/components/landing/bits'
@@ -179,13 +179,9 @@ export function PartnerLogin() {
             </button>
           </form>
 
-          <div className="mt-8 flex items-center justify-between border-t border-[#e5dad0] pt-5 text-xs text-[#6c5b50]">
+          <div className="mt-8 flex items-center justify-center border-t border-[#e5dad0] pt-5 text-xs text-[#6c5b50]">
             <Link href="/login/traveller" className="hover:text-safar-clay">
               ← Traveller login
-            </Link>
-            <Link href="/login/admin" className="inline-flex items-center gap-1 hover:text-safar-clay">
-              <Shield className="h-3.5 w-3.5" />
-              Admin console
             </Link>
           </div>
         </div>

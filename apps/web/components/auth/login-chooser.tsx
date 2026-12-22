@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { ArrowRight, Building2, Compass, ShieldCheck } from 'lucide-react'
+import { ArrowRight, Building2, Compass } from 'lucide-react'
 import { DashLanguageSwitch } from '@/components/dash/i18n'
 import { StarMark } from '@/components/landing/bits'
 import { useSi } from './sign-in-i18n'
@@ -27,16 +27,6 @@ const OPTIONS = [
     accent: 'bg-[#efe3d6] text-[#8c3d1d]',
     ring: 'hover:border-[#8c3d1d]/60',
     cta: 'Partner login',
-  },
-  {
-    href: '/login/admin',
-    label: 'Staff',
-    title: 'Admin console',
-    description: 'Authorized Safar staff only: catalogue, partner approvals and active plans.',
-    icon: ShieldCheck,
-    accent: 'bg-[#d9f2ee] text-[#007a68]',
-    ring: 'hover:border-[#00a38b]/60',
-    cta: 'Admin login',
   },
 ] as const
 
@@ -91,7 +81,7 @@ export function LoginChooser() {
           {si('Each role has its own dedicated sign-in page. Pick the one that matches your account.')}
         </p>
 
-        <div className="mt-10 grid w-full max-w-5xl gap-5 md:grid-cols-3">
+        <div className="mt-10 grid w-full max-w-3xl gap-5 md:grid-cols-2">
           {OPTIONS.map((option) => {
             const Icon = option.icon
             return (

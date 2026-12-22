@@ -296,8 +296,6 @@ export function TravellerLogin() {
 
       <div className="mt-3 flex items-center justify-center gap-3 text-[11.5px] font-semibold text-[#9ca3af]">
         <Link href="/login/partner" className="hover:text-safar-orangeInk">{si('Partner login')}</Link>
-        <span aria-hidden="true">·</span>
-        <Link href="/login/admin" className="hover:text-[#ea580c]">{si('Admin login')}</Link>
       </div>
     </>
   )
