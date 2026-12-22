@@ -19,7 +19,7 @@ export type MapPoint = { id: string; title: string; price: string; lat: number; 
 const NO_POINTS: MapPoint[] = []
 
 /** Dashed line from the arrival airport to the city, under the labels. */
-function drawRoute(map: MlMap, from: Airport | null, to: Destination | undefined) {
+function drawRoute(map: MlMap, from: Airport | null, to: { lat: number; lon: number } | undefined) {
   if (!map.isStyleLoaded()) return
   const data: GeoJSON.Feature = {
     type: 'Feature',
@@ -48,6 +48,7 @@ export function CityMap({
   activeKey,
   onSelect,
   airport = null,
+  focus = null,
   points = NO_POINTS,
   bottomInset = 0,
   controlsInset,
@@ -75,6 +76,8 @@ export function CityMap({
   activeKey: string
   onSelect: (key: string) => void
   airport?: Airport | null
+  /** Where the camera goes when the chosen city is not one of the catalogue's pins. */
+  focus?: { lat: number; lon: number } | null
   /** Places of the current step (stays or activities), shown with their price. */
   points?: MapPoint[]
   /** Phone: how many pixels of the map the step sheet covers at the bottom. */
@@ -98,6 +101,9 @@ export function CityMap({
   const [street, setStreet] = useState(false)
 
   const active = destinations.find((d) => d.key === activeKey) ?? destinations[0]
+  // The camera follows the focus point when there is one, so an arrival city the catalogue
+  // has no pin for still gets the map instead of another city's position.
+  const anchor = focus ?? active
 
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
@@ -106,7 +112,7 @@ export function CityMap({
   }, [ready, failed])
 
   const routeRef = useRef<() => void>(() => undefined)
-  routeRef.current = () => mapRef.current && drawRoute(mapRef.current, null, active)
+  routeRef.current = () => mapRef.current && drawRoute(mapRef.current, airport, anchor)
 
   // Create the map once, with the provider that answers.
   useEffect(() => {
@@ -123,7 +129,7 @@ export function CityMap({
       map = new maplibregl.Map({
       container: boxRef.current,
       style: found.style,
-      center: active ? [active.lon, active.lat] : [-7.1, 31.8],
+      center: anchor ? [anchor.lon, anchor.lat] : [-7.1, 31.8],
       zoom: 6.2,
       pitch: 40,
       bearing: -8,
@@ -290,7 +296,7 @@ export function CityMap({
   // Highlight + fly to the selected city.
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !active) return
+    if (!map || !anchor || !active) return
     const selectedKey = noSelection ? null : active.key
     markersRef.current.forEach((marker, key) => {
       const el = marker.getElement()
@@ -329,7 +335,7 @@ export function CityMap({
     }
     if (street) {
       map.flyTo({
-        center: [active.lon, active.lat],
+        center: [anchor.lon, anchor.lat],
         zoom: 15.6,
         pitch: 62,
         bearing: -20,
@@ -338,10 +344,14 @@ export function CityMap({
       })
       return
     }
-    const bounds = new maplibregl.LngLatBounds([active.lon, active.lat], [active.lon, active.lat])
-    if (airport) bounds.extend([airport.lon, airport.lat])
+    const bounds = new maplibregl.LngLatBounds([anchor.lon, anchor.lat], [anchor.lon, anchor.lat])
+    // A wrong or distant airport would zoom the camera out to the whole country, which is
+    // what made the map look like it never went to the chosen city. Only a nearby one counts.
+    if (airport && distanceKm(airport.lat, airport.lon, anchor.lat, anchor.lon) < 250) {
+      bounds.extend([airport.lon, airport.lat])
+    }
     // Far day trips stay off screen so the pins in town remain readable.
-    points.filter((p) => distanceKm(p.lat, p.lon, active.lat, active.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
+    points.filter((p) => distanceKm(p.lat, p.lon, anchor.lat, anchor.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
     map.fitBounds(bounds, {
       // On a phone the sheet covers the bottom of the map, so the city is fitted into the
       // strip above it instead of the middle of the screen behind the sheet.
@@ -351,7 +361,8 @@ export function CityMap({
       bearing: -12,
       duration: 1600,
     })
-  }, [active, airport, street, points, mapReady, bottomInset, overview, noSelection, hideCities])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchor, active, airport, street, points, mapReady, bottomInset, overview, noSelection, hideCities])
 
   /** Room to leave around the camera: the whole map, or only the strip above the sheet. */
   function cameraPadding() {

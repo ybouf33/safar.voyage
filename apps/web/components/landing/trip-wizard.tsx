@@ -279,7 +279,19 @@ export function TripWizard({
   // The map and the card under it show the city the traveller is working with. On the
   // arrival step that is where they land, so picking Agadir does not leave a Marrakech card
   // next to an Agadir airport. From the Cities step on, it is the destination.
-  const mapCity = step === 1 && arrival ? destinations.find((dest) => dest.name === arrival.name) ?? city : city
+  // An arrival city the catalogue has no row for (Casablanca, Zagora, Ouarzazate...) still
+  // has its airport, so the map goes to that city instead of silently keeping another one.
+  const arrivalSpot = arrival
+    ? destinations.find((dest) => dest.name === arrival.name) ?? {
+        ...city,
+        key: `airport-${arrival.name}`,
+        name: arrival.name,
+        lat: arrival.airports[0]?.lat ?? city.lat,
+        lon: arrival.airports[0]?.lon ?? city.lon,
+        image: '',
+      }
+    : undefined
+  const mapCity = step === 1 && arrivalSpot ? arrivalSpot : city
   const airport = arrival?.airports.find((a) => a.code === airportCode) ?? arrival?.airports[0]
 
   useEffect(() => {
@@ -1573,6 +1585,7 @@ export function TripWizard({
             <CityMap
               destinations={step === 2 && query.trim().length > 0 ? visible : destinations}
               activeKey={mapCity.key}
+              focus={step === 1 && arrivalSpot ? { lat: arrivalSpot.lat, lon: arrivalSpot.lon } : null}
               onSelect={(key) => {
                 selectOnMap(key)
                 // A phone has no card in the sheet, so the pin opens the city's details.
@@ -1597,11 +1610,11 @@ export function TripWizard({
               overview={step === 2}
               noSelection={step === 2 && !cityChosen}
             />
-            <MapCityCard
+            {mapCity.image ? <MapCityCard
               city={mapCity}
               onDetails={() => setDetailsOpen(true)}
               className="absolute inset-x-3 bottom-8 z-10 max-sm:hidden sm:inset-x-auto sm:start-3 sm:w-[340px]"
-            />
+            /> : null}
           </div>
         </div>
       </div>
