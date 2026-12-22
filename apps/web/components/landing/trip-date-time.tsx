@@ -251,8 +251,10 @@ export function TripCalendar({
                 <p className="font-serif text-[20px] font-bold leading-tight text-[#1e2139]">{st('Arrival day')}</p>
                 <p className="text-[12px] text-[#6b7280]">{st('When does your trip start?')}</p>
               </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label={st('Close')} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f6f1ec] text-[#1e2139]">
-                <X className="h-4 w-4" aria-hidden="true" />
+              <button type="button" onClick={() => setOpen(false)} aria-label={st('Close')} className="flex h-11 w-11 items-center justify-center rounded-full">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f6f1ec] text-[#1e2139]">
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </span>
               </button>
             </div>
             {quickPicks}

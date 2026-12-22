@@ -1614,15 +1614,21 @@ export function TripWizard({
                         type="button"
                         onClick={() => setCategory(key)}
                         aria-pressed={category === key}
-                        className={cn(
-                          'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all max-sm:h-9 max-sm:gap-1.5 max-sm:px-3 max-sm:text-[12px]',
-                          category === key
-                            ? 'bg-safar-orange text-white max-sm:shadow-[0_10px_22px_-12px_rgba(168,67,26,0.9)]'
-                            : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4] max-sm:border-white/80 max-sm:bg-white/92 max-sm:shadow-[0_10px_22px_-16px_rgba(30,33,57,0.6)] max-sm:backdrop-blur',
-                        )}
+                        className="inline-flex min-h-[2.75rem] shrink-0 items-center"
                       >
-                        {Icon && <Icon className={cn('h-3.5 w-3.5', category === key ? 'text-white' : iconClass)} aria-hidden="true" />}
-                        {st(label)}
+                        {/* The target is 44 tall; the pill inside keeps its own height, so the row
+                            looks exactly as it did and every tab is a real thumb target. */}
+                        <span
+                          className={cn(
+                            'inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all max-sm:h-9 max-sm:gap-1.5 max-sm:px-3 max-sm:text-[12px]',
+                            category === key
+                              ? 'bg-safar-orange text-white max-sm:shadow-[0_10px_22px_-12px_rgba(168,67,26,0.9)]'
+                              : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4] max-sm:border-white/80 max-sm:bg-white/92 max-sm:shadow-[0_10px_22px_-16px_rgba(30,33,57,0.6)] max-sm:backdrop-blur',
+                          )}
+                        >
+                          {Icon && <Icon className={cn('h-3.5 w-3.5', category === key ? 'text-white' : iconClass)} aria-hidden="true" />}
+                          {st(label)}
+                        </span>
                       </button>
                     ))}
                     </div>

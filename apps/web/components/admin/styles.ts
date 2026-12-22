@@ -18,7 +18,7 @@ export const TD = 'py-3 pe-4'
 export const CHIP = 'bg-sneat-tint text-sneat-faint'
 /** Compact toggle button in the admin top bar. */
 export const TOP_ICON =
-  'admin-ripple inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sneat-muted transition-colors hover:bg-sneat-hover hover:text-sneat-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sneat-teal/50'
+  'admin-ripple inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sneat-muted transition-colors hover:bg-sneat-hover hover:text-sneat-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sneat-teal/50'
 /** Close (X) button of popups: grows red on hover. */
 export const CLOSE_BTN =
   'admin-ripple inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-sneat-line text-sneat-muted transition-all duration-200 hover:rotate-90 hover:border-sneat-red hover:bg-sneat-red hover:text-white hover:shadow-[0_0.25rem_0.75rem_0_rgba(255,62,29,0.4)] active:scale-95 disabled:pointer-events-none disabled:opacity-50'

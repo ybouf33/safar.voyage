@@ -752,7 +752,7 @@ export function CityMap({
           type="button"
           onClick={fitAll}
           aria-label={st('Show all destinations')}
-          className="cm-btn h-10 w-10 rounded-full bg-white/95 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur"
+          className="cm-btn rounded-full bg-white/95 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur"
         >
           <LocateFixed className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -783,7 +783,7 @@ export function CityMap({
         type="button"
         onClick={fitAll}
         aria-label={st('Show all destinations')}
-        className="cm-btn absolute right-3 top-[9.75rem] z-10 h-10 w-10 rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur max-sm:hidden"
+        className="cm-btn absolute right-3 top-[9.75rem] z-10 rounded-2xl bg-white/90 shadow-[0_14px_28px_-16px_rgba(30,33,57,0.55)] ring-1 ring-black/5 backdrop-blur max-sm:hidden"
       >
         <LocateFixed className="h-4 w-4" aria-hidden="true" />
       </button>

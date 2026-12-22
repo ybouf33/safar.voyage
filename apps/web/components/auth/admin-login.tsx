@@ -233,7 +233,7 @@ function LoginInner() {
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
                       aria-label={tx(showPassword ? 'Hide password' : 'Show password')}
-                      className="al-eye absolute end-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-lg text-sneat-faint transition hover:bg-sneat-hover hover:text-sneat-ink"
+                      className="al-eye absolute end-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-sneat-faint transition hover:bg-sneat-hover hover:text-sneat-ink"
                     >
                       <span key={String(showPassword)} className="al-eye-swap">
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -247,7 +247,7 @@ function LoginInner() {
                         <span key={i} className={cn('al-meter h-1 flex-1 rounded-full', i < strength && 'is-on')} style={{ transitionDelay: `${i * 40}ms` }} />
                       ))}
                     </div>
-                    <Link href="/forgot" className="shrink-0 text-xs font-medium text-sneat-teal hover:underline">
+                    <Link href="/forgot" className="inline-flex min-h-[2.75rem] shrink-0 items-center text-xs font-medium text-sneat-teal hover:underline">
                       {tx('Forgot password?')}
                     </Link>
                   </div>
