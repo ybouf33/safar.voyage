@@ -95,7 +95,7 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
             href={variant === 'light' ? '/' : '#top'}
             dir="ltr"
             aria-label={t.nav.home}
-            className="lg-press group relative z-[1] inline-flex shrink-0 items-center justify-self-start"
+            className="lg-press group relative z-[1] inline-flex min-h-[2.75rem] shrink-0 items-center justify-self-start"
             onClick={() => setOpen(false)}
           >
             <Image
@@ -121,7 +121,7 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
                 onPointerEnter={(e) => moveLens(e.currentTarget)}
                 onFocus={(e) => moveLens(e.currentTarget)}
                 className={cn(
-                  'lg-link relative z-[1] whitespace-nowrap rounded py-1 text-[14.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2',
+                  'lg-link relative z-[1] inline-flex min-h-[2.75rem] items-center whitespace-nowrap rounded py-1 text-[14.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2',
                   lightPill
                     ? 'text-safar-ink/75 hover:text-safar-ink focus-visible:ring-safar-ink/50'
                     : 'text-white/95 hover:text-white focus-visible:ring-white/80',
@@ -139,8 +139,8 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
               className={cn(
                 'lg-press lg-cta group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#D86A2B] font-semibold text-white transition-[background-color,box-shadow,height,padding,font-size] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[#C25A1E]',
                 floating
-                  ? 'h-10 px-4 text-xs shadow-[0_14px_28px_-12px_rgba(0,0,0,0.55)] sm:h-11 sm:px-5 sm:text-sm'
-                  : 'h-10 px-4 text-[13px] shadow-md shadow-black/15 sm:h-11 sm:px-6 sm:text-[14px]',
+                  ? 'h-11 px-4 text-xs shadow-[0_14px_28px_-12px_rgba(0,0,0,0.55)] sm:h-11 sm:px-5 sm:text-sm'
+                  : 'h-11 px-4 text-[13px] shadow-md shadow-black/15 sm:h-11 sm:px-6 sm:text-[14px]',
               )}
             >
               {t.nav.cta}
@@ -158,7 +158,7 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
               onClick={() => setOpen((value) => !value)}
               className={cn(
                 'lg-press inline-flex shrink-0 items-center justify-center rounded-full border backdrop-blur-md transition-[background-color,border-color,color,width,height,box-shadow] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] lg:hidden',
-                floating ? 'h-9 w-9 sm:h-10 sm:w-10' : 'h-10 w-10',
+                'h-11 w-11',
                 lightPill
                   ? 'border-safar-line bg-white/70 text-safar-ink hover:bg-white'
                   : 'border-white/25 bg-white/15 text-white hover:bg-white/25',
@@ -189,7 +189,7 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
                   className="flex items-center justify-between border-b border-safar-line/70 py-3.5 font-serif text-lg font-semibold last:border-b-0"
                 >
                   <span>{link.label}</span>
-                  <span className="font-sans text-[11px] font-semibold tracking-widest text-safar-clay" dir="ltr">
+                  <span className="font-sans text-[12px] font-semibold tracking-widest text-safar-clay" dir="ltr">
                     {String(index + 1).padStart(2, '0')}
                   </span>
                 </a>

@@ -64,7 +64,7 @@ export function TripCalendar({
   const format = (iso: string, options: Intl.DateTimeFormatOptions) => utc(iso).toLocaleDateString(intl, { ...options, timeZone: 'UTC' })
   const canGoBack = month !== '' && month.slice(0, 7) > min.slice(0, 7)
   const arrow =
-    'flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#1e2139] shadow-[0_4px_12px_-6px_rgba(30,33,57,0.35)] ring-1 ring-[#f1e6dd] transition-all hover:text-[#ea580c] active:scale-90 disabled:pointer-events-none disabled:opacity-30'
+    'flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#1e2139] shadow-[0_4px_12px_-6px_rgba(30,33,57,0.35)] ring-1 ring-[#f1e6dd] transition-all hover:text-[#ea580c] active:scale-90 disabled:pointer-events-none disabled:opacity-30'
   // On a phone the day is only a draft until "Confirm": the traveller sees the whole stay first.
   const [draft, setDraft] = useState(value)
   useEffect(() => {
@@ -117,7 +117,7 @@ export function TripCalendar({
       <div className="mt-3 grid grid-cols-7 text-center">
         {/* 1 January 2024 is a Monday */}
         {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className={cn('pb-1.5 text-[10.5px] font-bold uppercase tracking-wider', i >= 5 ? 'text-[#ea580c]/70' : 'text-[#9ca3af]')} aria-hidden="true">
+          <span key={i} className={cn('pb-1.5 text-[12px] font-bold uppercase tracking-wider', i >= 5 ? 'text-[#ea580c]/70' : 'text-[#9ca3af]')} aria-hidden="true">
             {format(isoOf(2024, 0, 1 + i), { weekday: 'narrow' })}
           </span>
         ))}
@@ -164,7 +164,7 @@ export function TripCalendar({
         })}
       </div>
       {/* Legend: the stay is painted from the landing day to the day you leave. */}
-      <div className="mt-3 flex items-center justify-center gap-4 text-[11px] font-semibold text-[#6b7280]">
+      <div className="mt-3 flex items-center justify-center gap-4 text-[12px] font-semibold text-[#6b7280]">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f97316]" />{st('Arrival')}</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-full bg-[#fff1e6] ring-1 ring-[#fde0c8]" />{st('{n} nights', { n: nights })}</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#1e2139]" />{st('Departure')}</span>
@@ -205,7 +205,7 @@ export function TripCalendar({
             <p className="truncate text-[13px] font-bold text-[#1e2139]">
               {format(picked, { weekday: 'short', day: 'numeric', month: 'short' })} → {format(pickedEnd, { weekday: 'short', day: 'numeric', month: 'short' })}
             </p>
-            <p className="text-[11px] text-[#6b7280]">{st('{n} nights', { n: nights })}</p>
+            <p className="text-[12px] text-[#6b7280]">{st('{n} nights', { n: nights })}</p>
           </>
         ) : (
           <p className="text-[13px] font-semibold text-[#6b7280]">{st('Choose a date')}</p>
@@ -319,7 +319,7 @@ export function ArrivalTimeField({ value, onChange }: { value: string; onChange:
               onClick={() => onChange(clock)}
               aria-pressed={on}
               className={cn(
-                'flex flex-col items-center gap-0.5 rounded-[14px] py-2 text-[11px] font-bold transition-all',
+                'flex flex-col items-center gap-0.5 rounded-[14px] py-2 text-[12px] font-bold transition-all',
                 on ? 'bg-[#1e2139] text-white' : 'bg-[#fff7f1] text-[#6b7280] hover:text-[#1e2139]',
               )}
             >
@@ -329,9 +329,11 @@ export function ArrivalTimeField({ value, onChange }: { value: string; onChange:
           )
         })}
       </div>
-      <div className="mt-2.5 flex items-center gap-2.5">
-        <label htmlFor="tw-arrival-time" className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#6b7280]">
-          {st('Exact landing time')}
+      {/* The label has the whole row: "Heure d'atterrissage" is wider than the space beside
+          a time field, and a squeezed eyebrow wrapped to two lines and pushed the field down. */}
+      <div className="mt-2.5">
+        <label htmlFor="tw-arrival-time" className="block text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b7280]">
+          {st('Landing time')}
         </label>
         <input
           id="tw-arrival-time"
@@ -343,10 +345,10 @@ export function ArrivalTimeField({ value, onChange }: { value: string; onChange:
             const next = event.target.value
             if (/^([01]\d|2[0-3]):[0-5]\d$/.test(next)) onChange(next)
           }}
-          className="ms-auto h-11 rounded-[14px] border border-[#f0e4da] bg-white px-3 text-[16px] font-extrabold tabular-nums text-[#1e2139] outline-none transition focus:border-[#f97316] focus:ring-4 focus:ring-[#f97316]/10"
+          className="mt-1.5 h-11 rounded-[14px] border border-[#f0e4da] bg-white px-3 text-[16px] font-extrabold tabular-nums text-[#1e2139] outline-none transition focus:border-[#f97316] focus:ring-4 focus:ring-[#f97316]/10"
         />
       </div>
-      <p className="mt-2 text-[11.5px] leading-snug text-[#6b7280]">{effect}</p>
+      <p className="mt-2 text-[12px] leading-snug text-[#6b7280]">{effect}</p>
     </div>
   )
 }

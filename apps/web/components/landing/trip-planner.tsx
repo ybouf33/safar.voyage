@@ -135,7 +135,7 @@ export function TripPlanner({ cities }: { cities: CityRow[] }) {
                   <div className="absolute inset-x-3.5 bottom-3 flex items-end justify-between gap-2 text-white">
                     <div>
                       <p className="font-serif text-xl font-bold leading-tight">Marrakech</p>
-                      <p className="text-[11px] text-white/80">{t.hero.cityTaglines.marrakech}</p>
+                      <p className="text-[12px] text-white/80">{t.hero.cityTaglines.marrakech}</p>
                     </div>
                     <button
                       type="button"
@@ -175,7 +175,7 @@ export function TripPlanner({ cities }: { cities: CityRow[] }) {
                           className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent"
                           aria-hidden="true"
                         />
-                        <span className="absolute inset-x-1.5 bottom-1.5 truncate text-[10px] font-semibold text-white">
+                        <span className="absolute inset-x-1.5 bottom-1.5 truncate text-[12px] font-semibold text-white">
                           {item.name}
                         </span>
                       </div>
@@ -193,7 +193,7 @@ export function TripPlanner({ cities }: { cities: CityRow[] }) {
 
                 <div className="space-y-4">
                   <div>
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-[12px]">
                       <span className="text-white/70">{s.budgetLabel}</span>
                       <span className="font-semibold text-white">200 – {budgetVal}</span>
                     </div>
@@ -210,7 +210,7 @@ export function TripPlanner({ cities }: { cities: CityRow[] }) {
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between text-[12px]">
                       <span className="text-white/70">{s.travellersLabel}</span>
                       <span className="font-semibold text-white">1 – {travellersVal}</span>
                     </div>

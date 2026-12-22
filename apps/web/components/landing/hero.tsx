@@ -149,7 +149,7 @@ function clampPercent(value: number | undefined, fallback: number): number {
 }
 
 const ARROW_CLASS =
-  'relative z-10 hidden h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition-colors duration-200 hover:bg-[#D86A2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:flex md:h-7 md:w-7'
+  'relative z-10 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition-colors duration-200 hover:bg-[#D86A2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:flex'
 
 /**
  * Landing hero. Every slide (full-bleed slider photo, card photo with its focal
@@ -592,7 +592,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         style={{ '--copy-delay': '80ms' } as CSSProperties}
       >
         <MapPin className="h-3.5 w-3.5 shrink-0 text-white" strokeWidth={2.2} aria-hidden="true" />
-        <span className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.09em] text-white rtl:tracking-normal">
+        <span className="whitespace-nowrap text-[12px] font-semibold uppercase tracking-[0.09em] text-white rtl:tracking-normal">
           {t.hero.badge}
         </span>
       </div>
@@ -604,7 +604,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
           style={{ '--copy-delay': '90ms' } as CSSProperties}
         >
           <Clock className="h-3.5 w-3.5 shrink-0 text-white" strokeWidth={2.2} aria-hidden="true" />
-          <span className="whitespace-nowrap text-[11px] font-semibold uppercase tracking-[0.09em] text-white rtl:tracking-normal">
+          <span className="whitespace-nowrap text-[12px] font-semibold uppercase tracking-[0.09em] text-white rtl:tracking-normal">
             {t.hero.comingSoon}
           </span>
         </div>
@@ -978,7 +978,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
 
                     {/* City / coming soon badge */}
                     {card.comingSoon || card.cityName ? (
-                      <span className="pointer-events-none absolute start-2 top-2 z-[6] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full border border-white/20 bg-[#162332]/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-white backdrop-blur-md rtl:tracking-normal md:start-2.5 md:top-2.5 md:max-w-[calc(100%-20px)] md:px-2 md:text-[10px]">
+                      <span className="pointer-events-none absolute start-2 top-2 z-[6] inline-flex max-w-[calc(100%-16px)] items-center gap-1 rounded-full border border-white/20 bg-[#162332]/65 px-1.5 py-0.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-white backdrop-blur-md rtl:tracking-normal md:start-2.5 md:top-2.5 md:max-w-[calc(100%-20px)] md:px-2 md:text-[12px]">
                         {card.comingSoon ? (
                           <Clock className="h-2.5 w-2.5 shrink-0 md:h-3 md:w-3" aria-hidden="true" />
                         ) : (
@@ -1002,7 +1002,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
                           </span>
                         </div>
                         {card.tagline && (
-                          <p className="mt-0.5 truncate text-[10px] leading-snug text-white/85 min-[380px]:text-[11px] md:text-[12px]">
+                          <p className="mt-0.5 truncate text-[12px] leading-snug text-white/85 min-[380px]:text-[12px] md:text-[12px]">
                             {card.tagline}
                           </p>
                         )}
@@ -1071,7 +1071,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
                 aria-selected={isActive}
                 aria-label={`${padCount(idx + 1)} — ${card.name}`}
                 onClick={() => activate(idx)}
-                className="group flex h-6 items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="group flex h-11 min-w-[2.75rem] items-center justify-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <span
                   className={cn(

@@ -20,7 +20,7 @@ export function LanguageSwitch({
       role="group"
       aria-label={t.nav.language}
       className={cn(
-        'inline-flex items-center rounded-full border p-0.5 transition-colors duration-300',
+        'inline-flex items-center gap-0.5 rounded-full border p-0.5 transition-colors duration-300',
         tone === 'onLight'
           ? 'border-safar-line bg-white/70'
           : tone === 'onGlass'
@@ -39,7 +39,7 @@ export function LanguageSwitch({
             aria-pressed={active}
             aria-label={LOCALE_NAME[code]}
             className={cn(
-              'rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
+              'inline-flex min-h-[2.75rem] min-w-[2.75rem] items-center justify-center rounded-full px-2.5 py-1 text-[12px] font-semibold tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80',
               active
                 ? tone === 'onGlass'
                   ? 'bg-[#223C59] text-white shadow-sm'
@@ -108,7 +108,7 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
         aria-expanded={open}
         aria-label={t.nav.language}
         onClick={() => setOpen((v) => !v)}
-        className={cn('lg-chip lg-press inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold', tone === 'onGlass' ? 'lg-chip--dark text-white' : 'lg-chip--light text-safar-ink')}
+        className={cn('lg-chip lg-press inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold', tone === 'onGlass' ? 'lg-chip--dark text-white' : 'lg-chip--light text-safar-ink')}
       >
         <Globe className="h-4 w-4 opacity-80" aria-hidden="true" />
         <span>{LOCALE_SHORT[locale]}</span>
@@ -120,7 +120,7 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
           {LOCALES.map((code, index) => {
             const active = locale === code
             return (
-              <li key={code} style={{ animationDelay: `${index * 45}ms` }} className="lg-drop-item">
+              <li key={code} role="none" style={{ animationDelay: `${index * 45}ms` }} className="lg-drop-item">
                 <button
                   type="button"
                   role="option"
@@ -133,7 +133,7 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
                   }}
                   className={cn('lg-press relative z-[1] flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm transition-[scale,color]', active && 'font-semibold')}
                 >
-                  <span className={cn('flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-bold', active ? 'bg-safar-clay text-white' : 'bg-white/70 text-safar-ink/70')}>
+                  <span className={cn('flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold', active ? 'bg-safar-clay text-white' : 'bg-white/70 text-safar-ink/70')}>
                     {LOCALE_SHORT[code]}
                   </span>
                   <span className="flex-1">{LOCALE_NAME[code]}</span>

@@ -431,7 +431,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
-            <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
+            <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {copy.kicker}
             </span>
             <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#F09A5E]" aria-hidden="true" />
@@ -507,8 +507,8 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
               <span
                 className={
                   featuredLive
-                    ? 'inline-flex items-center gap-1.5 rounded-full bg-[#0f766e] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white shadow-md rtl:tracking-normal'
-                    : 'inline-flex items-center gap-1.5 rounded-full bg-[#f6e7d6]/95 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#8a5a3c] shadow-md rtl:tracking-normal'
+                    ? 'inline-flex items-center gap-1.5 rounded-full bg-[#0f766e] px-3 py-1.5 text-[12px] font-bold uppercase tracking-[0.08em] text-white shadow-md rtl:tracking-normal'
+                    : 'inline-flex items-center gap-1.5 rounded-full bg-[#f6e7d6]/95 px-3 py-1.5 text-[12px] font-bold uppercase tracking-[0.08em] text-[#8a5a3c] shadow-md rtl:tracking-normal'
                 }
               >
                 <Radio className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden="true" />
@@ -588,7 +588,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
 
                   {/* Top pill badge */}
                   <div className="relative z-10 p-3.5 sm:p-4">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#162332]/60 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-white backdrop-blur-md rtl:tracking-normal">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-[#162332]/60 px-2.5 py-1 text-[12px] font-semibold uppercase tracking-[0.07em] text-white backdrop-blur-md rtl:tracking-normal">
                       <Clock className="h-3 w-3 opacity-90" strokeWidth={2.2} aria-hidden="true" />
                       <span>{copy.comingSoon}</span>
                     </span>
@@ -599,7 +599,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                     <h3 className="line-clamp-2 font-display text-[19px] font-bold leading-[1.15] text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.35)] sm:text-[21px]">
                       {city.name}
                     </h3>
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11.5px] font-semibold text-white/95">
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] font-semibold text-white/95">
                       <span>{city.cta}</span>
                       <ArrowRight
                         className={`h-3.5 w-3.5 transition-transform duration-200 ${
@@ -631,7 +631,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
           className="mt-7 flex flex-col justify-between gap-4 rounded-[24px] border border-[#F2DEC9] bg-white/95 px-4 py-3 shadow-[0_14px_34px_rgba(195,120,70,0.1)] backdrop-blur-sm sm:px-5 lg:flex-row lg:items-center lg:rounded-full"
         >
           <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-2 py-0.5">
-            <span className="shrink-0 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.12em] text-[#E56720] rtl:tracking-normal">
+            <span className="shrink-0 whitespace-nowrap text-[12px] font-bold uppercase tracking-[0.12em] text-[#E56720] rtl:tracking-normal">
               {copy.comingSoonLabel}
             </span>
             <div className="flex flex-wrap items-center gap-2">
@@ -642,7 +642,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                     key={city.id}
                     type="button"
                     onClick={() => openPreview({ name: cityCopy.name, subtitle: cityCopy.subtitle, image: city.image })}
-                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3 py-1.5 text-[12.5px] font-semibold text-[#1E2C3B] transition-colors hover:bg-[#FFE9D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21]"
+                    className="inline-flex min-h-[2.75rem] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3.5 py-2 text-[12.5px] font-semibold text-[#1E2C3B] transition-colors hover:bg-[#FFE9D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21]"
                   >
                     <CityIcon icon={city.icon} />
                     <span>{cityCopy.name}</span>
@@ -654,7 +654,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
 
           <Link
             href="/destinations"
-            className="inline-flex shrink-0 items-center gap-2 self-end whitespace-nowrap rounded-full bg-[#E5641C] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-[#E5641C]/20 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 lg:self-auto"
+            className="inline-flex shrink-0 items-center gap-2 self-end whitespace-nowrap rounded-full bg-[#E5641C] min-h-[2.75rem] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-[#E5641C]/20 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 lg:self-auto"
           >
             <span>{copy.seeAll}</span>
             <ArrowRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} strokeWidth={2.2} aria-hidden="true" />
@@ -690,11 +690,11 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                 onClick={() => setPreviewCity(null)}
                 aria-label={copy.close}
                 autoFocus
-                className="absolute end-4 top-4 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                className="absolute end-4 top-4 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-black/45 text-white transition-colors hover:bg-black/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
-              <span className="absolute start-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#162332]/65 px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-white backdrop-blur-md rtl:tracking-normal">
+              <span className="absolute start-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-[#162332]/65 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-white backdrop-blur-md rtl:tracking-normal">
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 <span>{copy.comingSoon}</span>
               </span>
@@ -712,7 +712,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                   previewOpenerRef.current = null
                   setPreviewCity(null)
                 }}
-                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#D86A2B] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#C25A1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 sm:text-sm"
+                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#D86A2B] min-h-[2.75rem] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#C25A1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 sm:text-sm"
               >
                 <span>{copy.exploreMore}</span>
                 <ArrowRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} strokeWidth={2.2} aria-hidden="true" />
@@ -801,7 +801,7 @@ export function WhySafar() {
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
-            <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
+            <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {w.eyebrow}
             </span>
             <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#F09A5E]" aria-hidden="true" />
@@ -919,7 +919,7 @@ export function WhySafar() {
 
           <Link
             href="/start"
-            className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full bg-[#E5641C] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-[#E5641C]/20 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 sm:self-auto"
+            className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full bg-[#E5641C] min-h-[2.75rem] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-[#E5641C]/20 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 sm:self-auto"
           >
             <span>{t.nav.cta}</span>
             <ArrowRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} strokeWidth={2.2} aria-hidden="true" />
@@ -1005,7 +1005,7 @@ export function ForPartners() {
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
-            <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
+            <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {p.eyebrow}
             </span>
             <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#F09A5E]" aria-hidden="true" />
@@ -1144,7 +1144,7 @@ export function ForPartners() {
                     {p.existing}{' '}
                     <Link
                       href="/partner"
-                      className="font-semibold text-[#F8B58A] underline decoration-[#F8B58A]/40 underline-offset-4 transition-colors hover:text-white hover:decoration-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8B58A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#162332]"
+                      className="inline-flex min-h-[2.75rem] items-center align-middle font-semibold text-[#F8B58A] underline decoration-[#F8B58A]/40 underline-offset-4 transition-colors hover:text-white hover:decoration-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8B58A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#162332]"
                     >
                       {p.existingLink}
                     </Link>
@@ -1152,7 +1152,7 @@ export function ForPartners() {
                   <Link
                     href="/partner"
                     aria-label={p.existingLink}
-                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E5641C] text-white shadow-md shadow-[#E5641C]/25 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8B58A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#162332]"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#E5641C] text-white shadow-md shadow-[#E5641C]/25 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8B58A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#162332]"
                   >
                     <ArrowRight
                       className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`}

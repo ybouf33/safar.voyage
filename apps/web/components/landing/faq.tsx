@@ -153,7 +153,7 @@ export function Faq() {
                 </div>
                 <a
                   href={`mailto:${t.footer.contactValue}`}
-                  className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-[#F59C54] px-4 text-xs font-bold text-[#2B1710] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59C54]/70 sm:h-11"
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[#F59C54] px-4 text-xs font-bold text-[#2B1710] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59C54]/70"
                 >
                   {aux.contact}
                   <ArrowUpRight className={`h-3.5 w-3.5 ${isRtl ? '-scale-x-100' : ''}`} aria-hidden="true" />
@@ -213,7 +213,7 @@ export function Faq() {
 
               <div className="mt-5 flex items-center justify-between gap-4 rounded-2xl border border-[#F1E2D3] bg-[#FFF8F2] px-4 py-3.5">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#B78D70]">
+                  <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[#B78D70]">
                     {aux.asks}
                   </p>
                   <p className="mt-0.5 truncate font-display text-sm font-bold text-[#162332]">

@@ -16,8 +16,8 @@ function StatusPill({ live }: { live: boolean }) {
     <span
       className={
         live
-          ? 'inline-flex items-center gap-1.5 rounded-full bg-[#0f766e] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white'
-          : 'inline-flex items-center gap-1.5 rounded-full bg-[#f6e7d6] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#8a5a3c]'
+          ? 'inline-flex items-center gap-1.5 rounded-full bg-[#0f766e] px-3 py-1.5 text-[12px] font-bold uppercase tracking-[0.08em] text-white'
+          : 'inline-flex items-center gap-1.5 rounded-full bg-[#f6e7d6] px-3 py-1.5 text-[12px] font-bold uppercase tracking-[0.08em] text-[#8a5a3c]'
       }
     >
       <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
@@ -68,7 +68,7 @@ function DestinationBody({ city, others }: { city: Destination; others: Destinat
       <SiteNav variant="light" />
       <main className="mx-auto max-w-[1100px] px-4 pb-16 pt-24 sm:px-8 sm:pt-28">
         <nav aria-label={st('Breadcrumb')} className="mb-4 text-[12px] font-semibold text-[#6b7280]">
-          <Link href="/destinations" className="hover:text-[#c2410c]">
+          <Link href="/destinations" className="inline-flex min-h-[2.75rem] items-center hover:text-[#c2410c]">
             {st('Destinations')}
           </Link>
           <span aria-hidden="true"> / </span>
@@ -165,7 +165,7 @@ function IndexBody({ cities }: { cities: Destination[] }) {
     <div dir={dir} lang={locale} className="min-h-screen bg-[#FFF8F2] font-sans text-[#1e2139] antialiased">
       <SiteNav variant="light" />
       <main className="mx-auto max-w-[1100px] px-4 pb-16 pt-24 sm:px-8 sm:pt-28">
-        <p className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#c2410c]">{st('Destinations')}</p>
+        <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#c2410c]">{st('Destinations')}</p>
         <h1 className="mt-2 font-display text-[34px] font-bold leading-tight text-[#162332] sm:text-[44px]">{st('Where we run trips')}</h1>
         <p className="mt-3 max-w-[60ch] text-[14.5px] leading-relaxed text-[#4D5968]">
           {live.length > 0

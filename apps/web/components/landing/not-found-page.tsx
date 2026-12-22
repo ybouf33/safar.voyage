@@ -25,7 +25,7 @@ function NotFoundBody() {
       <title>{st('Page not found — Safar')}</title>
       <SiteNav variant="light" />
       <main className="mx-auto flex max-w-[720px] flex-col items-start px-5 pb-20 pt-28 sm:px-8 sm:pt-36">
-        <p className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-[#c2410c]">404</p>
+        <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#c2410c]">404</p>
         <h1 className="mt-2 font-display text-[34px] font-bold leading-tight text-[#162332] sm:text-[44px]">
           {st('This page is not here.')}
         </h1>

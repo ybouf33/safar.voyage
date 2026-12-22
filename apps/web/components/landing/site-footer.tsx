@@ -11,7 +11,7 @@ import { useLanguage } from './language'
 import { RoleLink } from './role-link'
 
 const FOCUS = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F59C54]'
-const LINK = `inline-flex min-h-11 items-center rounded-lg text-[15px] text-white/75 transition-colors duration-200 hover:text-[#F9B27A] ${FOCUS}`
+const LINK = `inline-flex min-h-[2.75rem] min-w-[2.75rem] items-center rounded-lg text-[15px] text-white/75 transition-colors duration-200 hover:text-[#F9B27A] ${FOCUS}`
 
 function Group({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
@@ -92,7 +92,7 @@ export function SiteFooter() {
           </Group>
         </div>
 
-        <div className="mt-10 grid gap-3 border-t border-white/15 pt-6 text-[13px] leading-relaxed text-white/65 lg:grid-cols-[1fr_auto] lg:gap-12">
+        <div className="mt-10 grid gap-3 border-t border-white/15 pt-6 text-[14px] leading-relaxed text-white/65 lg:grid-cols-[1fr_auto] lg:gap-12">
           {/* The demo disclaimer belongs on the sample plan that carries the example prices,
               not under the whole site: here it voided the pricing and the partner claims on
               every other page. See the plan section's sample badge and note. */}

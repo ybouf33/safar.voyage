@@ -91,7 +91,7 @@ export function Pricing() {
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-[#E56720]">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
             <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
-            <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
+            <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {p.eyebrow}
             </span>
             <span className="h-px w-10 bg-gradient-to-l from-transparent to-[#F09A5E]" aria-hidden="true" />
@@ -156,7 +156,7 @@ export function Pricing() {
             <div className="relative">
               <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1.5 backdrop-blur-md">
                 <Percent className="h-3.5 w-3.5 text-[#F8A46C]" strokeWidth={2.4} aria-hidden="true" />
-                <span className="text-[11px] font-bold uppercase tracking-[0.16em] text-white/85 rtl:tracking-normal">
+                <span className="text-[12px] font-bold uppercase tracking-[0.16em] text-white/85 rtl:tracking-normal">
                   {p.feeTitle}
                 </span>
               </span>
@@ -193,7 +193,7 @@ export function Pricing() {
                   {p.exampleTitle}
                 </h3>
               </div>
-              <span className="rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3 py-1 text-[11px] font-semibold text-[#B4531A]">
+              <span className="rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3 py-1 text-[12px] font-semibold text-[#B4531A]">
                 {p.exampleNote}
               </span>
             </div>
@@ -216,7 +216,7 @@ export function Pricing() {
                 <div className="flex items-center justify-between gap-3 font-semibold text-[#D95B1A]">
                   <span className="flex flex-wrap items-center gap-2 text-sm">
                     {b.fee}
-                    <span className="rounded-full bg-[#E5641C] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] text-white rtl:tracking-normal">
+                    <span className="rounded-full bg-[#E5641C] px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-[0.08em] text-white rtl:tracking-normal">
                       {b.feeTag}
                     </span>
                   </span>
@@ -311,7 +311,7 @@ export function Pricing() {
             </ol>
 
             <div className="relative mt-6 rounded-2xl border border-[#F6D7BE] bg-[#FFF4EA] p-5">
-              <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[#D95B1A] rtl:tracking-normal">
+              <p className="flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.14em] text-[#D95B1A] rtl:tracking-normal">
                 <Wallet className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
                 {p.paymentTitle}
               </p>
@@ -344,7 +344,7 @@ export function Pricing() {
             <div>
               <div className="mb-4 flex items-center gap-2.5">
                 <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
-                <span className="text-[11.5px] font-bold uppercase tracking-[0.14em] text-white/70 rtl:tracking-normal">
+                <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-white/70 rtl:tracking-normal">
                   {p.neverTitle}
                 </span>
               </div>

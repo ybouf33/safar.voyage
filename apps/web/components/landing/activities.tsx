@@ -388,7 +388,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                             toggleLike(item.id)
                           }}
                           aria-label={`${copy.favorite}: ${item.title}`}
-                          className="absolute end-2.5 top-2.5 flex h-8 w-8 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-[#f06c21]"
+                          className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-[#f06c21]"
                         >
                           <Heart
                             className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
@@ -419,7 +419,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                           <Link
                             href="/start"
                             onClick={(event) => event.stopPropagation()}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[11px] font-semibold text-[#e86c25] transition-colors hover:bg-[#f06c21] hover:text-white"
+                            className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-[#e86c25] transition-colors hover:bg-[#f06c21] hover:text-white"
                           >
                             {copy.viewDetails}
                             <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
@@ -438,7 +438,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                     type="button"
                     onClick={() => step(-1)}
                     aria-label={copy.previous}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
                   >
                     <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   </button>
@@ -452,11 +452,16 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                           type="button"
                           onClick={() => setCenterIndex(idx)}
                           aria-label={item.title}
-                          className={cn(
-                            'h-2.5 w-2.5 rounded-full transition-all',
-                            active ? 'bg-[#f06c21]' : 'bg-[#d9d2cc] hover:bg-[#f06c21]/50',
-                          )}
-                        />
+                          className="flex h-11 w-11 items-center justify-center"
+                        >
+                          <span
+                            className={cn(
+                              'block h-2.5 w-2.5 rounded-full transition-all',
+                              active ? 'bg-[#f06c21]' : 'bg-[#d9d2cc] hover:bg-[#f06c21]/50',
+                            )}
+                            aria-hidden="true"
+                          />
+                        </button>
                       )
                     })}
                   </div>
@@ -465,7 +470,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                     type="button"
                     onClick={() => step(1)}
                     aria-label={copy.next}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
                   >
                     <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   </button>

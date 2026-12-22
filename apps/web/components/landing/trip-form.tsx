@@ -7,7 +7,7 @@ import type { CityRow } from './types'
 import { useLanguage } from './language'
 
 const FIELD_LABEL =
-  'mb-2 block text-[11px] font-semibold uppercase tracking-[0.14em] text-safar-ink/60 rtl:tracking-normal'
+  'mb-2 block text-[12px] font-semibold uppercase tracking-[0.14em] text-safar-ink/60 rtl:tracking-normal'
 const FIELD_INPUT =
   'h-12 w-full rounded-2xl border border-[#eadfd6] bg-[#fcfaf8] px-4 text-sm font-medium text-safar-ink outline-none transition placeholder:text-safar-ink/35 focus:border-safar-clay focus:bg-white focus:ring-4 focus:ring-safar-clay/10'
 
@@ -86,7 +86,7 @@ export function TripForm({ cities }: { cities: CityRow[] }) {
             <p className="text-xs text-safar-ink/60">{f.cityHint}</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-[11px] font-semibold text-safar-clay">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-[12px] font-semibold text-safar-clay">
           <span className="h-1.5 w-1.5 rounded-full bg-safar-clay" aria-hidden="true" />
           {f.budgetHint}
         </span>
@@ -205,8 +205,8 @@ export function TripForm({ cities }: { cities: CityRow[] }) {
         </div>
 
         <div className="mt-4 space-y-1.5">
-          <p className="text-[11px] leading-relaxed text-safar-ink/55">{f.footnote}</p>
-          <p className="flex items-center gap-1.5 text-[11px] leading-relaxed text-safar-ink/45">
+          <p className="text-[12px] leading-relaxed text-safar-ink/55">{f.footnote}</p>
+          <p className="flex items-center gap-1.5 text-[12px] leading-relaxed text-safar-ink/45">
             <span className="h-1 w-1 shrink-0 rounded-full bg-safar-olive" aria-hidden="true" />
             {f.cityHint}
           </p>

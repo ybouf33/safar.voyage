@@ -622,7 +622,7 @@ export function HowItWorks() {
         <div className="max-w-2xl mb-12 sm:mb-14" data-reveal>
           <div className="flex items-center gap-2 text-[#E56720] mb-5">
             <Sparkles className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
-            <span className="text-[11.5px] font-bold tracking-[0.14em] uppercase">{copy.kicker}</span>
+            <span className="text-[12px] font-bold tracking-[0.14em] uppercase">{copy.kicker}</span>
           </div>
 
           <div className="relative inline-block">
@@ -746,7 +746,7 @@ export function HowItWorks() {
                 {step.href ? (
                   <Link
                     href={step.href}
-                    className={`relative z-10 mt-8 self-start inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-[13.5px] font-semibold transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
+                    className={`relative z-10 mt-8 self-start inline-flex min-h-[2.75rem] items-center gap-2.5 rounded-full px-4 py-2 text-[13.5px] font-semibold transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
                       cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
                     } ${
                       step.accent

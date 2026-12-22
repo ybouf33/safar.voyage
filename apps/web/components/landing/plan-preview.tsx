@@ -261,7 +261,7 @@ export function PlanPreview() {
           <div className="flex items-center gap-4 sm:gap-5">
             <div className="max-w-xs">
               <p className="text-xs leading-relaxed text-[#4f5470] sm:text-sm">{p.intro}</p>
-              <p className="mt-2 text-[11px] leading-snug text-[#8a5a3c]">{p.demoNote}</p>
+              <p className="mt-2 text-[12px] leading-snug text-[#8a5a3c]">{p.demoNote}</p>
             </div>
             {/* Decorative calendar badge */}
             <div
@@ -305,7 +305,7 @@ export function PlanPreview() {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e9f2] bg-[#f8f9fc] px-3 py-1.5 text-[11px] font-semibold text-[#1e2139] sm:px-3.5 sm:text-xs">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e6e9f2] bg-[#f8f9fc] px-3 py-1.5 text-[12px] font-semibold text-[#1e2139] sm:px-3.5 sm:text-xs">
                     <Share2 className="h-3.5 w-3.5 shrink-0 text-[#6e738c]" aria-hidden="true" />
                     {p.privateLink}
                   </span>
@@ -366,14 +366,14 @@ export function PlanPreview() {
                       </span>
                       <span
                         className={cn(
-                          'mt-1.5 text-[11px] font-semibold sm:mt-2 sm:text-xs',
+                          'mt-1.5 text-[12px] font-semibold sm:mt-2 sm:text-xs',
                           isCurrent || isCompleted ? 'text-[#1e2139]' : 'text-[#8c92a8]',
                         )}
                       >
                         {label}
                       </span>
                       {sub && (
-                        <span className="max-w-full truncate px-0.5 text-[9px] leading-tight text-[#6e738c] sm:text-[10px]">
+                        <span className="max-w-full truncate px-0.5 text-[12px] leading-tight text-[#6e738c] sm:text-[12px]">
                           {sub}
                         </span>
                       )}
@@ -393,7 +393,7 @@ export function PlanPreview() {
                       {dayHeading}
                     </h4>
                   </div>
-                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-medium text-[#6e738c] sm:text-xs">
+                  <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[12px] font-medium text-[#6e738c] sm:text-xs">
                     {dayItems.length} {dayItems.length === 1 ? chrome.item : chrome.items}
                     <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
@@ -450,13 +450,13 @@ export function PlanPreview() {
                               <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:mt-0.5">
                                 <span
                                   className={cn(
-                                    'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold sm:order-2',
+                                    'shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold sm:order-2',
                                     style.pill,
                                   )}
                                 >
                                   {p.labels[item.type]}
                                 </span>
-                                <p className="min-w-0 basis-full truncate text-[11px] text-[#7a8099] sm:order-1 sm:basis-auto sm:flex-1">
+                                <p className="min-w-0 basis-full truncate text-[12px] text-[#7a8099] sm:order-1 sm:basis-auto sm:flex-1">
                                   {detail(item)}
                                 </p>
                               </div>
@@ -553,10 +553,10 @@ export function PlanPreview() {
                     ))}
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <span dir="ltr" className="text-[11px] font-extrabold tabular-nums min-[380px]:text-sm sm:text-base">
+                    <span dir="ltr" className="text-[12px] font-extrabold tabular-nums min-[380px]:text-sm sm:text-base">
                       {money(totals.totalCents)}
                     </span>
-                    <span className="text-[10px] text-white/60">{chrome.totalSpent}</span>
+                    <span className="text-[12px] text-white/60">{chrome.totalSpent}</span>
                   </div>
                 </div>
 
@@ -583,7 +583,7 @@ export function PlanPreview() {
               </div>
 
               {/* The fee explains itself here, in copy that does not depend on the catalogue. */}
-              <p className="mt-4 text-[11px] leading-snug text-white/55">
+              <p className="mt-4 text-[12px] leading-snug text-white/55">
                 {b.feeNote} {chrome.feeWhen}
               </p>
 

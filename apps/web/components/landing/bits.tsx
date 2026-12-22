@@ -56,7 +56,7 @@ export function Eyebrow({
   return (
     <p
       className={cn(
-        'inline-flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.22em] rtl:tracking-normal',
+        'inline-flex items-center gap-2.5 text-[12px] font-semibold uppercase tracking-[0.22em] rtl:tracking-normal',
         tone === 'clay' ? 'text-safar-clay' : 'text-[#e8a07a]',
         className,
       )}

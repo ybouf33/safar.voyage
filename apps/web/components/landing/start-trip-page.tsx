@@ -114,7 +114,7 @@ export function categoryLabelFor(slug: string, categories: CategoryRow[] = []): 
   return slug.charAt(0).toUpperCase() + slug.slice(1)
 }
 
-export const FIELD_LABEL = 'mb-1.5 block tw-label font-bold uppercase tracking-[0.12em] text-[#6b7280] max-sm:mb-1 max-sm:text-[10px]'
+export const FIELD_LABEL = 'mb-1.5 block tw-label font-bold uppercase tracking-[0.12em] text-[#6b7280] max-sm:mb-1 max-sm:text-[12px]'
 export const FIELD_INPUT =
   'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] px-4 text-sm font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#b3b7c4] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10 max-sm:h-11'
 
@@ -300,7 +300,7 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
             />
             <div className="relative flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
               <div>
-                <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-[#fdba74]">
+                <p className="inline-flex items-center gap-2 text-[12px] font-bold uppercase tracking-[0.18em] text-[#fdba74]">
                   <Sparkle className="h-3.5 w-3.5" />
                   {st('Ready to go?')}
                 </p>

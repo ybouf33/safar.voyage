@@ -385,7 +385,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
               )}
             >
               {dayName(day)}
-              <span className={cn('text-[11.5px] font-medium sm:text-[12px]', activeDay === index ? 'text-white/85' : 'text-[#6b7280]')}>{shortDate(day.date)}</span>
+              <span className={cn('text-[12px] font-medium sm:text-[12px]', activeDay === index ? 'text-white/85' : 'text-[#6b7280]')}>{shortDate(day.date)}</span>
             </button>
           ))}
         </div>
@@ -434,7 +434,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                           type="button"
                           aria-expanded={open}
                           onClick={() => setClosedDays((list) => (open ? [...list, day.dayIndex] : list.filter((d) => d !== day.dayIndex)))}
-                          className="flex min-h-11 w-full items-center gap-3 rounded-2xl px-1 text-start"
+                          className="flex min-h-[2.75rem] w-full items-center gap-3 rounded-2xl px-1 text-start"
                         >
                           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#e4ecfd] text-[#2563eb] sm:hidden">
                             <DayIcon className="h-5 w-5" aria-hidden="true" />
@@ -480,11 +480,11 @@ export function PlanTimelinePage({ id }: { id: string }) {
                                       </span>
                                       <span className="mt-1.5 flex items-center gap-2 sm:hidden">
                                         <span dir="ltr" className="text-[15px] font-extrabold tabular-nums">{formatCents(item.confirmedPriceCents ?? item.proposedTotalCents, service?.currency)}</span>
-                                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-bold', box)}>{st(label)}</span>
+                                        <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-bold', box)}>{st(label)}</span>
                                       </span>
-                                      {chip && item.status !== 'accepted' && <span className={cn('mt-1.5 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold', chip.chip)}>{st(chip.label)}</span>}
+                                      {chip && item.status !== 'accepted' && <span className={cn('mt-1.5 inline-flex rounded-full px-2.5 py-0.5 text-[12px] font-bold', chip.chip)}>{st(chip.label)}</span>}
                                     </span>
-                                    <span className={cn('hidden shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold md:block', box)}>{st(label)}</span>
+                                    <span className={cn('hidden shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold md:block', box)}>{st(label)}</span>
                                     <span dir="ltr" className="hidden shrink-0 text-base font-extrabold tabular-nums sm:block">{formatCents(item.confirmedPriceCents ?? item.proposedTotalCents, service?.currency)}</span>
                                     {item.status === 'accepted' ? (
                                       <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
@@ -557,7 +557,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                                     {st(TYPE_STYLE[type].label)}
                                   </button>
                                 ))}
-                                <button type="button" onClick={() => setAddingDay(null)} aria-label={st('Close')} className="ms-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#5b6178] transition-colors hover:bg-red-600 hover:text-white">
+                                <button type="button" onClick={() => setAddingDay(null)} aria-label={st('Close')} className="ms-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[#5b6178] transition-colors hover:bg-red-600 hover:text-white">
                                   <X className="h-4 w-4" aria-hidden="true" />
                                 </button>
                               </div>

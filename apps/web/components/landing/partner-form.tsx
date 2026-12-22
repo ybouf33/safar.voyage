@@ -8,7 +8,7 @@ import { MoroccanRosette, ZelligePattern } from './bits'
 import { useLanguage } from './language'
 
 const FIELD_LABEL =
-  'mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8A6A55] rtl:tracking-normal'
+  'mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.16em] text-[#8A6A55] rtl:tracking-normal'
 const FIELD_INPUT =
   'h-11 w-full rounded-xl border border-[#F0DCCB] bg-[#FFFBF7] px-3.5 text-sm text-[#162332] outline-none transition placeholder:text-[#162332]/30 focus:border-[#F26C21] focus:bg-white focus:ring-4 focus:ring-[#F26C21]/10'
 
