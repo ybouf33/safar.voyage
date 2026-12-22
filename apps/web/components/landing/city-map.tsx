@@ -43,6 +43,96 @@ function drawRoute(map: MlMap, from: Airport | null, to: { lat: number; lon: num
  * the selected one grows into a card and the camera flies to it with a gentle
  * 3D tilt. Clicking a pin selects that city.
  */
+
+const PILL_GLYPHS = {
+  bed: '<path d="M3 18V7"/><path d="M3 12h11a4 4 0 0 1 4 4v2"/><path d="M3 18h18"/>',
+  pin: '<path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+  plane: '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>',
+} as const
+
+/** The icon square that sits at the left of every pill on the map. */
+function pillIcon(kind: keyof typeof PILL_GLYPHS) {
+  const span = document.createElement('span')
+  span.className = 'cm-point__icon'
+  span.setAttribute('aria-hidden', 'true')
+  span.innerHTML = `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${PILL_GLYPHS[kind]}</svg>`
+  return span
+}
+
+/** A group of overlapping pills: one pill carrying the count, which zooms in on tap. */
+function groupPill(count: number, kind: keyof typeof PILL_GLYPHS, label: string, open: () => void) {
+  const el = document.createElement('div')
+  el.className = 'cm-point cm-point--cluster'
+  el.setAttribute('role', 'button')
+  el.tabIndex = 0
+  el.title = `${count} ${label}`
+  const strong = document.createElement('strong')
+  strong.textContent = String(count)
+  const text = document.createElement('span')
+  text.className = 'cm-point__title cm-point__title--cluster'
+  text.textContent = label
+  el.append(pillIcon(kind), strong, text)
+  el.addEventListener('click', (event) => {
+    event.stopPropagation()
+    open()
+  })
+  el.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      open()
+    }
+  })
+  return el
+}
+
+/**
+ * One pill per spot, for every kind of marker: pills that would land on top of each other
+ * collapse into a single count pill, and zooming in splits the group again.
+ */
+function placePills(
+  map: MlMap,
+  items: Array<{ el: HTMLElement; lat: number; lon: number }>,
+  make: (count: number, lat: number, lon: number) => HTMLElement,
+) {
+  const created: Marker[] = []
+  const run = () => {
+    created.forEach((marker) => marker.remove())
+    created.length = 0
+    const groups: Array<{ x: number; y: number; lat: number; lon: number; items: Array<{ el: HTMLElement; lat: number; lon: number }> }> = []
+    for (const item of items) {
+      const { x, y } = map.project([item.lon, item.lat])
+      const near = groups.find((group) => Math.abs(group.x - x) < 52 && Math.abs(group.y - y) < 30)
+      if (near) {
+        near.items.push(item)
+        near.x = near.items.reduce((sum, one) => sum + map.project([one.lon, one.lat]).x, 0) / near.items.length
+        near.y = near.items.reduce((sum, one) => sum + map.project([one.lon, one.lat]).y, 0) / near.items.length
+        near.lat = near.items.reduce((sum, one) => sum + one.lat, 0) / near.items.length
+        near.lon = near.items.reduce((sum, one) => sum + one.lon, 0) / near.items.length
+      } else {
+        groups.push({ x, y, lat: item.lat, lon: item.lon, items: [item] })
+      }
+    }
+    for (const group of groups) {
+      if (group.items.length === 1) {
+        group.items[0].el.style.visibility = 'visible'
+        continue
+      }
+      group.items.forEach((item) => {
+        item.el.style.visibility = 'hidden'
+      })
+      created.push(new maplibregl.Marker({ element: make(group.items.length, group.lat, group.lon), anchor: 'bottom' }).setLngLat([group.lon, group.lat]).addTo(map))
+    }
+  }
+  run()
+  map.on('moveend', run)
+  map.on('zoomend', run)
+  return () => {
+    map.off('moveend', run)
+    map.off('zoomend', run)
+    created.forEach((marker) => marker.remove())
+  }
+}
+
 export function CityMap({
   destinations,
   activeKey,
@@ -201,6 +291,7 @@ export function CityMap({
     const markers = markersRef.current
     markers.forEach((m) => m.remove())
     markers.clear()
+    const items: Array<{ el: HTMLElement; lat: number; lon: number }> = []
     destinations.forEach((dest, index) => {
       const el = document.createElement('button')
       el.type = 'button'
@@ -208,17 +299,17 @@ export function CityMap({
       el.style.animationDelay = `${index * 70}ms`
       el.setAttribute('aria-label', dest.comingSoon ? `${dest.name} — coming soon` : dest.name)
       if (dest.comingSoon) el.setAttribute('aria-disabled', 'true')
-      el.innerHTML = `
-        <span class="cm-pin__card">
-          <span class="cm-pin__img" style="background-image:url('${dest.image}');background-position:${dest.focus}"></span>
-          <span class="cm-pin__text">
-            <span class="cm-pin__name"></span>
-            <span class="cm-pin__meta">${dest.comingSoon ? 'Coming soon' : ''}</span>
-          </span>
-        </span>
-        <span class="cm-pin__tip"></span>
-        <span class="cm-pin__dot"></span>`
-      el.querySelector('.cm-pin__name')!.textContent = dest.name
+      el.append(pillIcon('pin'))
+      const name = document.createElement('span')
+      name.className = 'cm-pin__name'
+      name.textContent = dest.name
+      el.append(name)
+      if (dest.comingSoon) {
+        const meta = document.createElement('span')
+        meta.className = 'cm-pin__meta'
+        meta.textContent = st('Coming soon')
+        el.append(meta)
+      }
       el.addEventListener('click', (event) => {
         event.stopPropagation()
         if (dest.comingSoon) return
@@ -226,7 +317,14 @@ export function CityMap({
       })
       const marker = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([dest.lon, dest.lat]).addTo(map)
       markers.set(dest.key, marker)
+      items.push({ el, lat: dest.lat, lon: dest.lon })
     })
+    const cleanupGroups = placePills(map, items, (count, lat, lon) =>
+      groupPill(count, 'pin', st('cities'), () => map.easeTo({ center: [lon, lat], zoom: Math.min(map.getZoom() + 2, 13), duration: 700 })),
+    )
+    return () => {
+      cleanupGroups()
+    }
   }, [destinations, mapReady])
 
   // Plane pins: every airport on the arrival step (or just the chosen one), each one
@@ -240,15 +338,20 @@ export function CityMap({
     airportMarkersRef.current = []
     if (!map) return
     const list = airports ?? (airport ? [airport] : [])
+    const items: Array<{ el: HTMLElement; lat: number; lon: number }> = []
     airportMarkersRef.current = list.map((item) => {
       const el = document.createElement('button')
       el.type = 'button'
       const chosen = item.code === airport?.code
       el.className = chosen ? 'cm-airport is-active' : 'cm-airport'
-      el.innerHTML =
-        '<span class="cm-airport__ring"></span><span class="cm-airport__icon"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/></svg></span><span class="cm-airport__code"></span><span class="cm-airport__name"></span>'
-      el.querySelector('.cm-airport__code')!.textContent = item.code
-      el.querySelector('.cm-airport__name')!.textContent = item.city
+      el.append(pillIcon('plane'))
+      const code = document.createElement('span')
+      code.className = 'cm-airport__code'
+      code.textContent = item.code
+      const name = document.createElement('span')
+      name.className = 'cm-airport__name'
+      name.textContent = item.city
+      el.append(code, name)
       el.title = item.name
       el.setAttribute('aria-label', item.name)
       el.addEventListener('click', (event) => {
@@ -256,9 +359,14 @@ export function CityMap({
         onAirportSelectRef.current?.(item.code)
       })
       if (chosen) el.style.zIndex = '6'
+      items.push({ el, lat: item.lat, lon: item.lon })
       return new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([item.lon, item.lat]).addTo(map)
     })
+    const cleanupGroups = placePills(map, items, (count, lat, lon) =>
+      groupPill(count, 'plane', st('airports'), () => map.easeTo({ center: [lon, lat], zoom: Math.min(map.getZoom() + 2, 12), duration: 700 })),
+    )
     return () => {
+      cleanupGroups()
       airportMarkersRef.current.forEach((marker) => marker.remove())
       airportMarkersRef.current = []
     }
@@ -315,76 +423,14 @@ export function CityMap({
       return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([point.lon, point.lat]).addTo(map)
     })
 
-    // Prices in a medina sit on top of each other. Pills that would overlap become one group
-    // pill carrying the count; tapping it zooms in until the group splits into its stays.
-    const clusterMarkers: Marker[] = []
-    const declutter = () => {
-      clusterMarkers.forEach((marker) => marker.remove())
-      clusterMarkers.length = 0
-      const groups: Array<{ x: number; y: number; lat: number; lon: number; items: typeof elements }> = []
-      for (const item of elements) {
-        const { x, y } = map.project([item.lon, item.lat])
-        const near = groups.find((group) => Math.abs(group.x - x) < 52 && Math.abs(group.y - y) < 30)
-        if (near) {
-          near.items.push(item)
-          near.x = near.items.reduce((sum, one) => sum + map.project([one.lon, one.lat]).x, 0) / near.items.length
-          near.y = near.items.reduce((sum, one) => sum + map.project([one.lon, one.lat]).y, 0) / near.items.length
-          near.lat = near.items.reduce((sum, one) => sum + one.lat, 0) / near.items.length
-          near.lon = near.items.reduce((sum, one) => sum + one.lon, 0) / near.items.length
-        } else {
-          groups.push({ x, y, lat: item.lat, lon: item.lon, items: [item] })
-        }
-      }
-      for (const group of groups) {
-        if (group.items.length === 1) {
-          group.items[0].el.style.visibility = 'visible'
-          continue
-        }
-        group.items.forEach((item) => {
-          item.el.style.visibility = 'hidden'
-        })
-        const el = document.createElement('div')
-        el.className = 'cm-point cm-point--cluster'
-        el.setAttribute('role', 'button')
-        el.tabIndex = 0
-        el.title = `${group.items.length}`
-        const icon = document.createElement('span')
-        icon.className = 'cm-point__icon'
-        icon.setAttribute('aria-hidden', 'true')
-        icon.innerHTML =
-          '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V7"/><path d="M3 12h11a4 4 0 0 1 4 4v2"/><path d="M3 18h18"/></svg>'
-        const count = document.createElement('strong')
-        count.textContent = String(group.items.length)
-        const label = document.createElement('span')
-        label.className = 'cm-point__title cm-point__title--cluster'
-        label.textContent = st('stays')
-        el.append(icon, count, label)
-        const open = () => {
-          map.easeTo({ center: [group.lon, group.lat], zoom: Math.min(map.getZoom() + 2, 15.5), duration: 700 })
-        }
-        el.addEventListener('click', (event) => {
-          event.stopPropagation()
-          open()
-        })
-        el.addEventListener('keydown', (event) => {
-          if (event.key === 'Enter' || event.key === ' ') {
-            event.preventDefault()
-            open()
-          }
-        })
-        clusterMarkers.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([group.lon, group.lat]).addTo(map))
-      }
-    }
-    declutter()
-    map.on('moveend', declutter)
-    map.on('zoomend', declutter)
+    // Prices in a medina sit on top of each other: the shared pill layout groups them.
+    const cleanupGroups = placePills(map, elements, (count, lat, lon) =>
+      groupPill(count, 'bed', st('stays'), () => map.easeTo({ center: [lon, lat], zoom: Math.min(map.getZoom() + 2, 15.5), duration: 700 })),
+    )
     return () => {
-      map.off('moveend', declutter)
-      map.off('zoomend', declutter)
+      cleanupGroups()
       markers.forEach((marker) => marker.remove())
-      clusterMarkers.forEach((marker) => marker.remove())
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, mapReady])
 
   // The sheet's height is read when a flight starts and again when it settles, never as a
