@@ -1118,8 +1118,9 @@ export function TripWizard({
                 'max-sm:will-change-transform',
                 // Dragging must never select the sheet's text.
                 sheetDragRef.current ? 'max-sm:select-none' : '',
-                // The review step floats its card on the scene: no white sheet behind it.
-                step === 7 && 'max-sm:tw-sheet-clear',
+                // One sheet geometry for all seven steps: the review used to drop the sheet's
+                // surface, so its heading printed over the map photo while every other step's
+                // heading sat on white.
                 // The cities row is full-bleed, so the sheet and the step give up their
                 // side padding here; the step's own blocks carry the inset instead.
                 step === 2 && 'max-sm:px-0',
