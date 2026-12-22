@@ -340,10 +340,10 @@ export function TripWizard({
     const matches = inCategory
       .filter((dest) => `${dest.name} ${dest.tagline}`.toLowerCase().includes(needle))
       .sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
-    // The coming-soon cities stay on the row whatever is typed, after the ones you can
-    // pick, so a search never makes the strip look like the catalogue shrank to one card.
+    // A search narrows the whole row, coming-soon cities included: leaving them unfiltered
+    // made every query return the same cards, which read as a search that does not work.
     const pickable = matches.filter((dest) => !dest.comingSoon)
-    const soon = inCategory.filter((dest) => dest.comingSoon)
+    const soon = matches.filter((dest) => dest.comingSoon)
     return [...pickable, ...soon]
   }, [destinations, category, query])
 
@@ -729,7 +729,8 @@ export function TripWizard({
     const row = cityRowRef.current
     if (!row || !window.matchMedia('(max-width: 639px)').matches) return
     const card = row.querySelector<HTMLElement>('[data-city-selected="true"]')
-    if (card) row.scrollLeft = Math.max(0, card.offsetLeft - 10)
+    // Centre the chosen card: parking it 10px from the edge clipped it on a narrow phone.
+    if (card) row.scrollLeft = Math.max(0, card.offsetLeft - (row.clientWidth - card.clientWidth) / 2)
   }, [step, cityKey])
 
   // Phone entrance, played once: the map loads and is seen on its own, then the step
@@ -1072,13 +1073,21 @@ export function TripWizard({
                         <button
                           key={dest.key}
                           type="button"
-                          onClick={() => chooseCity(dest.key)}
-                          disabled={soon}
+                          onClick={() => {
+                            if (soon) {
+                              setError(st('{city} is not open yet. We plan trips to Marrakech today and open each city as soon as we can deliver it there.', { city: dest.name }))
+                              return
+                            }
+                            setError(null)
+                            chooseCity(dest.key)
+                          }}
+                          aria-disabled={soon}
                           aria-pressed={on}
                           data-city-selected={on ? 'true' : undefined}
                           aria-label={soon ? st('{city} — coming soon', { city: dest.name }) : st('Choose {city}', { city: dest.name })}
                           className={cn(
-                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all duration-300 disabled:cursor-not-allowed max-sm:h-[112px] max-sm:w-[138px] max-sm:shrink-0 max-sm:snap-start',
+                            'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all duration-300 max-sm:h-[112px] max-sm:w-[138px] max-sm:shrink-0 max-sm:snap-start',
+                            soon && 'cursor-help',
                             on ? 'ring-2 ring-[#f97316] ring-offset-2 max-sm:-translate-y-1 max-sm:ring-offset-transparent max-sm:ring-[3px]' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
