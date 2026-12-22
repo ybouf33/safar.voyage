@@ -177,6 +177,12 @@ export const START_FR_POLISH: Table = {
   "stays": "hébergements",
   "{city} is not open yet. We plan trips to Marrakech today and open each city as soon as we can deliver it there.": "{city} n’est pas encore ouverte. Nous organisons aujourd’hui des voyages à Marrakech et ouvrons chaque ville dès que nous pouvons y assurer nos prestations.",
   "{n} activities match in {city}. See them on the map.": "{n} activités correspondent à {city}. Voir sur la carte.",
+  "Page not found — Safar": "Page introuvable — Safar",
+  "This page is not here.": "Cette page n’existe pas.",
+  "The link may be old, or the page may have moved. Nothing is lost: your trip link still works, and you can start a new plan in a minute.": "Le lien est peut-être ancien ou la page a été déplacée. Rien n’est perdu : votre lien de voyage fonctionne toujours et vous pouvez créer un nouveau plan en une minute.",
+  "Plan a trip": "Planifier un voyage",
+  "See destinations": "Voir les destinations",
+  "Back to safar.voyage": "Retour à safar.voyage",
   "{n} stays in {city} are on the map, and your arrival airport is linked to the city.": "{n} hébergements à {city} sont sur la carte, et votre aéroport d’arrivée est relié à la ville.",
 }
 
@@ -311,6 +317,12 @@ export const START_ES_POLISH: Table = {
   "stays": "alojamientos",
   "{city} is not open yet. We plan trips to Marrakech today and open each city as soon as we can deliver it there.": "{city} aún no está abierta. Hoy organizamos viajes en Marrakech y abrimos cada ciudad en cuanto podemos ofrecerla.",
   "{n} activities match in {city}. See them on the map.": "{n} actividades coinciden en {city}. Míralas en el mapa.",
+  "Page not found — Safar": "Página no encontrada — Safar",
+  "This page is not here.": "Esta página no existe.",
+  "The link may be old, or the page may have moved. Nothing is lost: your trip link still works, and you can start a new plan in a minute.": "Puede que el enlace sea antiguo o que la página se haya movido. No has perdido nada: el enlace de tu viaje sigue funcionando y puedes crear un plan nuevo en un minuto.",
+  "Plan a trip": "Planificar un viaje",
+  "See destinations": "Ver destinos",
+  "Back to safar.voyage": "Volver a safar.voyage",
   "{n} stays in {city} are on the map, and your arrival airport is linked to the city.": "{n} alojamientos de {city} están en el mapa y tu aeropuerto de llegada está enlazado con la ciudad.",
 }
 
@@ -451,5 +463,11 @@ export const START_AR_POLISH: Table = {
   "stays": "الإقامات",
   "{city} is not open yet. We plan trips to Marrakech today and open each city as soon as we can deliver it there.": "{city} ليست مفتوحة بعد. ننظم اليوم رحلات إلى مراكش ونفتح كل مدينة بمجرد أن نستطيع تقديم خدماتنا فيها.",
   "{n} activities match in {city}. See them on the map.": "{n} أنشطة مناسبة في {city}. شاهدها على الخريطة.",
+  "Page not found — Safar": "الصفحة غير موجودة — Safar",
+  "This page is not here.": "هذه الصفحة غير موجودة.",
+  "The link may be old, or the page may have moved. Nothing is lost: your trip link still works, and you can start a new plan in a minute.": "قد يكون الرابط قديمًا أو أن الصفحة نُقلت. لم تفقد شيئًا: رابط رحلتك ما زال يعمل، ويمكنك إنشاء خطة جديدة في دقيقة.",
+  "Plan a trip": "خطط لرحلة",
+  "See destinations": "اطّلع على الوجهات",
+  "Back to safar.voyage": "العودة إلى safar.voyage",
   "{n} stays in {city} are on the map, and your arrival airport is linked to the city.": "{n} إقامات في {city} على الخريطة، ومطار وصولك مرتبط بالمدينة.",
 }
