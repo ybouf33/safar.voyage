@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, Marker } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -48,7 +48,9 @@ export function CityMap({
   activeKey,
   onSelect,
   airport = null,
-  focus = null,
+  focusLat = null,
+  focusLon = null,
+  focusNonce = 0,
   points = NO_POINTS,
   bottomInset = 0,
   controlsInset,
@@ -77,7 +79,10 @@ export function CityMap({
   onSelect: (key: string) => void
   airport?: Airport | null
   /** Where the camera goes when the chosen city is not one of the catalogue's pins. */
-  focus?: { lat: number; lon: number } | null
+  focusLat?: number | null
+  focusLon?: number | null
+  /** Bumped on every pick, so picking the same city again still moves the camera. */
+  focusNonce?: number
   /** Places of the current step (stays or activities), shown with their price. */
   points?: MapPoint[]
   /** Phone: how many pixels of the map the step sheet covers at the bottom. */
@@ -103,7 +108,12 @@ export function CityMap({
   const active = destinations.find((d) => d.key === activeKey) ?? destinations[0]
   // The camera follows the focus point when there is one, so an arrival city the catalogue
   // has no pin for still gets the map instead of another city's position.
-  const anchor = focus ?? active
+  // Built from primitives so a parent re-render cannot hand the camera a new object and
+  // restart its animation on every render, which is what left it stuck between cities.
+  const anchor = useMemo(
+    () => (focusLat != null && focusLon != null ? { lat: focusLat, lon: focusLon } : active),
+    [focusLat, focusLon, active],
+  )
 
   const onReadyRef = useRef(onReady)
   onReadyRef.current = onReady
@@ -306,6 +316,8 @@ export function CityMap({
       el.style.display = hideCities ? 'none' : ''
     })
     routeRef.current()
+    // A pick that arrives mid-flight must win: stop the running animation first.
+    map.stop()
     if (hideCities && airport) {
       // Arrival step: centre on the chosen airport.
       map.fitBounds(
@@ -362,7 +374,7 @@ export function CityMap({
       duration: 1600,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchor, active, airport, street, points, mapReady, bottomInset, overview, noSelection, hideCities])
+  }, [anchor, anchor?.lat, anchor?.lon, focusNonce, active, airport?.code, street, points, mapReady, bottomInset, overview, noSelection, hideCities])
 
   /** Room to leave around the camera: the whole map, or only the strip above the sheet. */
   function cameraPadding() {

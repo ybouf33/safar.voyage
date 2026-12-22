@@ -34,6 +34,7 @@ export function CityPicker({
   onChange,
   label,
   multiple = false,
+  onPreview,
 }: {
   options: CityOption[]
   /** Selected keys, in the order the traveller picked them. */
@@ -42,6 +43,8 @@ export function CityPicker({
   label: string
   /** Several cities at once, shown as removable chips under the control. */
   multiple?: boolean
+  /** A city that cannot be chosen yet: the caller may still show it (the map goes there). */
+  onPreview?: (key: string) => void
 }) {
   const st = useSt()
   const baseId = useId()
@@ -124,7 +127,14 @@ export function CityPicker({
   }
 
   function choose(option: CityOption | undefined) {
-    if (!option || option.comingSoon) return
+    if (!option) return
+    // A city that cannot be chosen yet still gets a reaction: the caller shows it on the
+    // map, so tapping it never looks like a dead button.
+    if (option.comingSoon) {
+      onPreview?.(option.key)
+      closePanel()
+      return
+    }
     if (!multiple) {
       onChange([option.key])
       closePanel()

@@ -270,6 +270,12 @@ export function TripWizard({
   // Seeded once from the starting city, then independent: picking cities to visit never
   // moves the airport the traveller lands at.
   const [arrivalCity, setArrivalCity] = useState<string | null>(() => city.name)
+  // A city the catalogue cannot plan yet: tapping it still flies the map there.
+  const [previewCity, setPreviewCity] = useState<string | null>(null)
+  // Picking the city that is already selected changes no state, so React bails out and the
+  // map never hears about it. This counter makes every pick a fresh camera instruction.
+  const [focusNonce, setFocusNonce] = useState(0)
+  const refocus = () => setFocusNonce((n) => n + 1)
   const [airportCode, setAirportCode] = useState<string | null>(null)
   // Any city in Morocco with an airport can be the arrival, not only the live destinations.
   const arrival = arrivals.find((row) => row.name === (arrivalCity ?? city.name)) ?? arrivals.find((row) => row.open)
@@ -291,6 +297,14 @@ export function TripWizard({
         image: '',
       }
     : undefined
+  const previewSpot = useMemo(() => {
+    if (!previewCity) return null
+    const dest = destinations.find((d) => d.name === previewCity)
+    if (dest) return { lat: dest.lat, lon: dest.lon }
+    const spot = AIRPORTS.find((a) => a.city === previewCity)
+    return spot ? { lat: spot.lat, lon: spot.lon } : null
+  }, [previewCity, destinations])
+  const focusSpot = previewSpot ?? (step === 1 && arrivalSpot ? { lat: arrivalSpot.lat, lon: arrivalSpot.lon } : null)
   const mapCity = step === 1 && arrivalSpot ? arrivalSpot : city
   const airport = arrival?.airports.find((a) => a.code === airportCode) ?? arrival?.airports[0]
 
@@ -495,6 +509,7 @@ export function TripWizard({
     if (destinations.find((dest) => dest.key === key)?.comingSoon) return
     setCityKey(key)
     setCityChosen(true)
+    refocus()
     setError(null)
   }
 
@@ -505,6 +520,7 @@ export function TripWizard({
     const landed = destination && arrivals.find((row) => row.open && row.name === destination.name)
     if (!landed) return
     setArrivalCity(landed.name)
+    refocus()
     setAirportCode(null)
     setError(null)
   }
@@ -954,8 +970,14 @@ export function TripWizard({
                       value={arrival ? [arrival.name] : []}
                       onChange={(names) => {
                         setArrivalCity(names[0] ?? null)
+                        setPreviewCity(null)
+                        refocus()
                         setAirportCode(null)
                         setError(null)
+                      }}
+                      onPreview={(key) => {
+                        setPreviewCity(key)
+                        refocus()
                       }}
                     />
                   </div>
@@ -1585,7 +1607,9 @@ export function TripWizard({
             <CityMap
               destinations={step === 2 && query.trim().length > 0 ? visible : destinations}
               activeKey={mapCity.key}
-              focus={step === 1 && arrivalSpot ? { lat: arrivalSpot.lat, lon: arrivalSpot.lon } : null}
+              focusNonce={focusNonce}
+              focusLat={focusSpot ? focusSpot.lat : null}
+              focusLon={focusSpot ? focusSpot.lon : null}
               onSelect={(key) => {
                 selectOnMap(key)
                 // A phone has no card in the sheet, so the pin opens the city's details.
