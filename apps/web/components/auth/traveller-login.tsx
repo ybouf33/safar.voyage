@@ -158,7 +158,7 @@ export function TravellerLogin() {
         </h2>
         {/* How a trip actually reaches a traveller: no account needed for the link itself. */}
         <p className="mt-2 text-[12.5px] leading-snug text-[#6b7280]">
-          {si('Your trips appear here after your first plan. We send the trip link on WhatsApp, so you can open it without an account.')}
+          {si('Accounts open with the WhatsApp confirmation we send to your number. Your trips appear here after your first plan, and the trip link works without an account: we send it on WhatsApp, so you can open your plan from there.')}
         </p>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>

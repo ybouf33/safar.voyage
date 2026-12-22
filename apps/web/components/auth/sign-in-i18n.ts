@@ -9,10 +9,10 @@ const TEXT: Record<string, [string, string, string]> = {
   'Please enter your full name.': ['Veuillez saisir votre nom complet.', 'يُرجى إدخال اسمك الكامل.', 'Introduzca su nombre completo.'],
   'Enter your WhatsApp number with its country code.': ['Saisissez votre numéro WhatsApp avec l’indicatif du pays.', 'أدخل رقم واتساب مع رمز البلد.', 'Introduzca su número de WhatsApp con el prefijo del país.'],
   'We will send a verification code to this number on WhatsApp.': ['Nous enverrons un code de vérification à ce numéro sur WhatsApp.', 'سنرسل رمز تحقق إلى هذا الرقم عبر واتساب.', 'Enviaremos un código de verificación a este número por WhatsApp.'],
-  'Your trips appear here after your first plan. We send the trip link on WhatsApp, so you can open it without an account.': [
-    'Vos voyages apparaissent ici après votre premier plan. Nous envoyons le lien du voyage sur WhatsApp : il s’ouvre sans compte.',
-    'تظهر رحلاتك هنا بعد أول خطة لك. نرسل رابط الرحلة على واتساب، ويمكنك فتحه دون حساب.',
-    'Tus viajes aparecen aquí después de tu primer plan. Enviamos el enlace del viaje por WhatsApp, así que puedes abrirlo sin cuenta.',
+  'Accounts open with the WhatsApp confirmation we send to your number. Your trips appear here after your first plan, and the trip link works without an account: we send it on WhatsApp, so you can open your plan from there.': [
+    'Les comptes s’ouvrent avec la confirmation WhatsApp que nous envoyons à votre numéro. Vos voyages apparaissent ici après votre premier plan, et le lien du voyage fonctionne sans compte : nous l’envoyons sur WhatsApp, vous pouvez donc ouvrir votre plan depuis là.',
+    'تُفتح الحسابات بتأكيد واتساب الذي نرسله إلى رقمك. تظهر رحلاتك هنا بعد أول خطة لك، ورابط الرحلة يعمل دون حساب: نرسله على واتساب، ويمكنك فتح خطتك من هناك.',
+    'Las cuentas se abren con la confirmación de WhatsApp que enviamos a tu número. Tus viajes aparecen aquí después de tu primer plan, y el enlace del viaje funciona sin cuenta: lo enviamos por WhatsApp, así que puedes abrir tu plan desde allí.',
   ],
   'Search a country or code': ['Rechercher un pays ou un indicatif', 'ابحث عن بلد أو رمز', 'Buscar un país o prefijo'],
   'No country found': ['Aucun pays trouvé', 'لم يتم العثور على أي بلد', 'No se encontró ningún país'],
