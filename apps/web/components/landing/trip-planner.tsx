@@ -141,7 +141,7 @@ export function TripPlanner({ cities }: { cities: CityRow[] }) {
                       type="button"
                       onClick={scrollToForm}
                       aria-label={f.submit}
-                      className="flex h-8 w-8 items-center justify-center rounded-full bg-white text-safar-ink shadow-md transition-transform hover:scale-105"
+                      className="relative flex h-8 w-8 items-center justify-center rounded-full bg-white text-safar-ink shadow-md transition-transform after:absolute after:-inset-1.5 after:content-[''] hover:scale-105"
                     >
                       <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                     </button>

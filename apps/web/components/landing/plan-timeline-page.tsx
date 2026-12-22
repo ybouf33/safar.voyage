@@ -337,8 +337,8 @@ export function PlanTimelinePage({ id }: { id: string }) {
         <div className="relative flex min-h-[230px] flex-col justify-between gap-6 p-4 text-white sm:min-h-[360px] sm:p-8">
           <div className="flex items-center justify-between gap-3">
             <span className={cn('rounded-full px-3 py-1.5 text-xs font-bold', status.chip)}>{st(status.label)}</span>
-            <Link href={`/me?claim=${plan.id}`} className="ms-auto inline-flex h-10 items-center rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors hover:bg-white/35">{st('Save to my account')}</Link>
-            <Link href={`/status/${plan.publicToken}`} className="inline-flex h-10 items-center gap-1.5 rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors hover:bg-white/35">
+            <Link href={`/me?claim=${plan.id}`} className="relative ms-auto inline-flex h-10 items-center rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-white/35">{st('Save to my account')}</Link>
+            <Link href={`/status/${plan.publicToken}`} className="relative inline-flex h-10 items-center gap-1.5 rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-white/35">
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
               {st('Share')}
             </Link>
@@ -506,7 +506,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                                               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(service.lat !== null && service.lon !== null ? `${service.lat},${service.lon}` : `${service.location}, ${plan.city}`)}`}
                                               target="_blank"
                                               rel="noreferrer"
-                                              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#fff4ec] px-4 text-[13px] font-bold text-safar-orangeInk transition-colors hover:bg-[#ffe6d5]"
+                                              className="relative inline-flex h-10 items-center gap-1.5 rounded-full bg-[#fff4ec] px-4 text-[13px] font-bold text-safar-orangeInk transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-[#ffe6d5]"
                                             >
                                               <MapPin className="h-4 w-4" aria-hidden="true" />
                                               {st('Open in Maps')}
@@ -518,7 +518,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                                               onClick={() => void remove(item)}
                                               disabled={busy !== null}
                                               aria-label={st('Remove {title}', { title })}
-                                              className="inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold text-[#5b6178] transition-colors hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                                              className="relative inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold text-[#5b6178] transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
                                             >
                                               {busy === item.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
                                               {st('Remove')}

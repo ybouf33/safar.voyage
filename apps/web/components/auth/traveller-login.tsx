@@ -130,7 +130,7 @@ export function TravellerLogin() {
             role="tab"
             aria-selected={tab === key}
             onClick={() => switchTab(key)}
-            className={cn('relative z-10 h-10 rounded-full text-[13.5px] font-bold transition-colors duration-300', tab === key ? 'text-white' : 'text-[#6b7280] hover:text-[#1e2139]')}
+            className={cn('relative z-10 h-10 rounded-full text-[13.5px] font-bold transition-colors duration-300', "after:absolute after:-inset-0.5 after:content-['']", tab === key ? 'text-white' : 'text-[#6b7280] hover:text-[#1e2139]')}
           >
             {key === 'login' ? si('Login') : si('Sign Up')}
           </button>
@@ -230,7 +230,7 @@ export function TravellerLogin() {
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? si('Hide password') : si('Show password')}
-              className="absolute end-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#6b7280] transition-colors hover:bg-[#fff1e6] hover:text-safar-orangeInk"
+              className="absolute end-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-[#6b7280] transition-colors after:absolute after:-inset-1 after:content-[''] hover:bg-[#fff1e6] hover:text-safar-orangeInk"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>

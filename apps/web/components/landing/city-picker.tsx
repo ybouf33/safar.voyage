@@ -395,7 +395,7 @@ export function CityPicker({
                   type="button"
                   onClick={() => onChange(value.filter((key) => key !== option.key))}
                   aria-label={st('Remove {city}', { city: option.name })}
-                  className="flex h-5 w-5 items-center justify-center rounded-full text-safar-orangeInk transition-colors hover:bg-safar-orangeHover hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange"
+                  className="relative flex h-5 w-5 items-center justify-center rounded-full text-safar-orangeInk after:absolute after:-inset-y-3 after:start-0 after:-end-3 after:content-[''] transition-colors hover:bg-safar-orangeHover hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange"
                 >
                   <X className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
                 </button>
