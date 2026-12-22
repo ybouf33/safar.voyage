@@ -124,16 +124,18 @@ credentials stay on the API side.
 ### Demo accounts
 
 The seed creates one demo city (Marrakech), three demo partners and five
-services, plus one demo plan that is half confirmed.
+services, all labelled `DEMO DATA`. It creates no accounts and no passwords.
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Traveller | `traveller@demo.test` | `safar-demo-2026` |
-| Partner (DEMO Riad Dar Safar) | `partner@demo.test` | `safar-demo-2026` |
-| Admin | `admin@demo.test` | `safar-demo-2026` |
+Staff sign-in is created deliberately, with a password you choose:
 
-Passwords must be at least 10 characters, so the demo password follows the same
-rule as a real one. Change these before exposing the app.
+```bash
+npm run create-admin -- you@example.com "a long password you keep to yourself"
+```
+
+That is the only way an admin account is made. Travellers sign themselves up;
+partners are created by an admin from the partner application queue. If an
+older database still holds the seeded `@demo.test` or `@safar.demo` logins,
+`npm run seed` deletes them.
 
 ## Useful scripts
 
@@ -143,7 +145,8 @@ npm test                # API security tests (needs the safar_test database)
 npm run build           # shared -> api -> web
 npm run db:generate     # create a new Drizzle migration after a schema change
 npm run migrate         # apply migrations
-npm run seed            # idempotent demo seed
+npm run seed            # idempotent demo catalogue seed (creates no accounts)
+npm run create-admin -- <email> <password>   # the only way to make an admin
 npm run reset-password -- <email> <new-password>   # local account recovery
 npm run start           # run the built apps
 ```
@@ -320,8 +323,9 @@ Using aaPanel? Follow [README-DEPLOY-AAPANEL.md](README-DEPLOY-AAPANEL.md) step 
    `DATABASE_URL`, `SESSION_SECRET` (a long random string), `API_HOST`,
    `WEB_ORIGIN` (your HTTPS origin) and `NEXT_PUBLIC_API_URL` in `.env`.
 2. Clone the repo, `npm install`, `npm run build`, `npm run migrate`.
-   Skip `npm run seed` unless you deliberately want demo data; never expose
-   demo partners as real inventory.
+   Skip `npm run seed` unless you deliberately want demo catalogue data; never
+   expose demo partners as real inventory. It creates no logins: make your own
+   admin with `npm run create-admin -- <email> <password>`.
 3. Put a reverse proxy (nginx/Caddy) in front of port 3000 with TLS. Serve the
    API on port 4000 and proxy `/v1` and `/docs` if you want a single origin.
    Set `WEB_ORIGIN` to the exact browser origin or CORS will reject requests.

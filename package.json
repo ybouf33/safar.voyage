@@ -16,6 +16,7 @@
     "build:shared": "npm run build -w @safar/shared",
     "migrate": "npm run db:migrate -w @safar/api",
     "seed": "npm run db:seed -w @safar/api",
+    "create-admin": "npm run create-admin -w @safar/api",
     "db:generate": "npm run db:generate -w @safar/api",
     "start": "concurrently -n api,web -c cyan,magenta \"npm:start:api\" \"npm:start:web\"",
     "start:api": "npm run start -w @safar/api",

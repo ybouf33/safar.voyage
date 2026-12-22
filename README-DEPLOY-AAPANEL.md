@@ -220,26 +220,26 @@ npm run migrate
 - `npm ci` must install everything, so don't add `--omit=dev`. The build needs those packages.
 - `npm run migrate` adds any new tables. It remembers what is already done, so it is safe to run again.
 
-**To start with an empty database instead:** skip the import, run the commands above, then run `npm run seed`. That creates the demo admin you need to sign in, and demo partners.
+**To start with an empty database instead:** skip the import, run the commands above, then run `npm run seed`. That fills the catalogue with demo partners and services, labelled DEMO DATA. It creates no accounts: make your own admin with the next command.
 
-### Change the demo passwords (do not skip)
+### Create your admin account
 
-Your accounts are demo accounts. Their password is written in the project, and the sign-in pages fill it in for every visitor. **Until you change it, anyone can open your admin panel.**
+There is no demo admin and no password in the project. You create your own account, with a password you choose and keep:
 
 ```bash
 cd /www/wwwroot/safar-app
-npm run reset-password -- admin@demo.test "YOUR-NEW-ADMIN-PASSWORD"
-npm run reset-password -- partner@demo.test "ANOTHER-LONG-PASSWORD"
-npm run reset-password -- traveller@demo.test "ANOTHER-LONG-PASSWORD-2"
+npm run create-admin -- you@example.com "A-LONG-PASSWORD-YOU-KEEP"
 ```
 
-Each password needs at least 10 characters. To use your own email for the admin:
+At least 10 characters. Re-running it for the same address sets a new password and signs that account out everywhere.
+
+If an older database still holds the seeded `@demo.test` or `@safar.demo` logins, delete them:
 
 ```bash
-mysql -h 127.0.0.1 -u safar_voyage -p safar_voyage -e "UPDATE users SET email='you@example.com' WHERE email='admin@demo.test';"
+npm run seed
 ```
 
-Don't run `npm run seed` after changing that email.
+The seed only touches catalogue records and removes those logins; it never creates or rewrites an account.
 
 ## 9. Start the app
 
