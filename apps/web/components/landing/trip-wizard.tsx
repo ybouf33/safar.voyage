@@ -25,6 +25,7 @@ import {
   CheckCircle2,
   Crown,
   Gem,
+  Clock,
   Leaf,
   Wallet,
   Heart,
@@ -1515,7 +1516,7 @@ export function TripWizard({
                     ? 'none'
                     : `max-height 420ms cubic-bezier(0.22, 1, 0.36, 1), padding 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out${sheetCollapsed ? ', visibility 0s linear 420ms' : ', visibility 0s'}`,
               }}
-              className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3 lg:min-h-0 lg:overflow-y-auto', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
+              className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3 lg:min-h-0 lg:overflow-y-auto', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1', step === 3 && 'max-sm:pb-0')}>
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
@@ -1714,15 +1715,21 @@ export function TripWizard({
 
               {step === 3 && (
                 <>
-                  <StepTitle>{st('When, how many, how much?')}</StepTitle>
-                  <div className="mt-4 grid grid-cols-2 gap-4 max-sm:mt-2.5 max-sm:gap-2 sm:grid-cols-2">
+                  <div className="max-sm:mt-1">
+                    <div className="flex items-center gap-2.5">
+                      <Plane className="h-6 w-6 shrink-0 text-safar-orange" aria-hidden="true" />
+                      <StepTitle>{st('When, how many, how much?')}</StepTitle>
+                    </div>
+                    <span className="mt-1.5 block h-[3px] w-11 rounded-full bg-safar-orange" aria-hidden="true" />
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-4 max-sm:mt-3 max-sm:gap-2 sm:grid-cols-2">
                     {/* Pane one on a phone: when he lands and how many are coming. A desktop
                         column shows all three panes together, as it always did. */}
                     <div className={cn('col-span-2 grid grid-cols-2 gap-4 max-sm:gap-2', step3Pane !== 0 && 'max-sm:hidden')}>
                     {/* Arrival: the day and the landing time belong together. */}
-                    <div className="col-span-2 rounded-[18px] border border-[#f6e3d4] bg-white/70 p-3 shadow-[0_14px_30px_-24px_rgba(168,67,26,0.55)] max-sm:p-2.5">
-                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-safar-orangeInk">
-                        <Plane className="h-3.5 w-3.5" aria-hidden="true" />
+                    <div className="col-span-2 rounded-[18px] border border-[#f0e4da] bg-white p-3">
+                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#1e2139]">
+                        <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
                         {st('Your arrival')}
                       </p>
                       <label className={FIELD_LABEL} htmlFor="tw-date">{st('Arrival day')}</label>
@@ -1738,7 +1745,10 @@ export function TripWizard({
                         }}
                       />
                       {fieldMessage('date')}
-                      <p className={cn(FIELD_LABEL, 'mt-2.5')}>{st('When do you land?')}</p>
+                      <p className="mb-2 mt-4 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#1e2139]">
+                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                        {st('When do you land?')}
+                      </p>
                       <ArrivalTimeField value={arrivalClock} onChange={setArrivalClock} />
                     </div>
                     </div>
@@ -1750,7 +1760,9 @@ export function TripWizard({
                         <Stepper label={st('Travellers')} value={people} min={1} max={20} onChange={setPeople} />
                       </div>
                       <div>
-                      <p className={FIELD_LABEL}>{st('Level of service')}</p>
+                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#1e2139]">
+                        {st('Level of service')}
+                      </p>
                       <div role="radiogroup" aria-label={st('Level of service')} className="grid grid-cols-3 gap-2">
                         {LEVELS.map((value) => {
                           const { label, hint, Icon } = LEVEL_INFO[value]
@@ -1787,14 +1799,16 @@ export function TripWizard({
                     </div>
                     </div>
                     <div className={cn('col-span-2', step3Pane !== 2 && 'max-sm:hidden')}>
-                      <p className={FIELD_LABEL}>{st('Budget')}</p>
-                      <div role="radiogroup" aria-label={st('Budget')} className="grid grid-cols-2 gap-2">
+                      <p className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-[#1e2139]">
+                        {st('Budget')}
+                      </p>
+                      <div role="radiogroup" aria-label={st('Budget')} className="grid grid-cols-2 items-stretch gap-2">
                         {(['auto', 'set'] as const).map((mode) => {
                           const Icon = mode === 'auto' ? Calculator : Wallet
                           return (
-                            <Choice key={mode} on={budgetMode === mode} onClick={() => { setBudgetMode(mode); setError(null) }} className="flex items-center gap-2.5 px-3 py-3 text-start tw-body font-bold">
+                            <Choice key={mode} on={budgetMode === mode} onClick={() => { setBudgetMode(mode); setError(null) }} className="flex items-center gap-2.5 self-stretch px-3 py-3 text-start tw-body font-bold">
                               <Icon className="h-5 w-5 shrink-0 text-safar-orangeInk" aria-hidden="true" />
-                              {st(mode === 'auto' ? 'Calculate it for me' : 'I have a budget')}
+                              <span className="min-w-0 flex-1 leading-snug">{st(mode === 'auto' ? 'Calculate it for me' : 'I have a budget')}</span>
                             </Choice>
                           )
                         })}
@@ -1853,7 +1867,7 @@ export function TripWizard({
                     )}
                     {/* Which of the three panes he is on, and a way to any of them. */}
                     {phone && (
-                      <div className="col-span-2 flex items-center justify-between gap-2 max-sm:mt-1">
+                      <div className="col-span-2 flex items-center justify-between gap-2 max-sm:mb-5 max-sm:mt-[3px] max-sm:h-5">
                         <span className="text-[12px] font-bold text-[#6b7280]">
                           {st('Part {n} of {total}', { n: step3Pane + 1, total: STEP3_PANES })}
                         </span>

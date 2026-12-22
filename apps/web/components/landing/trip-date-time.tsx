@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, X } from 'lucide-react'
 import { addDaysIso } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { useSt } from './start-i18n'
@@ -228,12 +228,12 @@ export function TripCalendar({
   return (
     <div ref={rootRef} className={cn('relative rounded-[18px] border bg-[#fffdfb] transition-colors', open ? 'border-safar-orange' : 'border-[#f0e4da] hover:border-[#f7c7a4]')}>
       <button id={id} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-14 w-full items-center gap-3 rounded-[18px] px-3 text-start">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-safar-orange text-white"><CalendarDays className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-[#fff1e6] text-safar-orange"><CalendarDays className="h-5 w-5" aria-hidden="true" /></span>
         <span className="min-w-0 flex-1 py-2">
-          <span className={cn('block text-[14px] font-bold', !valid && 'text-[#6b7280]')}>{valid ? format(value, { weekday: 'long', day: 'numeric', month: 'long' }) : st('Choose a date')}</span>
-          {valid && <span className="block text-[12px] text-[#6b7280]">→ {format(end, { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
+          <span className={cn('block text-[15px] font-extrabold leading-tight text-[#1e2139] sm:text-[16px]', !valid && 'text-[#6b7280]')}>{valid ? format(value, { weekday: 'long', day: 'numeric', month: 'long' }) : st('Choose a date')}</span>
+          {valid && <span className="mt-0.5 block text-[13px] leading-tight text-[#6b7280]">→ {format(end, { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
         </span>
-        <ChevronDown className={cn('h-4 w-4 shrink-0 text-[#6b7280] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
+        <ChevronDown className={cn('h-5 w-5 shrink-0 text-[#1e2139] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
       </button>
 
       {open && first && (phone && typeof document !== 'undefined' ? createPortal(
@@ -276,14 +276,6 @@ export function TripCalendar({
   )
 }
 
-/** The four parts of the day most travellers know before they know their exact flight. */
-const DAYPARTS = [
-  { label: 'Morning', clock: '09:00', Icon: Sunrise },
-  { label: 'Afternoon', clock: '14:00', Icon: Sun },
-  { label: 'Evening', clock: '19:00', Icon: Sunset },
-  { label: 'Night', clock: '23:00', Icon: Moon },
-] as const
-
 /** The part of the day the planner actually uses: morning, afternoon or evening. */
 function slotOf(clock: string): 'morning' | 'afternoon' | 'evening' {
   const hour = Number(clock.slice(0, 2))
@@ -291,16 +283,29 @@ function slotOf(clock: string): 'morning' | 'afternoon' | 'evening' {
 }
 
 /**
- * Landing time: one real time control plus the four parts of the day, which is all most
- * travellers know before their flight. The value is the same one the plan is built from,
- * and the line under it says what it changes: the planner keeps one slot on the arrival day
- * for a morning landing, keeps that day free until the evening for an afternoon one, and
- * starts on the next morning for an evening one.
+ * Landing time: one row, the same geometry as the arrival row above it. The row says the time
+ * and opens the one control that sets it, the browser's own time picker, so there is nothing to
+ * invent and nothing to fake. The four parts of the day are gone; the part of the day is read
+ * from the clock by slotOf, exactly as the planner reads it with arrivalTimeOf, so the line
+ * under the row still says what the time changes.
  */
-export function ArrivalTimeField({ value, onChange }: { value: string; onChange: (clock: string) => void }) {
+export function ArrivalTimeField({
+  value,
+  onChange,
+  locale,
+}: {
+  value: string
+  onChange: (clock: string) => void
+  locale?: string
+}) {
   const st = useSt()
+  const [open, setOpen] = useState(false)
+  const intl = locale === 'ar' ? 'ar-MA' : locale
+  const valid = /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
+  const shown = valid
+    ? new Date(`1970-01-01T${value}:00Z`).toLocaleTimeString(intl, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+    : value
   const slot = slotOf(value)
-  const hour = Number(value.slice(0, 2))
   const effect =
     slot === 'morning'
       ? st('We plan one activity on your arrival day.')
@@ -308,47 +313,39 @@ export function ArrivalTimeField({ value, onChange }: { value: string; onChange:
         ? st('Your arrival day stays free until the evening.')
         : st('Your plan starts the morning after you land.')
   return (
-    <div className="rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3 transition-colors focus-within:border-safar-orange">
-      <div role="group" aria-label={st('When do you land?')} className="grid grid-cols-4 gap-1.5">
-        {DAYPARTS.map(({ label, clock, Icon }) => {
-          const on = slot === 'morning' ? label === 'Morning' : slot === 'afternoon' ? label === 'Afternoon' : label === (hour >= 21 ? 'Night' : 'Evening')
-          return (
-            <button
-              key={label}
-              type="button"
-              onClick={() => onChange(clock)}
-              aria-pressed={on}
-              className={cn(
-                'flex flex-col items-center gap-0.5 rounded-[14px] py-2 text-[12px] font-bold transition-all',
-                on ? 'bg-[#1e2139] text-white' : 'bg-[#fff7f1] text-[#6b7280] hover:text-[#1e2139]',
-              )}
-            >
-              <Icon className="h-4 w-4" aria-hidden="true" />
-              {st(label)}
-            </button>
-          )
-        })}
-      </div>
-      {/* The label has the whole row: "Heure d'atterrissage" is wider than the space beside
-          a time field, and a squeezed eyebrow wrapped to two lines and pushed the field down. */}
-      <div className="mt-2.5">
-        <label htmlFor="tw-arrival-time" className="block text-[12px] font-bold uppercase tracking-[0.12em] text-[#6b7280]">
-          {st('Landing time')}
-        </label>
-        <input
-          id="tw-arrival-time"
-          type="time"
-          step={900}
-          dir="ltr"
-          value={value}
-          onChange={(event) => {
-            const next = event.target.value
-            if (/^([01]\d|2[0-3]):[0-5]\d$/.test(next)) onChange(next)
-          }}
-          className="mt-1.5 h-11 rounded-[14px] border border-[#f0e4da] bg-white px-3 text-[16px] font-extrabold tabular-nums text-[#1e2139] outline-none transition focus:border-safar-orange focus:ring-4 focus:ring-safar-orange"
-        />
-      </div>
-      <p className="mt-2 text-[12px] leading-snug text-[#6b7280]">{effect}</p>
+    <div className={cn('rounded-[18px] border bg-white transition-colors', open ? 'border-safar-orange' : 'border-[#f0e4da] hover:border-[#f7c7a4]')}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex min-h-14 w-full items-center gap-3 rounded-[18px] px-3 text-start"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-[#fff1e6] text-safar-orange">
+          <Clock className="h-5 w-5" aria-hidden="true" />
+        </span>
+        <span className="min-w-0 flex-1 py-2">
+          <span className="block text-[15px] font-extrabold leading-tight text-[#1e2139] sm:text-[16px]">{shown}</span>
+        </span>
+        <ChevronDown className={cn('h-5 w-5 shrink-0 text-[#1e2139] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="px-3">
+          <input
+            id="tw-arrival-time"
+            type="time"
+            step={900}
+            dir="ltr"
+            aria-label={st('Landing time')}
+            value={value}
+            onChange={(event) => {
+              const next = event.target.value
+              if (/^([01]\d|2[0-3]):[0-5]\d$/.test(next)) onChange(next)
+            }}
+            className="h-11 w-full rounded-[14px] border border-[#f0e4da] bg-white px-3 text-[16px] font-extrabold tabular-nums text-[#1e2139] outline-none transition focus:border-safar-orange"
+          />
+        </div>
+      )}
+      <p className="px-3 pb-3 pt-2 text-[12px] leading-snug text-[#6b7280]">{effect}</p>
     </div>
   )
 }
