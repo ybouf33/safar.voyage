@@ -292,9 +292,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
 
   // Live cities have at least one active service and are not flagged coming soon in the
   // cities table; the rest of the active cities flagged coming soon fill the 2×2 cards.
-  // A city is live when the catalogue does not flag it as coming soon. Requiring services
-  // as well made Marrakech read as coming soon under a heading that said one city is live.
-  const live = cities.filter((row) => !row.comingSoon)
+  const live = cities.filter((row) => row.serviceCount > 0 && !row.comingSoon)
   const featuredLive = live[0]
 
   const comingSoonCities = cities.filter((row) => row.comingSoon)
@@ -653,6 +651,9 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
           </Link>
         </div>
 
+        {live.length === 0 && (
+          <p className="mt-4 text-center text-xs text-[#4D5968]">{t.destinations.noneLive}</p>
+        )}
       </div>
 
       {/* Lightweight City Preview Lightbox */}

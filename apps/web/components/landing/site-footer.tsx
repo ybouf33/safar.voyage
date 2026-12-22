@@ -80,7 +80,8 @@ export function SiteFooter() {
 
           <Group title={f.access} className="lg:col-span-2">
             <ul>
-              <li><RoleLink role="partner" className={LINK}>{f.partners}</RoleLink></li>
+              <li><RoleLink role="partner" className={LINK}>{f.partnerInbox}</RoleLink></li>
+              <li><RoleLink role="admin" className={LINK}>{f.admin}</RoleLink></li>
             </ul>
           </Group>
 
