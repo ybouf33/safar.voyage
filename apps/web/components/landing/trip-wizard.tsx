@@ -1414,17 +1414,15 @@ export function TripWizard({
                           key={interest}
                           type="button"
                           aria-pressed={on}
-                          disabled={!covered}
-                          aria-disabled={!covered}
+                          // Coverage is a label, never a lock: a city with no activities would
+                          // otherwise leave every card disabled and the step unpassable.
                           onClick={() => {
-                            if (!covered) return
                             setError(null)
                             setInterests((list) => (on ? list.filter((i) => i !== interest) : [...list, interest]))
                           }}
                           className={cn(
                             'relative flex items-center gap-3 rounded-[18px] border p-3 text-start transition-all active:scale-[0.98]',
                             on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]',
-                            !covered && 'cursor-not-allowed border-[#f0ece8] opacity-60',
                           )}
                         >
                           <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-[#ea580c]')}>

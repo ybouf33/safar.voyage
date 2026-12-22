@@ -503,14 +503,9 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                 <span>{featuredLive ? copy.live : copy.comingSoon}</span>
               </span>
 
-              {featuredLive && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#1C1612]/60 px-3.5 py-1.5 text-[12px] font-medium text-white backdrop-blur-md">
-                  <Users className="h-3.5 w-3.5 opacity-90" strokeWidth={2} aria-hidden="true" />
-                  <span>
-                    {featuredLive.serviceCount} {countUnit(t.destinations.services, featuredLive.serviceCount)}
-                  </span>
-                </span>
-              )}
+              {/* No catalogue counts on the card: a visitor cannot tell what "services in the
+                  catalogue" means, and the number is not what sells the trip. */}
+
             </div>
 
             {/* Bottom content row */}
