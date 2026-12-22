@@ -140,7 +140,7 @@ const en = {
     },
     sampleRequest: 'Sample request: {city}, {date}, {nights}, {people}, {budget} budget.',
     demoNote:
-      'Demo build: these are demo catalogue prices, not real partner offers. Your plan is built the same way from the live catalogue.',
+      'Example prices from our Marrakech catalogue. Your final price is confirmed with our local partner before you pay.',
   },
   destinations: {
     eyebrow: 'Destinations',
