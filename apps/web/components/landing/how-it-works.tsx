@@ -68,7 +68,7 @@ const CONTENT: Record<
         accent: false,
       },
     ],
-    assurance: 'Nothing is missed! Confirmed until a partner confirms it.',
+    assurance: 'Nothing is booked until a partner confirms it. You approve every change.',
     assuranceDetails: [
       {
         title: 'Direct riad & camp verification',

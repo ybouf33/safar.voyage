@@ -17,7 +17,6 @@ import {
   Plane,
   Radio,
   ShieldCheck,
-  Star,
   Tag,
   Umbrella,
   UserCheck,
@@ -83,11 +82,11 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
     line2After: ' them.',
     subtextLine1: 'We make a city live only when partners there are active',
     subtextLine2: 'and can confirm items. Everything else is listed as coming soon with no partners behind it yet.',
-    live: 'LIVE',
+    live: 'Live now',
     comingSoon: 'COMING SOON',
     marrakechTitle: 'Marrakech',
     marrakechSubtitle: 'The Red City',
-    reviews: 'No reviews yet',
+    reviews: 'New. No traveller reviews yet.',
     duration: '1–7 days',
     startMarrakech: 'Start a trip in Marrakech',
     comingSoonLabel: 'COMING SOON:',
@@ -120,11 +119,11 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
     line2After: '.',
     subtextLine1: 'Solo activamos una ciudad cuando sus socios están activos',
     subtextLine2: 'y pueden confirmar. Las demás aparecen como próximamente, todavía sin socios.',
-    live: 'ACTIVA',
+    live: 'Ya disponible',
     comingSoon: 'PRÓXIMAMENTE',
     marrakechTitle: 'Marrakech',
     marrakechSubtitle: 'La Ciudad Roja',
-    reviews: 'Aún sin reseñas',
+    reviews: 'Nuevo. Aún no hay opiniones de viajeros.',
     duration: '1–7 días',
     startMarrakech: 'Empezar un viaje a Marrakech',
     comingSoonLabel: 'PRÓXIMAMENTE:',
@@ -157,11 +156,11 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
     line2After: '\u00A0.',
     subtextLine1: 'Une ville n’est ouverte que lorsque des partenaires actifs',
     subtextLine2: 'peuvent confirmer vos demandes. Toutes les autres sont annoncées bientôt.',
-    live: 'EN LIGNE',
+    live: 'Disponible maintenant',
     comingSoon: 'BIENTÔT',
     marrakechTitle: 'Marrakech',
     marrakechSubtitle: 'La Ville Rouge',
-    reviews: 'Pas encore d’avis',
+    reviews: 'Nouveau. Pas encore d’avis de voyageurs.',
     duration: '1–7 jours',
     startMarrakech: 'Créer un voyage à Marrakech',
     comingSoonLabel: 'BIENTÔT :',
@@ -198,7 +197,7 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
     comingSoon: 'قريباً',
     marrakechTitle: 'مراكش',
     marrakechSubtitle: 'المدينة الحمراء',
-    reviews: 'لا توجد تقييمات بعد',
+    reviews: 'جديد. لا توجد تقييمات من المسافرين بعد.',
     duration: '1–7 أيام',
     startMarrakech: 'ابدأ رحلتك في مراكش',
     comingSoonLabel: 'قريباً:',
@@ -496,9 +495,16 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
               }}
             />
 
-            {/* Top badges */}
+            {/* Top badges. Live is a teal statement, not a red alarm; the red pill read as
+                a warning on the one city a traveller can actually book. */}
             <div className="relative z-10 flex flex-wrap items-start justify-between gap-3 p-5 sm:p-6">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#D93848] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white shadow-md rtl:tracking-normal">
+              <span
+                className={
+                  featuredLive
+                    ? 'inline-flex items-center gap-1.5 rounded-full bg-[#0f766e] px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-white shadow-md rtl:tracking-normal'
+                    : 'inline-flex items-center gap-1.5 rounded-full bg-[#f6e7d6]/95 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-[#8a5a3c] shadow-md rtl:tracking-normal'
+                }
+              >
                 <Radio className="h-3.5 w-3.5" strokeWidth={2.3} aria-hidden="true" />
                 <span>{featuredLive ? copy.live : copy.comingSoon}</span>
               </span>
@@ -518,15 +524,14 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                   <MapPin className="h-4 w-4 shrink-0 text-[#F26C21]" strokeWidth={2.4} aria-hidden="true" />
                   <span>{copy.marrakechSubtitle}</span>
                 </div>
-                <div className="mt-3 flex items-center gap-3 text-[13px] text-white/90 tabular-nums">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Star className="h-3.5 w-3.5 fill-[#F8C43A] text-[#F8C43A]" aria-hidden="true" />
-                    <span>{copy.reviews}</span>
-                  </span>
+                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-white/90">
+                  {/* No star row until there is a review: an empty star beside "no reviews"
+                      read as a zero-star rating. */}
+                  <span>{copy.reviews}</span>
                   <span className="text-white/40" aria-hidden="true">
                     |
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 tabular-nums">
                     <Clock className="h-3.5 w-3.5 text-[#F29C63]" aria-hidden="true" />
                     <span>{copy.duration}</span>
                   </span>
