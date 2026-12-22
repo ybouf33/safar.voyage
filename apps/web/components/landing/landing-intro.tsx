@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 
 /** Total length of the intro; the curtain lift ends here. */
 const INTRO_MS = 3000
+/** The splash plays once per session, so a return visit opens on the page. */
+const INTRO_KEY = 'safar-intro-seen'
 
 /**
  * Landing page splash: a sunset sky with cloud layers drifting at different speeds.
@@ -18,6 +20,17 @@ export function LandingIntro() {
   const [playing, setPlaying] = useState(false)
 
   useEffect(() => {
+    // One splash per session (finding 44). A visitor who comes back to the landing
+    // gets the page itself on the first frame instead of three seconds of sky.
+    try {
+      if (window.sessionStorage.getItem(INTRO_KEY) === 'seen') {
+        setPhase('done')
+        return
+      }
+      window.sessionStorage.setItem(INTRO_KEY, 'seen')
+    } catch {
+      // Storage blocked (private mode): play the intro as normal.
+    }
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (reduce) {
       setPhase('quick')
@@ -35,17 +48,12 @@ export function LandingIntro() {
       playJetFlyby(window.innerWidth < 640 ? 'v' : 'h')
       fallback = window.setTimeout(() => setPhase('done'), INTRO_MS + 400)
     }
-    const cap = window.setTimeout(play, 1500)
-    const onLoad = () => {
-      window.clearTimeout(cap)
-      window.requestAnimationFrame(() => window.requestAnimationFrame(play))
-    }
-    if (document.readyState === 'complete') onLoad()
-    else window.addEventListener('load', onLoad, { once: true })
+    // Play on the next frame instead of waiting for `load`: waiting held a still
+    // frame with nothing on it for up to 1.5s while the photos downloaded.
+    const start = window.requestAnimationFrame(() => window.requestAnimationFrame(play))
     return () => {
-      window.clearTimeout(cap)
+      window.cancelAnimationFrame(start)
       window.clearTimeout(fallback)
-      window.removeEventListener('load', onLoad)
       root.style.overflow = prevOverflow
     }
   }, [])

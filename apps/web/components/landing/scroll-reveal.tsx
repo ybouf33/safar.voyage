@@ -28,6 +28,10 @@ export function ScrollReveal() {
       return
     }
 
+    // Only now does CSS hide the unrevealed elements. Until this runs, everything
+    // is visible, so the first paint shows the page rather than an empty gradient.
+    root.setAttribute('data-reveal-armed', 'true')
+
     const tracked = new Set<Element>()
     const revealed = new Set<Element>()
 
@@ -140,6 +144,8 @@ export function ScrollReveal() {
       if (frame) window.cancelAnimationFrame(frame)
       tracked.clear()
       revealed.clear()
+      // Disarmed on unmount, so the elements are visible again rather than stuck hidden.
+      root.removeAttribute('data-reveal-armed')
     }
   }, [])
 

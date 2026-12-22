@@ -373,7 +373,9 @@
    motion with different distances — so consecutive sections never move the
    same way. After the animation the natural styles return, keeping hover lifts
    working. */
-.landing-page [data-reveal] {
+/* Hidden only once the reveal controller is armed (finding 44): the server HTML paints
+   visible, so a slow or broken script cannot leave the page blank. */
+.landing-page[data-reveal-armed='true'] [data-reveal] {
   opacity: 0;
 }
 
