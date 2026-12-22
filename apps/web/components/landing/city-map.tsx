@@ -56,6 +56,7 @@ export function CityMap({
   controlsInset,
   controlsHidden = false,
   onPointClick,
+  onSearchArea,
   onReady,
   overview = false,
   noSelection = false,
@@ -93,6 +94,8 @@ export function CityMap({
   controlsHidden?: boolean
   /** A phone taps a pin to open its detail instead of hovering it. */
   onPointClick?: (point: { id: string; title: string; price: string; lat: number; lon: number }) => void
+  /** Re-runs the caller's search for the area the map is showing now. */
+  onSearchArea?: (area: { north: number; south: number; east: number; west: number }) => void
 }) {
   const st = useSt()
   const boxRef = useRef<HTMLDivElement>(null)
@@ -104,6 +107,9 @@ export function CityMap({
   const [mapReady, setMapReady] = useState(false)
   const [failed, setFailed] = useState(false)
   const [street, setStreet] = useState(false)
+  // The "search this area" pill only shows once the camera has left the area it searched.
+  const [areaMoved, setAreaMoved] = useState(false)
+  const selectedPointRef = useRef<string | null>(null)
 
   const active = destinations.find((d) => d.key === activeKey) ?? destinations[0]
   // The camera follows the focus point when there is one, so an arrival city the catalogue
@@ -120,6 +126,16 @@ export function CityMap({
   useEffect(() => {
     if (ready || failed) onReadyRef.current?.()
   }, [ready, failed])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady) return
+    const onMove = () => setAreaMoved(true)
+    map.on('moveend', onMove)
+    return () => {
+      map.off('moveend', onMove)
+    }
+  }, [mapReady])
 
   const routeRef = useRef<() => void>(() => undefined)
   routeRef.current = () => mapRef.current && drawRoute(mapRef.current, airport, anchor)
@@ -263,33 +279,100 @@ export function CityMap({
     if (!map) return
     const elements: Array<{ el: HTMLDivElement; lat: number; lon: number }> = []
     const markers = points.map((point) => {
+      const isSelected = selectedPointRef.current === point.id
       const el = document.createElement('div')
       // A place found by the search is not a stay price: it gets its own look.
       el.className = (point as { kind?: string }).kind === 'place' ? 'cm-point cm-point--place' : 'cm-point'
+      // The sheet re-renders on a pick, which rebuilds these pins: keep the chosen one marked.
+      if (isSelected) el.classList.add('is-selected')
       el.title = point.title
+      const isPlace = (point as { kind?: string }).kind === 'place'
+      // A stay pin is a price pill: a small icon in a rounded square, then the price. The
+      // name stays on the element for screen readers and for the desktop hover.
+      if (!isPlace) {
+        const icon = document.createElement('span')
+        icon.className = 'cm-point__icon'
+        icon.setAttribute('aria-hidden', 'true')
+        icon.innerHTML =
+          '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V7"/><path d="M3 12h11a4 4 0 0 1 4 4v2"/><path d="M3 18h18"/></svg>'
+        el.append(icon)
+      }
       const title = document.createElement('span')
       title.className = 'cm-point__title'
       title.textContent = point.title
       const price = document.createElement('strong')
       price.textContent = point.price
       el.append(price, title)
+      if (isSelected) el.style.zIndex = '8'
       el.addEventListener('click', (event) => {
         event.stopPropagation()
+        selectedPointRef.current = point.id
+        elements.forEach((other) => other.el.classList.toggle('is-selected', other.el === el))
+        el.style.zIndex = '8'
         onPointClick?.(point)
       })
       elements.push({ el, lat: point.lat, lon: point.lon })
       return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([point.lon, point.lat]).addTo(map)
     })
 
-    // Prices in a medina sit on top of each other. Keep the first pill and hide any that
-    // would land within a pill's width of one already placed; moving the map re-runs it.
+    // Prices in a medina sit on top of each other. Pills that would overlap become one group
+    // pill carrying the count; tapping it zooms in until the group splits into its stays.
+    const clusterMarkers: Marker[] = []
     const declutter = () => {
-      const placed: Array<{ x: number; y: number }> = []
-      for (const { el, lat, lon } of elements) {
-        const { x, y } = map.project([lon, lat])
-        const clash = placed.some((other) => Math.abs(other.x - x) < 46 && Math.abs(other.y - y) < 26)
-        el.style.visibility = clash ? 'hidden' : 'visible'
-        if (!clash) placed.push({ x, y })
+      clusterMarkers.forEach((marker) => marker.remove())
+      clusterMarkers.length = 0
+      const groups: Array<{ x: number; y: number; lat: number; lon: number; items: typeof elements }> = []
+      for (const item of elements) {
+        const { x, y } = map.project([item.lon, item.lat])
+        const near = groups.find((group) => Math.abs(group.x - x) < 52 && Math.abs(group.y - y) < 30)
+        if (near) {
+          near.items.push(item)
+          near.x = near.items.reduce((sum, one) => sum + map.project([one.lon, one.lat]).x, 0) / near.items.length
+          near.y = near.items.reduce((sum, one) => sum + map.project([one.lon, one.lat]).y, 0) / near.items.length
+          near.lat = near.items.reduce((sum, one) => sum + one.lat, 0) / near.items.length
+          near.lon = near.items.reduce((sum, one) => sum + one.lon, 0) / near.items.length
+        } else {
+          groups.push({ x, y, lat: item.lat, lon: item.lon, items: [item] })
+        }
+      }
+      for (const group of groups) {
+        if (group.items.length === 1) {
+          group.items[0].el.style.visibility = 'visible'
+          continue
+        }
+        group.items.forEach((item) => {
+          item.el.style.visibility = 'hidden'
+        })
+        const el = document.createElement('div')
+        el.className = 'cm-point cm-point--cluster'
+        el.setAttribute('role', 'button')
+        el.tabIndex = 0
+        el.title = `${group.items.length}`
+        const icon = document.createElement('span')
+        icon.className = 'cm-point__icon'
+        icon.setAttribute('aria-hidden', 'true')
+        icon.innerHTML =
+          '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18V7"/><path d="M3 12h11a4 4 0 0 1 4 4v2"/><path d="M3 18h18"/></svg>'
+        const count = document.createElement('strong')
+        count.textContent = String(group.items.length)
+        const label = document.createElement('span')
+        label.className = 'cm-point__title cm-point__title--cluster'
+        label.textContent = st('stays')
+        el.append(icon, count, label)
+        const open = () => {
+          map.easeTo({ center: [group.lon, group.lat], zoom: Math.min(map.getZoom() + 2, 15.5), duration: 700 })
+        }
+        el.addEventListener('click', (event) => {
+          event.stopPropagation()
+          open()
+        })
+        el.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            open()
+          }
+        })
+        clusterMarkers.push(new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([group.lon, group.lat]).addTo(map))
       }
     }
     declutter()
@@ -299,6 +382,7 @@ export function CityMap({
       map.off('moveend', declutter)
       map.off('zoomend', declutter)
       markers.forEach((marker) => marker.remove())
+      clusterMarkers.forEach((marker) => marker.remove())
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [points, mapReady])
@@ -412,6 +496,20 @@ export function CityMap({
   return (
     <div className={cn('cm-root absolute inset-0', points.length > 0 && 'has-points')}>
       <div ref={boxRef} className="cm-canvas" />
+      {onSearchArea && areaMoved && points.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            const bounds = mapRef.current?.getBounds()
+            if (!bounds) return
+            onSearchArea({ north: bounds.getNorth(), south: bounds.getSouth(), east: bounds.getEast(), west: bounds.getWest() })
+            setAreaMoved(false)
+          }}
+          className="absolute left-1/2 top-3 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-white px-4 py-2 text-[13px] font-semibold text-[#1e2139] shadow-[0_10px_24px_-12px_rgba(30,33,57,0.6)] ring-1 ring-black/5 max-sm:top-24"
+        >
+          {st('Search this area')}
+        </button>
+      )}
       {!ready && !failed && <div className="cm-loading absolute inset-0" aria-hidden="true" />}
       {failed && <p className="absolute inset-0 flex items-center justify-center p-8 text-center text-sm font-semibold text-[#4b5563]">{st('The map is not available right now. You can still plan your trip.')}</p>}
 

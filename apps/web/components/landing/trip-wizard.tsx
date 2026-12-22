@@ -353,6 +353,21 @@ export function TripWizard({
   const stays = fitting
     .filter((s) => s.type === 'stay' && (stayKind === null || s.stayKind === stayKind))
     .sort((a, b) => Number(b.level === level) - Number(a.level === level))
+  // "Search this area": the map reports the viewport it is showing and the stays are narrowed
+  // to it, so the sheet lists what is on the map instead of the whole city.
+  const [stayArea, setStayArea] = useState<{ north: number; south: number; east: number; west: number } | null>(null)
+  const areaStays = useMemo(() => {
+    if (!stayArea) return stays
+    return stays.filter(
+      (s) =>
+        s.lat !== null &&
+        s.lon !== null &&
+        s.lat <= stayArea.north &&
+        s.lat >= stayArea.south &&
+        s.lon <= stayArea.east &&
+        s.lon >= stayArea.west,
+    )
+  }, [stays, stayArea])
   // "I already booked": match what he typed against the stays the app already knows,
   // which carry real coordinates. No geocoder is involved.
   const stayNeedle = stayName.trim().toLowerCase()
@@ -462,12 +477,12 @@ export function TripWizard({
       }))
       return [...catalogue, ...places]
     }
-    const list = step === 4 && stayMode === 'recommend' ? stays : step === 5 ? matching : []
+    const list = step === 4 && stayMode === 'recommend' ? areaStays : step === 5 ? matching : []
     return list
       .filter((s) => s.lat !== null && s.lon !== null)
       .map((s) => ({ id: s.id, title: cleanServiceTitle(s.title), price: money(s.priceCents), lat: s.lat!, lon: s.lon! }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, stayMode, stayKind, level, interests, services, people, locale, stayMatches, geoPick])
+  }, [step, stayMode, stayKind, level, interests, services, people, locale, stayMatches, geoPick, areaStays])
   const estimate = estimates?.[level] ?? 0
   const overBudget = budgetMode === 'set' && estimate > budgetValue * 100
 
@@ -1352,8 +1367,8 @@ export function TripWizard({
                       </div>
                       {services !== null && (
                         <ul className="mt-4 grid gap-2 max-sm:hidden">
-                          {stays.length === 0 && <li className="rounded-[18px] bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
-                          {stays.slice(0, 3).map((s) => (
+                          {areaStays.length === 0 && <li className="rounded-[18px] bg-[#fff4ec] px-4 py-3 text-[13px] text-[#9a3412]">{st('None for this group size yet. We will suggest another type.')}</li>}
+                          {areaStays.slice(0, 3).map((s) => (
                             <li key={s.id} className="flex items-center justify-between gap-3 rounded-[18px] bg-[#fdf6f1] px-4 py-3">
                               <span className="min-w-0">
                                 <span className="block truncate text-[13px] font-bold">{cleanServiceTitle(s.title)}</span>
@@ -1630,6 +1645,7 @@ export function TripWizard({
               controlsInset={sheetInset + (step === 2 || (step === 4 && stayMode === 'booked') ? 76 : 0)}
               controlsHidden={step === 2 ? query.trim().length > 0 : step === 4 && stayMode === 'booked' ? stayName.trim().length > 0 : false}
               onPointClick={(point) => setStayDetail(point)}
+              onSearchArea={step === 4 ? (area) => setStayArea(area) : undefined}
               onReady={() => setMapReady(true)}
               overview={step === 2}
               noSelection={step === 2 && !cityChosen}

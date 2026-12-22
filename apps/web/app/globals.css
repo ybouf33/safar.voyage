@@ -2192,20 +2192,58 @@ html.lang-switching::view-transition-new(root) {
   z-index: 6;
   padding: 4px 9px;
   border-radius: 999px;
-  background: #1e2139;
-  color: #fff;
-  font: 600 12px/1.2 system-ui, sans-serif;
+  display: inline-flex;
+  align-items: center;
+  background: #fff;
+  color: #1e2139;
+  font: 700 12px/1.2 system-ui, sans-serif;
   white-space: nowrap;
-  box-shadow: 0 6px 14px -4px rgba(30, 33, 57, 0.6), 0 0 0 2px #fff;
+  box-shadow: 0 8px 18px -8px rgba(30, 33, 57, 0.55), 0 1px 2px rgba(30, 33, 57, 0.18);
 }
 /* A phone shows many of these at once: small pills, price only. */
 @media (max-width: 639px) {
-  .cm-point { padding: 2px 7px; font-size: 11px; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.55), 0 0 0 1.5px #fff; }
+  .cm-point { padding: 3px 9px; font-size: 11.5px; box-shadow: 0 6px 14px -8px rgba(30, 33, 57, 0.5), 0 1px 2px rgba(30, 33, 57, 0.16); }
   .cm-point__title { display: none; }
 }
 /* A place from the search, not a stay price: white pill with an orange ring. */
 .cm-point--place { background: #fff; color: #1e2139; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.45), 0 0 0 1.5px #f97316; max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
 .cm-point__title { display: none; margin-inline-start: 6px; }
+/* Stay pins are price pills: a white rounded pill with a soft shadow, an accent icon square,
+   then the price. The selected one is drawn in the accent colour above the rest. */
+.cm-point__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: #f97316;
+  color: #fff;
+  margin-inline-end: 6px;
+}
+.cm-point.is-selected {
+  background: #f97316;
+  color: #fff;
+  box-shadow: 0 6px 16px -6px rgba(234, 88, 12, 0.75), 0 0 0 1.5px #fff;
+}
+.cm-point.is-selected .cm-point__icon { background: #fff; color: #f97316; }
+.cm-point.is-selected .cm-point__title { display: none; }
+.cm-point--cluster { cursor: pointer; }
+.cm-point--cluster .cm-point__title--cluster {
+  display: inline;
+  margin-inline-start: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.65;
+}
+.cm-point--cluster:hover { background: #ea580c; color: #fff; }
+.cm-point--cluster:hover .cm-point__title--cluster { opacity: 0.9; }
+
+@media (max-width: 639px) {
+  .cm-point { border-radius: 999px; padding: 3px 10px 3px 4px; }
+  .cm-point--place { padding: 3px 10px; }
+}
+
 .cm-point:hover { z-index: 9; background: #ea580c; }
 .cm-point:hover .cm-point__title { display: inline; }
 .has-points .cm-pin { display: none; }
