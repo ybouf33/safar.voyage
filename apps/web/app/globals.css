@@ -81,7 +81,10 @@
    across; the halves open behind it like a seam (hinged on the right, so the
    left opens first, following the plane), then part to show the page.
    Transform/opacity only. */
+/* Off unless a pre-paint script turns it on (html[data-intro='on']). Without that, a
+   visitor with scripts blocked kept a fixed, full-screen splash over the page for ever. */
 .safar-intro {
+  display: none;
   position: fixed;
   inset: 0;
   z-index: 100;
@@ -118,6 +121,7 @@
   from { transform: translate3d(30vw, 0, 0); }
   to { transform: translate3d(-135vw, 0, 0); }
 }
+html[data-intro='on'] .safar-intro { display: block; }
 .safar-intro--quick { animation: si-fade 0.45s ease both; }
 /* Everything waits on its first frame until the page has loaded. */
 .safar-intro:not(.is-play):not(.safar-intro--quick) * { animation-play-state: paused !important; }

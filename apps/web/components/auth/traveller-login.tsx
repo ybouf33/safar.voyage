@@ -137,6 +137,12 @@ export function TravellerLogin() {
         ))}
       </div>
 
+      {/* How a trip actually reaches a traveller: no account needed for the link itself.
+          It sits above the branches, so no tab or stage can hide it (finding 55). */}
+      <p className="mt-3 text-[12.5px] leading-snug text-[#6b7280]">
+        {si('Accounts open with the WhatsApp confirmation we send to your number. Your trips appear here after your first plan, and the trip link works without an account: we send it on WhatsApp, so you can open your plan from there.')}
+      </p>
+
       {tab === 'signup' && stage === 'code' ? (
         <div className="mt-5">
           <CodeStep
@@ -166,10 +172,6 @@ export function TravellerLogin() {
         <h2 className="mt-1 font-serif text-[26px] font-bold leading-tight text-[#1e2139]">
           {tab === 'login' ? si('Sign in to your account') : si('Create your account')}
         </h2>
-        {/* How a trip actually reaches a traveller: no account needed for the link itself. */}
-        <p className="mt-2 text-[12.5px] leading-snug text-[#6b7280]">
-          {si('Accounts open with the WhatsApp confirmation we send to your number. Your trips appear here after your first plan, and the trip link works without an account: we send it on WhatsApp, so you can open your plan from there.')}
-        </p>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3" noValidate>
           {error && (

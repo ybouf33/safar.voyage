@@ -38,6 +38,12 @@ export const metadata: Metadata = {
 // layout's <head> (server-rendered once) so it runs on every hard load without React ever
 // creating a script element during client-side navigation. The DOM attribute it sets is not
 // owned by React.
+// The landing splash is markup that JavaScript removes, so with scripts blocked it would
+// cover the page for ever. It is display:none until this runs; it runs before first paint,
+// and it only turns the splash on when this visitor has not seen it this session.
+const PRE_PAINT_INTRO =
+  "try{if(!sessionStorage.getItem('safar-intro-seen'))document.documentElement.dataset.intro='on'}catch(e){document.documentElement.dataset.intro='on'}"
+
 const PRE_PAINT_THEME =
   "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
 
@@ -47,6 +53,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // data-admin-theme on <html> before React hydrates, which is intentional.
     <html lang="en" suppressHydrationWarning className={`${display.variable} ${sans.variable} ${arabic.variable}`}>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_INTRO }} />
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_THEME }} />
       </head>
       <body className="min-h-screen antialiased">{children}</body>
