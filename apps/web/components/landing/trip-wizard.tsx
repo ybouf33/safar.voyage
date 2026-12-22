@@ -2090,7 +2090,7 @@ export function TripWizard({
                                 : 'border-[#f3ece6] hover:border-[#f7c7a4]',
                           )}
                         >
-                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', interestsOptional ? 'bg-[#f1eae3] text-[#8A7A6D]' : on ? 'bg-safar-orange text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
+                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', interestsOptional ? 'bg-[#f1eae3] text-[#75665A]' : on ? 'bg-safar-orange text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
                             <Icon className="h-5 w-5" aria-hidden="true" />
                           </span>
                           {/* The icon stays; a small tick in the corner marks the choice. */}
