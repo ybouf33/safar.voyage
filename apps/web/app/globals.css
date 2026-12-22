@@ -2095,6 +2095,20 @@ html.lang-switching::view-transition-new(root) {
   margin: -1.375rem 0 0 -1.375rem;
   border-radius: 9999px;
 }
+/* The same target on the pills the map draws from a search: a stay's price and a place found
+   by name are the same control, so they get the same 44 square. The pill is drawn from its own
+   padding and does not move; the pseudo element only widens what takes the tap, and the click
+   still lands on the marker itself, which is what selects the place. */
+.cm-point::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin: -1.375rem 0 0 -1.375rem;
+  border-radius: 9999px;
+}
 @keyframes cm-drop { from { opacity: 0; transform: translateY(-20px); } }
 .cm-pin__card {
   display: flex;
@@ -2273,6 +2287,11 @@ html.lang-switching::view-transition-new(root) {
 }
 /* A place from the search, not a stay price: white pill with an orange ring. */
 .cm-point--place { background: #fff; color: #1e2139; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.45), 0 0 0 1.5px var(--safar-orange); max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
+/* The pill above hides its overflow for the ellipsis, which would clip the 44 square back to
+   the pill's own box. The grouped rule further down already wins that cascade today; this keeps
+   the target whole if the order ever changes. Nothing drawn changes: the ellipsis never
+   applied to a box that does not clip. */
+.cm-point--place { overflow: visible; }
 .cm-point__title { display: none; margin-inline-start: 6px; }
 /* Stay pins are price pills: a white rounded pill with a soft shadow, an accent icon square,
    then the price. The selected one is drawn in the accent colour above the rest. */
