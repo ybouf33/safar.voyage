@@ -665,21 +665,23 @@
   .hm-ph { --ph: min(calc(100svh - 330px), 72vw, 700px); top: 50%; }
 }
 @media (max-width: 639px) {
-  /* On a phone the visitor's own screen is the frame: the mock-up becomes a card. */
+  /* Same phone mock-up as desktop, with its frame and notch, sized to the stage. */
   .hm-ph {
-    --ph: clamp(340px, calc(100svh - 244px), 470px);
-    --hd: 5.3em;
+    --ph: clamp(340px, calc(100svh - 244px), 600px);
+    --hd: 8.2em;
     --rw: 3.35em;
     --tl: 1.75em;
     top: 0;
-    width: 100%;
-    border-radius: 28px;
-    background: none;
-    box-shadow: 0 30px 50px -24px rgba(40, 20, 50, 0.55);
-    font-size: calc(var(--ph) / 29);
+    width: max(calc(var(--ph) * 0.53), 270px);
+    border-radius: 3.3em;
+    background: linear-gradient(145deg, #a9adbf, #4a4e63 22%, #23263a 52%, #6b6f86 84%, #b9bccb);
+    box-shadow: 0 40px 70px -26px rgba(30, 22, 48, 0.5), 0 14px 26px -16px rgba(30, 22, 48, 0.4);
+    font-size: clamp(14px, calc(var(--ph) / 37), 16.2px);
   }
-  .hm-ph::before, .hm-ph-screen::after { display: none; }
-  .hm-ph-screen { inset: 0; border-radius: 28px; }
+  .hm-ph::before, .hm-ph-screen::after { display: block; }
+  .hm-ph-screen { inset: 0.6em; border-radius: 2.75em; }
+  /* The lines land inside the frame: a chip flying in from outside would cross the copy and run off the screen. */
+  .hm-line { transform: scale(calc(1 + (1 - var(--l)) * 0.12)); }
   .hm-ph--me { transform: translate(-50%, calc(var(--side, 0) * -14px)) scale(calc(1 - var(--side, 0) * 0.07)); }
   .hm-ph--partner { opacity: 1; transform: translate(-50%, calc((1 - var(--side, 0)) * 115%)); visibility: var(--seen, visible); }
   .hm-ph-photo { height: 12em; object-position: 78% 42%; }
@@ -1070,6 +1072,9 @@ textarea.hm-input { height: auto; min-height: 84px; padding-block: 14px; resize:
   .hm-orbit span:nth-child(6) { inset-inline-end: 79%; top: 78px; --far: -66px; }
   .hm-tags { height: 206px; }
   .hm-tags p:last-child { top: 84px; }
+  /* The notch sits over the chat header at this size: give the header a taller band. */
+  .hm-chat-head { height: 6.2em; }
+  .hm-chat-body { inset: 6.9em 0.9em auto; }
   .hm-fields { margin-inline-end: 20px; }
   .hm-fields p { transform: translateX(calc(var(--dir) * var(--go, 0) * -22px)); }
   .hm-fields p:last-child { transform: translateX(calc(var(--dir) * (20px + var(--go, 0) * -44px))); }
