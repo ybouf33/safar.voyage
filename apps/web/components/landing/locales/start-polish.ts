@@ -9,6 +9,8 @@
 type Table = Record<string, string>
 
 export const START_EN_POLISH: Table = {
+  'Show the form': 'Show the form',
+  'Part {n} of {total}': 'Part {n} of {total}',
   'Tomorrow': 'Tomorrow',
   'In a week': 'In a week',
   'In a month': 'In a month',
@@ -54,6 +56,8 @@ export const START_EN_POLISH: Table = {
 }
 
 export const START_FR_POLISH: Table = {
+  "Show the form": "Afficher le formulaire",
+  "Part {n} of {total}": "Partie {n} sur {total}",
   "All destinations": "Toutes les destinations",
   "Breadcrumb": "Fil d’Ariane",
   "Destinations": "Destinations",
@@ -187,6 +191,8 @@ export const START_FR_POLISH: Table = {
 }
 
 export const START_ES_POLISH: Table = {
+  "Show the form": "Mostrar el formulario",
+  "Part {n} of {total}": "Parte {n} de {total}",
   "All destinations": "Todos los destinos",
   "Breadcrumb": "Ruta de navegación",
   "Destinations": "Destinos",
@@ -327,6 +333,8 @@ export const START_ES_POLISH: Table = {
 }
 
 export const START_AR_POLISH: Table = {
+  "Show the form": "إظهار النموذج",
+  "Part {n} of {total}": "الجزء {n} من {total}",
   "All destinations": "كل الوجهات",
   "Breadcrumb": "مسار التنقل",
   "Destinations": "الوجهات",

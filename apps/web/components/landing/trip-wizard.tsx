@@ -264,13 +264,55 @@ export function TripWizard({
   const [tried, setTried] = useState<FieldId[]>([])
   const [busy, setBusy] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
-  // The phone sheet drags by its handle and snaps between resting and lifted, so the map
-  // above it can be seen without leaving the step. Never a free-floating position.
-  const [sheetLift, setSheetLift] = useState(0)
-  const sheetDragRef = useRef<{ startY: number; startLift: number } | null>(null)
-  const SHEET_LIFT = 200
+  // The phone sheet has two positions and only two, both on the bottom edge: resting, with
+  // the map above it, and collapsed, where the map is the whole screen. It slides down and
+  // back up; it never lifts off the bottom edge, so no position leaves map under it.
+  const [sheetDown, setSheetDown] = useState(0)
+  const [sheetHeight, setSheetHeight] = useState(0)
+  const sheetDragRef = useRef<{ startY: number; startDown: number } | null>(null)
+  // A drag ends with a click on some phones, and that click must not undo the drag. Recording
+  // when it moved, rather than a flag, means the suppression expires and can never eat the
+  // next deliberate tap.
+  const sheetMovedAtRef = useRef(0)
+  const SHEET_PEEK = 84
+  const sheetMaxDown = mapOnPhone ? Math.max(0, sheetHeight - SHEET_PEEK) : 0
+  // A rotation can shrink the sheet under a collapsed one: the offset never overshoots.
+  const sheetOffset = Math.max(0, Math.min(sheetDown, sheetMaxDown))
+  const sheetCollapsed = sheetMaxDown > 0 && sheetOffset >= sheetMaxDown - 1
+  // One tap, Enter or Space moves between the two positions, whichever one it is in.
+  function toggleSheet() {
+    if (sheetMaxDown <= 0) return
+    setSheetDown(sheetOffset > 0 ? 0 : sheetMaxDown)
+  }
+  // Step 3 is one long sheet on a phone: split into three panes that each fit a 390 screen.
+  const STEP3_PANES = 3
+  const [step3Pane, setStep3Pane] = useState(0)
+  // The budget lives on the third pane; every other check on this step belongs to the first.
+  const PANE_OF_FIELD: Record<string, number> = { budget: 2 }
 
   useEffect(() => setMinDate(new Date().toISOString().slice(0, 10)), [])
+
+  // How far the sheet can travel down: its own height minus the handle and a line of content.
+  useEffect(() => {
+    const element = formRef.current
+    if (!element) return
+    const measure = () => setSheetHeight(element.offsetHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [step, step3Pane, budgetMode])
+
+  // The sheet is a phone thing: a desktop column shows all three panes at once.
+  const [phone, setPhone] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 639px)')
+    const sync = () => setPhone(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
   useEffect(() => {
     let cancelled = false
     apiFetch<UserDto>(apiPath('/auth/me'))
@@ -552,6 +594,11 @@ export function TripWizard({
   const shownProblems = problems.filter((problem) => tried.includes(problem.field))
   const problemFor = (field: FieldId) => shownProblems.find((problem) => problem.field === field)?.message ?? null
   const stepReady = problems.length === 0
+  // On the phone's three-pane step Continue only answers for the pane in front of him.
+  const continueReady =
+    phone && step === 3 && step3Pane < STEP3_PANES - 1
+      ? problems.filter((problem) => (PANE_OF_FIELD[problem.field] ?? 0) <= step3Pane).length === 0
+      : stepReady
 
   function focusField(field: FieldId) {
     // The step may be about to paint, so wait for the control to exist.
@@ -606,6 +653,7 @@ export function TripWizard({
       const blocking = problemsIn(current as Step)
       if (blocking.length > 0) {
         setStep(current as Step)
+        if (current === 3) setStep3Pane(PANE_OF_FIELD[blocking[0].field] ?? 0)
         setTried((previous) => [...new Set([...previous, ...blocking.map((problem) => problem.field)])])
         // Every field now carries its own message, the arrival included.
         setError(null)
@@ -616,6 +664,8 @@ export function TripWizard({
     setError(null)
     setTried([])
     setStep(target)
+    setStep3Pane(0)
+    setSheetDown(0)
     if (window.innerWidth < 1024) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -629,6 +679,7 @@ export function TripWizard({
       const saved = JSON.parse(raw) as Record<string, unknown>
       const num = (value: unknown, fallback: number) => (typeof value === 'number' && Number.isFinite(value) ? value : fallback)
       if (typeof saved.step === 'number') setStep(Math.min(LAST_STEP, Math.max(1, saved.step)) as Step)
+      if (typeof saved.step3Pane === 'number') setStep3Pane(Math.min(STEP3_PANES - 1, Math.max(0, saved.step3Pane)))
       if (typeof saved.cityKey === 'string') setCityKey(saved.cityKey)
       if (typeof saved.cityChosen === 'boolean') setCityChosen(saved.cityChosen)
       if (typeof saved.arrivalCity === 'string' || saved.arrivalCity === null) setArrivalCity(saved.arrivalCity as string | null)
@@ -655,13 +706,13 @@ export function TripWizard({
 
   useEffect(() => {
     if (!restoredRef.current) return
-    const snapshot = { step, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp }
+    const snapshot = { step, step3Pane, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp }
     try {
       window.sessionStorage.setItem(WIZARD_KEY, JSON.stringify(snapshot))
     } catch {
       // Storage can be full or blocked; the wizard keeps working without it.
     }
-  }, [step, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp])
+  }, [step, step3Pane, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp])
 
   // Back moves one step back inside the wizard instead of leaving the page.
   useEffect(() => {
@@ -698,7 +749,22 @@ export function TripWizard({
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (step < LAST_STEP) return goTo(nextStep(step))
+    if (step < LAST_STEP) {
+      // On a phone step 3 is three panes: Continue walks them before it leaves the step.
+      if (phone && step === 3 && step3Pane < STEP3_PANES - 1) {
+        const blocking = problemsIn(3).filter((problem) => (PANE_OF_FIELD[problem.field] ?? 0) === step3Pane)
+        if (blocking.length > 0) {
+          setTried((previous) => [...new Set([...previous, ...blocking.map((problem) => problem.field)])])
+          setError(null)
+          focusField(blocking[0].field)
+          return
+        }
+        setError(null)
+        setStep3Pane(step3Pane + 1)
+        return
+      }
+      return goTo(nextStep(step))
+    }
     const blocking = problemsIn(LAST_STEP)
     if (blocking.length > 0) {
       setTried((previous) => [...new Set([...previous, ...blocking.map((problem) => problem.field)])])
@@ -1099,12 +1165,14 @@ export function TripWizard({
               style={
                 sheetMotion && !sheetIn
                   ? { transform: 'translateY(100%)', transition: 'none' }
-                  : sheetLift > 0
-                    ? // Dragged up by the handle: follows the pointer, then snaps.
-                      { transform: `translateY(-${sheetLift}px)`, transition: 'transform 140ms ease-out' }
-                    : sheetMotion
-                      ? { transform: 'translateY(0)', transition: 'transform 680ms cubic-bezier(0.22, 1, 0.36, 1)' }
-                      : undefined
+                  : sheetDragRef.current
+                    ? // Under the finger: follows it exactly, no easing in the way.
+                      { transform: `translateY(${sheetOffset}px)`, transition: 'transform 60ms linear' }
+                    : {
+                        // Downward only: the bottom edge stays on the bottom of the screen.
+                        transform: `translateY(${sheetOffset}px)`,
+                        transition: sheetMotion ? 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+                      }
               }
               onSubmit={submit}
               onFocus={keepFocusInView}
@@ -1143,32 +1211,60 @@ export function TripWizard({
             <div
               role="button"
               tabIndex={0}
-              aria-label={st('Drag to resize')}
+              aria-label={sheetCollapsed ? st('Show the form') : st('Drag to resize')}
+              aria-expanded={!sheetCollapsed}
               onPointerDown={(event) => {
-                sheetDragRef.current = { startY: event.clientY, startLift: sheetLift }
+                sheetDragRef.current = { startY: event.clientY, startDown: sheetOffset }
                 event.currentTarget.setPointerCapture(event.pointerId)
               }}
               onPointerMove={(event) => {
                 const drag = sheetDragRef.current
                 if (!drag) return
-                const next = Math.max(0, Math.min(SHEET_LIFT, drag.startLift + (drag.startY - event.clientY)))
-                setSheetLift(next)
+                const dy = event.clientY - drag.startY
+                if (Math.abs(dy) > 6) sheetMovedAtRef.current = Date.now()
+                // Down collapses, up comes back. Both clamped between the two positions, so
+                // the sheet only ever slides along the bottom edge.
+                setSheetDown(Math.max(0, Math.min(sheetMaxDown, drag.startDown + dy)))
               }}
               onPointerUp={() => {
-                if (!sheetDragRef.current) return
+                const drag = sheetDragRef.current
+                if (!drag) return
                 sheetDragRef.current = null
-                setSheetLift((current) => (current > SHEET_LIFT / 2 ? SHEET_LIFT : 0))
+                // Past a third of the way down it stays collapsed; short of that it comes back.
+                setSheetDown(sheetOffset > sheetMaxDown / 3 ? sheetMaxDown : 0)
               }}
               onPointerCancel={() => {
                 sheetDragRef.current = null
-                setSheetLift(0)
+                setSheetDown(0)
+              }}
+              onLostPointerCapture={() => {
+                // If the pointer goes away mid-drag, the sheet still lands in one of its two
+                // positions rather than sitting half open.
+                if (!sheetDragRef.current) return
+                sheetDragRef.current = null
+                setSheetDown(sheetOffset > sheetMaxDown / 3 ? sheetMaxDown : 0)
+              }}
+              onClick={() => {
+                // The click a drag ends with is the only one ignored, and only just after it.
+                if (Date.now() - sheetMovedAtRef.current < 400) return
+                toggleSheet()
               }}
               onKeyDown={(event) => {
-                if (event.key === 'ArrowUp') setSheetLift(SHEET_LIFT)
-                if (event.key === 'ArrowDown') setSheetLift(0)
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  setSheetDown(sheetMaxDown)
+                }
+                if (event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  setSheetDown(0)
+                }
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  toggleSheet()
+                }
               }}
               className={cn(
-                'mx-auto mb-1.5 mt-0.5 flex h-4 w-16 shrink-0 touch-none select-none items-center justify-center rounded-full sm:hidden',
+                'mx-auto mb-1.5 mt-0.5 flex h-5 w-16 shrink-0 touch-none select-none items-center justify-center rounded-full sm:hidden',
                 step === 7 && 'max-sm:hidden',
               )}
             >
@@ -1177,6 +1273,11 @@ export function TripWizard({
             <div
               key={step}
               data-dir={stepDirRef.current === 1 ? 'fwd' : 'back'}
+              style={{
+                // The form fades as the sheet slides away, so the map is what is left.
+                opacity: sheetMaxDown > 0 ? Math.max(0, 1 - sheetOffset / sheetMaxDown) : 1,
+                pointerEvents: sheetCollapsed ? 'none' : undefined,
+              }}
               className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3 lg:min-h-0 lg:overflow-y-auto', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
               {step === 1 && (
                 <>
@@ -1376,6 +1477,9 @@ export function TripWizard({
                   <div className="mb-2 sm:hidden">{tripMapNote()}</div>
                   <StepTitle>{st('When, how many, how much?')}</StepTitle>
                   <div className="mt-4 grid grid-cols-2 gap-4 max-sm:mt-2.5 max-sm:gap-2 sm:grid-cols-2">
+                    {/* Pane one on a phone: when he lands and how many are coming. A desktop
+                        column shows all three panes together, as it always did. */}
+                    <div className={cn('col-span-2 grid grid-cols-2 gap-4 max-sm:gap-2', step3Pane !== 0 && 'max-sm:hidden')}>
                     {/* Arrival: the day and the landing time belong together. */}
                     <div className="col-span-2 rounded-[18px] border border-[#f6e3d4] bg-white/70 p-3 shadow-[0_14px_30px_-24px_rgba(234,88,12,0.55)] max-sm:p-2.5">
                       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#ea580c]">
@@ -1398,9 +1502,15 @@ export function TripWizard({
                       <p className={cn(FIELD_LABEL, 'mt-2.5')}>{st('When do you land?')}</p>
                       <ArrivalTimeField value={arrivalClock} onChange={setArrivalClock} />
                     </div>
-                    <Stepper label={st('Nights')} value={nights} min={1} max={60} onChange={setNights} />
-                    <Stepper label={st('Travellers')} value={people} min={1} max={20} onChange={setPeople} />
-                    <div className="col-span-2">
+                    </div>
+                    <div className={cn('col-span-2 grid gap-4 max-sm:gap-2', step3Pane !== 1 && 'max-sm:hidden')}>
+                      {/* Nights, travellers and the level of service are the three answers
+                          that decide what the trip costs, so they share a pane. */}
+                      <div className="grid grid-cols-2 gap-4 max-sm:gap-2">
+                        <Stepper label={st('Nights')} value={nights} min={1} max={60} onChange={setNights} />
+                        <Stepper label={st('Travellers')} value={people} min={1} max={20} onChange={setPeople} />
+                      </div>
+                      <div>
                       <p className={FIELD_LABEL}>{st('Level of service')}</p>
                       <div role="radiogroup" aria-label={st('Level of service')} className="grid grid-cols-3 gap-2">
                         {LEVELS.map((value) => {
@@ -1433,7 +1543,8 @@ export function TripWizard({
                         </p>
                       )}
                     </div>
-                    <div className="col-span-2">
+                    </div>
+                    <div className={cn('col-span-2', step3Pane !== 2 && 'max-sm:hidden')}>
                       <p className={FIELD_LABEL}>{st('Budget')}</p>
                       <div role="radiogroup" aria-label={st('Budget')} className="grid grid-cols-2 gap-2">
                         {(['auto', 'set'] as const).map((mode) => {
@@ -1451,7 +1562,7 @@ export function TripWizard({
                       </p>
                     </div>
                     {budgetMode === 'set' && (
-                    <div className="tw-step col-span-2">
+                    <div className={cn('tw-step col-span-2', step3Pane !== 2 && 'max-sm:hidden')}>
                       <label className={FIELD_LABEL} htmlFor="tw-budget">{st('Total budget (EUR)')}</label>
                       <input
                         id="tw-budget"
@@ -1497,6 +1608,31 @@ export function TripWizard({
                         ))}
                       </div>
                     </div>
+                    )}
+                    {/* Which of the three panes he is on, and a way to any of them. */}
+                    {phone && (
+                      <div className="col-span-2 flex items-center justify-between gap-2 max-sm:mt-1">
+                        <span className="text-[12px] font-bold text-[#6b7280]">
+                          {st('Part {n} of {total}', { n: step3Pane + 1, total: STEP3_PANES })}
+                        </span>
+                        <div className="flex items-center">
+                          {[0, 1, 2].map((pane) => (
+                            <button
+                              key={pane}
+                              type="button"
+                              onClick={() => setStep3Pane(pane)}
+                              aria-label={st('Part {n} of {total}', { n: pane + 1, total: STEP3_PANES })}
+                              aria-current={step3Pane === pane ? 'step' : undefined}
+                              className="flex h-11 w-11 items-center justify-center"
+                            >
+                              <span
+                                className={cn('h-2.5 rounded-full transition-all', step3Pane === pane ? 'w-5 bg-[#ea580c]' : 'w-2.5 bg-[#e7dcd3]')}
+                                aria-hidden="true"
+                              />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     )}
                   </div>
                 </>
@@ -1902,7 +2038,14 @@ export function TripWizard({
                     type="button"
                     onClick={() => {
                       setError(null)
+                      // Inside the phone's three-pane step, Back walks the panes first.
+                      if (phone && step === 3 && step3Pane > 0) {
+                        setStep3Pane(step3Pane - 1)
+                        return
+                      }
                       setStep(prevStep(step))
+                      setStep3Pane(0)
+                      setSheetDown(0)
                     }}
                     aria-label={st('Back')}
                     className={cn(
@@ -1915,7 +2058,7 @@ export function TripWizard({
                 ) : (
                   <span aria-hidden="true" className="inline-block h-12 w-12 max-sm:order-1 max-sm:h-10 max-sm:w-10" />
                 )}
-                <button type="submit" disabled={busy} aria-disabled={busy || !stepReady} className={cn(PRIMARY_BUTTON, 'max-sm:order-3 max-sm:h-11 max-sm:px-5', !stepReady && 'opacity-80')}>
+                <button type="submit" disabled={busy} aria-disabled={busy || !continueReady} className={cn(PRIMARY_BUTTON, 'max-sm:order-3 max-sm:h-11 max-sm:px-5', !continueReady && 'opacity-80')}>
                   {busy ? st('Building your plan…') : step === LAST_STEP ? st('Create my plan') : st('Continue')}
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />}
                 </button>
