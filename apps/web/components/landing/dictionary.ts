@@ -121,7 +121,7 @@ const en = {
     dayTitle: 'Day {n}',
     freeDay: 'No activity scheduled. The riad is booked for the night.',
     checkoutTitle: 'Check-out',
-    checkoutBody: 'Check-out in the morning, after {n} nights.',
+    checkoutBody: 'Morning, after {n} nights.',
     stayNote: 'Covers nights 1–{n}',
     labels: { stay: 'Stay', activity: 'Activity', transport: 'Transport' },
     budget: {
@@ -458,7 +458,7 @@ const fr: Dictionary = {
     dayTitle: 'Jour {n}',
     freeDay: 'Aucune activité prévue. Le riad est réservé pour la nuit.',
     checkoutTitle: 'Départ',
-    checkoutBody: 'Départ le matin, après {n} nuits.',
+    checkoutBody: 'Le matin, après {n} nuits.',
     stayNote: 'Couvre les nuits 1 à {n}',
     labels: { stay: 'Hébergement', activity: 'Activité', transport: 'Transport' },
     budget: {
@@ -789,7 +789,7 @@ const ar: Dictionary = {
     dayTitle: 'اليوم {n}',
     freeDay: 'لا نشاط مبرمج. الرياض محجوز لليلة.',
     checkoutTitle: 'المغادرة',
-    checkoutBody: 'المغادرة صباحًا بعد {n} ليالٍ.',
+    checkoutBody: 'صباحًا بعد {n} ليالٍ.',
     stayNote: 'يغطي الليالي 1–{n}',
     labels: { stay: 'إقامة', activity: 'نشاط', transport: 'تنقّل' },
     budget: {

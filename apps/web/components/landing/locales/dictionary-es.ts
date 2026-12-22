@@ -109,7 +109,7 @@ export const es: Dictionary = {
     dayTitle: 'Día {n}',
     freeDay: 'Sin actividad prevista. El riad está reservado para la noche.',
     checkoutTitle: 'Salida',
-    checkoutBody: 'Salida por la mañana, después de {n} noches.',
+    checkoutBody: 'Por la mañana, después de {n} noches.',
     stayNote: 'Cubre las noches 1–{n}',
     labels: { stay: 'Alojamiento', activity: 'Actividad', transport: 'Transporte' },
     budget: {

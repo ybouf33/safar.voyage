@@ -26,8 +26,10 @@ const CONTENT: Record<
       num: string
       title: string
       body: string
-      cta: string
-      href: string
+      /** Where the card leads. A step that happens to the traveller has no link and no cta. */
+      href?: string
+      cta?: string
+      status?: string
       icon: StepIcon
       accent: boolean
     }[]
@@ -53,17 +55,16 @@ const CONTENT: Record<
         num: '02',
         title: 'Plan your journey',
         body: 'We’ll create a personalized itinerary with activities, hotels, and a budget estimate.',
-        cta: 'View plan',
+        cta: 'See a sample plan',
         href: '#plan',
         icon: 'calendar',
         accent: false,
       },
       {
         num: '03',
-        title: 'Confirm & enjoy',
-        body: 'Review your plan, confirm your booking, and get ready for an unforgettable trip.',
-        cta: 'Start your trip',
-        href: '/start',
+        title: 'Partners confirm',
+        body: 'Each item goes to its partner on WhatsApp. They confirm with a final price, and you approve the plan before anything is charged.',
+        status: 'After you create your plan',
         icon: 'shield',
         accent: false,
       },
@@ -102,17 +103,16 @@ const CONTENT: Record<
         num: '02',
         title: 'Planifica tu recorrido',
         body: 'Creamos un itinerario personalizado con actividades, hoteles y un presupuesto estimado.',
-        cta: 'Ver el plan',
+        cta: 'Ver un plan de ejemplo',
         href: '#plan',
         icon: 'calendar',
         accent: false,
       },
       {
         num: '03',
-        title: 'Confirma y disfruta',
-        body: 'Revisa tu plan, confirma tu reserva y prepárate para un viaje inolvidable.',
-        cta: 'Empieza tu viaje',
-        href: '/start',
+        title: 'Los socios confirman',
+        body: 'Cada elemento se envía a su socio por WhatsApp. Confirma con un precio final y tú apruebas el plan antes de que se cobre nada.',
+        status: 'Tras crear tu plan',
         icon: 'shield',
         accent: false,
       },
@@ -151,17 +151,16 @@ const CONTENT: Record<
         num: '02',
         title: 'Planifiez votre parcours',
         body: 'Nous créons un itinéraire personnalisé avec activités, riads et estimation de budget.',
-        cta: 'Voir le plan',
+        cta: 'Voir un exemple de plan',
         href: '#plan',
         icon: 'calendar',
         accent: false,
       },
       {
         num: '03',
-        title: 'Confirmez et profitez',
-        body: 'Validez votre programme, confirmez la réservation et préparez-vous à partir sereinement.',
-        cta: 'Lancer mon voyage',
-        href: '/start',
+        title: 'Les partenaires confirment',
+        body: 'Chaque élément part chez son partenaire sur WhatsApp. Il confirme un prix final, et vous approuvez le plan avant tout paiement.',
+        status: 'Après la création de votre plan',
         icon: 'shield',
         accent: false,
       },
@@ -200,17 +199,16 @@ const CONTENT: Record<
         num: '02',
         title: 'خطّط مسارك',
         body: 'نجهز لك برنامجاً مخصصاً يشمل الأنشطة والفنادق وتقدير الميزانية.',
-        cta: 'عرض الخطة',
+        cta: 'اطّلع على خطة نموذجية',
         href: '#plan',
         icon: 'calendar',
         accent: false,
       },
       {
         num: '03',
-        title: 'أكّد واستمتع',
-        body: 'راجع برنامجك وأكّد حجزك واستعد لتجربة مغربية لا تُنسى.',
-        cta: 'ابدأ رحلتك',
-        href: '/start',
+        title: 'يؤكد الشركاء',
+        body: 'يُرسل كل عنصر إلى شريكه عبر واتساب، ويؤكد بسعر نهائي، وتوافق أنت على الخطة قبل أي دفع.',
+        status: 'بعد إنشاء خطتك',
         icon: 'shield',
         accent: false,
       },
@@ -743,27 +741,39 @@ export function HowItWorks() {
                   </p>
                 </div>
 
-                {/* Bottom action pill */}
-                <Link
-                  href={step.href}
-                  className={`relative z-10 mt-8 self-start inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-[13.5px] font-semibold transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
-                    cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
-                  } ${
-                    step.accent
-                      ? 'bg-[#FFF0E5] text-[#DF621B] group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
-                      : 'bg-[#F2F4F7] text-[#263342] group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
-                  }`}
-                  style={{ transitionDelay: `${index * 100 + 300}ms` }}
-                >
-                  <ArrowRight
-                    className={`w-4 h-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                      isRtl ? 'rotate-180 group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                {/* Bottom action: a link where there is somewhere to go, and plain text where
+                    the step is something that happens to the traveller after the plan exists. */}
+                {step.href ? (
+                  <Link
+                    href={step.href}
+                    className={`relative z-10 mt-8 self-start inline-flex items-center gap-2.5 rounded-full px-4 py-2 text-[13.5px] font-semibold transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
+                      cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
+                    } ${
+                      step.accent
+                        ? 'bg-[#FFF0E5] text-[#DF621B] group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
+                        : 'bg-[#F2F4F7] text-[#263342] group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
                     }`}
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                  <span>{step.cta}</span>
-                </Link>
+                    style={{ transitionDelay: `${index * 100 + 300}ms` }}
+                  >
+                    <ArrowRight
+                      className={`w-4 h-4 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                        isRtl ? 'rotate-180 group-hover:-translate-x-1' : 'group-hover:translate-x-1'
+                      }`}
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                    <span>{step.cta}</span>
+                  </Link>
+                ) : (
+                  <span
+                    className={`relative z-10 mt-8 self-start inline-flex items-center gap-2.5 rounded-full bg-[#F7F4F1] px-4 py-2 text-[13.5px] font-semibold text-[#6b7280] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
+                      cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
+                    }`}
+                    style={{ transitionDelay: `${index * 100 + 300}ms` }}
+                  >
+                    <span>{step.status}</span>
+                  </span>
+                )}
               </article>
             )
           })}

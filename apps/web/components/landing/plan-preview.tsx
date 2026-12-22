@@ -225,10 +225,16 @@ export function PlanPreview() {
         {/* Header row matching reference */}
         <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end" data-plan-reveal="header">
           <div className="max-w-xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-xs font-semibold text-[#e26928]">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {p.eyebrow}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-xs font-semibold text-[#e26928]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                {p.eyebrow}
+              </span>
+              {/* The sample says what it is, here, next to the numbers it describes. */}
+              <span className="inline-flex items-center rounded-full border border-[#e8d9c9] bg-white/80 px-3 py-1 text-xs font-semibold text-[#8a5a3c]">
+                {p.demoBadge}
+              </span>
+            </div>
 
             <h2 className="mt-3 font-sans text-[26px] font-extrabold leading-[1.14] tracking-tight text-[#1e2139] min-[400px]:text-3xl sm:text-5xl">
               {titleLead}
@@ -253,7 +259,10 @@ export function PlanPreview() {
           </div>
 
           <div className="flex items-center gap-4 sm:gap-5">
-            <p className="max-w-xs text-xs leading-relaxed text-[#4f5470] sm:text-sm">{p.intro}</p>
+            <div className="max-w-xs">
+              <p className="text-xs leading-relaxed text-[#4f5470] sm:text-sm">{p.intro}</p>
+              <p className="mt-2 text-[11px] leading-snug text-[#8a5a3c]">{p.demoNote}</p>
+            </div>
             {/* Decorative calendar badge */}
             <div
               className="hidden h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white bg-gradient-to-br from-white to-[#fae8dc] shadow-[0_18px_38px_-14px_rgba(232,108,37,0.3)] sm:flex"

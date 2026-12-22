@@ -93,7 +93,10 @@ export function SiteFooter() {
         </div>
 
         <div className="mt-10 grid gap-3 border-t border-white/15 pt-6 text-[13px] leading-relaxed text-white/65 lg:grid-cols-[1fr_auto] lg:gap-12">
-          <p className="max-w-[80ch]">{f.legalNote} {f.demo}</p>
+          {/* The demo disclaimer belongs on the sample plan that carries the example prices,
+              not under the whole site: here it voided the pricing and the partner claims on
+              every other page. See the plan section's sample badge and note. */}
+          <p className="max-w-[80ch]">{f.legalNote}</p>
           <p className="font-semibold text-white/85">{fill(f.rights, { year: new Date().getFullYear() })}</p>
         </div>
       </div>
