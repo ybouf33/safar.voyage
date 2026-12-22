@@ -51,6 +51,8 @@ type CityIconName = 'waves' | 'mountain' | 'landmark' | 'building' | 'umbrella' 
 type DestinationsCopy = {
   kicker: string
   line1: string
+  /** Same sentence with no live city: the heading follows the data, never a fixed claim. */
+  line1Empty: string
   line2Before: string
   line2Highlight: string
   line2After: string
@@ -77,6 +79,7 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
   en: {
     kicker: 'DESTINATIONS',
     line1: 'One city live. The rest when',
+    line1Empty: 'No city live yet. The rest when',
     line2Before: 'we can',
     line2Highlight: 'actually deliver',
     line2After: ' them.',
@@ -114,6 +117,7 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
   es: {
     kicker: 'DESTINOS',
     line1: 'Una ciudad activa. Las demás,',
+    line1Empty: 'Ninguna ciudad activa aún. Las demás,',
     line2Before: 'cuando podamos',
     line2Highlight: 'ofrecerlas de verdad',
     line2After: '.',
@@ -151,6 +155,7 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
   fr: {
     kicker: 'DESTINATIONS',
     line1: 'Une ville en ligne. Les autres',
+    line1Empty: 'Aucune ville en ligne pour l’instant. Les autres',
     line2Before: 'quand on peut',
     line2Highlight: 'vraiment les livrer',
     line2After: '\u00A0.',
@@ -188,6 +193,7 @@ const DESTINATIONS_COPY: Record<Locale, DestinationsCopy> = {
   ar: {
     kicker: 'الوجهات',
     line1: 'مدينة واحدة متاحة الآن. والباقي',
+    line1Empty: 'لا توجد مدينة متاحة بعد. والباقي',
     line2Before: 'عندما نستطيع',
     line2Highlight: 'تأكيده فعلياً',
     line2After: '.',
@@ -438,7 +444,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                 : 'text-[34px] leading-[1.08] tracking-[-0.022em] sm:text-[46px] lg:text-[52px]'
             }`}
           >
-            <span className="block">{copy.line1}</span>
+            <span className="block">{live.length > 0 ? copy.line1 : copy.line1Empty}</span>
             <span className="mt-1 block">
               {copy.line2Before}{' '}
               <span className="relative inline-block text-[#E85B17]">

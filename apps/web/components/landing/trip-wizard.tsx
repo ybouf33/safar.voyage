@@ -107,10 +107,12 @@ const FIELD_FOCUS: Partial<Record<FieldId, string>> = {
   whatsapp: 'tw-wa',
   email: 'tw-email',
 }
-const STEPS: Array<{ title: string; Icon: LucideIcon }> = [
+const STEPS: Array<{ title: string; tab?: string; Icon: LucideIcon }> = [
   { title: 'Arrival', Icon: Plane },
   { title: 'Cities', Icon: MapPin },
-  { title: 'Dates & budget', Icon: CalendarDays },
+  // The tab row carries seven labels in one line, so this step keeps its short name there
+  // while the sheet heading, the pill and the review row carry the full one.
+  { title: 'Dates & budget', tab: 'Dates', Icon: CalendarDays },
   { title: 'Your stay', Icon: BedDouble },
   { title: 'Interests', Icon: Heart },
   { title: 'Your details', Icon: UserRound },
@@ -293,6 +295,9 @@ export function TripWizard({
       .map((name) => ({ name, open: live.has(name), airports: AIRPORTS.filter((a) => a.city === name) }))
       .sort((a, b) => Number(b.open) - Number(a.open))
   }, [destinations])
+  // Cities the traveller can actually land in today: one of them makes the arrival a fact
+  // rather than a choice, which is what the step shows.
+  const openArrivals = arrivals.filter((row) => row.open)
   // Seeded once from the starting city, then independent: picking cities to visit never
   // moves the airport the traveller lands at.
   const [arrivalCity, setArrivalCity] = useState<string | null>(() => city.name)
@@ -840,7 +845,7 @@ export function TripWizard({
   // The step tabs: above the card on a desktop, the top row of the sheet on a phone.
   const stepTabs = (className?: string) => (
     <ol className={cn('flex gap-1 rounded-[22px]', className)}>
-          {shownSteps.map(({ title, Icon, number }) => {
+          {shownSteps.map(({ title, tab, Icon, number }) => {
             const active = step === number
             const done = step > number
             return (
@@ -868,7 +873,7 @@ export function TripWizard({
                     {done ? <Check className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />}
                   </span>
                   <span className={cn('hidden text-[13px] font-bold leading-tight', active ? 'sm:block' : 'lg:block', active || done ? 'text-[#1e2139]' : 'text-[#6b7280]')}>
-                    {st(title)}
+                    {st(tab ?? title)}
                   </span>
                 </button>
               </li>
@@ -1170,25 +1175,45 @@ export function TripWizard({
               {step === 1 && (
                 <>
                   <StepTitle>{st('Where do you land?')}</StepTitle>
-                  <div className="mt-4 max-sm:mt-2.5">
-                    <CityPicker
-                      label={st('Arrival city')}
-                      options={arrivals.map((row) => ({ key: row.name, name: row.name, comingSoon: false }))}
-                      value={arrival ? [arrival.name] : []}
-                      onChange={(names) => {
-                        setArrivalCity(names[0] ?? null)
-                        setPreviewCity(null)
-                        refocus()
-                        setAirportCode(null)
-                        setError(null)
-                      }}
-                      onPreview={(key) => {
-                        setPreviewCity(key)
-                        refocus()
-                      }}
-                    />
-                  </div>
-                  {arrival && (
+                  {/* One city open means the answer is a fact, not a choice: a picker with one
+                      option above a radio group repeating it asked the same question three
+                      times. The picker only appears when there is more than one city to land
+                      in, and the airport list only when the city has more than one airport. */}
+                  {openArrivals.length > 1 ? (
+                    <div className="mt-4 max-sm:mt-2.5">
+                      <CityPicker
+                        label={st('Arrival city')}
+                        options={arrivals.map((row) => ({ key: row.name, name: row.name, comingSoon: false }))}
+                        value={arrival ? [arrival.name] : []}
+                        onChange={(names) => {
+                          setArrivalCity(names[0] ?? null)
+                          setPreviewCity(null)
+                          refocus()
+                          setAirportCode(null)
+                          setError(null)
+                        }}
+                        onPreview={(key) => {
+                          setPreviewCity(key)
+                          refocus()
+                        }}
+                      />
+                    </div>
+                  ) : (
+                    <div className="mt-4 flex items-center gap-3 rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] px-3.5 py-3 max-sm:mt-2.5">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white">
+                        <Plane className="h-5 w-5" aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[14px] font-bold text-[#1e2139]">{arrival?.name ?? city.name}</span>
+                        {airport ? (
+                          <span className="block truncate text-[12px] text-[#6b7280]">
+                            {airport.name} · {airport.code}
+                          </span>
+                        ) : null}
+                      </span>
+                    </div>
+                  )}
+                  {arrival && arrival.airports.length > 1 && (
                     <div role="radiogroup" aria-label={st('Arrival airport')} className="mt-5 max-sm:mt-3">
                       <p className={FIELD_LABEL}>{st('Arrival airport')}</p>
                       <div className="grid gap-2 max-sm:gap-1.5">
@@ -1675,7 +1700,7 @@ export function TripWizard({
               {step === 6 && (
                 <>
                   <StepTitle>{st('Where do we send your plan?')}</StepTitle>
-                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('You get your trip link on WhatsApp, then the timeline once you confirm it.')}</p>
+                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.')}</p>
                   {account && !editContact && (
                     <div className="mt-4 flex items-center gap-3 rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ea580c] text-base font-bold text-white" aria-hidden="true">{(name.trim()[0] ?? 'S').toUpperCase()}</span>
