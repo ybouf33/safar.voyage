@@ -230,6 +230,16 @@ export function CityMap({
   // The "search this area" pill only shows once the camera has left the area it searched.
   const [areaMoved, setAreaMoved] = useState(false)
   const selectedPointRef = useRef<string | null>(null)
+  // null until we know: a fit that runs before this is answered cannot know whether a sheet
+  // is covering the map, and one fit with the wrong padding is worse than a fit a frame late.
+  const [phoneView, setPhoneView] = useState<boolean | null>(null)
+  useEffect(() => {
+    const query = window.matchMedia('(max-width: 639px)')
+    const sync = () => setPhoneView(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
 
   const active = destinations.find((d) => d.key === activeKey) ?? destinations[0]
   // The camera follows the focus point when there is one, so an arrival city the catalogue
@@ -521,6 +531,9 @@ export function CityMap({
   // camera never reached the city that was just picked.
   const insetRef = useRef(bottomInset)
   insetRef.current = bottomInset
+  // Only the fact that the sheet has been measured, never its value: a sheet that changes
+  // height must not refit, and a sheet that is measured for the first time must.
+  const hasInset = bottomInset > 0
 
   // Highlight + fly to the selected city.
   useEffect(() => {
@@ -528,6 +541,9 @@ export function CityMap({
     const anchor = anchorRef.current
     const airport = airportRef.current
     if (!map || !anchor || !activeCityKey) return
+    if (phoneView === null) return
+    // The sheet is not measured yet: fitting now would fit for a map that is not there.
+    if (phoneView && insetRef.current <= 0) return
     const selectedKey = noSelection ? null : activeCityKey
     markersRef.current.forEach((marker, key) => {
       const el = marker.getElement()
@@ -540,12 +556,12 @@ export function CityMap({
     routeRef.current()
 
     const fly = (duration: number) => {
-      // The sheet's height at the moment the flight starts. It is capped so the strip above
-      // the sheet always keeps at least 40% of the map: a taller reading (the city list is
-      // still open, or the sheet is mid-animation) would leave a sliver of map and
-      // fitBounds would answer with a country-wide zoom, which reads as "the map did not move".
+      // The resting sheet's height, as the page measures it: it is a layout height, so
+      // collapsing the sheet does not change it. It used to be capped at 40% of the map,
+      // which under-reserved a sheet that really covers 62% and left the city behind it.
+      // The floor now only stops the strip disappearing entirely.
       const height = map.getContainer().clientHeight || 844
-      const inset = Math.min(insetRef.current, Math.max(0, height - 64 - Math.round(height * 0.4)))
+      const inset = Math.max(0, Math.min(insetRef.current, height - 140))
       // Room to leave around the camera: the whole map, or only the strip above the sheet.
       // The selected pin is a wide card, so it keeps clear of the right edge on a phone.
       const pad = inset <= 0 ? { top: 120, bottom: 130, left: 70, right: 90 } : { top: 64, bottom: Math.round(inset) + 32, left: 56, right: 128 }
@@ -614,9 +630,25 @@ export function CityMap({
       }
       // Far day trips stay off screen so the pins in town remain readable.
       pointsRef.current.filter((p) => distanceKm(p.lat, p.lon, anchor.lat, anchor.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
+      if (inset > 0) {
+        // A padded fitBounds puts the point at the middle of the padded box, and with a
+        // pitched camera it lands below that, which is how the city ended up under the sheet
+        // at 390 and pushed to the right edge at 360. Centring it on the strip is explicit:
+        // the zoom still comes from the bounds, the position comes from the strip's middle.
+        const room = map.cameraForBounds(bounds, { padding: { top: 56, bottom: 24, left: 56, right: 56 }, maxZoom: 12.4, pitch: 45, bearing: -12 })
+        const strip = Math.max(0, height - inset)
+        map.easeTo({
+          center: [anchor.lon, anchor.lat],
+          zoom: room?.zoom ?? map.getZoom(),
+          pitch: 45,
+          bearing: -12,
+          offset: [0, Math.round(strip / 2) - Math.round(height / 2)],
+          duration,
+        })
+        return
+      }
       map.fitBounds(bounds, {
-        // On a phone the sheet covers the bottom of the map, so the city is fitted into the
-        // strip above it instead of the middle of the screen behind the sheet.
+        // Desktop has no sheet over the map: the padded fit is unchanged.
         padding: pad,
         maxZoom: 12.4,
         pitch: 45,
@@ -628,7 +660,7 @@ export function CityMap({
     // Geography only. Nothing here changes when the sheet moves, a field is edited or a
     // message appears, so none of those can move the camera or ask for new tiles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchorLat, anchorLon, activeCityKey, focusNonce, airport?.code, street, overview, noSelection, hideCities, mapReady, pointsKey, destinationsKey])
+  }, [anchorLat, anchorLon, activeCityKey, focusNonce, airport?.code, street, overview, noSelection, hideCities, mapReady, pointsKey, destinationsKey, phoneView, hasInset])
 
   function fitAll() {
     const map = mapRef.current
