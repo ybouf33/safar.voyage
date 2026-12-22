@@ -119,7 +119,17 @@ function placePills(
     created.forEach((marker) => marker.remove())
     created.length = 0
     const groups: Array<{ x: number; y: number; lat: number; lon: number; items: Array<{ el: HTMLElement; lat: number; lon: number }> }> = []
+    // A pill whose anchor is outside the canvas renders as a label cut off at the edge, which
+    // reads as a broken map. Those are hidden until the camera brings them back in.
+    const box = map.getContainer()
+    const inside: typeof items = []
     for (const item of items) {
+      const { x, y } = map.project([item.lon, item.lat])
+      const shown = x >= 6 && y >= 6 && x <= box.clientWidth - 6 && y <= box.clientHeight - 6
+      item.el.style.visibility = shown ? 'visible' : 'hidden'
+      if (shown) inside.push(item)
+    }
+    for (const item of inside) {
       const { x, y } = map.project([item.lon, item.lat])
       const near = groups.find((group) => Math.abs(group.x - x) < 52 && Math.abs(group.y - y) < 30)
       if (near) {

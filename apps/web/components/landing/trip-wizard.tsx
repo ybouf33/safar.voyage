@@ -175,6 +175,8 @@ export function TripWizard({
   // How much of the screen the sheet covers on a phone, so the map can keep the picked
   // city in the strip above it instead of centring it behind the sheet.
   const [sheetInset, setSheetInset] = useState(0)
+  // The tallest this step's sheet gets, which is what the map reserves for it.
+  const [restingInset, setRestingInset] = useState(0)
   // A phone draws the keyboard over the page, so the sheet has to step aside while it is
   // up: the search and its results take the visible area, and the sheet comes back after.
   const [keyboardOpen, setKeyboardOpen] = useState(false)
@@ -264,25 +266,28 @@ export function TripWizard({
   const [tried, setTried] = useState<FieldId[]>([])
   const [busy, setBusy] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
-  // The phone sheet has two positions and only two, both on the bottom edge: resting, with
-  // the map above it, and collapsed, where the map is the whole screen. It slides down and
-  // back up; it never lifts off the bottom edge, so no position leaves map under it.
-  const [sheetDown, setSheetDown] = useState(0)
-  const [sheetHeight, setSheetHeight] = useState(0)
-  const sheetDragRef = useRef<{ startY: number; startDown: number } | null>(null)
+  // The phone sheet collapses by giving up its content, not by sliding off the screen. The
+  // handle and the action row are the first and last things in it, so with the content at
+  // zero height they are what is left, still anchored to the bottom edge, still the same size
+  // and in the same place. Nothing is ever translated off the bottom, so there is no position
+  // with map under the sheet.
+  const [collapsed, setCollapsed] = useState(false)
+  const [contentHeight, setContentHeight] = useState(0)
+  const [dragHeight, setDragHeight] = useState<number | null>(null)
+  const contentRef = useRef<HTMLDivElement>(null)
+  const sheetDragRef = useRef<{ startY: number; startHeight: number } | null>(null)
   // A drag ends with a click on some phones, and that click must not undo the drag. Recording
   // when it moved, rather than a flag, means the suppression expires and can never eat the
   // next deliberate tap.
   const sheetMovedAtRef = useRef(0)
-  const SHEET_PEEK = 84
-  const sheetMaxDown = mapOnPhone ? Math.max(0, sheetHeight - SHEET_PEEK) : 0
-  // A rotation can shrink the sheet under a collapsed one: the offset never overshoots.
-  const sheetOffset = Math.max(0, Math.min(sheetDown, sheetMaxDown))
-  const sheetCollapsed = sheetMaxDown > 0 && sheetOffset >= sheetMaxDown - 1
+  const sheetCollapsed = collapsed
   // One tap, Enter or Space moves between the two positions, whichever one it is in.
   function toggleSheet() {
-    if (sheetMaxDown <= 0) return
-    setSheetDown(sheetOffset > 0 ? 0 : sheetMaxDown)
+    setCollapsed((current) => !current)
+  }
+  /** Continue from the collapsed sheet has to open it first: the answer it needs is inside. */
+  function expandSheet() {
+    setCollapsed(false)
   }
   // Step 3 is one long sheet on a phone: split into three panes that each fit a 390 screen.
   const STEP3_PANES = 3
@@ -292,17 +297,27 @@ export function TripWizard({
 
   useEffect(() => setMinDate(new Date().toISOString().slice(0, 10)), [])
 
-  // How far the sheet can travel down: its own height minus the handle and a line of content.
+  // The content's full height, so the collapse has a number to animate from and to. It is
+  // read from scrollHeight, which is the content itself and not the capped box it sits in.
   useEffect(() => {
-    const element = formRef.current
+    const element = contentRef.current
     if (!element) return
-    const measure = () => setSheetHeight(element.offsetHeight)
+    const measure = () => setContentHeight(element.scrollHeight)
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     return () => observer.disconnect()
   }, [step, step3Pane, budgetMode])
+
+  // Every step opens with its sheet up, and reserves its own sheet height, not the last one's.
+  useEffect(() => {
+    setCollapsed(false)
+    setDragHeight(null)
+    setRestingInset(0)
+    // The new step's content is measured before its height is capped again.
+    setContentHeight(0)
+  }, [step])
 
   // The sheet is a phone thing: a desktop column shows all three panes at once.
   const [phone, setPhone] = useState(false)
@@ -642,6 +657,8 @@ export function TripWizard({
       const blocking = problemsIn(current as Step)
       if (blocking.length > 0) {
         setStep(current as Step)
+        // A field that is wrong is never behind a collapsed sheet.
+        expandSheet()
         if (current === 3) setStep3Pane(PANE_OF_FIELD[blocking[0].field] ?? 0)
         setTried((previous) => [...new Set([...previous, ...blocking.map((problem) => problem.field)])])
         // Every field now carries its own message, the arrival included.
@@ -654,7 +671,7 @@ export function TripWizard({
     setTried([])
     setStep(target)
     setStep3Pane(0)
-    setSheetDown(0)
+    setCollapsed(false)
     if (window.innerWidth < 1024) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -738,6 +755,9 @@ export function TripWizard({
 
   async function submit(event: FormEvent) {
     event.preventDefault()
+    // A Continue from the collapsed sheet opens it first, so the answer it asks for is on
+    // screen. The checks below are the same ones the expanded sheet runs.
+    if (sheetCollapsed) expandSheet()
     if (step < LAST_STEP) {
       // On a phone step 3 is three panes: Continue walks them before it leaves the step.
       if (phone && step === 3 && step3Pane < STEP3_PANES - 1) {
@@ -1012,8 +1032,12 @@ export function TripWizard({
       const height = Math.round(form.getBoundingClientRect().height)
       // While the sheet is hidden its height is 0; keep the last real one so it returns
       // to the same place instead of jumping.
-      if (phone && height > 0) setSheetInset(height)
-      else if (!phone) setSheetInset(0)
+      if (phone && height > 0) {
+        setSheetInset(height)
+        // The map reserves the tallest the sheet gets on this step: the collapsed sheet is
+        // shorter, so a fit that runs while it is collapsed still leaves room for it open.
+        setRestingInset((previous) => Math.max(previous, height))
+      } else if (!phone) setRestingInset(0)
     }
     measure()
     const observer = new ResizeObserver(measure)
@@ -1152,16 +1176,10 @@ export function TripWizard({
           <form
               ref={formRef}
               style={
-                sheetMotion && !sheetIn
-                  ? { transform: 'translateY(100%)', transition: 'none' }
-                  : sheetDragRef.current
-                    ? // Under the finger: follows it exactly, no easing in the way.
-                      { transform: `translateY(${sheetOffset}px)`, transition: 'transform 60ms linear' }
-                    : {
-                        // Downward only: the bottom edge stays on the bottom of the screen.
-                        transform: `translateY(${sheetOffset}px)`,
-                        transition: sheetMotion ? 'transform 420ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
-                      }
+                // The entrance is the only time the sheet moves as a whole; after that it
+                // collapses by giving up its content, so its bottom edge never leaves the
+                // bottom of the screen.
+                sheetMotion && !sheetIn ? { transform: 'translateY(100%)', transition: 'none' } : undefined
               }
               onSubmit={submit}
               onFocus={keepFocusInView}
@@ -1203,7 +1221,13 @@ export function TripWizard({
               aria-label={sheetCollapsed ? st('Show the form') : st('Drag to resize')}
               aria-expanded={!sheetCollapsed}
               onPointerDown={(event) => {
-                sheetDragRef.current = { startY: event.clientY, startDown: sheetOffset }
+                sheetDragRef.current = {
+                  startY: event.clientY,
+                  // Collapsed, the content has no height to give back: the drag measures
+                  // against the height it will have again when it opens.
+                  startHeight: contentRef.current?.offsetHeight || contentHeight || 0,
+                }
+                if (collapsed) setDragHeight(0)
                 event.currentTarget.setPointerCapture(event.pointerId)
               }}
               onPointerMove={(event) => {
@@ -1211,27 +1235,32 @@ export function TripWizard({
                 if (!drag) return
                 const dy = event.clientY - drag.startY
                 if (Math.abs(dy) > 6) sheetMovedAtRef.current = Date.now()
-                // Down collapses, up comes back. Both clamped between the two positions, so
-                // the sheet only ever slides along the bottom edge.
-                setSheetDown(Math.max(0, Math.min(sheetMaxDown, drag.startDown + dy)))
+                // Down gives up content, up takes it back. Clamped, so the sheet only ever
+                // moves between fully open and fully collapsed.
+                setDragHeight(Math.max(0, Math.min(drag.startHeight, drag.startHeight - dy)))
               }}
               onPointerUp={() => {
                 const drag = sheetDragRef.current
                 if (!drag) return
                 sheetDragRef.current = null
-                // Past a third of the way down it stays collapsed; short of that it comes back.
-                setSheetDown(sheetOffset > sheetMaxDown / 3 ? sheetMaxDown : 0)
+                // A tap is the click's business: only a real drag settles the position here,
+                // otherwise a tap would settle it and then toggle it back.
+                if (Date.now() - sheetMovedAtRef.current < 400) {
+                  const gone = dragHeight ?? (collapsed ? 0 : drag.startHeight)
+                  setCollapsed(gone < drag.startHeight * 0.66)
+                }
+                setDragHeight(null)
               }}
               onPointerCancel={() => {
                 sheetDragRef.current = null
-                setSheetDown(0)
+                setDragHeight(null)
               }}
               onLostPointerCapture={() => {
                 // If the pointer goes away mid-drag, the sheet still lands in one of its two
                 // positions rather than sitting half open.
                 if (!sheetDragRef.current) return
                 sheetDragRef.current = null
-                setSheetDown(sheetOffset > sheetMaxDown / 3 ? sheetMaxDown : 0)
+                setDragHeight(null)
               }}
               onClick={() => {
                 // The click a drag ends with is the only one ignored, and only just after it.
@@ -1241,11 +1270,11 @@ export function TripWizard({
               onKeyDown={(event) => {
                 if (event.key === 'ArrowDown') {
                   event.preventDefault()
-                  setSheetDown(sheetMaxDown)
+                  setCollapsed(true)
                 }
                 if (event.key === 'ArrowUp') {
                   event.preventDefault()
-                  setSheetDown(0)
+                  setCollapsed(false)
                 }
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
@@ -1262,10 +1291,21 @@ export function TripWizard({
             <div
               key={step}
               data-dir={stepDirRef.current === 1 ? 'fwd' : 'back'}
+              ref={contentRef}
+              aria-hidden={sheetCollapsed ? true : undefined}
               style={{
-                // The form fades as the sheet slides away, so the map is what is left.
-                opacity: sheetMaxDown > 0 ? Math.max(0, 1 - sheetOffset / sheetMaxDown) : 1,
+                // The content is what collapses: it gives up its height, the handle above it
+                // and the action row below it stay exactly where they were.
+                maxHeight: dragHeight !== null ? dragHeight : collapsed ? 0 : contentHeight || undefined,
+                // It fades out over the first part of the collapse, so the map is what is left.
+                opacity: dragHeight !== null ? Math.max(0, Math.min(1, dragHeight / 240)) : collapsed ? 0 : 1,
                 pointerEvents: sheetCollapsed ? 'none' : undefined,
+                // Clipped is not the same as gone: a field nobody can see must not take focus.
+                visibility: sheetCollapsed ? 'hidden' : 'visible',
+                transition:
+                  dragHeight !== null || !sheetMotion
+                    ? 'none'
+                    : `max-height 420ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out${sheetCollapsed ? ', visibility 0s linear 420ms' : ', visibility 0s'}`,
               }}
               className={cn('tw-step flex-1 px-1.5 pb-4 pt-2 max-sm:min-h-0 max-sm:overflow-y-auto max-sm:overscroll-contain max-sm:px-1 max-sm:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-sm:pt-1.5 sm:px-3 lg:min-h-0 lg:overflow-y-auto', step === 2 && 'max-sm:px-0 max-sm:pb-[calc(0.5rem+env(safe-area-inset-bottom))] max-sm:pt-1')}>
               {step === 1 && (
@@ -2044,7 +2084,7 @@ export function TripWizard({
                       }
                       setStep(prevStep(step))
                       setStep3Pane(0)
-                      setSheetDown(0)
+                      setCollapsed(false)
                     }}
                     aria-label={st('Back')}
                     className={cn(
@@ -2096,7 +2136,7 @@ export function TripWizard({
                 setError(null)
               }}
               points={mapPoints}
-              bottomInset={sheetInset}
+              bottomInset={restingInset}
               controlsInset={sheetInset + (step === 2 || (step === 4 && stayMode === 'booked') ? 76 : 0)}
               controlsHidden={step === 2 ? query.trim().length > 0 : step === 4 && stayMode === 'booked' ? stayName.trim().length > 0 : false}
               onPointClick={(point) => setStayDetail(point)}
