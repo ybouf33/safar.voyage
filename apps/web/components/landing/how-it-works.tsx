@@ -667,7 +667,9 @@ export function HowItWorks() {
           </div>
         </div>
 
-        {/* Three step white cards */}
+        {/* Three step white cards. The frame only translates and fades: it holds
+            the card's CTA, and scaling it would shrink that target for the
+            length of the reveal (finding 44). */}
         <div ref={cardsRef} className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7">
           {copy.steps.map((step, index) => {
             const Icon = STEP_ICON[step.icon]
@@ -676,7 +678,7 @@ export function HowItWorks() {
                 key={step.num}
                 style={{ transitionDelay: `${index * 50}ms` }}
                 className={`group relative rounded-[28px] bg-white/95 backdrop-blur-sm border-2 border-white hover:border-[#F7C8A4] p-7 lg:p-8 shadow-[0_20px_48px_rgba(195,120,70,0.12)] hover:shadow-[0_30px_68px_rgba(216,106,43,0.2)] hover:-translate-y-2 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden flex flex-col justify-between min-h-[296px] motion-reduce:transition-none motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${
-                  cardsVisible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-8 scale-[0.97] opacity-0'
+                  cardsVisible ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'
                 }`}
               >
                 {/* Soft radial apricot highlight sheen on hover */}

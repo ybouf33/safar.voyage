@@ -397,7 +397,12 @@ html[data-intro='on'] .safar-intro { display: block; }
    transition. Every section has its own named keyframes below — not one shared
    motion with different distances — so consecutive sections never move the
    same way. After the animation the natural styles return, keeping hover lifts
-   working. */
+   working.
+   None of these frames scales or tilts in 3D: every revealed block wraps links,
+   buttons or fields, and a transform on the frame shrinks every tap target
+   inside it for as long as the animation runs (finding 44: a 0.97 frame turned
+   the "Get started" button into 42.68). Opacity, translate, rotation about z
+   and a clip-path bloom keep the entrance without ever changing a box. */
 /* Hidden only once the reveal controller is armed (finding 44): the server HTML paints
    visible, so a slow or broken script cannot leave the page blank. */
 .landing-page[data-reveal-armed='true'] [data-reveal] {
@@ -448,8 +453,8 @@ html[data-intro='on'] .safar-intro { display: block; }
   --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes safar-reveal-hero {
-  from { opacity: 0; transform: translate3d(0, 24px, 0) scale(0.97); filter: blur(6px); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0px); }
+  from { opacity: 0; transform: translate3d(0, 26px, 0); filter: blur(6px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0px); }
 }
 
 /* How it works: a curtain wipe opening from the inline start (mirrored RTL). */
@@ -515,25 +520,25 @@ html[data-intro='on'] .safar-intro { display: block; }
   --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes safar-reveal-destinations {
-  from { opacity: 0; transform: scale(1.06) translate3d(0, 18px, 0); }
-  to { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+  from { opacity: 0; clip-path: inset(6% 6% 6% 6% round 26px); transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; clip-path: inset(0 0 0 0 round 0px); transform: translate3d(0, 0, 0); }
 }
 
-/* Why Safar: cards hinge up from their bottom edge in 3D. */
+/* Why Safar: cards rise and settle. No hinge: rotateX under perspective
+   foreshortens the card exactly the way a scale does. */
 .landing-page #why [data-reveal] {
   --reveal-name: safar-reveal-why;
   --reveal-duration: 1.05s;
   --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  transform-origin: 50% 100%;
 }
 @keyframes safar-reveal-why {
   from {
     opacity: 0;
-    transform: perspective(1100px) rotateX(14deg) translate3d(0, 32px, 0) scale(0.97);
+    transform: translate3d(0, 34px, 0);
   }
   to {
     opacity: 1;
-    transform: perspective(1100px) rotateX(0deg) translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -546,11 +551,11 @@ html[data-intro='on'] .safar-intro { display: block; }
 @keyframes safar-reveal-pricing {
   from {
     opacity: 0;
-    transform: perspective(1400px) translate3d(36px, 16px, 0) rotateY(-9deg);
+    transform: translate3d(36px, 16px, 0);
   }
   to {
     opacity: 1;
-    transform: perspective(1400px) translate3d(0, 0, 0) rotateY(0deg);
+    transform: translate3d(0, 0, 0);
   }
 }
 [dir='rtl'] .landing-page #pricing [data-reveal],
@@ -560,11 +565,11 @@ html[data-intro='on'] .safar-intro { display: block; }
 @keyframes safar-reveal-pricing-rtl {
   from {
     opacity: 0;
-    transform: perspective(1400px) translate3d(-36px, 16px, 0) rotateY(9deg);
+    transform: translate3d(-36px, 16px, 0);
   }
   to {
     opacity: 1;
-    transform: perspective(1400px) translate3d(0, 0, 0) rotateY(0deg);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -575,16 +580,16 @@ html[data-intro='on'] .safar-intro { display: block; }
   --reveal-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 @keyframes safar-reveal-partners {
-  from { opacity: 0; transform: translate3d(0, 32px, 0) scale(0.95) rotate(-1deg); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  from { opacity: 0; transform: translate3d(0, 32px, 0) rotate(-1deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
 }
 [dir='rtl'] .landing-page #partners [data-reveal],
 [dir='rtl'].landing-page #partners [data-reveal] {
   --reveal-name: safar-reveal-partners-rtl;
 }
 @keyframes safar-reveal-partners-rtl {
-  from { opacity: 0; transform: translate3d(0, 32px, 0) scale(0.95) rotate(1deg); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  from { opacity: 0; transform: translate3d(0, 32px, 0) rotate(1deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
 }
 
 /* FAQ: the whole answer-desk panel rises and settles; once it is revealed the
@@ -597,8 +602,8 @@ html[data-intro='on'] .safar-intro { display: block; }
   --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 @keyframes safar-reveal-faq {
-  from { opacity: 0; transform: translate3d(0, 34px, 0) scale(0.985); }
-  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  from { opacity: 0; transform: translate3d(0, 34px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .landing-page #faq [data-reveal][data-revealed='true'] [data-faq-band] {
   animation: safar-faq-band 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
@@ -623,9 +628,9 @@ html[data-intro='on'] .safar-intro { display: block; }
   --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 @keyframes safar-reveal-cta {
-  from { opacity: 0; clip-path: inset(16% 10% 16% 10% round 72px); transform: scale(0.94); }
+  from { opacity: 0; clip-path: inset(16% 10% 16% 10% round 72px); transform: translate3d(0, 18px, 0); }
   55% { opacity: 1; }
-  to { opacity: 1; clip-path: inset(0 0 0 0 round 0px); transform: scale(1); }
+  to { opacity: 1; clip-path: inset(0 0 0 0 round 0px); transform: translate3d(0, 0, 0); }
 }
 
 /* Footer: columns straighten up as they rise. */

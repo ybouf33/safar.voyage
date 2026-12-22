@@ -31,6 +31,8 @@ type ActivitiesCopy = {
   previous: string
   next: string
   favorite: string
+  /** Accessible name for a side card's own button, which brings the card forward. */
+  showActivity: string
   /** Price suffix per catalogue unit, e.g. "/ person". */
   perUnit: Record<'night' | 'person' | 'group' | 'day' | 'trip', string>
   emptyTitle: string
@@ -50,6 +52,7 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     previous: 'Previous activity',
     next: 'Next activity',
     favorite: 'Favorite',
+    showActivity: 'Show this activity',
     perUnit: { night: '/ night', person: '/ person', group: '/ group', day: '/ day', trip: '/ trip' },
     emptyTitle: 'Activities are being added city by city',
     emptyBody:
@@ -67,6 +70,7 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     previous: 'Actividad anterior',
     next: 'Actividad siguiente',
     favorite: 'Añadir a favoritos',
+    showActivity: 'Mostrar esta actividad',
     perUnit: { night: '/ noche', person: '/ persona', group: '/ grupo', day: '/ día', trip: '/ trayecto' },
     emptyTitle: 'Añadimos actividades ciudad por ciudad',
     emptyBody:
@@ -84,6 +88,7 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     previous: 'Activité précédente',
     next: 'Activité suivante',
     favorite: 'Ajouter aux favoris',
+    showActivity: 'Afficher cette activité',
     perUnit: { night: '/ nuit', person: '/ personne', group: '/ groupe', day: '/ jour', trip: '/ trajet' },
     emptyTitle: 'Les activités arrivent ville par ville',
     emptyBody:
@@ -101,6 +106,7 @@ const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
     previous: 'النشاط السابق',
     next: 'النشاط التالي',
     favorite: 'إضافة إلى المفضلة',
+    showActivity: 'عرض هذا النشاط',
     perUnit: { night: '/ لليلة', person: '/ للشخص', group: '/ للمجموعة', day: '/ لليوم', trip: '/ للرحلة' },
     emptyTitle: 'نضيف الأنشطة مدينة بمدينة',
     emptyBody:
@@ -346,9 +352,6 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                   return (
                     <article
                       key={item.id}
-                      onClick={() => {
-                        if (!isCenter) setCenterIndex(index)
-                      }}
                       style={{
                         transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
                         transitionDelay: staggerEntrance ? `${index * 50}ms` : '0ms',
@@ -380,21 +383,37 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                           aria-hidden="true"
                         />
 
-                        {/* Favorite button */}
-                        <button
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            toggleLike(item.id)
-                          }}
-                          aria-label={`${copy.favorite}: ${item.title}`}
-                          className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-[#f06c21]"
-                        >
-                          <Heart
-                            className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
+                        {/* Favorite button, on the centre card only. The deck holds the
+                            side cards at 0.88, which would shrink this 44px target to
+                            38.7 while it sat there (finding 44). A side card is a peek:
+                            tapping it brings it forward and the button returns at full
+                            size, so nothing here is dead and nothing is under 44. */}
+                        {isCenter ? (
+                          <button
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              toggleLike(item.id)
+                            }}
+                            aria-label={`${copy.favorite}: ${item.title}`}
+                            className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-[#f06c21]"
+                          >
+                            <Heart
+                              className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        ) : (
+                          <span
                             aria-hidden="true"
-                          />
-                        </button>
+                            className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm"
+                          >
+                            <Heart
+                              className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
+                              aria-hidden="true"
+                            />
+                          </span>
+                        )}
                       </div>
 
                       {/* Clean card body: every line comes from the catalogue */}
@@ -416,16 +435,44 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                             <span className="text-xs"> {copy.perUnit[item.unit]}</span>
                           </p>
 
-                          <Link
-                            href="/start"
-                            onClick={(event) => event.stopPropagation()}
-                            className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-safar-orangeInk transition-colors hover:bg-[#f06c21] hover:text-white"
-                          >
-                            {copy.viewDetails}
-                            <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
-                          </Link>
+                          {/* Same reason as the heart: a 0.88 side card would put this
+                              pill at 38.7, so the pill is only a link on the card that
+                              is full size. It keeps its place, its size and its words on
+                              the others, so the deck does not resize as it turns. */}
+                          {isCenter ? (
+                            <Link
+                              href="/start"
+                              onClick={(event) => event.stopPropagation()}
+                              className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-safar-orangeInk transition-colors hover:bg-[#f06c21] hover:text-white"
+                            >
+                              {copy.viewDetails}
+                              <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
+                            </Link>
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-safar-orangeInk"
+                            >
+                              {copy.viewDetails}
+                              <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
+                            </span>
+                          )}
                         </div>
                       </div>
+
+                      {/* A side card is a peek, so the card face itself is the target
+                          that brings it forward: a real button over the whole card, named
+                          from the catalogue title, its box the card's box (about 239 by
+                          378 at the deck's 0.88). The heart and the pill on a side card
+                          are decoration only: spans, aria-hidden, not focusable. */}
+                      {!isCenter && (
+                        <button
+                          type="button"
+                          onClick={() => setCenterIndex(index)}
+                          aria-label={`${copy.showActivity}: ${item.title}`}
+                          className="absolute inset-0 z-10 rounded-[1.6rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f06c21]"
+                        />
+                      )}
                     </article>
                   )
                 })}

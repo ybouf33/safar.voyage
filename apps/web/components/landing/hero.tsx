@@ -468,8 +468,8 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
         animations.push(
           element.animate(
             [
-              { opacity: 0, translate: `${offset}px 0px`, scale: '0.96' },
-              { opacity: 1, translate: '0px 0px', scale: '1' },
+              { opacity: 0, translate: `${offset}px 0px` },
+              { opacity: 1, translate: '0px 0px' },
             ],
             {
               duration: RAIL_SLIDE_MS,
