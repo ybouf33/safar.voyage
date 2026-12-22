@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { Cairo, Fraunces, Public_Sans } from 'next/font/google'
+import { Cairo, Fraunces, Instrument_Sans, Public_Sans } from 'next/font/google'
 import './globals.css'
 
 // Display serif for the editorial headlines (landing hero, section titles) and a
@@ -9,6 +9,15 @@ const display = Fraunces({
   subsets: ['latin'],
   weight: ['600', '700', '900'],
   variable: '--font-display',
+  display: 'swap',
+})
+
+// Landing page: one contemporary grotesk for the city names, the headlines and the copy.
+// Its width axis lets the long names (Chefchaouen) stand as tall as the short ones (Fès).
+const landing = Instrument_Sans({
+  subsets: ['latin', 'latin-ext'],
+  axes: ['wdth'],
+  variable: '--font-landing',
   display: 'swap',
 })
 
@@ -51,7 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     // suppressHydrationWarning only covers this element's attributes: the pre-paint script sets
     // data-admin-theme on <html> before React hydrates, which is intentional.
-    <html lang="en" suppressHydrationWarning className={`${display.variable} ${sans.variable} ${arabic.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${display.variable} ${landing.variable} ${sans.variable} ${arabic.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_INTRO }} />
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_THEME }} />

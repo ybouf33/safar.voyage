@@ -40,7 +40,7 @@ type ActivitiesCopy = {
   pillars: readonly [string, string, string]
 }
 
-const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
+export const ACTIVITIES_COPY: Record<Locale, ActivitiesCopy> = {
   en: {
     badge: 'Discover Morocco',
     titleBefore: 'Discover',

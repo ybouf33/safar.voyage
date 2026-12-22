@@ -92,7 +92,7 @@ const CityMap = dynamic(() => import('./city-map').then((m) => m.CityMap), {
   loading: () => <div className="cm-loading absolute inset-0" aria-hidden="true" />,
 })
 
-export type TripPrefill = { city?: string; start?: string; nights?: number; people?: number; budget?: number }
+export type TripPrefill = { city?: string; start?: string; nights?: number; people?: number; budget?: number; interests?: Interest[] }
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7
 /** The part of a geocoded place this screen uses: what the pin needs and what the row says. */
@@ -180,6 +180,8 @@ export function TripWizard({
   // dump the traveller at step 1 with nothing filled in.
   const WIZARD_KEY = 'safar.wizard.v1'
   const restoredRef = useRef(false)
+  /** The values this page was opened with, kept with the draft. */
+  const asked = JSON.stringify(prefill)
   // How much of the screen the sheet covers on a phone, so the map can keep the picked
   // city in the strip above it instead of centring it behind the sheet.
   const [sheetInset, setSheetInset] = useState(0)
@@ -261,7 +263,7 @@ export function TripWizard({
   // Phone: the map only sits behind the sheet on the steps where it earns the space,
   // and on the stay step when he has already booked and is placing his riad on the map.
   const mapOnPhone = step === 1 || step === 2 || step === 3 || step === 4
-  const [interests, setInterests] = useState<Interest[]>([])
+  const [interests, setInterests] = useState<Interest[]>(prefill.interests ?? [])
   const [pace, setPace] = useState<Pace>('balanced')
   const [name, setName] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
@@ -804,6 +806,25 @@ export function TripWizard({
       if (typeof saved.name === 'string') setName(saved.name)
       if (typeof saved.email === 'string') setEmail(saved.email)
       if (typeof saved.whatsapp === 'string') setWhatsapp(saved.whatsapp)
+      // The link asks for something the draft was not started from (another city, other nights):
+      // what the traveller has just chosen wins, and the rest of the draft stays.
+      if (asked !== '{}' && saved.asked !== asked) {
+        const wanted = destinations.find((dest) => !dest.comingSoon && dest.name.toLowerCase() === prefill.city?.toLowerCase())
+        if (wanted) {
+          setCityKey(wanted.key)
+          setCityChosen(true)
+        }
+        if (prefill.start) setStartDate(prefill.start)
+        if (prefill.nights) setNights(prefill.nights)
+        if (prefill.people) setPeople(prefill.people)
+        if (prefill.budget) {
+          setBudgetMode('set')
+          setBudget(String(prefill.budget))
+        }
+        if (prefill.interests) setInterests(prefill.interests)
+        setStep(1)
+        setStep3Pane(0)
+      }
     } catch {
       // A corrupt snapshot is not worth a broken wizard: start clean.
     }
@@ -812,13 +833,13 @@ export function TripWizard({
 
   useEffect(() => {
     if (!restoredRef.current) return
-    const snapshot = { step, step3Pane, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp }
+    const snapshot = { asked, step, step3Pane, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp }
     try {
       window.sessionStorage.setItem(WIZARD_KEY, JSON.stringify(snapshot))
     } catch {
       // Storage can be full or blocked; the wizard keeps working without it.
     }
-  }, [step, step3Pane, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp])
+  }, [asked, step, step3Pane, cityKey, cityChosen, arrivalCity, airportCode, startDate, nights, people, budget, budgetMode, level, pace, interests, stayMode, stayKind, stayName, name, email, whatsapp])
 
   // Back moves one step back inside the wizard instead of leaving the page.
   useEffect(() => {

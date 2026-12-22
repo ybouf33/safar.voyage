@@ -21,7 +21,8 @@ const planFields = z.object({
   // Optional WhatsApp number, used by partners to reach the traveller about their plan.
   whatsapp: whatsappNumber.optional(),
   city: z.string().trim().min(1).max(120),
-  // Ordered cities of the trip; `city` above stays the arrival city for older callers.
+  // `city` is the city to visit: every service of the plan comes from it. Where the traveller
+  // lands is `arrivalAirport`. This is the ordered list of cities of the trip.
   cities: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
   startDate: dateString,
   nights: z.number().int().min(1).max(60),
@@ -35,6 +36,8 @@ const planFields = z.object({
   stayMode: z.enum(STAY_MODES).default('recommend'),
   // Preferred kind of stay; left out means no preference.
   stayKind: z.enum(STAY_KINDS).optional(),
+  // The exact stay the traveller picked from the catalogue; used when it is free and fits.
+  stayServiceId: z.string().uuid().optional(),
   stayName: z.string().trim().max(200).optional(),
   level: z.enum(LEVELS).default('comfort'),
   budgetMode: z.enum(BUDGET_MODES).default('set'),
@@ -62,6 +65,8 @@ export const estimatePlanSchema = planFields.pick({
   arrivalTime: true,
   stayMode: true,
   stayKind: true,
+  stayServiceId: true,
+  arrivalAirport: true,
 })
 
 export const updatePlanSchema = z

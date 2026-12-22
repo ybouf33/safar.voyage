@@ -6,10 +6,10 @@ import { getCountries, getCountryCallingCode, AsYouType, type CountryCode } from
 import { ChevronDown, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-type Country = { iso: CountryCode; code: string; name: string }
+export type Country = { iso: CountryCode; code: string; name: string }
 
 /** Small flag image: Windows has no flag emoji, so letters would show instead. */
-function Flag({ iso }: { iso: string }) {
+export function Flag({ iso }: { iso: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
@@ -23,7 +23,7 @@ function Flag({ iso }: { iso: string }) {
   )
 }
 
-function buildCountries(locale: string): Country[] {
+export function buildCountries(locale: string): Country[] {
   let names: Intl.DisplayNames | null = null
   try {
     names = new Intl.DisplayNames([locale, 'en'], { type: 'region' })
@@ -39,7 +39,7 @@ function buildCountries(locale: string): Country[] {
 const PREFERRED: Record<string, CountryCode> = { '1': 'US', '7': 'RU', '44': 'GB', '212': 'MA', '61': 'AU', '47': 'NO', '590': 'GP', '262': 'RE', '599': 'CW' }
 
 /** Splits "+212 612…" into a country and the national digits. */
-function split(value: string, countries: Country[]): { iso: CountryCode | null; national: string } {
+export function splitPhone(value: string, countries: Country[]): { iso: CountryCode | null; national: string } {
   const digits = value.replace(/^00/, '+').replace(/[^\d+]/g, '')
   if (!digits.startsWith('+')) return { iso: null, national: digits.replace(/\D/g, '') }
   const rest = digits.slice(1)
@@ -79,7 +79,7 @@ export function PhoneField({
   inputClassName?: string
 }) {
   const countries = useMemo(() => buildCountries(locale), [locale])
-  const parsed = useMemo(() => split(value, countries), [value, countries])
+  const parsed = useMemo(() => splitPhone(value, countries), [value, countries])
   const [iso, setIso] = useState<CountryCode>(parsed.iso ?? defaultCountry)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -174,7 +174,7 @@ export function PhoneField({
           const raw = event.target.value
           // Pasting a full international number also sets the country.
           if (/^\s*(\+|00)/.test(raw)) {
-            const next = split(raw, countries)
+            const next = splitPhone(raw, countries)
             if (next.iso) setIso(next.iso)
             emit(next.iso ?? iso, next.national)
             return

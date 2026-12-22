@@ -1,0 +1,186 @@
+'use client'
+
+import { useEffect, useRef, useState, type RefObject } from 'react'
+
+/** Scroll motion for the landing page. One loop for every scene; it sleeps when nothing moves. */
+
+export const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value))
+/** Where p stands between a and b, from 0 to 1. */
+export const seg = (p: number, a: number, b: number) => clamp((p - a) / (b - a))
+export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
+/** Arrives a little past its place, then settles. */
+export const settle = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -9 * t) * Math.cos(t * 7.2))
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t
+
+type Scene = {
+  el: HTMLElement
+  /** The pinned stage inside el; null when el simply scrolls past. */
+  pin: HTMLElement | null
+  draw: (p: number) => void
+  at: number
+  shown: number
+}
+
+const scenes = new Set<Scene>()
+let frame = 0
+let before = 0
+
+function progress(scene: Scene, vh: number): number | null {
+  const rect = scene.el.getBoundingClientRect()
+  if (rect.bottom < -vh * 0.25 || rect.top > vh * 1.25) return null
+  if (scene.pin) return clamp(-rect.top / Math.max(1, rect.height - scene.pin.offsetHeight))
+  // Passing by: 0 when its top edge enters at the bottom, 1 when its bottom edge has left.
+  return clamp((vh - rect.top) / (vh + rect.height))
+}
+
+function tick(now: number) {
+  const dt = Math.min(64, Math.max(1, now - before))
+  before = now
+  const vh = window.innerHeight
+  const follow = 1 - Math.pow(0.86, dt / 16.7)
+  // Read every position first, then write: mixing the two makes the browser lay out again and again.
+  const wanted: [Scene, number][] = []
+  for (const scene of scenes) {
+    const p = progress(scene, vh)
+    if (p !== null) wanted.push([scene, p])
+  }
+  let moving = false
+  for (const [scene, p] of wanted) {
+    if (scene.shown < 0) scene.at = p
+    scene.at += (p - scene.at) * follow
+    if (Math.abs(p - scene.at) < 0.0002) scene.at = p
+    else moving = true
+    if (scene.at !== scene.shown) {
+      scene.shown = scene.at
+      scene.draw(scene.at)
+    }
+  }
+  frame = moving ? requestAnimationFrame(tick) : 0
+}
+
+function wake() {
+  if (frame) return
+  before = performance.now()
+  frame = requestAnimationFrame(tick)
+}
+
+function register(scene: Scene) {
+  if (scenes.size === 0) {
+    window.addEventListener('scroll', wake, { passive: true })
+    window.addEventListener('resize', wake)
+  }
+  scenes.add(scene)
+  wake()
+  return () => {
+    scenes.delete(scene)
+    if (scenes.size === 0) {
+      window.removeEventListener('scroll', wake)
+      window.removeEventListener('resize', wake)
+    }
+  }
+}
+
+/**
+ * Calls draw with the section's smoothed scroll progress. With a pin, 0 is the moment the stage
+ * sticks and 1 the moment it lets go. Does nothing when the visitor asked for less motion: the
+ * stylesheet lays those sections out as plain content.
+ */
+export function useScene(
+  el: RefObject<HTMLElement | null>,
+  pin: RefObject<HTMLElement | null> | null,
+  draw: (p: number) => void,
+) {
+  const latest = useRef(draw)
+  latest.current = draw
+  const still = useStill()
+  useEffect(() => {
+    if (still || !el.current) return
+    return register({
+      el: el.current,
+      pin: pin?.current ?? null,
+      draw: (p) => latest.current(p),
+      at: 0,
+      shown: -1,
+    })
+  }, [el, pin, still])
+}
+
+/** True when the visitor prefers reduced motion. False on the server and on the first render. */
+export function useStill(): boolean {
+  const [still, setStill] = useState(false)
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const update = () => setStill(query.matches)
+    update()
+    query.addEventListener('change', update)
+    return () => query.removeEventListener('change', update)
+  }, [])
+  return still
+}
+
+/** Writes CSS variables, skipping the ones that have not changed. */
+export function painter(el: RefObject<HTMLElement | null>) {
+  const last = new Map<string, string>()
+  return (values: Record<string, number | string>) => {
+    const node = el.current
+    if (!node) return
+    for (const key in values) {
+      const value = values[key]!
+      const text = typeof value === 'number' ? value.toFixed(4) : value
+      if (last.get(key) === text) continue
+      last.set(key, text)
+      node.style.setProperty(key, text)
+    }
+  }
+}
+
+/** One painter per mounted section. */
+export function usePainter(el: RefObject<HTMLElement | null>) {
+  const paint = useRef<ReturnType<typeof painter> | null>(null)
+  paint.current ??= painter(el)
+  return paint.current
+}
+
+/**
+ * Shows [data-in] elements the first time they are reached. Everything is visible until the
+ * script arms it, and after a language change the rebuilt elements are picked up again.
+ */
+export function useReveal(root: RefObject<HTMLElement | null>, key: string) {
+  useEffect(() => {
+    const node = root.current
+    if (!node || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    let waiting = [...node.querySelectorAll<HTMLElement>('[data-in]:not(.is-in)')]
+    const limit = () => window.innerHeight * 0.9
+    // What is already on screen stays as it is; only what is still below gets an entrance.
+    waiting = waiting.filter((el) => {
+      if (el.getBoundingClientRect().top < window.innerHeight) {
+        el.classList.add('is-in')
+        return false
+      }
+      return true
+    })
+    node.classList.add('is-armed')
+    let queued = false
+    const sweep = () => {
+      queued = false
+      const edge = limit()
+      waiting = waiting.filter((el) => {
+        if (el.getBoundingClientRect().top > edge) return true
+        el.classList.add('is-in')
+        return false
+      })
+    }
+    const onScroll = () => {
+      if (queued || waiting.length === 0) return
+      queued = true
+      requestAnimationFrame(sweep)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [root, key])
+}

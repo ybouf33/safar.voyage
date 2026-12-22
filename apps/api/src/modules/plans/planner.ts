@@ -1,10 +1,10 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { and, asc, eq, gte, inArray, lt, ne } from 'drizzle-orm'
 import type { Interest, PlanDto, PlanResponse, ServiceType, TotalsDto } from '@safar/shared'
-import { ANSWER_TARGET_DISCLAIMER, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto } from '@safar/shared'
+import { ANSWER_TARGET_DISCLAIMER, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { bookable } from '../../lib/availability.js'
-import { events, partners, planItems, plans, services } from '../../db/schema.js'
+import { cities, events, partners, planItems, plans, services } from '../../db/schema.js'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
 import { isHighSeason } from '../catalog/index.js'
 import { notifyPartnerAnswer } from './notify.js'
@@ -92,6 +92,13 @@ type PlannerInput = EstimatePlanInput & Pick<CreatePlanInput, 'level' | 'budgetM
 
 type DayPlan = { index: number; daytime: number; evening: number; picks: ServiceRow[]; fullDay: boolean }
 
+/** False when the traveller lands at an airport that does not serve the city, where its transfer cannot collect them. */
+async function landsNearby(airport: string | undefined, city: string): Promise<boolean> {
+  if (!airport) return true
+  const [row] = await db.select({ lat: cities.lat, lon: cities.lon }).from(cities).where(eq(cities.name, city)).limit(1)
+  return !row || airportServes(airport, city, row.lat, row.lon)
+}
+
 /**
  * Builds a day-by-day plan from the catalogue: stay, airport transfers both ways, then activities.
  * Every day gets one activity before any day gets a second one, so a trip is never front-loaded.
@@ -129,13 +136,15 @@ export async function generatePlan(input: PlannerInput) {
   // Stay: skipped when the traveller already booked one.
   let nights = input.nights
   let stay: ServiceRow | undefined
+  let picked: ServiceRow | undefined
   if (input.stayMode === 'recommend') {
     const stayCost = (s: ServiceRow) => s.priceCents * Math.max(input.nights, s.minNights)
     const affordable = ofType('stay').filter((s) => stayCost(s) <= left)
     // Right kind first, then stays that leave money for activities, then the wanted level, then the price.
     const comfortable = left * STAY_BUDGET_SHARE
     const kindGap = (s: ServiceRow) => Number(input.stayKind !== undefined && s.stayKind !== input.stayKind)
-    stay = [...affordable].sort((a, b) => {
+    picked = affordable.find((s) => s.id === input.stayServiceId)
+    stay = picked ?? [...affordable].sort((a, b) => {
       const overA = Number(stayCost(a) > comfortable)
       const overB = Number(stayCost(b) > comfortable)
       return (
@@ -148,7 +157,9 @@ export async function generatePlan(input: PlannerInput) {
     if (stay) {
       nights = Math.max(input.nights, stay.minNights)
       add(stay, 0, nights)
-      if (kindGap(stay) > 0) {
+      if (input.stayServiceId && !picked) {
+        messages.push('The stay you chose does not fit your dates, group or budget, so we suggest another one.')
+      } else if (!picked && kindGap(stay) > 0) {
         messages.push('No stay of the type you chose fits your group and budget, so we suggest another one.')
       }
     } else {
@@ -156,19 +167,22 @@ export async function generatePlan(input: PlannerInput) {
     }
   }
 
-  // Airport to stay on day one, and back on the last day.
+  // Airport to stay on day one, and back on the last day, when that airport is the city's own.
+  const nearby = await landsNearby(input.arrivalAirport, input.city)
   const transport = ofType('transport')
   const transfers = transport
     .filter((s) => /transfer|airport/i.test(`${s.title} ${s.description ?? ''}`))
     .sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || a.priceCents - b.priceCents)
   // Best level that fits both ways within a quarter of what is left, otherwise the cheapest.
-  const transfer =
-    transfers.find((s) => s.priceCents * 2 <= left * 0.25) ?? [...transfers].sort((a, b) => a.priceCents - b.priceCents)[0]
+  const transfer = nearby
+    ? (transfers.find((s) => s.priceCents * 2 <= left * 0.25) ?? [...transfers].sort((a, b) => a.priceCents - b.priceCents)[0])
+    : undefined
   const canArrive = transfer !== undefined && transfer.priceCents <= left
   if (transfer && canArrive) add(transfer, 0, 1)
   const canLeave = transfer !== undefined && canArrive && transfer.priceCents <= left
   if (transfer && canLeave) add(transfer, nights, 1)
-  if (!canLeave) messages.push('An airport transfer is missing because none fits your group and budget.')
+  if (!nearby) messages.push('You land at an airport of another city, so the journey between the two is not in this plan.')
+  else if (!canLeave) messages.push('An airport transfer is missing because none fits your group and budget.')
 
   // Activities.
   const vehicle = transport.find((s) => s.unit === 'day' && !transfers.includes(s))
@@ -269,7 +283,7 @@ export async function generatePlan(input: PlannerInput) {
     messages.push('Some days are free: nothing else in the catalogue fits your group and budget.')
   }
 
-  if (chosen.some((service) => levelGap(service, input.level) > 0)) {
+  if (chosen.some((service) => service !== picked && levelGap(service, input.level) > 0)) {
     messages.push('Some services are from another level: the one you chose has no option there for your group or budget.')
   }
 

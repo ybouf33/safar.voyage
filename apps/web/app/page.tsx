@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
+import { INTERESTS, type HeroCopyDto, type HeroSlideDto } from '@safar/shared'
 import { Landing } from '@/components/landing/landing'
 import type { ActivityCard, CityRow } from '@/components/landing/types'
 
@@ -126,6 +126,8 @@ async function getActivities(cities: CityRow[]): Promise<ActivityCard[]> {
           unit: unit as Unit,
           image: city?.image || null,
           focus: city?.focus || '50% 50%',
+          location: typeof service.location === 'string' && service.location.trim() ? service.location.trim() : null,
+          interests: Array.isArray(service.interests) ? INTERESTS.filter((one) => (service.interests as unknown[]).includes(one)).sort((a, b) => (service.interests as string[]).indexOf(a) - (service.interests as string[]).indexOf(b)) : [],
         },
       ]
     })

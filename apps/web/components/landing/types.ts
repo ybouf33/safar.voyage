@@ -1,4 +1,4 @@
-import type { CatalogCategoryDto, CatalogCityDto } from '@safar/shared'
+import type { CatalogCategoryDto, CatalogCityDto, Interest } from '@safar/shared'
 
 /** City row returned by GET /v1/catalog/cities (city name + active service count + city info). */
 export type CityRow = CatalogCityDto
@@ -21,4 +21,8 @@ export type ActivityCard = {
   /** Photo of the city the activity runs in, when the city has one. */
   image: string | null
   focus: string
+  /** Where it starts, as the partner wrote it ("Souk Semmarine, Medina"). */
+  location: string | null
+  /** What the traveller would pick it for; the first one sets the look of its card. */
+  interests: Interest[]
 }

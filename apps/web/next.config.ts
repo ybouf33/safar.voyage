@@ -9,6 +9,8 @@ const API_ORIGIN = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'h
 )
 
 const nextConfig: NextConfig = {
+  // Dev only: keep the Next.js badge out of the top-right corner, where the phone menu button sits.
+  devIndicators: { position: 'bottom-left' },
   reactStrictMode: true,
   // Development: a phone on the same Wi-Fi may open the site by this PC's address.
   allowedDevOrigins: ['10.*.*.*', '192.168.*.*', '172.*.*.*'],

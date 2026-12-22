@@ -54,6 +54,7 @@ export declare const createPlanSchema: z.ZodObject<{
         hotel: "hotel";
         villa: "villa";
     }>>;
+    stayServiceId: z.ZodOptional<z.ZodString>;
     stayName: z.ZodOptional<z.ZodString>;
     level: z.ZodDefault<z.ZodEnum<{
         essential: "essential";
@@ -80,6 +81,7 @@ export declare const estimatePlanSchema: z.ZodObject<{
     nights: z.ZodNumber;
     people: z.ZodNumber;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    arrivalAirport: z.ZodOptional<z.ZodString>;
     interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
         culture: "culture";
         food: "food";
@@ -109,6 +111,7 @@ export declare const estimatePlanSchema: z.ZodObject<{
         hotel: "hotel";
         villa: "villa";
     }>>;
+    stayServiceId: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export declare const updatePlanSchema: z.ZodObject<{
     items: z.ZodOptional<z.ZodArray<z.ZodObject<{

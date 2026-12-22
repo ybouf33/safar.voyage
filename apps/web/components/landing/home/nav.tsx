@@ -1,0 +1,176 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import Image from 'next/image'
+import Link from 'next/link'
+import { ArrowRight, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { LOCALES, LOCALE_NAME } from '../dictionary'
+import { useLanguage } from '../language'
+import { LanguageDropdown } from '../language-switch'
+import { RoleLink } from '../role-link'
+import { useCopy } from './copy'
+
+type Tone = 'photo' | 'light' | 'dark'
+
+/** What the bar stands on: the last section whose top edge has passed under it. */
+function readTone(): { tone: Tone; top: boolean; cta: boolean } {
+  let tone: Tone = 'photo'
+  let cta = false
+  for (const node of document.querySelectorAll<HTMLElement>('[data-tone]')) {
+    const rect = node.getBoundingClientRect()
+    if (rect.top <= 44 && rect.bottom > 44) tone = node.dataset.tone as Tone
+    if (rect.top <= window.innerHeight - 60 && rect.bottom > window.innerHeight - 60) cta = node.dataset.cta === 'on'
+  }
+  return { tone, top: window.scrollY < 24, cta }
+}
+
+export function Nav() {
+  const { t, locale, setLocale } = useLanguage()
+  const copy = useCopy()
+  const [tone, setTone] = useState<Tone>('photo')
+  const [top, setTop] = useState(true)
+  const [cta, setCta] = useState(false)
+  const [open, setOpen] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    let queued = false
+    const update = () => {
+      queued = false
+      const now = readTone()
+      setTone(now.tone)
+      setTop(now.top)
+      setCta(now.cta)
+    }
+    const onScroll = () => {
+      if (queued) return
+      queued = true
+      requestAnimationFrame(update)
+    }
+    update()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
+  }, [])
+
+  // While the menu is open the page behind stays put and the keyboard stays inside.
+  useEffect(() => {
+    if (!open) return
+    const button = trigger.current
+    document.documentElement.style.overflow = 'hidden'
+    menu.current?.querySelector<HTMLElement>('button')?.focus({ preventScroll: true })
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+      if (event.key !== 'Tab' || !menu.current) return
+      const stops = [...menu.current.querySelectorAll<HTMLElement>('a, button')]
+      const edge = event.shiftKey ? stops[0] : stops[stops.length - 1]
+      if (document.activeElement !== edge) return
+      event.preventDefault()
+      ;(event.shiftKey ? stops[stops.length - 1] : stops[0])?.focus()
+    }
+    // Turning a tablet can bring the full bar back; the sheet must not stay behind it.
+    const wide = window.matchMedia('(min-width: 1024px)')
+    const onWide = () => wide.matches && setOpen(false)
+    document.addEventListener('keydown', onKey)
+    wide.addEventListener('change', onWide)
+    return () => {
+      document.documentElement.style.overflow = ''
+      document.removeEventListener('keydown', onKey)
+      wide.removeEventListener('change', onWide)
+      button?.focus({ preventScroll: true })
+    }
+  }, [open])
+
+  const links = [
+    ['#how', t.nav.how],
+    ['#destinations', t.nav.destinations],
+    ['#pricing', copy.nav.pricing],
+    ['#partners', t.nav.partners],
+  ] as const
+  const onPhoto = tone !== 'light'
+
+  return (
+    <>
+      <a href="#main" className="hm-skip">
+        {copy.nav.skip}
+      </a>
+      <header className="hm-nav" data-tone={tone} data-top={top || undefined}>
+        <Link href="/" className="hm-logo" aria-label={t.nav.home} onClick={(event) => {
+          if (window.location.pathname !== '/') return
+          event.preventDefault()
+          window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}>
+          <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+        </Link>
+        <nav className="hm-nav-links" aria-label={t.nav.menu}>
+          {links.map(([href, label]) => (
+            <a key={href} href={href}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="hm-nav-side">
+          <LanguageDropdown tone={onPhoto ? 'onGlass' : 'onLight'} />
+          <RoleLink role="traveller" className="hm-nav-trips">
+            {t.hero.travellerLogin}
+          </RoleLink>
+          <Link href="/start" className="hm-nav-cta">
+            {copy.hero.start}
+          </Link>
+          <button ref={trigger} type="button" className="hm-nav-menu" aria-label={t.nav.menu} aria-expanded={open} aria-controls="hm-menu" onClick={() => setOpen(true)}>
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <div ref={menu} id="hm-menu" className="hm-menu" data-open={open || undefined} role="dialog" aria-modal="true" aria-label={t.nav.menu} inert={!open}>
+        <div className="hm-menu-head">
+          <Image src="/logo-safar-trim.png" alt="" width={222} height={100} className="brightness-0 invert" />
+          <button type="button" onClick={() => setOpen(false)} aria-label={copy.nav.close} className="hm-key">
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+        <nav className="hm-menu-links" aria-label={t.nav.menu}>
+          {[...links, ['#faq', copy.nav.faq] as const].map(([href, label], i) => (
+            <a key={href} href={href} onClick={() => setOpen(false)} style={{ ['--i' as string]: i }}>
+              {label}
+            </a>
+          ))}
+        </nav>
+        <div className="hm-menu-foot">
+          <div className="hm-menu-langs" role="group" aria-label={t.nav.language}>
+            {LOCALES.map((code) => (
+              <button key={code} type="button" aria-pressed={locale === code} lang={code} onClick={() => setLocale(code)}>
+                {LOCALE_NAME[code]}
+              </button>
+            ))}
+          </div>
+          <div className="hm-menu-acts">
+            <RoleLink role="traveller" className="hm-btn hm-btn--glass">
+              {t.hero.travellerLogin}
+            </RoleLink>
+            <Link href="/start" className="hm-btn hm-btn--white">
+              {copy.hero.start}
+              <span className="hm-btn-dot" aria-hidden="true">
+                <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />
+              </span>
+            </Link>
+          </div>
+        </div>
+      </div>
+
+      <Link href="/start" className={cn('hm-dock')} data-show={(cta && !open) || undefined} tabIndex={cta ? undefined : -1} aria-hidden={!cta}>
+        {copy.hero.start}
+        <span className="hm-btn-dot" aria-hidden="true">
+          <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />
+        </span>
+      </Link>
+    </>
+  )
+}

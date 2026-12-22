@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { INTERESTS } from '@safar/shared'
 import { StartTripPage } from '@/components/landing/start-trip-page'
 import type { CategoryRow, CityRow } from '@/components/landing/types'
 
@@ -54,12 +55,14 @@ function readPrefill(params: Record<string, string | string[] | undefined>) {
     return Number.isInteger(value) && value >= min && value <= max ? value : undefined
   }
   const start = text('start')
+  const interests = INTERESTS.filter((interest) => text('interests')?.split(',').includes(interest))
   return {
     city: text('city'),
     start: start && /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : undefined,
     nights: whole('nights', 1, 60),
     people: whole('people', 1, 20),
     budget: whole('budget', 10, 1_000_000),
+    interests: interests.length ? interests : undefined,
   }
 }
 

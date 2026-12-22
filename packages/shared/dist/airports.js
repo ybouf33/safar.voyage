@@ -37,6 +37,13 @@ export function airportsForCity(name, lat, lon) {
     const airports = own.length > 0 ? nearest.filter((a) => own.some((o) => o.code === a.code)) : nearest.slice(0, 1);
     return { inCity: own.length > 0, airports };
 }
+/**
+ * Whether a city is reached from this airport: one of its own, or the closest one when it has none.
+ * A traveller may land anywhere, but only these airports are covered by the city's transfers.
+ */
+export function airportServes(code, city, lat, lon) {
+    return airportsForCity(city, lat, lon).airports.some((airport) => airport.code === code);
+}
 /** Airports ordered by distance from a point (road time is roughly 1 min per km here). */
 export function airportsByDistance(lat, lon) {
     return AIRPORTS.map((a) => ({ ...a, km: Math.round(distanceKm(lat, lon, a.lat, a.lon)) })).sort((a, b) => a.km - b.km);
