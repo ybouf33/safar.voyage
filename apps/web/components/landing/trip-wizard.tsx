@@ -97,6 +97,11 @@ type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7
 /** The part of a geocoded place this screen uses: what the pin needs and what the row says. */
 type StayPick = Pick<GeoPlaceDto, 'id' | 'name' | 'lat' | 'lon'>
 const LAST_STEP: Step = 7
+// How far a downward drag inside the sheet has to travel before it means "put the sheet
+// down" rather than a tap or a shaky thumb. The handle calls anything past 6px a move; 12 is
+// past that, and it is about where both phone platforms claim a pan of their own, so a drag
+// that is going to be a scroll has already been given to the scroll view before we act.
+const SHEET_SWIPE_PX = 12
 /** A field a step needs before it can move on. */
 type FieldId = 'airport' | 'city' | 'date' | 'budget' | 'stay' | 'interests' | 'name' | 'whatsapp' | 'email'
 type FieldProblem = { field: FieldId; message: string }
@@ -297,6 +302,9 @@ export function TripWizard({
   // changes it and nothing else has to know.
   const [collapsedHeight, setCollapsedHeight] = useState(0)
   const sheetDragRef = useRef<{ startY: number; startHeight: number } | null>(null)
+  // A drag that starts in the content, not on the handle. It carries the scroll position the
+  // gesture began at, because that is what decides whether this drag is a scroll or a dismissal.
+  const sheetSwipeRef = useRef<{ startY: number; startX: number; startTop: number; claimed: boolean } | null>(null)
   // A drag ends with a click on some phones, and that click must not undo the drag. Recording
   // when it moved, rather than a flag, means the suppression expires and can never eat the
   // next deliberate tap.
@@ -1441,6 +1449,53 @@ export function TripWizard({
               data-dir={stepDirRef.current === 1 ? 'fwd' : 'back'}
               ref={contentRef}
               aria-hidden={sheetCollapsed ? true : undefined}
+              onTouchStart={(event) => {
+                if (!phone || event.touches.length !== 1) {
+                  sheetSwipeRef.current = null
+                  return
+                }
+                const box = contentRef.current
+                if (!box) return
+                sheetSwipeRef.current = {
+                  startY: event.touches[0].clientY,
+                  startX: event.touches[0].clientX,
+                  startTop: box.scrollTop,
+                  claimed: false,
+                }
+              }}
+              onTouchMove={(event) => {
+                const swipe = sheetSwipeRef.current
+                if (!swipe || swipe.claimed || event.touches.length !== 1) return
+                const box = contentRef.current
+                if (!box) return
+                // Scrolled down when the finger landed, or scrolled down since: the drag belongs
+                // to the list. Pulling the sheet out from under a list that is moving is the one
+                // thing this gesture must never do.
+                if (swipe.startTop > 0 || box.scrollTop > 0) return
+                const dy = event.touches[0].clientY - swipe.startY
+                const dx = event.touches[0].clientX - swipe.startX
+                if (dy < SHEET_SWIPE_PX) return
+                // A sideways drag belongs to a row that scrolls sideways, not to the sheet.
+                if (dy <= Math.abs(dx) * 1.2) return
+                swipe.claimed = true
+                // The same guard the handle uses: the click a drag ends with is the drag's echo.
+                sheetMovedAtRef.current = Date.now()
+                setCollapsed(true)
+              }}
+              onTouchEnd={() => {
+                sheetSwipeRef.current = null
+              }}
+              onTouchCancel={() => {
+                sheetSwipeRef.current = null
+              }}
+              onClickCapture={(event) => {
+                // A finger that put the sheet down may lift over a tile. That click is the
+                // gesture's echo, not a choice, so it stops here instead of picking something.
+                if (Date.now() - sheetMovedAtRef.current < 400) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }
+              }}
               style={{
                 // The content is what collapses: it gives up its height, the handle above it
                 // and the action row below it stay exactly where they were.
