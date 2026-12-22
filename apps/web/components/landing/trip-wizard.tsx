@@ -929,7 +929,7 @@ export function TripWizard({
                   >
                     {done ? <Check className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />}
                   </span>
-                  <span className={cn('hidden text-[13px] font-bold leading-tight', active ? 'sm:block' : 'lg:block', active || done ? 'text-[#1e2139]' : 'text-[#6b7280]')}>
+                  <span className={cn('hidden tw-body font-bold leading-tight', active ? 'sm:block' : 'lg:block', active || done ? 'text-[#1e2139]' : 'text-[#6b7280]')}>
                     {st(tab ?? title)}
                   </span>
                 </button>
@@ -1107,7 +1107,7 @@ export function TripWizard({
                           className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
                         >
                           <span className="min-w-0">
-                            <span className="block truncate text-[13px] font-bold text-[#1e2139]">{cleanServiceTitle(match.title)}</span>
+                            <span className="block truncate tw-body font-bold text-[#1e2139]">{cleanServiceTitle(match.title)}</span>
                             <span className="block text-[11px] text-[#6b7280]">{money(match.priceCents)} / night</span>
                           </span>
                           <MapPin className="h-4 w-4 shrink-0 text-[#f97316]" aria-hidden="true" />
@@ -1122,7 +1122,7 @@ export function TripWizard({
                           className="flex w-full items-center justify-between gap-3 rounded-[18px] border border-[#f0e4da] bg-white px-3.5 py-2 text-start"
                         >
                           <span className="min-w-0">
-                            <span className="block truncate text-[13px] font-bold text-[#1e2139]">{place.name}</span>
+                            <span className="block truncate tw-body font-bold text-[#1e2139]">{place.name}</span>
                             <span className="block truncate text-[11px] text-[#6b7280]">{place.address}</span>
                             {geoRates[place.id] && (
                               <span className="mt-0.5 block text-[10.5px] text-[#6b7280]">
@@ -1318,7 +1318,7 @@ export function TripWizard({
                             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white max-sm:h-8 max-sm:w-8">
                               <Plane className="h-5 w-5 max-sm:h-4 max-sm:w-4" aria-hidden="true" />
                             </span>
-                            <span className="min-w-0 flex-1 truncate text-[13px] font-bold">{a.name}</span>
+                            <span className="min-w-0 flex-1 truncate tw-body font-bold">{a.name}</span>
                             <span className="rounded-lg bg-white px-2 py-1 text-[12px] font-extrabold tracking-wide text-[#c2410c]">{a.code}</span>
                           </Choice>
                         ))}
@@ -1412,12 +1412,14 @@ export function TripWizard({
                             alt=""
                             fill
                             sizes="(min-width: 1024px) 220px, 45vw"
-                            className={cn('object-cover transition-transform duration-500', soon ? 'brightness-[0.8] grayscale-[0.85]' : 'group-hover:scale-105')}
+                            className={cn('object-cover transition-transform duration-500', soon ? 'opacity-60' : 'group-hover:scale-105')}
                             style={{ objectPosition: dest.focus }}
                           />
                           <span className="absolute inset-0 bg-gradient-to-t from-[#0f1424]/90 via-[#0f1424]/15 to-transparent" aria-hidden="true" />
+                          {/* One treatment for a city we cannot plan yet: a muted photo, a
+                              sand bar, and the words first, so the card cannot read as live. */}
                           {soon && (
-                            <span className="absolute start-2.5 top-2.5 rounded-full bg-white/90 px-2 py-0.5 text-[9.5px] font-bold uppercase tracking-wider text-[#c2410c]">
+                            <span className="absolute inset-x-0 top-0 bg-[#f6e3d4] px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-wider text-[#8a4a20]">
                               {st('Coming soon')}
                             </span>
                           )}
@@ -1427,11 +1429,13 @@ export function TripWizard({
                             </span>
                           )}
                           <span className="absolute inset-x-3 bottom-2.5 text-white">
-                            <span className="flex items-center gap-1.5 text-[13px] font-bold">
+                            <span className="flex items-center gap-1.5 tw-body font-bold">
                               <PinGlyph className="h-3.5 w-3.5 shrink-0" />
                               <span className="truncate">{dest.name}</span>
                             </span>
                             <span className="block truncate text-[11px] text-white/80">{dest.tagline}</span>
+                            {/* The tick is not the only thing that says it: the card says it. */}
+                            {on && <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wide text-[#fdba74]">{st('Selected')}</span>}
                           </span>
                         </button>
                       )
@@ -1510,6 +1514,9 @@ export function TripWizard({
                               <span className="min-w-0 flex-1">
                                 <span className="block text-[14px] font-bold max-sm:text-[12px] max-sm:leading-tight">{st(label)}</span>
                                 <span className="mt-0.5 block text-[12px] leading-snug text-[#6b7280] max-sm:hidden">{st(hint)}</span>
+                                {level === value && (
+                                  <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wide text-[#a8431a] max-sm:text-[9px]">{st('Selected')}</span>
+                                )}
                               </span>
                               {estimates && estimates[value] > 0 && <span className="w-full shrink-0 text-[14px] font-extrabold text-[#c2410c] max-sm:text-[11px]">≈ {money(estimates[value])}</span>}
                             </Choice>
@@ -1537,7 +1544,7 @@ export function TripWizard({
                         {(['auto', 'set'] as const).map((mode) => {
                           const Icon = mode === 'auto' ? Calculator : Wallet
                           return (
-                            <Choice key={mode} on={budgetMode === mode} onClick={() => { setBudgetMode(mode); setError(null) }} className="flex items-center gap-2.5 px-3 py-3 text-start text-[13px] font-bold">
+                            <Choice key={mode} on={budgetMode === mode} onClick={() => { setBudgetMode(mode); setError(null) }} className="flex items-center gap-2.5 px-3 py-3 text-start tw-body font-bold">
                               <Icon className="h-5 w-5 shrink-0 text-[#ea580c]" aria-hidden="true" />
                               {st(mode === 'auto' ? 'Calculate it for me' : 'I have a budget')}
                             </Choice>
@@ -1661,7 +1668,7 @@ export function TripWizard({
                         </Field>
                       </div>
                       {stayName.trim() && (
-                        <p className="hidden items-center gap-1.5 text-[13px] font-bold text-[#1e2139] max-sm:flex">
+                        <p className="hidden items-center gap-1.5 tw-body font-bold text-[#1e2139] max-sm:flex">
                           <MapPin className="h-3.5 w-3.5 shrink-0 text-[#f97316]" aria-hidden="true" />
                           <span className="truncate">{stayName}</span>
                         </p>
@@ -1744,7 +1751,7 @@ export function TripWizard({
                             key={label}
                             on={stayKind === kind}
                             onClick={() => setStayKind(kind)}
-                            className="flex flex-col items-center gap-1.5 px-2 py-3 text-[13px] font-bold"
+                            className="flex flex-col items-center gap-1.5 px-2 py-3 tw-body font-bold"
                           >
                             <Icon className="h-5 w-5 text-[#ea580c]" aria-hidden="true" />
                             {st(label)}
@@ -1764,10 +1771,10 @@ export function TripWizard({
                           {areaStays.slice(0, 3).map((s) => (
                             <li key={s.id} className="flex items-center justify-between gap-3 rounded-[18px] bg-[#fdf6f1] px-4 py-3">
                               <span className="min-w-0">
-                                <span className="block truncate text-[13px] font-bold">{cleanServiceTitle(s.title)}</span>
+                                <span className="block truncate tw-body font-bold">{cleanServiceTitle(s.title)}</span>
                                 {s.location && <span className="flex items-center gap-1 text-[12px] text-[#6b7280]"><MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="truncate">{s.location}</span></span>}
                               </span>
-                              <span className="shrink-0 text-[13px] font-bold text-[#c2410c]">{money(s.priceCents)} <span className="font-medium text-[#6b7280]">{st('per night')}</span></span>
+                              <span className="shrink-0 tw-body font-bold text-[#c2410c]">{money(s.priceCents)} <span className="font-medium text-[#6b7280]">{st('per night')}</span></span>
                             </li>
                           ))}
                         </ul>
@@ -1780,7 +1787,7 @@ export function TripWizard({
               {step === 5 && (
                 <>
                   <StepTitle>{st('What do you love?')}</StepTitle>
-                  <p className="mt-1.5 text-[13px] text-[#6b7280]">
+                  <p className="mt-1.5 tw-body text-[#6b7280]">
                     {st('Choose what you love. We show the interests we can plan in {city} today and mark the rest as coming soon.', { city: city.name })}
                   </p>
                   <div className="mt-4 grid grid-cols-2 gap-2.5 max-sm:mt-2.5 max-sm:gap-2">
@@ -1817,7 +1824,7 @@ export function TripWizard({
                             </span>
                           )}
                           <span className="min-w-0">
-                            <span className="block text-[13px] font-bold leading-tight">{st(label)}</span>
+                            <span className="block tw-body font-bold leading-tight">{st(label)}</span>
                             <span className="mt-0.5 block text-[11.5px] leading-snug text-[#6b7280]">{covered ? st(hint) : st('Coming soon in {city}', { city: city.name })}</span>
                           </span>
                         </button>
@@ -1829,13 +1836,13 @@ export function TripWizard({
                   <div role="radiogroup" aria-label={st('Pace')} className="grid grid-cols-3 gap-2">
                     {PACES.map((value) => (
                       <Choice key={value} on={pace === value} onClick={() => setPace(value)} className="px-2 py-3 text-center">
-                        <span className="block text-[13px] font-bold">{st(PACE_INFO[value].label)}</span>
+                        <span className="block tw-body font-bold">{st(PACE_INFO[value].label)}</span>
                         <span className="mt-0.5 block text-[11.5px] text-[#6b7280]">{st(PACE_INFO[value].hint)}</span>
                       </Choice>
                     ))}
                   </div>
                   {services !== null && interests.length > 0 && (
-                    <p className="mt-4 text-[13px] font-semibold text-[#9a3412]" aria-live="polite">
+                    <p className="mt-4 tw-body font-semibold text-[#9a3412]" aria-live="polite">
                       {matching.length > 0
                         ? st('{n} activities match in {city}. See them on the map.', { n: matching.length, city: city.name })
                         : st('No activities for this mix in {city} yet. You can still continue and our partner will confirm what is possible.', { city: city.name })}
@@ -1847,7 +1854,7 @@ export function TripWizard({
               {step === 6 && (
                 <>
                   <StepTitle>{st('Where do we send your plan?')}</StepTitle>
-                  <p className="mt-1.5 text-[13px] text-[#6b7280]">{st('We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.')}</p>
+                  <p className="mt-1.5 tw-body text-[#6b7280]">{st('We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.')}</p>
                   {account && !editContact && (
                     <div className="mt-4 flex items-center gap-3 rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3">
                       <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ea580c] text-base font-bold text-white" aria-hidden="true">{(name.trim()[0] ?? 'S').toUpperCase()}</span>
@@ -1855,10 +1862,10 @@ export function TripWizard({
                         <p className="truncate text-[14px] font-bold">{name}</p>
                         <p dir="ltr" className="truncate text-[12.5px] text-[#6b7280] rtl:text-right">{[askPhone ? '' : whatsapp, email].filter(Boolean).join(' · ')}</p>
                       </div>
-                      <button type="button" onClick={() => setEditContact(true)} className="h-10 shrink-0 rounded-full px-3.5 text-[13px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6]">{st('Change')}</button>
+                      <button type="button" onClick={() => setEditContact(true)} className="h-10 shrink-0 rounded-full px-3.5 tw-body font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6]">{st('Change')}</button>
                     </div>
                   )}
-                  {account && askPhone && !editContact && <p className="mt-4 text-[13px] text-[#6b7280]">{st('Add your WhatsApp number once. We keep it for your next trips.')}</p>}
+                  {account && askPhone && !editContact && <p className="mt-4 tw-body text-[#6b7280]">{st('Add your WhatsApp number once. We keep it for your next trips.')}</p>}
                   <div className={cn('mt-4 grid gap-4', !askPhone && !askRest && 'hidden')}>
                     {askRest && <Field id="tw-name" label={st('Full name')} Icon={UserRound}>
                       <input id="tw-name" autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={cn(FIELD_INPUT, 'ps-11')} />
@@ -1900,7 +1907,7 @@ export function TripWizard({
                     <h2 className="font-serif text-[23px] font-bold leading-tight sm:text-[26px] max-sm:text-[34px] max-sm:leading-[1.06]">
                       {st('Check your trip')}
                     </h2>
-                    <p className="mt-1.5 text-[13px] text-[#6b7280] max-sm:mt-2.5 max-sm:text-[15px] max-sm:leading-snug">
+                    <p className="mt-1.5 tw-body text-[#6b7280] max-sm:mt-2.5 max-sm:text-[15px] max-sm:leading-snug">
                       {st('One last look. You can change anything before we build it.')}
                     </p>
                   </div>
@@ -1962,7 +1969,7 @@ export function TripWizard({
               )}
 
               {error && (
-                <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 text-[13px] font-semibold text-red-700">
+                <p role="alert" className="mt-4 rounded-xl border border-red-100 bg-red-50 px-3.5 py-2.5 tw-body font-semibold text-red-700">
                   {error}
                 </p>
               )}
@@ -2163,7 +2170,7 @@ export function TripWizard({
               >
                 {st('Choose this stay')}
               </button>
-              <button type="button" onClick={() => setStayDetail(null)} className="h-11 shrink-0 rounded-full border border-[#f3e6dc] px-4 text-[13px] font-bold text-[#6b7280]">
+              <button type="button" onClick={() => setStayDetail(null)} className="h-11 shrink-0 rounded-full border border-[#f3e6dc] px-4 tw-body font-bold text-[#6b7280]">
                 {st('Close')}
               </button>
             </div>

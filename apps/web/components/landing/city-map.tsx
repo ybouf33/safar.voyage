@@ -631,17 +631,31 @@ export function CityMap({
       // Far day trips stay off screen so the pins in town remain readable.
       pointsRef.current.filter((p) => distanceKm(p.lat, p.lon, anchor.lat, anchor.lon) < 12).forEach((p) => bounds.extend([p.lon, p.lat]))
       if (inset > 0) {
-        // A padded fitBounds puts the point at the middle of the padded box, and with a
-        // pitched camera it lands below that, which is how the city ended up under the sheet
-        // at 390 and pushed to the right edge at 360. Centring it on the strip is explicit:
-        // the zoom still comes from the bounds, the position comes from the strip's middle.
-        const room = map.cameraForBounds(bounds, { padding: { top: 56, bottom: 24, left: 56, right: 56 }, maxZoom: 12.4, pitch: 45, bearing: -12 })
+        // The whole frame goes in the strip, not just the city: the airport at the other end
+        // of the dashed route is a pill of its own, and centring on the city alone pushed it
+        // off the left edge. The zoom is what fits both ends in the strip, and the frame's
+        // middle is then placed at the strip's middle, so neither end can leave the screen.
+        const pills = [...Array.from(markersRef.current.values()), ...airportMarkersRef.current]
+        const halfPill = pills.reduce((widest, marker) => Math.max(widest, Math.ceil((marker.getElement().offsetWidth || 0) / 2)), 0)
+        const pillHeight = pills.reduce((tallest, marker) => Math.max(tallest, marker.getElement().offsetHeight || 0), 0)
+        const side = Math.max(56, halfPill + 14)
+        const top = Math.max(56, pillHeight + 16)
+        const room = map.cameraForBounds(bounds, {
+          // The sheet is reserved here because this is what decides the zoom.
+          padding: { top, bottom: Math.round(inset) + 16, left: side, right: side },
+          maxZoom: 12.4,
+          pitch: 45,
+          bearing: -12,
+        })
+        const mid = bounds.getCenter()
         const strip = Math.max(0, height - inset)
         map.easeTo({
-          center: [anchor.lon, anchor.lat],
+          center: [mid.lng, mid.lat],
           zoom: room?.zoom ?? map.getZoom(),
           pitch: 45,
           bearing: -12,
+          // The frame's middle sits at the middle of the strip, which is where the padding
+          // above already assumed the map ends.
           offset: [0, Math.round(strip / 2) - Math.round(height / 2)],
           duration,
         })

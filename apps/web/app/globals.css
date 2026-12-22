@@ -22,7 +22,22 @@
     --input: 214.3 31.8% 91.4%;
     --ring: 199 89% 34%;
     --radius: 0.75rem;
+    /* The wizard's type ramp: one root size, so the labels and the body copy gain a step on
+       a desktop card instead of staying at phone size inside it. */
+    --wiz-label: 11px;
+    --wiz-body: 13px;
   }
+
+  @media (min-width: 1024px) {
+    :root {
+      --wiz-label: 12px;
+      --wiz-body: 14px;
+    }
+  }
+
+  /* Two classes carry the ramp, so a utility can still override either one. */
+  .tw-label { font-size: var(--wiz-label); }
+  .tw-body { font-size: var(--wiz-body); }
 
   * { @apply border-border; }
   body {

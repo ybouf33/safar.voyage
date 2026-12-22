@@ -9,6 +9,7 @@
 type Table = Record<string, string>
 
 export const START_EN_POLISH: Table = {
+  'Selected': 'Selected',
   'We confirm your riad or hotel with our local partner before you pay.': 'We confirm your riad or hotel with our local partner before you pay.',
   'Show the form': 'Show the form',
   'Part {n} of {total}': 'Part {n} of {total}',
@@ -57,6 +58,7 @@ export const START_EN_POLISH: Table = {
 }
 
 export const START_FR_POLISH: Table = {
+  "Selected": "Sélectionné",
   "We confirm your riad or hotel with our local partner before you pay.": "Nous confirmons votre riad ou hôtel avec notre partenaire local avant tout paiement.",
   "Show the form": "Afficher le formulaire",
   "Part {n} of {total}": "Partie {n} sur {total}",
@@ -193,6 +195,7 @@ export const START_FR_POLISH: Table = {
 }
 
 export const START_ES_POLISH: Table = {
+  "Selected": "Seleccionado",
   "We confirm your riad or hotel with our local partner before you pay.": "Confirmamos tu riad u hotel con nuestro socio local antes de que pagues nada.",
   "Show the form": "Mostrar el formulario",
   "Part {n} of {total}": "Parte {n} de {total}",
@@ -336,6 +339,7 @@ export const START_ES_POLISH: Table = {
 }
 
 export const START_AR_POLISH: Table = {
+  "Selected": "محدد",
   "We confirm your riad or hotel with our local partner before you pay.": "نؤكد رياضك أو فندقك مع شريكنا المحلي قبل أي دفع.",
   "Show the form": "إظهار النموذج",
   "Part {n} of {total}": "الجزء {n} من {total}",
