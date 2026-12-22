@@ -244,7 +244,7 @@ export function CityPicker({
   }
 
   const searchField = (
-    <div className="flex h-11 w-full shrink-0 items-center gap-2 rounded-[16px] border border-[#f0e4da] bg-[#fffdfb] px-3 transition-colors focus-within:border-[#f97316] focus-within:bg-white focus-within:ring-4 focus-within:ring-[#f97316]/10">
+    <div className="flex h-11 w-full shrink-0 items-center gap-2 rounded-[16px] border border-[#f0e4da] bg-[#fffdfb] px-3 transition-colors focus-within:border-safar-orange focus-within:bg-white focus-within:ring-4 focus-within:ring-safar-orange">
       <Search className="h-4 w-4 shrink-0 text-[#9aa0ae]" aria-hidden="true" />
       <input
         ref={searchRef}
@@ -323,7 +323,7 @@ export function CityPicker({
                 {st('Coming soon')}
               </span>
             ) : isSelected ? (
-              <Check className="h-4 w-4 shrink-0 text-[#ea580c]" strokeWidth={3} aria-hidden="true" />
+              <Check className="h-4 w-4 shrink-0 text-safar-orangeInk" strokeWidth={3} aria-hidden="true" />
             ) : null}
           </li>
         )
@@ -363,9 +363,9 @@ export function CityPicker({
             openPanel()
           }
         }}
-        className="flex h-12 w-full items-center gap-2.5 rounded-[20px] border border-[#f97316] bg-[#fff6ef] px-3.5 text-start text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-[#f97316]/20 max-sm:h-11 max-sm:px-3"
+        className="flex h-12 w-full items-center gap-2.5 rounded-[20px] border border-safar-orange bg-[#fff6ef] px-3.5 text-start text-sm outline-none transition-colors focus-visible:ring-4 focus-visible:ring-safar-orange max-sm:h-11 max-sm:px-3"
       >
-        <PinGlyph className="h-5 w-5 shrink-0 text-[#f97316]" />
+        <PinGlyph className="h-5 w-5 shrink-0 text-safar-orangeInk" />
         <span
           className={cn(
             'min-w-0 flex-1 truncate',
@@ -375,12 +375,12 @@ export function CityPicker({
           {selected ? selected.name : st('Choose a city...')}
         </span>
         {chosen.length > 1 && (
-          <span className="shrink-0 rounded-full bg-[#f97316] px-2 py-0.5 text-[12px] font-bold text-white">
+          <span className="shrink-0 rounded-full bg-safar-orange px-2 py-0.5 text-[12px] font-bold text-white">
             +{chosen.length - 1}
           </span>
         )}
         <ChevronDown
-          className={cn('h-5 w-5 shrink-0 text-[#f97316] transition-transform', open && 'rotate-180')}
+          className={cn('h-5 w-5 shrink-0 text-safar-orangeInk transition-transform', open && 'rotate-180')}
           aria-hidden="true"
         />
       </button>
@@ -389,13 +389,13 @@ export function CityPicker({
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {chosen.map((option) => (
             <li key={option.key}>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f6d3bd] bg-[#fff4ec] py-1 pe-1 ps-3 text-[12px] font-semibold text-[#c2410c]">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#f6d3bd] bg-[#fff4ec] py-1 pe-1 ps-3 text-[12px] font-semibold text-safar-orangeInk">
                 {option.name}
                 <button
                   type="button"
                   onClick={() => onChange(value.filter((key) => key !== option.key))}
                   aria-label={st('Remove {city}', { city: option.name })}
-                  className="flex h-5 w-5 items-center justify-center rounded-full text-[#c2410c] transition-colors hover:bg-[#f97316] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]"
+                  className="flex h-5 w-5 items-center justify-center rounded-full text-safar-orangeInk transition-colors hover:bg-safar-orangeHover hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange"
                 >
                   <X className="h-3 w-3" strokeWidth={3} aria-hidden="true" />
                 </button>
@@ -430,7 +430,7 @@ export function CityPicker({
                 type="button"
                 onClick={() => closePanel()}
                 aria-label={st('Close')}
-                className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f3f4f7] text-[#5f6673] transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-[#f3f4f7] text-[#5f6673] transition-colors hover:bg-red-600 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

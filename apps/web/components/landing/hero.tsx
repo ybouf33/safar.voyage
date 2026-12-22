@@ -150,7 +150,7 @@ function clampPercent(value: number | undefined, fallback: number): number {
 }
 
 const ARROW_CLASS =
-  'relative z-10 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition-colors duration-200 hover:bg-[#D86A2B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:flex'
+  'relative z-10 hidden h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/20 text-white backdrop-blur-md transition-colors duration-200 hover:bg-safar-orangeHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white md:flex'
 
 /**
  * Landing hero. Every slide (full-bleed slider photo, card photo with its focal
@@ -619,7 +619,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
       {/* Coming soon pill for the active slide when its city is not created yet */}
       {copy.comingSoon ? (
         <div
-          className="hero-fade mb-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-[#D86A2B]/90 px-3.5 py-1.5 shadow-sm backdrop-blur-md sm:mb-4 sm:px-4"
+          className="hero-fade mb-3 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-safar-orange/90 px-3.5 py-1.5 shadow-sm backdrop-blur-md sm:mb-4 sm:px-4"
           style={{ '--copy-delay': '90ms' } as CSSProperties}
         >
           <Clock className="h-3.5 w-3.5 shrink-0 text-white" strokeWidth={2.2} aria-hidden="true" />
@@ -671,7 +671,7 @@ export function Hero({ slides, heroCopy }: { slides: HeroSlideDto[]; heroCopy: H
       >
         <Link
           href="/start"
-          className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full bg-[#D86A2B] px-6 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-black/20 transition-colors duration-200 hover:bg-[#C25A1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:gap-3 sm:px-8 sm:py-4 sm:text-[16px] xl:px-9 xl:py-[18px] xl:text-[18px]"
+          className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-full bg-safar-orange px-6 py-3.5 text-[15px] font-semibold text-white shadow-lg shadow-black/20 transition-colors duration-200 hover:bg-safar-orangeHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white sm:gap-3 sm:px-8 sm:py-4 sm:text-[16px] xl:px-9 xl:py-[18px] xl:text-[18px]"
         >
           <span>{t.nav.cta}</span>
           <ArrowIcon

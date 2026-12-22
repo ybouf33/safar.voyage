@@ -630,7 +630,7 @@ export function HowItWorks() {
             <svg
               viewBox="0 0 36 48"
               fill="none"
-              className={`hidden sm:block absolute top-1 w-8 h-11 text-[#F26C21] ${
+              className={`hidden sm:block absolute top-1 w-8 h-11 text-safar-orange ${
                 isRtl ? '-right-10 -scale-x-100' : '-left-10'
               }`}
               aria-hidden="true"
@@ -654,7 +654,7 @@ export function HowItWorks() {
                 <svg
                   viewBox="0 0 280 12"
                   fill="none"
-                  className={`absolute top-full mt-1 h-[10px] w-[min(100%,280px)] text-[#F26C21] ${
+                  className={`absolute top-full mt-1 h-[10px] w-[min(100%,280px)] text-safar-orange ${
                     isRtl ? 'right-0' : 'left-0'
                   }`}
                   preserveAspectRatio="none"
@@ -677,7 +677,7 @@ export function HowItWorks() {
               <article
                 key={step.num}
                 style={{ transitionDelay: `${index * 50}ms` }}
-                className={`group relative rounded-[28px] bg-white/95 backdrop-blur-sm border-2 border-white hover:border-[#F7C8A4] p-7 lg:p-8 shadow-[0_20px_48px_rgba(195,120,70,0.12)] hover:shadow-[0_30px_68px_rgba(216,106,43,0.2)] hover:-translate-y-2 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden flex flex-col justify-between min-h-[296px] motion-reduce:transition-none motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${
+                className={`group relative rounded-[28px] bg-white/95 backdrop-blur-sm border-2 border-white hover:border-[#F7C8A4] p-7 lg:p-8 shadow-[0_20px_48px_rgba(195,120,70,0.12)] hover:shadow-[0_30px_68px_rgba(168,67,26,0.2)] hover:-translate-y-2 transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-hidden flex flex-col justify-between min-h-[296px] motion-reduce:transition-none motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${
                   cardsVisible ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0'
                 }`}
               >
@@ -693,7 +693,7 @@ export function HowItWorks() {
 
                 {/* Top warm hairline reveal accent */}
                 <div
-                  className="pointer-events-none absolute inset-x-7 top-0 h-[2.5px] rounded-b-full bg-gradient-to-r from-[#F6A165] via-[#F26C21] to-[#F6A165] scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-center"
+                  className="pointer-events-none absolute inset-x-7 top-0 h-[2.5px] rounded-b-full bg-gradient-to-r from-[#F6A165] via-safar-orange to-[#F6A165] scale-x-0 group-hover:scale-x-100 transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] origin-center"
                   aria-hidden="true"
                 />
 
@@ -703,7 +703,7 @@ export function HowItWorks() {
                   {/* Top row: soft peach icon tile + number pill */}
                   <div className="flex items-start justify-between gap-4 mb-6">
                     <div
-                      className={`w-12 h-12 rounded-2xl bg-[#FFEFE3] text-[#F26C21] flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:bg-[#F26C21] group-hover:text-white group-hover:scale-105 group-hover:-rotate-3 group-hover:shadow-[0_12px_24px_rgba(242,108,33,0.3)] motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${
+                      className={`w-12 h-12 rounded-2xl bg-[#FFEFE3] text-safar-orangeInk flex items-center justify-center shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:bg-safar-orange group-hover:text-white group-hover:scale-105 group-hover:-rotate-3 group-hover:shadow-[0_12px_24px_rgba(168,67,26,0.3)] motion-reduce:translate-y-0 motion-reduce:scale-100 motion-reduce:opacity-100 ${
                         cardContentVisible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-3 scale-90 opacity-0'
                       }`}
                       style={{ transitionDelay: `${index * 100}ms` }}
@@ -715,7 +715,7 @@ export function HowItWorks() {
                         cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0'
                       } ${
                         step.accent
-                          ? 'bg-[#FFE4D1] text-safar-orangeInk group-hover:bg-[#A8431A] group-hover:text-white'
+                          ? 'bg-[#FFE4D1] text-safar-orangeInk group-hover:bg-safar-orangeHover group-hover:text-white'
                           : 'bg-[#EFF2F5] text-[#4C5665] group-hover:bg-[#FFE4D1] group-hover:text-safar-orangeInk'
                       }`}
                       style={{ transitionDelay: `${index * 100 + 80}ms` }}
@@ -748,12 +748,12 @@ export function HowItWorks() {
                 {step.href ? (
                   <Link
                     href={step.href}
-                    className={`relative z-10 mt-8 self-start inline-flex min-h-[2.75rem] items-center gap-2.5 rounded-full px-4 py-2 text-[13.5px] font-semibold transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
+                    className={`relative z-10 mt-8 self-start inline-flex min-h-[2.75rem] items-center gap-2.5 rounded-full px-4 py-2 text-[13.5px] font-semibold transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
                       cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
                     } ${
                       step.accent
-                        ? 'bg-[#FFF0E5] text-safar-orangeInk group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
-                        : 'bg-[#F2F4F7] text-[#263342] group-hover:bg-[#D86A2B] group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(216,106,43,0.28)]'
+                        ? 'bg-[#FFF0E5] text-safar-orangeInk group-hover:bg-safar-orangeHover group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(168,67,26,0.28)]'
+                        : 'bg-[#F2F4F7] text-[#263342] group-hover:bg-safar-orangeHover group-hover:text-white group-hover:shadow-[0_10px_22px_rgba(168,67,26,0.28)]'
                     }`}
                     style={{ transitionDelay: `${index * 100 + 300}ms` }}
                   >
@@ -768,7 +768,7 @@ export function HowItWorks() {
                   </Link>
                 ) : (
                   <span
-                    className={`relative z-10 mt-8 self-start inline-flex items-center gap-2.5 rounded-full bg-[#F7F4F1] px-4 py-2 text-[13.5px] font-semibold text-[#6b7280] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
+                    className={`relative z-10 mt-8 self-start inline-flex items-center gap-2.5 rounded-full bg-[#F7F4F1] px-4 py-2 text-[13.5px] font-semibold text-[#5f6673] transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:translate-y-0 motion-reduce:opacity-100 ${
                       cardContentVisible ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
                     }`}
                     style={{ transitionDelay: `${index * 100 + 300}ms` }}
@@ -793,13 +793,13 @@ export function HowItWorks() {
               type="button"
               onClick={() => setAssuranceOpen((v) => !v)}
               aria-expanded={assuranceOpen}
-              className="w-full md:w-auto min-w-0 max-w-[660px] rounded-full bg-gradient-to-r from-[#3A1A0B] via-[#542812] to-[#3A1A0B] text-white px-3.5 sm:px-5 py-2.5 sm:py-3 shadow-[0_18px_40px_rgba(61,29,13,0.28)] flex items-center justify-between gap-4 sm:gap-5 cursor-pointer hover:brightness-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21]"
+              className="w-full md:w-auto min-w-0 max-w-[660px] rounded-full bg-gradient-to-r from-[#3A1A0B] via-[#542812] to-[#3A1A0B] text-white px-3.5 sm:px-5 py-2.5 sm:py-3 shadow-[0_18px_40px_rgba(61,29,13,0.28)] flex items-center justify-between gap-4 sm:gap-5 cursor-pointer hover:brightness-105 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange"
             >
               <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#F26C21] flex items-center justify-center shrink-0">
+                <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-safar-orange flex items-center justify-center shrink-0">
                   <Check className="w-4 h-4 sm:w-5 sm:h-5 text-white" strokeWidth={2.8} aria-hidden="true" />
                 </span>
-                <span className="w-[1.5px] h-5 bg-[#F26C21]/75 rounded-full shrink-0" aria-hidden="true" />
+                <span className="w-[1.5px] h-5 bg-safar-orange/75 rounded-full shrink-0" aria-hidden="true" />
                 <span className="text-[13px] sm:text-[14.5px] font-medium text-white/95 text-start leading-snug">
                   {copy.assurance}
                 </span>

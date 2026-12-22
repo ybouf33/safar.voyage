@@ -145,7 +145,7 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
             <Link
               href="/start"
               className={cn(
-                'lg-press lg-cta group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#D86A2B] font-semibold text-white transition-[background-color,box-shadow,height,padding,font-size] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[#C25A1E]',
+                'lg-press lg-cta group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-safar-orange font-semibold text-white transition-[background-color,box-shadow,height,padding,font-size] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-safar-orangeHover',
                 floating
                   ? 'h-11 px-4 text-xs shadow-[0_14px_28px_-12px_rgba(0,0,0,0.55)] sm:h-11 sm:px-5 sm:text-sm'
                   : 'h-11 px-4 text-[13px] shadow-md shadow-black/15 sm:h-11 sm:px-6 sm:text-[14px]',

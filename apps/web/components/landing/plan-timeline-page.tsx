@@ -69,8 +69,8 @@ const ITEM_CHIP: Record<ItemStatus, { label: string; chip: string } | null> = {
   expired: { label: 'No answer', chip: 'bg-[#f4f6fa] text-[#5b6178]' },
 }
 const PLAN_STATUS: Record<string, { label: string; chip: string }> = {
-  draft: { label: 'To confirm', chip: 'bg-white text-[#c2410c]' },
-  planned: { label: 'To confirm', chip: 'bg-white text-[#c2410c]' },
+  draft: { label: 'To confirm', chip: 'bg-white text-safar-orangeInk' },
+  planned: { label: 'To confirm', chip: 'bg-white text-safar-orangeInk' },
   sent: { label: 'Waiting for partners', chip: 'bg-amber-100 text-amber-800' },
   partially_confirmed: { label: 'Partly confirmed', chip: 'bg-amber-100 text-amber-800' },
   confirmed: { label: 'Confirmed', chip: 'bg-emerald-100 text-emerald-800' },
@@ -236,7 +236,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
             <AlertCircle className="mx-auto h-8 w-8 text-red-500" aria-hidden="true" />
             <h1 className="mt-3 text-xl font-bold text-[#1e2139]">{st('We could not open this plan')}</h1>
             <p className="mt-1 text-sm text-[#6b7280]">{error}</p>
-            <Link href="/start" className="mt-5 inline-flex h-11 items-center rounded-full bg-[#ea580c] px-6 text-sm font-bold text-white">
+            <Link href="/start" className="mt-5 inline-flex h-11 items-center rounded-full bg-safar-orange px-6 text-sm font-bold text-white">
               {st('Plan a new trip')}
             </Link>
           </div>
@@ -287,7 +287,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
   const mainAction = (
     <>
       {editable && toSend && (
-        <button type="button" disabled={busy !== null} onClick={() => void run('send', '/send', 'POST')} className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-5 text-sm font-bold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 lg:w-full">
+        <button type="button" disabled={busy !== null} onClick={() => void run('send', '/send', 'POST')} className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 lg:w-full bg-safar-orange">
           {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
           {plan.status === 'planned' ? st('Confirm my plan') : st('Confirm the new items')}
         </button>
@@ -381,7 +381,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
               aria-current={activeDay === index ? 'step' : undefined}
               className={cn(
                 'flex h-12 shrink-0 flex-col items-center justify-center rounded-2xl px-4 text-[13px] leading-tight sm:h-11 sm:flex-row sm:gap-2 sm:rounded-full font-bold transition-colors duration-300',
-                activeDay === index ? 'bg-[#ea580c] text-white' : 'text-[#4b5563] hover:bg-[#fdf1e8]',
+                activeDay === index ? 'bg-safar-orange text-white' : 'text-[#4b5563] hover:bg-[#fdf1e8]',
               )}
             >
               {dayName(day)}
@@ -395,7 +395,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
         <div className="min-w-0">
           {totals.messages.map((message) => (
             <p key={planNote(st, message)} className="mb-3 flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-[13px] leading-relaxed text-[#4b5563]">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#ea580c]" aria-hidden="true" />
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-safar-orangeInk" aria-hidden="true" />
               {st(message)}
             </p>
           ))}
@@ -403,7 +403,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
           <div className="relative">
             {/* Route line, filled as you scroll */}
             <div className="absolute bottom-10 start-[21px] top-6 hidden w-0.5 rounded-full bg-[#f3ddcd] sm:block" aria-hidden="true">
-              <span className="trip-line absolute inset-0 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c]" />
+              <span className="trip-line absolute inset-0 rounded-full bg-safar-orange" />
             </div>
 
             <ol ref={listRef} aria-label={st('Day-by-day timeline')}>
@@ -420,8 +420,8 @@ export function PlanTimelinePage({ id }: { id: string }) {
                     <span
                       className={cn(
                         'absolute start-0 top-3 hidden h-11 w-11 items-center justify-center rounded-full text-base font-extrabold transition-all duration-500 sm:flex',
-                        reached ? 'bg-[#ea580c] text-white' : 'border-2 border-[#f3ddcd] bg-white text-[#c2410c]',
-                        activeDay === index && 'scale-110 shadow-[0_0_0_7px_rgba(234,88,12,0.14)]',
+                        reached ? 'bg-safar-orange text-white' : 'border-2 border-[#f3ddcd] bg-white text-safar-orangeInk',
+                        activeDay === index && 'scale-110 shadow-[0_0_0_7px_rgba(168,67,26,0.14)]',
                       )}
                       aria-hidden="true"
                     >
@@ -471,7 +471,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                                         {isTransfer ? (
                                           <span className="inline-flex flex-wrap items-center gap-x-1.5">
                                             {slot === 'arrival' ? airportName : stayLabel}
-                                            <ArrowRight className="h-3 w-3 shrink-0 text-[#ea580c] rtl:rotate-180" aria-hidden="true" />
+                                            <ArrowRight className="h-3 w-3 shrink-0 text-safar-orangeInk rtl:rotate-180" aria-hidden="true" />
                                             {slot === 'arrival' ? stayLabel : airportName}
                                           </span>
                                         ) : (
@@ -506,7 +506,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                                               href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(service.lat !== null && service.lon !== null ? `${service.lat},${service.lon}` : `${service.location}, ${plan.city}`)}`}
                                               target="_blank"
                                               rel="noreferrer"
-                                              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#fff4ec] px-4 text-[13px] font-bold text-[#c2410c] transition-colors hover:bg-[#ffe6d5]"
+                                              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-[#fff4ec] px-4 text-[13px] font-bold text-safar-orangeInk transition-colors hover:bg-[#ffe6d5]"
                                             >
                                               <MapPin className="h-4 w-4" aria-hidden="true" />
                                               {st('Open in Maps')}
@@ -544,8 +544,8 @@ export function PlanTimelinePage({ id }: { id: string }) {
                           </ul>
 
                           {editable && addingDay !== day.dayIndex && (
-                            <button type="button" onClick={() => setAddingDay(day.dayIndex)} className="group mt-2.5 flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#cfd4e2] text-[13.5px] font-bold text-[#4b5563] transition-colors hover:border-[#f97316] hover:bg-white hover:text-[#c2410c]">
-                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#ea580c] text-white transition-transform duration-300 group-hover:rotate-90"><Plus className="h-4 w-4" aria-hidden="true" /></span>
+                            <button type="button" onClick={() => setAddingDay(day.dayIndex)} className="group mt-2.5 flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#cfd4e2] text-[13.5px] font-bold text-[#4b5563] transition-colors hover:border-safar-orange hover:bg-white hover:text-safar-orangeInk">
+                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-safar-orange text-white transition-transform duration-300 group-hover:rotate-90"><Plus className="h-4 w-4" aria-hidden="true" /></span>
                               {st('Add something')}
                             </button>
                           )}
@@ -553,7 +553,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                             <div className="tw-step mt-2.5 rounded-2xl bg-white p-3 ring-1 ring-[#fbd9c0]">
                               <div className="flex items-center gap-1">
                                 {TYPES.map((type) => (
-                                  <button key={type} type="button" aria-pressed={addType === type} onClick={() => setAddType(type)} className={cn('h-10 rounded-full px-3 text-[13px] font-bold transition-colors sm:px-4', addType === type ? 'bg-[#ea580c] text-white' : 'text-[#5b6178] hover:bg-[#fdf1e8]')}>
+                                  <button key={type} type="button" aria-pressed={addType === type} onClick={() => setAddType(type)} className={cn('h-10 rounded-full px-3 text-[13px] font-bold transition-colors sm:px-4', addType === type ? 'bg-safar-orange text-white' : 'text-[#5b6178] hover:bg-[#fdf1e8]')}>
                                     {st(TYPE_STYLE[type].label)}
                                   </button>
                                 ))}
@@ -572,7 +572,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                                       </span>
                                       <span className="flex shrink-0 items-center gap-2 text-[13.5px] font-bold">
                                         <span dir="ltr">{formatCents(service.priceCents * (service.unit === 'person' ? plan.people : service.unit === 'night' ? plan.nights : 1), service.currency)}</span>
-                                        {busy === service.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4 text-[#ea580c]" aria-hidden="true" />}
+                                        {busy === service.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4 text-safar-orangeInk" aria-hidden="true" />}
                                       </span>
                                     </button>
                                   </li>

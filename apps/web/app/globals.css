@@ -31,7 +31,21 @@
        text on white it reads 3.34:1, under the 4.5:1 AA floor. This darker mix keeps the hue
        at 6.03:1 on white, 5.45:1 on the #FFF1E6 chips and 5.73:1 on the cream page.
        Fills, icons and large display type keep #E56720. Change the shade here, once. */
-    --safar-orange-ink: #A8431A;
+    /* The brand fill, and its two pressed states. White text measures 6.03 on the
+       fill, 6.88 on hover and 7.71 on active, so none of them needs a dark label. */
+    --safar-orange: #A8431A;
+    --safar-orange-rgb: 168 67 26;
+    --safar-orange-hover: #9A3D17;
+    --safar-orange-hover-rgb: 154 61 23;
+    --safar-orange-active: #8E3813;
+    --safar-orange-active-rgb: 142 56 19;
+    /* Text-safe orange. Darker than the fill on purpose: a link or a numeral must
+       never read as a button. 9.37 on white, 7.71 on the tightest pale chip. */
+    --safar-orange-ink: #7C2D12;
+    --safar-orange-ink-rgb: 124 45 18;
+    /* The light orange. Text and icons on dark surfaces only: never a fill, never on a light chip. */
+    --safar-orange-tint: #FB923C;
+    --safar-orange-tint-rgb: 251 146 60;
   }
 
   @media (min-width: 1024px) {
@@ -1900,11 +1914,11 @@ html[data-intro='on'] .safar-intro { display: block; }
   right: 0;
   z-index: 60;
   height: 3px;
-  background: linear-gradient(90deg, #f26c21, #f8a46c, #f26c21);
+  background: linear-gradient(90deg, var(--safar-orange), #f8a46c, var(--safar-orange));
   transform: scaleX(0);
   transform-origin: left center;
   pointer-events: none;
-  box-shadow: 0 0 10px rgba(242, 108, 33, 0.55);
+  box-shadow: 0 0 10px rgba(168, 67, 26, 0.55);
 }
 [dir='rtl'] .li-progress { transform-origin: right center; }
 
@@ -1951,7 +1965,7 @@ html[data-intro='on'] .safar-intro { display: block; }
 /* Focus rings for keyboard users across the page. */
 .landing-page a:focus-visible,
 .landing-page button:focus-visible {
-  outline: 2px solid #f26c21;
+  outline: 2px solid var(--safar-orange);
   outline-offset: 3px;
 }
 
@@ -2133,15 +2147,15 @@ html.lang-switching::view-transition-new(root) {
   gap: 10px;
   padding: 5px 14px 5px 5px;
   border-radius: 18px;
-  box-shadow: 0 16px 30px -10px rgba(30, 33, 57, 0.55), 0 0 0 2px #f26c21;
+  box-shadow: 0 16px 30px -10px rgba(30, 33, 57, 0.55), 0 0 0 2px var(--safar-orange);
   animation: cm-bounce 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .cm-pin.is-active .cm-pin__img { width: 44px; height: 44px; border-radius: 13px; }
 .cm-pin.is-active .cm-pin__text { max-width: 160px; opacity: 1; }
-.cm-pin.is-active .cm-pin__tip { box-shadow: 2px 2px 0 0 #f26c21; }
-.cm-pin.is-active .cm-pin__dot { animation: cm-pulse 1.6s ease-out infinite; background: rgba(242, 108, 33, 0.55); }
+.cm-pin.is-active .cm-pin__tip { box-shadow: 2px 2px 0 0 var(--safar-orange); }
+.cm-pin.is-active .cm-pin__dot { animation: cm-pulse 1.6s ease-out infinite; background: rgba(168, 67, 26, 0.55); }
 @keyframes cm-bounce { 0% { transform: translateY(-14px); } 60% { transform: translateY(2px); } 100% { transform: none; } }
-@keyframes cm-pulse { 0% { box-shadow: 0 0 0 0 rgba(242, 108, 33, 0.5); } 100% { box-shadow: 0 0 0 14px rgba(242, 108, 33, 0); } }
+@keyframes cm-pulse { 0% { box-shadow: 0 0 0 0 rgba(168, 67, 26, 0.5); } 100% { box-shadow: 0 0 0 14px rgba(168, 67, 26, 0); } }
 /* Overview (whole country): every city is a location pin with a radar ring at its foot. */
 .cm-pin.is-overview .cm-pin__img { width: 26px; height: 26px; }
 .cm-pin.is-overview .cm-pin__card { box-shadow: 0 10px 20px -8px rgba(30, 33, 57, 0.55), 0 0 0 2px #fff; }
@@ -2151,7 +2165,7 @@ html.lang-switching::view-transition-new(root) {
   height: 8px;
   margin-top: 2px;
   border-radius: 50%;
-  background: #f97316;
+  background: var(--safar-orange);
   filter: none;
   box-shadow: 0 0 0 2px #fff;
 }
@@ -2161,14 +2175,14 @@ html.lang-switching::view-transition-new(root) {
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 2px solid rgba(249, 115, 22, 0.55);
+  border: 2px solid rgba(168, 67, 26, 0.55);
   animation: cm-radar 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 .cm-pin.is-overview .cm-pin__dot::after { animation-delay: 1s; }
 .cm-pin.is-overview.is-soon .cm-pin__dot { background: #9ca3af; }
 .cm-pin.is-overview.is-soon .cm-pin__dot::before,
 .cm-pin.is-overview.is-soon .cm-pin__dot::after { border-color: rgba(156, 163, 175, 0.5); }
-.cm-pin.is-overview.is-active .cm-pin__dot { animation: none; background: #ea580c; width: 10px; height: 10px; }
+.cm-pin.is-overview.is-active .cm-pin__dot { animation: none; background: var(--safar-orange); width: 10px; height: 10px; }
 .cm-pin.is-overview.is-active .cm-pin__img { width: 40px; height: 40px; }
 @keyframes cm-radar { from { transform: scale(0.6); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
@@ -2180,7 +2194,7 @@ html.lang-switching::view-transition-new(root) {
 .cm-pin.is-soon .cm-pin__card { opacity: 0.75; }
 .cm-pin.is-soon:hover .cm-pin__card { opacity: 1; transform: none; gap: 8px; padding-inline-end: 10px; }
 .cm-pin.is-soon:hover .cm-pin__text { max-width: 140px; opacity: 1; }
-.cm-pin.is-soon .cm-pin__meta { color: #c2410c; text-transform: uppercase; letter-spacing: 0.06em; font-size: 9.5px; }
+.cm-pin.is-soon .cm-pin__meta { color: var(--safar-orange-ink); text-transform: uppercase; letter-spacing: 0.06em; font-size: 9.5px; }
 /* Arrival airport marker. */
 .cm-airport {
   display: flex;
@@ -2202,7 +2216,7 @@ html.lang-switching::view-transition-new(root) {
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  background: #f97316;
+  background: var(--safar-orange);
   font-size: 11px;
 }
 /* Trip planner steps and plan timeline. */
@@ -2258,7 +2272,7 @@ html.lang-switching::view-transition-new(root) {
   .cm-point__title { display: none; }
 }
 /* A place from the search, not a stay price: white pill with an orange ring. */
-.cm-point--place { background: #fff; color: #1e2139; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.45), 0 0 0 1.5px #f97316; max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
+.cm-point--place { background: #fff; color: #1e2139; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.45), 0 0 0 1.5px var(--safar-orange); max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
 .cm-point__title { display: none; margin-inline-start: 6px; }
 /* Stay pins are price pills: a white rounded pill with a soft shadow, an accent icon square,
    then the price. The selected one is drawn in the accent colour above the rest. */
@@ -2269,16 +2283,16 @@ html.lang-switching::view-transition-new(root) {
   width: 18px;
   height: 18px;
   border-radius: 6px;
-  background: #f97316;
+  background: var(--safar-orange);
   color: #fff;
   margin-inline-end: 6px;
 }
 .cm-point.is-selected {
-  background: #f97316;
+  background: var(--safar-orange);
   color: #fff;
-  box-shadow: 0 6px 16px -6px rgba(234, 88, 12, 0.75), 0 0 0 1.5px #fff;
+  box-shadow: 0 6px 16px -6px rgba(168, 67, 26, 0.75), 0 0 0 1.5px #fff;
 }
-.cm-point.is-selected .cm-point__icon { background: #fff; color: #f97316; }
+.cm-point.is-selected .cm-point__icon { background: #fff; color: var(--safar-orange); }
 .cm-point.is-selected .cm-point__title { display: none; }
 .cm-point--cluster { cursor: pointer; }
 .cm-point--cluster .cm-point__title--cluster {
@@ -2288,7 +2302,7 @@ html.lang-switching::view-transition-new(root) {
   font-weight: 600;
   opacity: 0.65;
 }
-.cm-point--cluster:hover { background: #ea580c; color: #fff; }
+.cm-point--cluster:hover { background: var(--safar-orange); color: #fff; }
 .cm-point--cluster:hover .cm-point__title--cluster { opacity: 0.9; }
 /* Every pill points at its spot: a small tail under the pill, whose tip is the marker anchor
    (the marker is offset down by the tail's height, so the tip lands on the coordinate). */
@@ -2314,7 +2328,7 @@ html.lang-switching::view-transition-new(root) {
 }
 .cm-pin.is-active::after,
 .cm-airport.is-active::after,
-.cm-point.is-selected::after { filter: drop-shadow(0 2px 3px rgba(234, 88, 12, 0.45)); }
+.cm-point.is-selected::after { filter: drop-shadow(0 2px 3px rgba(168, 67, 26, 0.45)); }
 .cm-pin.is-soon::after { opacity: 0.62; }
 
 /* Every marker on the map is the same pill: white, fully rounded, soft shadow, an accent
@@ -2342,7 +2356,7 @@ html.lang-switching::view-transition-new(root) {
   font: 700 9.5px/1 system-ui, sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #c2410c;
+  color: var(--safar-orange-ink);
 }
 /* A coming-soon pill says so in a quiet word, in the same pill as every other marker. */
 .cm-pin.is-soon .cm-pin__meta {
@@ -2362,13 +2376,13 @@ html.lang-switching::view-transition-new(root) {
 .cm-pin.is-soon .cm-pin__name { color: #6b7280; }
 .cm-pin.is-active,
 .cm-airport.is-active {
-  background: #f97316;
+  background: var(--safar-orange);
   color: #fff;
-  box-shadow: 0 10px 22px -10px rgba(234, 88, 12, 0.8), 0 1px 2px rgba(30, 33, 57, 0.2);
+  box-shadow: 0 10px 22px -10px rgba(168, 67, 26, 0.8), 0 1px 2px rgba(30, 33, 57, 0.2);
   transform: none;
 }
 .cm-pin.is-active .cm-point__icon,
-.cm-airport.is-active .cm-point__icon { background: #fff; color: #f97316; }
+.cm-airport.is-active .cm-point__icon { background: #fff; color: var(--safar-orange); }
 @media (max-width: 639px) {
   .cm-pin,
   .cm-airport { padding: 3px 9px 3px 4px; font-size: 11.5px; }
@@ -2383,7 +2397,7 @@ html.lang-switching::view-transition-new(root) {
   .cm-point--place { padding: 3px 10px; }
 }
 
-.cm-point:hover { z-index: 9; background: #ea580c; }
+.cm-point:hover { z-index: 9; background: var(--safar-orange); }
 .cm-point:hover .cm-point__title { display: inline; }
 .has-points .cm-pin { display: none; }
 
@@ -2579,10 +2593,10 @@ html.lang-switching::view-transition-new(root) {
 .cm-airport:hover { transform: scale(1.08); }
 .cm-airport__name { display: none; font-weight: 700; }
 .cm-airport__ring { position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 999px; pointer-events: none; }
-.cm-airport.is-active { background: #ea580c; padding-right: 12px; transform: scale(1.12); box-shadow: 0 12px 24px -10px rgba(234, 88, 12, 0.85), 0 0 0 2px #fff; }
-.cm-airport.is-active .cm-airport__icon { background: #fff; color: #ea580c; }
+.cm-airport.is-active { background: var(--safar-orange); padding-right: 12px; transform: scale(1.12); box-shadow: 0 12px 24px -10px rgba(168, 67, 26, 0.85), 0 0 0 2px #fff; }
+.cm-airport.is-active .cm-airport__icon { background: #fff; color: var(--safar-orange); }
 .cm-airport.is-active .cm-airport__name { display: inline; margin-left: 4px; opacity: 0.95; }
-.cm-airport.is-active .cm-airport__ring { border: 2px solid rgba(249, 115, 22, 0.7); animation: cm-radar 2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.cm-airport.is-active .cm-airport__ring { border: 2px solid rgba(168, 67, 26, 0.7); animation: cm-radar 2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
 @media (prefers-reduced-motion: reduce) { .cm-airport.is-active .cm-airport__ring { animation: none; } }
 
 /* Liquid-glass step rail (phone): frosted bubbles with a bright rim and a sheen,
@@ -2605,14 +2619,14 @@ html.lang-switching::view-transition-new(root) {
   z-index: 5;
   background:
     radial-gradient(120% 80% at 30% 20%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%),
-    linear-gradient(180deg, rgba(251, 146, 60, 0.95), rgba(234, 88, 12, 0.95));
+    rgba(168, 67, 26, 0.95);
   -webkit-backdrop-filter: blur(6px) saturate(200%);
   backdrop-filter: blur(6px) saturate(200%);
   box-shadow:
     inset 0 1px 1px rgba(255, 255, 255, 0.85),
     inset 0 -3px 6px rgba(154, 52, 18, 0.35),
     0 0 0 1px rgba(255, 255, 255, 0.6),
-    0 12px 24px -10px rgba(234, 88, 12, 0.9);
+    0 12px 24px -10px rgba(168, 67, 26, 0.9);
 }
 @keyframes tw-lens-squish {
   0% { transform: translateY(-50%) scale(1, 1); }
@@ -2629,7 +2643,7 @@ html.lang-switching::view-transition-new(root) {
   transform: translateY(-50%) scale(0.6);
   opacity: 0;
   border: 2px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 0 12px rgba(249, 115, 22, 0.6);
+  box-shadow: 0 0 12px rgba(168, 67, 26, 0.6);
   animation: tw-ripple 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s;
 }
 @keyframes tw-ripple {
@@ -2697,7 +2711,7 @@ html.lang-switching::view-transition-new(root) {
 /* Traveller panel in the /start look: soft cream canvas, 22px cards, 18px fields, pill buttons. */
 :root[data-admin-theme='light'] .role-traveller.role-scope {
   background:
-    radial-gradient(900px 420px at 100% -10%, rgba(249, 115, 22, 0.1), transparent 60%),
+    radial-gradient(900px 420px at 100% -10%, rgba(168, 67, 26, 0.1), transparent 60%),
     radial-gradient(700px 380px at -10% 10%, rgba(253, 186, 116, 0.14), transparent 60%),
     rgb(var(--r-bg));
 }
@@ -2714,10 +2728,10 @@ html.lang-switching::view-transition-new(root) {
 .role-traveller select.rounded-lg { border-radius: 18px; }
 .role-traveller .admin-nav-indicator {
   border-radius: 999px;
-  background: linear-gradient(180deg, #fb923c, #ea580c);
-  box-shadow: 0 10px 20px -10px rgba(234, 88, 12, 0.9);
+  background: var(--safar-orange);
+  box-shadow: 0 10px 20px -10px rgba(168, 67, 26, 0.9);
 }
-.role-traveller .bg-sneat-teal { background-image: linear-gradient(180deg, #fb923c, #ea580c); }
+.role-traveller .bg-sneat-teal { background-image: none; background-color: var(--safar-orange); }
 
 /* ---------- Trip planner inside the traveller dashboard ----------
    Phone: it sits right under the dashboard's bars instead of under the whole screen. */
@@ -2759,34 +2773,34 @@ html.lang-switching::view-transition-new(root) {
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#e8f1f8\]:not(.tw-map-light, .tw-map-light *) { background-color: #141729; }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *) { color: #f4f1ee; }
@@ -2805,18 +2819,12 @@ html.lang-switching::view-transition-new(root) {
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#4b5563\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#4b5563\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#4b5563\]:not(.tw-map-light, .tw-map-light *) { color: #b9bed0; }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#c2410c\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#c2410c\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#c2410c\]:not(.tw-map-light, .tw-map-light *) { color: #fdba74; }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#9a3412\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#9a3412\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#9a3412\]:not(.tw-map-light, .tw-map-light *) { color: #fdba74; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-safar-orangeInk:not(.tw-map-light, .tw-map-light *) { color: #fdba74; }
+/* The brand fill is dark, so a focus ring on the dark planner needs the light orange. */
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) :is(.focus-visible\:ring-safar-orange:focus-visible, .focus\:ring-safar-orange:focus, .focus-within\:ring-safar-orange:focus-within) { --tw-ring-color: var(--safar-orange-tint); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#b45309\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#b45309\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#b45309\]:not(.tw-map-light, .tw-map-light *) { color: #fcd34d; }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#ea580c\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#ea580c\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#ea580c\]:not(.tw-map-light, .tw-map-light *) { color: #fb923c; }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f0e4da\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f0e4da\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f0e4da\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
@@ -2841,17 +2849,17 @@ html.lang-switching::view-transition-new(root) {
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f7c7a4\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f7c7a4\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f7c7a4\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-white:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-white:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) { color: #f4f1ee; }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) input, :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) textarea, :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) select{ color: #f4f1ee; }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) input::placeholder, :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) textarea::placeholder{ color: #7d839b; }
@@ -2870,31 +2878,31 @@ html.lang-switching::view-transition-new(root) {
 /* Dark planner: the remaining light tints, borders and dark text. */
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#eef0f3\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#eef0f3\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#eef0f3\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#eef0f3\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f0ece8\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f0ece8\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f0ece8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f0ece8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f6f1ec\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f6f1ec\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6f1ec\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6f1ec\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f6f7fa\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f6f7fa\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6f7fa\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6f7fa\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f7f7f8\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f7f7f8\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f7f7f8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f7f7f8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdeadd\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdeadd\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdeadd\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdeadd\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdece0\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdece0\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdece0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdece0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff6ef\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff6ef\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff6ef\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff6ef\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fffaf6\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fffaf6\]:not(.tw-map-light, .tw-map-light *),
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fffaf6\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fffaf6\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(168, 67, 26, 0.13); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f1e4d9\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f1e4d9\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f1e4d9\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
@@ -2907,12 +2915,12 @@ html.lang-switching::view-transition-new(root) {
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f6e3d4\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f6e3d4\]:not(.tw-map-light, .tw-map-light *),
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f6e3d4\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.18); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.18); }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.18); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.18); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.18); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.18); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *):hover { color: #e8e6ee; }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .cm-btn:not(.tw-map-light, .tw-map-light *) { color: #f4f1ee; }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .cm-btn:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .cm-btn:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(168, 67, 26, 0.16); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .ring-black\/5:not(.tw-map-light, .tw-map-light *) { --tw-ring-color: rgba(255, 255, 255, 0.08); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/50:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27, 30, 51, 0.60); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/60:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27, 30, 51, 0.60); }
@@ -2938,7 +2946,7 @@ html.lang-switching::view-transition-new(root) {
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass::after { display: none; }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass input { color: #f4f1ee; }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass input::placeholder { color: #8d93aa; }
-:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass svg { color: #fb923c; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass svg { color: var(--safar-orange-tint); }
 :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#d9cfc6\] { background-color: #5d6489; }
 
 /* Steps without a map (phone): a real photo of the chosen city behind the sheet. */

@@ -133,7 +133,7 @@ export function CodeStep({
             disabled={busy}
             aria-label={t('Digit {n}', { n: index + 1 })}
             className={cn(
-              'h-14 w-11 rounded-[18px] border bg-[#fffdfb] text-center text-[22px] font-extrabold tabular-nums text-[#1e2139] outline-none transition-all focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/15 sm:w-12',
+              'h-14 w-11 rounded-[18px] border bg-[#fffdfb] text-center text-[22px] font-extrabold tabular-nums text-[#1e2139] outline-none transition-all focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange sm:w-12',
               error ? 'border-red-300' : digit ? 'border-[#f7c7a4]' : 'border-[#f0e4da]',
             )}
           />
@@ -150,7 +150,7 @@ export function CodeStep({
         type="button"
         disabled={busy || digits.some((d) => !d)}
         onClick={() => onComplete(digits.join(''))}
-        className="group mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(234,88,12,0.95)] transition-all active:scale-[0.98] disabled:opacity-50"
+        className="group mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(168,67,26,0.95)] transition-all active:scale-[0.98] disabled:opacity-50 bg-safar-orange"
       >
         {busy ? t('Checking the code…') : t('Verify and create my account')}
         <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />

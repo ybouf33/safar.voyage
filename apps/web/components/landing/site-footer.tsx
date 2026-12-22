@@ -51,7 +51,7 @@ export function SiteFooter() {
         <div className="flex min-h-[340px] flex-col items-center justify-center py-14 text-center sm:min-h-[420px]" data-reveal>
           <p className="max-w-[24ch] text-balance font-serif text-[28px] font-bold leading-[1.2] sm:max-w-[30ch] sm:text-[40px] rtl:leading-[1.5]">{f.tagline}</p>
           <div className="mt-8 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <Link href="/start" className={`group inline-flex h-14 items-center justify-center gap-2.5 rounded-full bg-[#C24C18] px-8 text-base font-bold transition-colors duration-200 hover:bg-[#A53E12] ${FOCUS}`}>
+            <Link href="/start" className={`group inline-flex h-14 items-center justify-center gap-2.5 rounded-full bg-safar-orange px-8 text-base font-bold transition-colors duration-200 hover:bg-safar-orangeHover ${FOCUS}`}>
               {t.nav.cta}
               <ArrowRight className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-1 rtl:rotate-180 rtl:group-hover:-translate-x-1" aria-hidden="true" />
             </Link>

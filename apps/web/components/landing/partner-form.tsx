@@ -10,7 +10,7 @@ import { useLanguage } from './language'
 const FIELD_LABEL =
   'mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.16em] text-[#8A6A55] rtl:tracking-normal'
 const FIELD_INPUT =
-  'h-11 w-full rounded-xl border border-[#F0DCCB] bg-[#FFFBF7] px-3.5 text-sm text-[#162332] outline-none transition placeholder:text-[#162332]/30 focus:border-[#F26C21] focus:bg-white focus:ring-4 focus:ring-[#F26C21]/10'
+  'h-11 w-full rounded-xl border border-[#F0DCCB] bg-[#FFFBF7] px-3.5 text-sm text-[#162332] outline-none transition placeholder:text-[#162332]/30 focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange'
 
 type Status = 'idle' | 'sending' | 'sent' | 'error'
 
@@ -86,7 +86,7 @@ export function PartnerForm() {
       <div className="flex h-full w-full flex-col overflow-hidden rounded-[26px] border-2 border-white bg-white/95 shadow-[0_20px_48px_rgba(195,120,70,0.12)] backdrop-blur-sm">
         <div className="relative overflow-hidden bg-[#162332] px-7 py-7 text-white sm:px-8 sm:py-8">
           <div
-            className="pointer-events-none absolute -end-16 -top-20 h-56 w-56 rounded-full bg-[#E86A24]/35 blur-3xl"
+            className="pointer-events-none absolute -end-16 -top-20 h-56 w-56 rounded-full bg-safar-orange/35 blur-3xl"
             aria-hidden="true"
           />
           <ZelligePattern
@@ -106,7 +106,7 @@ export function PartnerForm() {
           <button
             type="button"
             onClick={reset}
-            className="mt-6 inline-flex h-11 items-center justify-center self-start rounded-full border border-[#F0DCCB] bg-[#FFFBF7] px-5 text-sm font-semibold text-[#162332] transition-colors hover:border-[#F26C21]/50 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2"
+            className="mt-6 inline-flex h-11 items-center justify-center self-start rounded-full border border-[#F0DCCB] bg-[#FFFBF7] px-5 text-sm font-semibold text-[#162332] transition-colors hover:border-safar-orange hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2"
           >
             {f.another}
           </button>
@@ -243,7 +243,7 @@ export function PartnerForm() {
             <textarea
               id="partner-notes"
               rows={3}
-              className="w-full rounded-xl border border-[#F0DCCB] bg-[#FFFBF7] px-3.5 py-3 text-sm text-[#162332] outline-none transition placeholder:text-[#162332]/30 focus:border-[#F26C21] focus:bg-white focus:ring-4 focus:ring-[#F26C21]/10"
+              className="w-full rounded-xl border border-[#F0DCCB] bg-[#FFFBF7] px-3.5 py-3 text-sm text-[#162332] outline-none transition placeholder:text-[#162332]/30 focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange"
               placeholder={f.notesPlaceholder}
               value={notes}
               onChange={(event) => setNotes(event.target.value)}
@@ -263,7 +263,7 @@ export function PartnerForm() {
         <button
           type="submit"
           disabled={status === 'sending'}
-          className="group mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-[#E5641C] px-6 text-sm font-semibold text-white shadow-md shadow-[#E5641C]/25 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 disabled:opacity-70"
+          className="group mt-6 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-safar-orange px-6 text-sm font-semibold text-white shadow-md shadow-safar-orange transition-colors hover:bg-safar-orangeHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2 disabled:opacity-70"
         >
           {status === 'sending' ? f.submitting : f.submit}
           <ArrowRight

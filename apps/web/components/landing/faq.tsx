@@ -98,7 +98,7 @@ export function Faq() {
         className="pointer-events-none absolute inset-x-0 top-0 h-[26rem] opacity-80"
         style={{
           background:
-            'radial-gradient(ellipse 60% 100% at 50% 0%, rgba(242,108,33,0.10), rgba(255,248,242,0) 70%)',
+            'radial-gradient(ellipse 60% 100% at 50% 0%, rgba(168,67,26,0.10), rgba(255,248,242,0) 70%)',
         }}
         aria-hidden="true"
       />
@@ -116,7 +116,7 @@ export function Faq() {
               className="pointer-events-none absolute inset-0"
               style={{
                 background:
-                  'radial-gradient(ellipse 70% 120% at 12% 0%, rgba(194,76,24,0.30), transparent 62%), radial-gradient(ellipse 55% 100% at 92% 100%, rgba(245,156,84,0.14), transparent 60%)',
+                  'radial-gradient(ellipse 70% 120% at 12% 0%, rgba(168,67,26,0.30), transparent 62%), radial-gradient(ellipse 55% 100% at 92% 100%, rgba(245,156,84,0.14), transparent 60%)',
               }}
               aria-hidden="true"
             />
@@ -144,7 +144,7 @@ export function Faq() {
 
               {/* Direct contact route, kept beside the promise it belongs to */}
               <div className="flex w-full flex-col gap-4 rounded-2xl border border-white/12 bg-white/[0.06] p-4 backdrop-blur-sm sm:flex-row sm:items-center sm:gap-5 lg:w-auto lg:max-w-[22rem]">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#C24C18] text-white shadow-[0_10px_24px_-10px_rgba(242,108,33,0.9)]">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-safar-orange text-white shadow-[0_10px_24px_-10px_rgba(168,67,26,0.9)]">
                   <Headphones className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1">
@@ -183,7 +183,7 @@ export function Faq() {
                   />
                 </svg>
                 <Plane
-                  className={`pointer-events-none absolute top-1 z-10 h-5 w-5 -rotate-12 text-[#D86A2B] ${
+                  className={`pointer-events-none absolute top-1 z-10 h-5 w-5 -rotate-12 text-safar-orange ${
                     isRtl ? 'right-36' : 'left-36'
                   }`}
                   aria-hidden="true"
@@ -201,7 +201,7 @@ export function Faq() {
                     className="absolute inset-0 bg-gradient-to-t from-[#231914]/45 via-transparent to-[#faeee3]/10"
                     aria-hidden="true"
                   />
-                  <div className="absolute start-[42%] top-7 flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-2xl bg-white font-display text-2xl font-bold text-[#D86A2B] shadow-lg rtl:translate-x-1/2">
+                  <div className="absolute start-[42%] top-7 flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-2xl bg-white font-display text-2xl font-bold text-safar-orangeInk shadow-lg rtl:translate-x-1/2">
                     ?
                     <span
                       className="absolute -bottom-1.5 start-3 h-3 w-3 rotate-45 bg-white"
@@ -220,7 +220,7 @@ export function Faq() {
                     {f.eyebrow}
                   </p>
                 </div>
-                <span className="flex items-center gap-2 font-display text-3xl font-bold leading-none text-[#E56720]">
+                <span className="flex items-center gap-2 font-display text-3xl font-bold leading-none text-safar-orangeInk">
                   {String(f.items.length).padStart(2, '0')}
                   <Sparkles className="h-4 w-4 text-[#F2A46C]" aria-hidden="true" />
                 </span>
@@ -252,7 +252,7 @@ export function Faq() {
                           onClick={() => setOpen(isOpen ? -1 : index)}
                           aria-expanded={isOpen}
                           aria-controls={answerId}
-                          className="group flex w-full items-start gap-3 px-4 py-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#F26C21] sm:gap-3.5 sm:px-5 sm:py-5"
+                          className="group flex w-full items-start gap-3 px-4 py-4 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-safar-orange sm:gap-3.5 sm:px-5 sm:py-5"
                         >
                           <span className="mt-1.5 hidden w-5 shrink-0 font-display text-[12px] font-bold tabular-nums text-[#C9A68C] sm:block">
                             {String(index + 1).padStart(2, '0')}
@@ -260,7 +260,7 @@ export function Faq() {
                           <span
                             className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-all duration-300 ${
                               isOpen
-                                ? 'bg-[#F26C21] text-white shadow-[0_8px_18px_rgba(242,108,33,0.26)]'
+                                ? 'bg-safar-orange text-white shadow-[0_8px_18px_rgba(168,67,26,0.26)]'
                                 : 'bg-[#FFEFE3] text-safar-orangeInk group-hover:bg-[#FDE2CE]'
                             }`}
                           >
@@ -272,8 +272,8 @@ export function Faq() {
                           <span
                             className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition-all duration-300 ${
                               isOpen
-                                ? 'rotate-45 border-[#F26C21] bg-[#F26C21] text-white'
-                                : 'border-[#EADFD2] text-[#8A6A55] group-hover:border-[#F2B48C] group-hover:text-[#E56720]'
+                                ? 'rotate-45 border-safar-orange bg-safar-orange text-white'
+                                : 'border-[#EADFD2] text-[#8A6A55] group-hover:border-[#F2B48C] group-hover:text-safar-orangeInk'
                             }`}
                             aria-hidden="true"
                           >

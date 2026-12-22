@@ -41,7 +41,7 @@ function CityLinks({ cities }: { cities: Destination[] }) {
               <span className="block truncate text-[14px] font-bold text-[#1e2139]">{city.name}</span>
               <span className="block truncate text-[12px] text-[#6b7280]">{city.comingSoon ? st('Coming soon') : st('Live now')}</span>
             </span>
-            <ArrowRight className="h-4 w-4 shrink-0 text-[#ea580c] rtl:rotate-180" aria-hidden="true" />
+            <ArrowRight className="h-4 w-4 shrink-0 text-safar-orangeInk rtl:rotate-180" aria-hidden="true" />
           </Link>
         </li>
       ))}
@@ -68,7 +68,7 @@ function DestinationBody({ city, others }: { city: Destination; others: Destinat
       <SiteNav variant="light" />
       <main className="mx-auto max-w-[1100px] px-4 pb-16 pt-24 sm:px-8 sm:pt-28">
         <nav aria-label={st('Breadcrumb')} className="mb-4 text-[12px] font-semibold text-[#6b7280]">
-          <Link href="/destinations" className="inline-flex min-h-[2.75rem] items-center hover:text-[#c2410c]">
+          <Link href="/destinations" className="inline-flex min-h-[2.75rem] items-center hover:text-safar-orangeInk">
             {st('Destinations')}
           </Link>
           <span aria-hidden="true"> / </span>
@@ -122,7 +122,7 @@ function DestinationBody({ city, others }: { city: Destination; others: Destinat
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link
                 href={live ? `/start?city=${encodeURIComponent(city.name)}` : `/start${liveCity ? `?city=${encodeURIComponent(liveCity.name)}` : ''}`}
-                className="inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-6 text-[14px] font-bold text-white shadow-[0_16px_30px_-12px_rgba(234,88,12,0.9)] transition-all hover:brightness-105 active:scale-[0.98]"
+                className="inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-bold text-white shadow-[0_16px_30px_-12px_rgba(168,67,26,0.9)] transition-all hover:brightness-105 active:scale-[0.98] bg-safar-orange"
               >
                 <Plane className="h-4 w-4" aria-hidden="true" />
                 {live ? st('Start a trip in {city}', { city: city.name }) : st('Start a trip in {city}', { city: liveCity?.name ?? 'Marrakech' })}
@@ -165,7 +165,7 @@ function IndexBody({ cities }: { cities: Destination[] }) {
     <div dir={dir} lang={locale} className="min-h-screen bg-[#FFF8F2] font-sans text-[#1e2139] antialiased">
       <SiteNav variant="light" />
       <main className="mx-auto max-w-[1100px] px-4 pb-16 pt-24 sm:px-8 sm:pt-28">
-        <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#c2410c]">{st('Destinations')}</p>
+        <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-safar-orangeInk">{st('Destinations')}</p>
         <h1 className="mt-2 font-display text-[34px] font-bold leading-tight text-[#162332] sm:text-[44px]">{st('Where we run trips')}</h1>
         <p className="mt-3 max-w-[60ch] text-[14.5px] leading-relaxed text-[#4D5968]">
           {live.length > 0
@@ -178,7 +178,7 @@ function IndexBody({ cities }: { cities: Destination[] }) {
             <li key={city.key}>
               <Link
                 href={`/destinations/${city.key}`}
-                className="group block overflow-hidden rounded-[22px] border-[3px] border-white bg-white shadow-[0_16px_38px_rgba(195,120,70,0.12)] transition-all hover:-translate-y-1 hover:shadow-[0_24px_52px_rgba(216,106,43,0.2)]"
+                className="group block overflow-hidden rounded-[22px] border-[3px] border-white bg-white shadow-[0_16px_38px_rgba(195,120,70,0.12)] transition-all hover:-translate-y-1 hover:shadow-[0_24px_52px_rgba(168,67,26,0.2)]"
               >
                 <span className="relative block h-[180px] w-full">
                   <Image src={city.image} alt="" fill sizes="(max-width: 640px) 100vw, 360px" className="object-cover" style={{ objectPosition: city.focus }} />

@@ -78,7 +78,7 @@ export function TripForm({ cities }: { cities: CityRow[] }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#f0e6dd] bg-gradient-to-r from-[#fdf8f3] to-white px-6 py-5 sm:px-8">
         <div className="flex items-center gap-3.5">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#fae6da] text-safar-clay">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#fae6da] text-safar-clayDark">
             <Compass className="h-5 w-5" strokeWidth={1.8} aria-hidden="true" />
           </span>
           <div>
@@ -86,7 +86,7 @@ export function TripForm({ cities }: { cities: CityRow[] }) {
             <p className="text-xs text-safar-ink/60">{f.cityHint}</p>
           </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-[12px] font-semibold text-safar-clayDark">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fae6da] px-3.5 py-1 text-[12px] font-semibold text-safar-clayDarkDark">
           <span className="h-1.5 w-1.5 rounded-full bg-safar-clay" aria-hidden="true" />
           {f.budgetHint}
         </span>

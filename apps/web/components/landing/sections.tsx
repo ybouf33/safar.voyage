@@ -266,17 +266,17 @@ function CityIcon({ icon }: { icon: CityIconName }) {
     case 'waves':
       return <Waves className={`${cls} text-[#2D7FB8]`} aria-hidden="true" />
     case 'mountain':
-      return <Mountain className={`${cls} text-[#C85A26]`} aria-hidden="true" />
+      return <Mountain className={`${cls} text-safar-orangeInk`} aria-hidden="true" />
     case 'landmark':
       return <Landmark className={`${cls} text-[#2A8A78]`} aria-hidden="true" />
     case 'building':
-      return <Building2 className={`${cls} text-[#D46224]`} aria-hidden="true" />
+      return <Building2 className={`${cls} text-safar-orangeInk`} aria-hidden="true" />
     case 'umbrella':
-      return <Umbrella className={`${cls} text-[#D86A2B]`} aria-hidden="true" />
+      return <Umbrella className={`${cls} text-safar-orangeInk`} aria-hidden="true" />
     case 'wind':
       return <Wind className={`${cls} text-[#2E82B4]`} aria-hidden="true" />
     default:
-      return <Compass className={`${cls} text-[#D86A2B]`} aria-hidden="true" />
+      return <Compass className={`${cls} text-safar-orangeInk`} aria-hidden="true" />
   }
 }
 
@@ -430,7 +430,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
         <div className="mx-auto mb-12 max-w-3xl text-center sm:mb-14" data-reveal>
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
-            <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
+            <span className="h-2 w-2 rotate-45 bg-safar-orange" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {copy.kicker}
             </span>
@@ -447,13 +447,13 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
             <span className="block">{live.length > 0 ? copy.line1 : copy.line1Empty}</span>
             <span className="mt-1 block">
               {copy.line2Before}{' '}
-              <span className="relative inline-block text-[#E85B17]">
+              <span className="relative inline-block text-safar-orangeInk">
                 {copy.line2Highlight}
                 <svg
                   viewBox="0 0 280 18"
                   fill="none"
                   preserveAspectRatio="none"
-                  className="absolute -bottom-2 left-0 h-3.5 w-full text-[#F26C21]"
+                  className="absolute -bottom-2 left-0 h-3.5 w-full text-safar-orange"
                   aria-hidden="true"
                 >
                   <path
@@ -481,7 +481,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
             href={`/destinations/${featuredLive?.slug ?? 'marrakech'}`}
             data-reveal
             style={{ '--reveal-delay': '20ms' } as CSSProperties}
-            className="group relative flex min-h-[380px] cursor-pointer flex-col justify-between overflow-hidden rounded-[26px] border-[3px] border-white ring-1 ring-[#F4C49B]/55 shadow-[0_24px_58px_rgba(195,120,70,0.2)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_32px_72px_rgba(216,106,43,0.26)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] sm:min-h-[416px] lg:col-span-6"
+            className="group relative flex min-h-[380px] cursor-pointer flex-col justify-between overflow-hidden rounded-[26px] border-[3px] border-white ring-1 ring-[#F4C49B]/55 shadow-[0_24px_58px_rgba(195,120,70,0.2)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_32px_72px_rgba(168,67,26,0.26)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange sm:min-h-[416px] lg:col-span-6"
           >
             <Image
               src="/media/destinations/hero-marrakech.jpg"
@@ -527,7 +527,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                   {copy.marrakechTitle}
                 </h3>
                 <div className="mt-2.5 flex items-center gap-1.5 text-[15px] font-medium text-white/95">
-                  <MapPin className="h-4 w-4 shrink-0 text-[#F26C21]" strokeWidth={2.4} aria-hidden="true" />
+                  <MapPin className="h-4 w-4 shrink-0 text-safar-orangeTint" strokeWidth={2.4} aria-hidden="true" />
                   <span>{copy.marrakechSubtitle}</span>
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-white/90">
@@ -567,7 +567,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                   key={city.id}
                   data-reveal
                   style={{ '--reveal-delay': `${40 + index * 40}ms` } as CSSProperties}
-                  className="group relative flex min-h-[192px] cursor-pointer flex-col justify-between overflow-hidden rounded-[22px] border-[3px] border-white shadow-[0_16px_38px_rgba(195,120,70,0.12)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_24px_52px_rgba(216,106,43,0.2)] max-sm:w-[76%] max-sm:shrink-0 max-sm:snap-start sm:min-h-[198px]"
+                  className="group relative flex min-h-[192px] cursor-pointer flex-col justify-between overflow-hidden rounded-[22px] border-[3px] border-white shadow-[0_16px_38px_rgba(195,120,70,0.12)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_24px_52px_rgba(168,67,26,0.2)] max-sm:w-[76%] max-sm:shrink-0 max-sm:snap-start sm:min-h-[198px]"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -616,7 +616,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                     type="button"
                     onClick={() => openPreview({ name: city.name, subtitle: city.subtitle, image: city.image })}
                     aria-label={`${city.name} — ${copy.comingSoon}`}
-                    className="absolute inset-0 z-20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#F26C21]"
+                    className="absolute inset-0 z-20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-safar-orange"
                   />
                 </article>
               )
@@ -642,7 +642,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                     key={city.id}
                     type="button"
                     onClick={() => openPreview({ name: cityCopy.name, subtitle: cityCopy.subtitle, image: city.image })}
-                    className="inline-flex min-h-[2.75rem] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3.5 py-2 text-[12.5px] font-semibold text-[#1E2C3B] transition-colors hover:bg-[#FFE9D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21]"
+                    className="inline-flex min-h-[2.75rem] shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3.5 py-2 text-[12.5px] font-semibold text-[#1E2C3B] transition-colors hover:bg-[#FFE9D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange"
                   >
                     <CityIcon icon={city.icon} />
                     <span>{cityCopy.name}</span>
@@ -654,7 +654,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
 
           <Link
             href="/destinations"
-            className="inline-flex shrink-0 items-center gap-2 self-end whitespace-nowrap rounded-full bg-[#E5641C] min-h-[2.75rem] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-[#E5641C]/20 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 lg:self-auto"
+            className="inline-flex shrink-0 items-center gap-2 self-end whitespace-nowrap rounded-full bg-safar-orange min-h-[2.75rem] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-safar-orange transition-colors hover:bg-safar-orangeHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2 lg:self-auto"
           >
             <span>{copy.seeAll}</span>
             <ArrowRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} strokeWidth={2.2} aria-hidden="true" />
@@ -712,7 +712,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                   previewOpenerRef.current = null
                   setPreviewCity(null)
                 }}
-                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#D86A2B] min-h-[2.75rem] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#C25A1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 sm:text-sm"
+                className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-safar-orange min-h-[2.75rem] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-safar-orangeHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2 sm:text-sm"
               >
                 <span>{copy.exploreMore}</span>
                 <ArrowRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} strokeWidth={2.2} aria-hidden="true" />
@@ -800,7 +800,7 @@ export function WhySafar() {
         <div className="mx-auto mb-12 max-w-4xl text-center sm:mb-14" data-reveal>
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
-            <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
+            <span className="h-2 w-2 rotate-45 bg-safar-orange" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {w.eyebrow}
             </span>
@@ -816,13 +816,13 @@ export function WhySafar() {
           >
             {titleLead && <span className="block">{titleLead}</span>}
             <span className={titleLead ? 'mt-1 block' : 'block'}>
-              <span className="relative inline-block text-[#E85B17]">
+              <span className="relative inline-block text-safar-orangeInk">
                 {titleTail}
                 <svg
                   viewBox="0 0 280 18"
                   fill="none"
                   preserveAspectRatio="none"
-                  className="absolute -bottom-2 left-0 h-3.5 w-full text-[#F26C21]"
+                  className="absolute -bottom-2 left-0 h-3.5 w-full text-safar-orange"
                   aria-hidden="true"
                 >
                   <path
@@ -852,7 +852,7 @@ export function WhySafar() {
                 key={point.title}
                 data-reveal
                 style={{ '--reveal-delay': `${40 + index * 40}ms` } as CSSProperties}
-                className={`group relative flex flex-col overflow-hidden rounded-[26px] border-2 border-white bg-white/95 p-7 shadow-[0_20px_48px_rgba(195,120,70,0.12)] backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:border-[#F7C8A4] hover:shadow-[0_30px_62px_rgba(216,106,43,0.2)] sm:p-8 ${
+                className={`group relative flex flex-col overflow-hidden rounded-[26px] border-2 border-white bg-white/95 p-7 shadow-[0_20px_48px_rgba(195,120,70,0.12)] backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:border-[#F7C8A4] hover:shadow-[0_30px_62px_rgba(168,67,26,0.2)] sm:p-8 ${
                   WHY_CARD_SPANS[index] ?? 'lg:col-span-6'
                 }`}
               >
@@ -868,7 +868,7 @@ export function WhySafar() {
 
                 {/* Top warm hairline reveal accent */}
                 <div
-                  className="pointer-events-none absolute inset-x-7 top-0 h-[2.5px] origin-center scale-x-0 rounded-b-full bg-gradient-to-r from-[#F6A165] via-[#F26C21] to-[#F6A165] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100"
+                  className="pointer-events-none absolute inset-x-7 top-0 h-[2.5px] origin-center scale-x-0 rounded-b-full bg-gradient-to-r from-[#F6A165] via-safar-orange to-[#F6A165] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100"
                   aria-hidden="true"
                 />
 
@@ -878,7 +878,7 @@ export function WhySafar() {
                 <div className="relative z-10">
                   {/* Top row: soft peach icon tile + number pill */}
                   <div className="mb-6 flex items-start justify-between gap-4">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-[#F26C21] group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(242,108,33,0.3)]">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-safar-orangeHover group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(168,67,26,0.3)]">
                       <Icon className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                     </span>
                     <span
@@ -919,7 +919,7 @@ export function WhySafar() {
 
           <Link
             href="/start"
-            className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full bg-[#E5641C] min-h-[2.75rem] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-[#E5641C]/20 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 sm:self-auto"
+            className="inline-flex shrink-0 items-center gap-2 self-start whitespace-nowrap rounded-full bg-safar-orange min-h-[2.75rem] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-safar-orange transition-colors hover:bg-safar-orangeHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2 sm:self-auto"
           >
             <span>{t.nav.cta}</span>
             <ArrowRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} strokeWidth={2.2} aria-hidden="true" />
@@ -1004,7 +1004,7 @@ export function ForPartners() {
         <div className="mx-auto mb-12 max-w-4xl text-center sm:mb-14" data-reveal>
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
-            <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
+            <span className="h-2 w-2 rotate-45 bg-safar-orange" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {p.eyebrow}
             </span>
@@ -1020,13 +1020,13 @@ export function ForPartners() {
           >
             {titleLead && <span className="block">{titleLead}</span>}
             <span className={titleLead ? 'mt-1 block' : 'block'}>
-              <span className="relative inline-block text-balance text-[#E85B17]">
+              <span className="relative inline-block text-balance text-safar-orangeInk">
                 {titleTail}
                 <svg
                   viewBox="0 0 280 18"
                   fill="none"
                   preserveAspectRatio="none"
-                  className="absolute -bottom-2 left-0 h-3.5 w-full text-[#F26C21]"
+                  className="absolute -bottom-2 left-0 h-3.5 w-full text-safar-orange"
                   aria-hidden="true"
                 >
                   <path
@@ -1052,7 +1052,7 @@ export function ForPartners() {
             <article
               data-reveal
               style={{ '--reveal-delay': '40ms' } as CSSProperties}
-              className="group relative flex flex-1 flex-col overflow-hidden rounded-[26px] border-2 border-white bg-white/95 p-7 shadow-[0_20px_48px_rgba(195,120,70,0.12)] backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:border-[#F7C8A4] hover:shadow-[0_30px_62px_rgba(216,106,43,0.2)] sm:p-8"
+              className="group relative flex flex-1 flex-col overflow-hidden rounded-[26px] border-2 border-white bg-white/95 p-7 shadow-[0_20px_48px_rgba(195,120,70,0.12)] backdrop-blur-sm transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1.5 hover:border-[#F7C8A4] hover:shadow-[0_30px_62px_rgba(168,67,26,0.2)] sm:p-8"
             >
               {/* Soft apricot highlight sheen on hover */}
               <div
@@ -1064,14 +1064,14 @@ export function ForPartners() {
                 aria-hidden="true"
               />
               <div
-                className="pointer-events-none absolute inset-x-7 top-0 h-[2.5px] origin-center scale-x-0 rounded-b-full bg-gradient-to-r from-[#F6A165] via-[#F26C21] to-[#F6A165] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100"
+                className="pointer-events-none absolute inset-x-7 top-0 h-[2.5px] origin-center scale-x-0 rounded-b-full bg-gradient-to-r from-[#F6A165] via-safar-orange to-[#F6A165] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-x-100"
                 aria-hidden="true"
               />
               <MoroccanRosette className="pointer-events-none absolute -bottom-12 -end-10 h-44 w-44 opacity-70 transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-translate-y-1 group-hover:rotate-12" />
 
               <div className="relative z-10 mb-6 flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3.5">
-                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-[#F26C21] group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(242,108,33,0.3)]">
+                  <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FFEFE3] text-safar-orangeInk shadow-[inset_0_1px_0_rgba(255,255,255,0.85)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:-rotate-3 group-hover:scale-105 group-hover:bg-safar-orangeHover group-hover:text-white group-hover:shadow-[0_12px_24px_rgba(168,67,26,0.3)]">
                     <Handshake className="h-6 w-6" strokeWidth={2} aria-hidden="true" />
                   </span>
                   <h3 className="font-display text-[22px] font-bold leading-tight text-[#162332] sm:text-[25px]">
@@ -1105,7 +1105,7 @@ export function ForPartners() {
               className="relative overflow-hidden rounded-[26px] border-[3px] border-white bg-[#162332] p-7 text-white shadow-[0_24px_58px_rgba(195,120,70,0.2)] sm:p-8"
             >
               <div
-                className="pointer-events-none absolute -end-16 -top-20 h-64 w-64 rounded-full bg-[#E86A24]/35 blur-3xl"
+                className="pointer-events-none absolute -end-16 -top-20 h-64 w-64 rounded-full bg-safar-orange/35 blur-3xl"
                 aria-hidden="true"
               />
               <div
@@ -1152,7 +1152,7 @@ export function ForPartners() {
                   <Link
                     href="/partner"
                     aria-label={p.existingLink}
-                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#E5641C] text-white shadow-md shadow-[#E5641C]/25 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8B58A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#162332]"
+                    className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-safar-orange text-white shadow-md shadow-safar-orange transition-colors hover:bg-safar-orangeHover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F8B58A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#162332]"
                   >
                     <ArrowRight
                       className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`}

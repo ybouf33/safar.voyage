@@ -15,7 +15,7 @@ import { useDash } from '@/components/dash/i18n'
 import { PhoneField } from '@/components/landing/phone-field'
 
 const FIELD =
-  'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] text-[14px] font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#a1a5b3] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10'
+  'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] text-[14px] font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#a1a5b3] focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange'
 const ICON = 'pointer-events-none absolute start-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-[#fff1e6] text-safar-orangeInk'
 
 /** Partner sign-up in two steps: details with a WhatsApp number, then the code sent to it. */
@@ -134,7 +134,7 @@ export default function PartnerRegisterPage() {
             <button
               type="submit"
               disabled={busy}
-              className="group flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(234,88,12,0.95)] transition-all active:scale-[0.98] disabled:opacity-60"
+              className="group flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(168,67,26,0.95)] transition-all active:scale-[0.98] disabled:opacity-60 bg-safar-orange"
             >
               {busy ? si('Sending the code…') : si('Send the WhatsApp code')}
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5 rtl:rotate-180" aria-hidden="true" />

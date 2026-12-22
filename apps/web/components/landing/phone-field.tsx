@@ -153,7 +153,7 @@ export function PhoneField({
         className={cn(
           inputClassName,
           'flex w-auto shrink-0 items-center gap-1.5 px-3 text-[14px] font-semibold text-[#1e2139]',
-          open && 'border-[#f97316]',
+          open && 'border-safar-orange',
         )}
       >
         <Flag iso={country.iso} />

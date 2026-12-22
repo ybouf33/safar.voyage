@@ -194,7 +194,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
     >
       {/* Subtle warm radial glows */}
       <div
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(240,108,33,0.10),_transparent_52%),radial-gradient(ellipse_at_bottom_left,_rgba(240,108,33,0.08),_transparent_50%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_rgba(168,67,26,0.10),_transparent_52%),radial-gradient(ellipse_at_bottom_left,_rgba(168,67,26,0.08),_transparent_50%)]"
         aria-hidden="true"
       />
 
@@ -236,7 +236,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
         <div>
           <div data-reveal>
             <span className="inline-flex items-center gap-2 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-xs font-semibold text-safar-orangeInk shadow-sm">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f06c21] text-white">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-safar-orange text-white">
                 <Compass className="h-3 w-3" aria-hidden="true" />
               </span>
               {copy.badge}
@@ -245,7 +245,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
             <h2 className="mt-5 font-serif text-4xl font-bold leading-[1.06] tracking-tight text-[#1b1f3b] sm:text-5xl">
               {copy.titleBefore}
               <span className="block">{copy.titleMiddle}</span>
-              <span className="relative inline-block text-[#f06c21]">
+              <span className="relative inline-block text-safar-orangeInk">
                 {copy.titleHighlight}
                 <svg
                   viewBox="0 0 220 14"
@@ -276,7 +276,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
             href="/start"
             data-reveal
             style={{ '--reveal-delay': '80ms' } as CSSProperties}
-            className="group mt-7 inline-flex h-12 items-center gap-2.5 rounded-full bg-gradient-to-r from-[#ff7e29] to-[#f05d19] px-7 text-sm font-semibold text-white shadow-[0_18px_36px_-12px_rgba(240,93,25,0.65)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f06c21] focus-visible:ring-offset-2"
+            className="group mt-7 inline-flex h-12 items-center gap-2.5 rounded-full px-7 text-sm font-semibold text-white shadow-[0_18px_36px_-12px_rgba(168,67,26,0.65)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2 bg-safar-orange"
           >
             <Plane className="h-4 w-4 -rotate-12" aria-hidden="true" />
             <span>{copy.cta}</span>
@@ -321,7 +321,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
               <p className="mt-2.5 text-sm leading-relaxed text-[#4f5470]">{copy.emptyBody}</p>
               <Link
                 href="/start"
-                className="group mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-[#ff7e29] to-[#f05d19] px-6 text-sm font-semibold text-white shadow-[0_16px_32px_-14px_rgba(240,93,25,0.6)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f06c21] focus-visible:ring-offset-2"
+                className="group mt-6 inline-flex h-11 items-center gap-2 rounded-full px-6 text-sm font-semibold text-white shadow-[0_16px_32px_-14px_rgba(168,67,26,0.6)] transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2 bg-safar-orange"
               >
                 <span>{copy.cta}</span>
                 <ArrowRight
@@ -374,7 +374,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                             style={{ objectPosition: item.focus }}
                           />
                         ) : (
-                          <span className="flex h-full items-center justify-center text-[#e86c25]">
+                          <span className="flex h-full items-center justify-center text-safar-orangeInk">
                             <Compass className="h-10 w-10" strokeWidth={1.6} aria-hidden="true" />
                           </span>
                         )}
@@ -396,10 +396,10 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                               toggleLike(item.id)
                             }}
                             aria-label={`${copy.favorite}: ${item.title}`}
-                            className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-[#f06c21]"
+                            className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm transition-colors hover:text-safar-orangeInk"
                           >
                             <Heart
-                              className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
+                              className={cn('h-4 w-4', isLiked && 'fill-safar-orangeInk text-safar-orangeInk')}
                               aria-hidden="true"
                             />
                           </button>
@@ -409,7 +409,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                             className="absolute end-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-white/95 text-[#1b1f3b]/65 shadow-sm"
                           >
                             <Heart
-                              className={cn('h-4 w-4', isLiked && 'fill-[#f06c21] text-[#f06c21]')}
+                              className={cn('h-4 w-4', isLiked && 'fill-safar-orangeInk text-safar-orangeInk')}
                               aria-hidden="true"
                             />
                           </span>
@@ -419,7 +419,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                       {/* Clean card body: every line comes from the catalogue */}
                       <div className="px-2 pb-1.5 pt-3.5">
                         <p className="flex items-center gap-1.5 text-xs font-medium text-[#6e738c]">
-                          <MapPin className="h-3.5 w-3.5 text-[#f06c21]" aria-hidden="true" />
+                          <MapPin className="h-3.5 w-3.5 text-safar-orangeInk" aria-hidden="true" />
                           <span>{item.city}</span>
                         </p>
 
@@ -443,7 +443,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                             <Link
                               href="/start"
                               onClick={(event) => event.stopPropagation()}
-                              className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-safar-orangeInk transition-colors hover:bg-[#f06c21] hover:text-white"
+                              className="inline-flex min-h-[2.75rem] items-center gap-1 rounded-full bg-[#fff1e6] px-3.5 py-1.5 text-[12px] font-semibold text-safar-orangeInk transition-colors hover:bg-safar-orangeHover hover:text-white"
                             >
                               {copy.viewDetails}
                               <ArrowRight className="h-3 w-3 rtl:rotate-180" aria-hidden="true" />
@@ -470,7 +470,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                           type="button"
                           onClick={() => setCenterIndex(index)}
                           aria-label={`${copy.showActivity}: ${item.title}`}
-                          className="absolute inset-0 z-10 rounded-[1.6rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#f06c21]"
+                          className="absolute inset-0 z-10 rounded-[1.6rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-safar-orange"
                         />
                       )}
                     </article>
@@ -485,7 +485,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                     type="button"
                     onClick={() => step(-1)}
                     aria-label={copy.previous}
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-safar-orange hover:text-safar-orangeInk"
                   >
                     <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   </button>
@@ -504,7 +504,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                           <span
                             className={cn(
                               'block h-2.5 w-2.5 rounded-full transition-all',
-                              active ? 'bg-[#f06c21]' : 'bg-[#d9d2cc] hover:bg-[#f06c21]/50',
+                              active ? 'bg-safar-orange' : 'bg-[#d9d2cc] hover:bg-safar-orangeHover/50',
                             )}
                             aria-hidden="true"
                           />
@@ -517,7 +517,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                     type="button"
                     onClick={() => step(1)}
                     aria-label={copy.next}
-                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-[#f06c21] hover:text-[#f06c21]"
+                    className="flex h-11 w-11 items-center justify-center rounded-full border border-[#eadfd6] bg-white text-[#1b1f3b] shadow-sm transition-colors hover:border-safar-orange hover:text-safar-orangeInk"
                   >
                     <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                   </button>

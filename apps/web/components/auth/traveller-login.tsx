@@ -111,7 +111,7 @@ export function TravellerLogin() {
     }
   }
   const field =
-    'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] text-[14px] font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#a1a5b3] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10'
+    'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] text-[14px] font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#a1a5b3] focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange'
   const iconTile = 'pointer-events-none absolute start-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-xl bg-[#fff1e6] text-safar-orangeInk'
 
   const form = (
@@ -120,7 +120,7 @@ export function TravellerLogin() {
       <div role="tablist" className="tw-glass relative grid grid-cols-2 rounded-full p-1">
         <span
           aria-hidden="true"
-          className="absolute inset-y-1 start-1 w-[calc(50%-0.25rem)] rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] shadow-[0_10px_20px_-10px_rgba(234,88,12,0.9)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.3,0.64,1)] rtl:-scale-x-100"
+          className="absolute inset-y-1 start-1 w-[calc(50%-0.25rem)] rounded-full bg-safar-orange shadow-[0_10px_20px_-10px_rgba(168,67,26,0.9)] transition-transform duration-500 ease-[cubic-bezier(0.34,1.3,0.64,1)] rtl:-scale-x-100"
           style={{ transform: tab === 'signup' ? 'translateX(100%)' : 'translateX(0)' }}
         />
         {(['login', 'signup'] as const).map((key) => (
@@ -251,7 +251,7 @@ export function TravellerLogin() {
           <button
             type="submit"
             disabled={busy}
-            className="group flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(234,88,12,0.95)] transition-all hover:-translate-y-px active:scale-[0.98] disabled:opacity-60"
+            className="group flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(168,67,26,0.95)] transition-all hover:-translate-y-px active:scale-[0.98] disabled:opacity-60 bg-safar-orange"
           >
             <span>
               {busy ? (tab === 'login' ? si('Signing in…') : si('Sending the code…')) : tab === 'login' ? si('Sign In') : si('Send the WhatsApp code')}
@@ -307,7 +307,7 @@ export function TravellerLogin() {
   ]
 
   return (
-    <div className="relative min-h-[100dvh] overflow-hidden bg-[radial-gradient(900px_600px_at_85%_10%,rgba(249,115,22,0.45),transparent_60%),radial-gradient(800px_600px_at_10%_100%,rgba(253,186,116,0.35),transparent_60%),linear-gradient(160deg,#1e2139,#2a1f2e_55%,#5a2a14)] font-sans text-[#1e2139] antialiased">
+    <div className="relative min-h-[100dvh] overflow-hidden bg-[radial-gradient(900px_600px_at_85%_10%,rgba(168,67,26,0.45),transparent_60%),radial-gradient(800px_600px_at_10%_100%,rgba(253,186,116,0.35),transparent_60%),linear-gradient(160deg,#1e2139,#2a1f2e_55%,#5a2a14)] font-sans text-[#1e2139] antialiased">
       {/* Backdrop: a city photo, like the planner's map behind its sheet. */}
       {backdrop ? (
         <Image src={backdrop.image} alt="" fill priority sizes="100vw" className="object-cover" style={{ objectPosition: backdrop.focus || 'center' }} />
@@ -334,7 +334,7 @@ export function TravellerLogin() {
           <div className="mt-6 flex flex-wrap gap-2 max-sm:hidden">
             {pillars.map(({ Icon, title, sub }) => (
               <span key={title} className="inline-flex items-center gap-2 py-1.5 pe-3 text-[12.5px] font-bold">
-                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c]"><Icon className="h-3.5 w-3.5" aria-hidden="true" /></span>
+                <span className="flex h-7 w-7 items-center justify-center rounded-full bg-safar-orange"><Icon className="h-3.5 w-3.5" aria-hidden="true" /></span>
                 {title} {sub}
               </span>
             ))}

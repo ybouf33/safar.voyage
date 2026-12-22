@@ -25,7 +25,7 @@ function NotFoundBody() {
       <title>{st('Page not found — Safar')}</title>
       <SiteNav variant="light" />
       <main className="mx-auto flex max-w-[720px] flex-col items-start px-5 pb-20 pt-28 sm:px-8 sm:pt-36">
-        <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#c2410c]">404</p>
+        <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-safar-orangeInk">404</p>
         <h1 className="mt-2 font-display text-[34px] font-bold leading-tight text-[#162332] sm:text-[44px]">
           {st('This page is not here.')}
         </h1>
@@ -36,7 +36,7 @@ function NotFoundBody() {
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <Link
             href="/start"
-            className="inline-flex h-12 items-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-6 text-[14px] font-bold text-white shadow-[0_16px_30px_-12px_rgba(234,88,12,0.9)] transition-all hover:brightness-105 active:scale-[0.98]"
+            className="inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-bold text-white shadow-[0_16px_30px_-12px_rgba(168,67,26,0.9)] transition-all hover:brightness-105 active:scale-[0.98] bg-safar-orange"
           >
             <Plane className="h-4 w-4" aria-hidden="true" />
             {st('Plan a trip')}
@@ -45,12 +45,12 @@ function NotFoundBody() {
             href="/destinations"
             className="inline-flex h-12 items-center gap-2 rounded-full border border-[#f2e3d6] bg-white px-5 text-[14px] font-bold text-[#1e2139] transition-colors hover:border-[#f7c7a4]"
           >
-            <Compass className="h-4 w-4 text-[#ea580c]" aria-hidden="true" />
+            <Compass className="h-4 w-4 text-safar-orangeInk" aria-hidden="true" />
             {st('See destinations')}
           </Link>
           <Link
             href="/"
-            className="inline-flex h-12 items-center gap-2 rounded-full px-4 text-[14px] font-semibold text-[#8a5a3c] transition-colors hover:text-[#c2410c]"
+            className="inline-flex h-12 items-center gap-2 rounded-full px-4 text-[14px] font-semibold text-[#8a5a3c] transition-colors hover:text-safar-orangeInk"
           >
             <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
             {st('Back to safar.voyage')}

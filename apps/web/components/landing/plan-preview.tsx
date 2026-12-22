@@ -239,7 +239,7 @@ export function PlanPreview() {
             <h2 className="mt-3 font-sans text-[26px] font-extrabold leading-[1.14] tracking-tight text-[#1e2139] min-[400px]:text-3xl sm:text-5xl">
               {titleLead}
               {titleLead ? ' ' : null}
-              <span className="relative inline-block text-[#e86c25]">
+              <span className="relative inline-block text-safar-orangeInk">
                 {titleAccent}
                 <svg
                   viewBox="0 0 120 12"
@@ -265,10 +265,10 @@ export function PlanPreview() {
             </div>
             {/* Decorative calendar badge */}
             <div
-              className="hidden h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white bg-gradient-to-br from-white to-[#fae8dc] shadow-[0_18px_38px_-14px_rgba(232,108,37,0.3)] sm:flex"
+              className="hidden h-20 w-20 shrink-0 items-center justify-center rounded-2xl border border-white bg-gradient-to-br from-white to-[#fae8dc] shadow-[0_18px_38px_-14px_rgba(168,67,26,0.3)] sm:flex"
               aria-hidden="true"
             >
-              <Calendar className="h-9 w-9 text-[#e86c25]" strokeWidth={1.8} />
+              <Calendar className="h-9 w-9 text-safar-orangeInk" strokeWidth={1.8} />
             </div>
           </div>
         </div>
@@ -341,7 +341,7 @@ export function PlanPreview() {
                         <span
                           className={cn(
                             'absolute start-1/2 top-3.5 h-0.5 w-full sm:top-4',
-                            stepIdx < activeDay ? 'bg-[#e86c25]' : 'bg-[#e6e9f2]',
+                            stepIdx < activeDay ? 'bg-safar-orange' : 'bg-[#e6e9f2]',
                           )}
                           aria-hidden="true"
                         />
@@ -350,10 +350,10 @@ export function PlanPreview() {
                         className={cn(
                           'relative z-10 flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition-all sm:h-8 sm:w-8',
                           isCompleted
-                            ? 'bg-[#e86c25] text-white'
+                            ? 'bg-safar-orange text-white'
                             : isCurrent
-                              ? 'bg-[#e86c25] text-white ring-4 ring-[#fae6da]'
-                              : 'bg-[#eef1f6] text-[#5f6673] group-hover:bg-[#fae6da] group-hover:text-[#e86c25]',
+                              ? 'bg-safar-orange text-white ring-4 ring-[#fae6da]'
+                              : 'bg-[#eef1f6] text-[#5f6673] group-hover:bg-[#fae6da] group-hover:text-safar-orangeInk',
                         )}
                       >
                         {isCompleted ? (
@@ -487,7 +487,7 @@ export function PlanPreview() {
             {/* Bottom checkout bar */}
             <div className="mt-5 flex flex-col items-stretch gap-3 border-t border-[#f0e9e2] pt-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:border-t-0 sm:pt-1">
               <div className="flex items-start gap-2.5 text-xs leading-relaxed text-[#6e738c] sm:items-center">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[#e86c25] text-white sm:mt-0">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded bg-safar-orange text-white sm:mt-0">
                   <Check className="h-3.5 w-3.5" strokeWidth={2.6} aria-hidden="true" />
                 </span>
                 <span>
@@ -508,12 +508,12 @@ export function PlanPreview() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <BarChart3 className="h-5 w-5 shrink-0 text-[#fb923c]" aria-hidden="true" />
+                    <BarChart3 className="h-5 w-5 shrink-0 text-safar-orangeTint" aria-hidden="true" />
                     <h4 className="font-sans text-lg font-bold tracking-tight sm:text-xl">{b.title}</h4>
                   </div>
                   <p className="mt-1 text-xs text-white/60">{b.subtitle}</p>
                 </div>
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#fb923c]">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-safar-orangeTint">
                   <BarChart3 className="h-4 w-4" aria-hidden="true" />
                 </span>
               </div>
@@ -592,7 +592,7 @@ export function PlanPreview() {
                 <dl className="space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <dt className="inline-flex min-w-0 items-center gap-2 font-medium text-white/75">
-                      <Wallet className="h-4 w-4 shrink-0 text-[#fb923c]" aria-hidden="true" />
+                      <Wallet className="h-4 w-4 shrink-0 text-safar-orangeTint" aria-hidden="true" />
                       <span className="truncate">{b.budget}</span>
                     </dt>
                     <dd dir="ltr" className="shrink-0 font-extrabold tabular-nums text-white">
@@ -628,7 +628,7 @@ export function PlanPreview() {
 
             <Link
               href="/start"
-              className="group mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#f07628] to-[#e4572e] text-sm font-semibold text-white shadow-[0_14px_30px_-10px_rgba(240,118,40,0.75)] transition-opacity hover:opacity-95"
+              className="group mt-6 flex h-12 w-full items-center justify-center gap-2 rounded-full text-sm font-semibold text-white shadow-[0_14px_30px_-10px_rgba(168,67,26,0.75)] transition-opacity hover:opacity-95 bg-safar-orange"
             >
               <BarChart3 className="h-4 w-4" aria-hidden="true" />
               <span>{t.nav.cta}</span>

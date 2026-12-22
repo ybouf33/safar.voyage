@@ -58,14 +58,14 @@ const CATEGORY_ICON_GLYPHS: Record<string, LucideIcon> = {
 }
 
 const CATEGORY_ICON_CLASSES: Record<string, string> = {
-  compass: 'text-[#f97316]',
+  compass: 'text-safar-orangeInk',
   building: 'text-[#475569]',
   mountain: 'text-[#b45309]',
   'mountain-snow': 'text-[#3b82f6]',
   waves: 'text-[#3b82f6]',
   sun: 'text-[#f59e0b]',
   landmark: 'text-[#0f766e]',
-  umbrella: 'text-[#f97316]',
+  umbrella: 'text-safar-orangeInk',
 }
 
 /**
@@ -116,10 +116,10 @@ export function categoryLabelFor(slug: string, categories: CategoryRow[] = []): 
 
 export const FIELD_LABEL = 'mb-1.5 block tw-label font-bold uppercase tracking-[0.12em] text-[#6b7280] max-sm:mb-1 max-sm:text-[12px]'
 export const FIELD_INPUT =
-  'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] px-4 text-sm font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#b3b7c4] focus:border-[#f97316] focus:bg-white focus:ring-4 focus:ring-[#f97316]/10 max-sm:h-11'
+  'h-12 w-full rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] px-4 text-sm font-semibold text-[#1e2139] outline-none transition placeholder:font-normal placeholder:text-[#b3b7c4] focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange max-sm:h-11'
 
 export const PRIMARY_BUTTON =
-  'group inline-flex h-12 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-7 text-sm font-bold text-white shadow-[0_16px_30px_-12px_rgba(234,88,12,0.9)] transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316] focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70'
+  'group inline-flex h-12 items-center justify-center gap-2 rounded-full px-7 text-sm font-bold text-white shadow-[0_16px_30px_-12px_rgba(168,67,26,0.9)] transition-all hover:brightness-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-2 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70 bg-safar-orange'
 
 /* -------------------------------------------------------------------------- */
 /*  Small glyphs                                                              */
@@ -236,7 +236,7 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
               <path d="M182 66c5-6 10-6 15 0 5-6 10-6 15 0" stroke="#d98e66" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
             <Plane
-              className="absolute left-[84%] top-[39%] h-7 w-7 -translate-x-1/2 -translate-y-1/2 rotate-[18deg] text-[#f97316] drop-shadow-[0_6px_8px_rgba(234,88,12,0.35)]"
+              className="absolute left-[84%] top-[39%] h-7 w-7 -translate-x-1/2 -translate-y-1/2 rotate-[18deg] text-safar-orange drop-shadow-[0_6px_8px_rgba(168,67,26,0.35)]"
               aria-hidden="true"
             />
           </div>
@@ -291,7 +291,7 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
         <section className="mx-auto max-w-[1380px] px-4 pb-20 pt-2 max-sm:hidden sm:px-8 lg:hidden">
           <div className="relative overflow-hidden rounded-[28px] bg-gradient-to-r from-[#1e2139] via-[#22264a] to-[#171830] p-8 text-white shadow-[0_34px_66px_-32px_rgba(23,24,48,0.9)] sm:p-11">
             <div
-              className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-[#f97316]/25 blur-3xl"
+              className="pointer-events-none absolute -right-16 -top-24 h-72 w-72 rounded-full bg-safar-orange/25 blur-3xl"
               aria-hidden="true"
             />
             <div
@@ -314,7 +314,7 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
               <button
                 type="button"
                 onClick={scrollToPlanner}
-                className="group inline-flex h-12 shrink-0 items-center gap-2.5 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-7 text-sm font-bold text-white shadow-[0_18px_36px_-14px_rgba(234,88,12,0.85)] transition-all hover:brightness-105 active:scale-[0.98]"
+                className="group inline-flex h-12 shrink-0 items-center gap-2.5 rounded-full px-7 text-sm font-bold text-white shadow-[0_18px_36px_-14px_rgba(168,67,26,0.85)] transition-all hover:brightness-105 active:scale-[0.98] bg-safar-orange"
               >
                 {st('Start booking')}
                 <ArrowRight

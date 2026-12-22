@@ -27,8 +27,14 @@ export default {
           line: '#e3d9c8',
           saffron: '#c98a2e',
           majorelle: '#2b4f9e',
-          // Text-safe orange: see --safar-orange-ink in globals.css. Text only, never a fill.
-          orangeInk: 'var(--safar-orange-ink)',
+          // The brand fill and its pressed states: see --safar-orange-* in globals.css.
+          orange: 'rgb(var(--safar-orange-rgb) / <alpha-value>)',
+          orangeHover: 'rgb(var(--safar-orange-hover-rgb) / <alpha-value>)',
+          orangeActive: 'rgb(var(--safar-orange-active-rgb) / <alpha-value>)',
+          // Text-safe orange. Darker than the fill: text only, never a fill.
+          orangeInk: 'rgb(var(--safar-orange-ink-rgb) / <alpha-value>)',
+          // Light orange for text and icons on dark surfaces. Never a fill.
+          orangeTint: 'rgb(var(--safar-orange-tint-rgb) / <alpha-value>)',
         },
         // Dashboard tokens: values live in globals.css as RGB channels so every
         // token keeps Tailwind's /opacity modifiers and `.traveller-scope` can

@@ -64,7 +64,7 @@ export function TripCalendar({
   const format = (iso: string, options: Intl.DateTimeFormatOptions) => utc(iso).toLocaleDateString(intl, { ...options, timeZone: 'UTC' })
   const canGoBack = month !== '' && month.slice(0, 7) > min.slice(0, 7)
   const arrow =
-    'flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#1e2139] shadow-[0_4px_12px_-6px_rgba(30,33,57,0.35)] ring-1 ring-[#f1e6dd] transition-all hover:text-[#ea580c] active:scale-90 disabled:pointer-events-none disabled:opacity-30'
+    'flex h-11 w-11 items-center justify-center rounded-full bg-white text-[#1e2139] shadow-[0_4px_12px_-6px_rgba(30,33,57,0.35)] ring-1 ring-[#f1e6dd] transition-all hover:text-safar-orangeInk active:scale-90 disabled:pointer-events-none disabled:opacity-30'
   // On a phone the day is only a draft until "Confirm": the traveller sees the whole stay first.
   const [draft, setDraft] = useState(value)
   useEffect(() => {
@@ -117,7 +117,7 @@ export function TripCalendar({
       <div className="mt-3 grid grid-cols-7 text-center">
         {/* 1 January 2024 is a Monday */}
         {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className={cn('pb-1.5 text-[12px] font-bold uppercase tracking-wider', i >= 5 ? 'text-[#ea580c]/70' : 'text-[#9ca3af]')} aria-hidden="true">
+          <span key={i} className={cn('pb-1.5 text-[12px] font-bold uppercase tracking-wider', i >= 5 ? 'text-safar-orangeInk/70' : 'text-[#9ca3af]')} aria-hidden="true">
             {format(isoOf(2024, 0, 1 + i), { weekday: 'narrow' })}
           </span>
         ))}
@@ -150,14 +150,14 @@ export function TripCalendar({
                 className={cn(
                   'relative mx-auto flex h-10 w-10 flex-col items-center justify-center rounded-full text-[14px] font-semibold tabular-nums transition-all duration-200 active:scale-90',
                   past && 'cursor-not-allowed text-[#d6d8de] line-through decoration-[#e5e7eb]',
-                  start && 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] font-bold text-white shadow-[0_8px_18px_-8px_rgba(234,88,12,0.9)]',
+                  start && 'font-bold text-white shadow-[0_8px_18px_-8px_rgba(168,67,26,0.9)] bg-safar-orange',
                   last && 'bg-[#1e2139] font-bold text-white',
-                  inside && 'text-[#9a3412]',
-                  !past && !start && !last && !inside && 'text-[#1e2139] hover:bg-[#fff1e6] hover:text-[#c2410c]',
+                  inside && 'text-safar-orangeInk',
+                  !past && !start && !last && !inside && 'text-[#1e2139] hover:bg-[#fff1e6] hover:text-safar-orangeInk',
                 )}
               >
                 {i + 1}
-                {isToday && !start && !last && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-[#f97316]" aria-hidden="true" />}
+                {isToday && !start && !last && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-safar-orange" aria-hidden="true" />}
               </button>
             </span>
           )
@@ -165,7 +165,7 @@ export function TripCalendar({
       </div>
       {/* Legend: the stay is painted from the landing day to the day you leave. */}
       <div className="mt-3 flex items-center justify-center gap-4 text-[12px] font-semibold text-[#6b7280]">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#f97316]" />{st('Arrival')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-safar-orange" />{st('Arrival')}</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-full bg-[#fff1e6] ring-1 ring-[#fde0c8]" />{st('{n} nights', { n: nights })}</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#1e2139]" />{st('Departure')}</span>
       </div>
@@ -186,7 +186,7 @@ export function TripCalendar({
             }}
             className={cn(
               'h-8 shrink-0 rounded-full px-3.5 text-[12px] font-bold transition-all active:scale-95',
-              draft === q.day ? 'bg-[#1e2139] text-white' : 'bg-[#fff1e6] text-[#c2410c]',
+              draft === q.day ? 'bg-[#1e2139] text-white' : 'bg-[#fff1e6] text-safar-orangeInk',
             )}
           >
             {st(q.label)}
@@ -218,7 +218,7 @@ export function TripCalendar({
           onChange(draft)
           setOpen(false)
         }}
-        className="h-11 shrink-0 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-6 text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(234,88,12,0.9)] transition-all active:scale-95 disabled:opacity-40"
+        className="h-11 shrink-0 rounded-full px-6 text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(168,67,26,0.9)] transition-all active:scale-95 disabled:opacity-40 bg-safar-orange"
       >
         {st('Confirm')}
       </button>
@@ -226,9 +226,9 @@ export function TripCalendar({
   )
 
   return (
-    <div ref={rootRef} className={cn('relative rounded-[18px] border bg-[#fffdfb] transition-colors', open ? 'border-[#f97316]' : 'border-[#f0e4da] hover:border-[#f7c7a4]')}>
+    <div ref={rootRef} className={cn('relative rounded-[18px] border bg-[#fffdfb] transition-colors', open ? 'border-safar-orange' : 'border-[#f0e4da] hover:border-[#f7c7a4]')}>
       <button id={id} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-14 w-full items-center gap-3 rounded-[18px] px-3 text-start">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white"><CalendarDays className="h-[18px] w-[18px]" aria-hidden="true" /></span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-safar-orange text-white"><CalendarDays className="h-[18px] w-[18px]" aria-hidden="true" /></span>
         <span className="min-w-0 flex-1 py-2">
           <span className={cn('block text-[14px] font-bold', !valid && 'text-[#6b7280]')}>{valid ? format(value, { weekday: 'long', day: 'numeric', month: 'long' }) : st('Choose a date')}</span>
           {valid && <span className="block text-[12px] text-[#6b7280]">→ {format(end, { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
@@ -308,7 +308,7 @@ export function ArrivalTimeField({ value, onChange }: { value: string; onChange:
         ? st('Your arrival day stays free until the evening.')
         : st('Your plan starts the morning after you land.')
   return (
-    <div className="rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3 transition-colors focus-within:border-[#f97316]">
+    <div className="rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3 transition-colors focus-within:border-safar-orange">
       <div role="group" aria-label={st('When do you land?')} className="grid grid-cols-4 gap-1.5">
         {DAYPARTS.map(({ label, clock, Icon }) => {
           const on = slot === 'morning' ? label === 'Morning' : slot === 'afternoon' ? label === 'Afternoon' : label === (hour >= 21 ? 'Night' : 'Evening')
@@ -345,7 +345,7 @@ export function ArrivalTimeField({ value, onChange }: { value: string; onChange:
             const next = event.target.value
             if (/^([01]\d|2[0-3]):[0-5]\d$/.test(next)) onChange(next)
           }}
-          className="mt-1.5 h-11 rounded-[14px] border border-[#f0e4da] bg-white px-3 text-[16px] font-extrabold tabular-nums text-[#1e2139] outline-none transition focus:border-[#f97316] focus:ring-4 focus:ring-[#f97316]/10"
+          className="mt-1.5 h-11 rounded-[14px] border border-[#f0e4da] bg-white px-3 text-[16px] font-extrabold tabular-nums text-[#1e2139] outline-none transition focus:border-safar-orange focus:ring-4 focus:ring-safar-orange"
         />
       </div>
       <p className="mt-2 text-[12px] leading-snug text-[#6b7280]">{effect}</p>

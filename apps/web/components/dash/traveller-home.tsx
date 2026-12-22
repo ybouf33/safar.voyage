@@ -17,17 +17,17 @@ export type TravellerPlanRow = { plan: PlanDto; items: PlanItemDto[]; totals: To
 
 /** The orange call to action of the /start steps. */
 const CTA =
-  'inline-flex h-11 items-center justify-center gap-2 rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] px-5 text-[13.5px] font-bold text-white shadow-[0_12px_24px_-12px_rgba(234,88,12,0.95)] transition-all hover:-translate-y-px active:scale-[0.97]'
+  'inline-flex h-11 items-center justify-center gap-2 rounded-full px-5 text-[13.5px] font-bold text-white shadow-[0_12px_24px_-12px_rgba(168,67,26,0.95)] transition-all hover:-translate-y-px active:scale-[0.97] bg-safar-orange'
 
 /** Small caps label in orange, like "YOUR ARRIVAL" in the planner. */
 function Eyebrow({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <p className={cn('text-[11px] font-extrabold uppercase tracking-[0.14em] text-[#ea580c]', className)}>{children}</p>
+  return <p className={cn('text-[11px] font-extrabold uppercase tracking-[0.14em] text-safar-orangeInk', className)}>{children}</p>
 }
 
 function Meter({ value, light }: { value: number; light?: boolean }) {
   return (
     <span className={cn('block h-1.5 overflow-hidden rounded-full', light ? 'bg-white/25' : 'bg-dash-ink/10')}>
-      <span className="block h-full rounded-full bg-gradient-to-r from-[#fb923c] to-[#ea580c] transition-[width] duration-700" style={{ width: `${value}%` }} />
+      <span className="block h-full rounded-full bg-safar-orange transition-[width] duration-700" style={{ width: `${value}%` }} />
     </span>
   )
 }
@@ -151,7 +151,7 @@ export function TravellerHome({ user }: { user: UserDto }) {
                 </div>
                 <div>
                   <h2 className="flex items-center gap-2 font-serif text-[32px] font-bold leading-none sm:text-[44px]">
-                    <MapPin className="h-6 w-6 shrink-0 text-[#fb923c] sm:h-8 sm:w-8" aria-hidden="true" />
+                    <MapPin className="h-6 w-6 shrink-0 text-safar-orangeInk sm:h-8 sm:w-8" aria-hidden="true" />
                     {next.plan.city}
                   </h2>
                   <div className="mt-3 flex flex-wrap gap-2 text-[12.5px] font-semibold">
@@ -197,7 +197,7 @@ export function TravellerHome({ user }: { user: UserDto }) {
             { Icon: Wallet, label: t('me.totalPlanned'), value: money(rows.reduce((sum, row) => sum + row.totals.totalCents, 0)), wide: true },
           ].map(({ Icon, label, value, wide }) => (
             <div key={label} className={cn('admin-card flex items-center gap-3.5 bg-dash-card p-4', wide && 'col-span-2 lg:col-span-1')}>
-              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_10px_20px_-12px_rgba(234,88,12,0.9)]">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-white shadow-[0_10px_20px_-12px_rgba(168,67,26,0.9)] bg-safar-orange">
                 <Icon className="h-5 w-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
@@ -242,9 +242,9 @@ export function TravellerHome({ user }: { user: UserDto }) {
                     </span>
                     <span className="block p-3.5">
                       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] font-semibold text-dash-muted">
-                        <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-[#ea580c]" aria-hidden="true" />{date(plan.startDate)}</span>
-                        <span className="inline-flex items-center gap-1"><Moon className="h-3.5 w-3.5 text-[#ea580c]" aria-hidden="true" />{unit('night', plan.nights)}</span>
-                        <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5 text-[#ea580c]" aria-hidden="true" />{plan.people}</span>
+                        <span className="inline-flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5 text-safar-orangeInk" aria-hidden="true" />{date(plan.startDate)}</span>
+                        <span className="inline-flex items-center gap-1"><Moon className="h-3.5 w-3.5 text-safar-orangeInk" aria-hidden="true" />{unit('night', plan.nights)}</span>
+                        <span className="inline-flex items-center gap-1"><Users className="h-3.5 w-3.5 text-safar-orangeInk" aria-hidden="true" />{plan.people}</span>
                       </span>
                       <span className="mt-3 flex justify-between gap-2 text-[11.5px] text-dash-muted">
                         {t('me.itemsConfirmed', { accepted: done, total: items.length })}
@@ -256,7 +256,7 @@ export function TravellerHome({ user }: { user: UserDto }) {
                           <span className="block text-[11px] font-semibold text-dash-muted">{t('me.total')}</span>
                           <span dir="ltr" className="text-[16px] font-extrabold tabular-nums text-dash-ink">{money(totals.totalCents)}</span>
                         </span>
-                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk transition-all group-hover:bg-[#ea580c] group-hover:text-white">
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk transition-all group-hover:bg-safar-orangeHover group-hover:text-white">
                           <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
                         </span>
                       </span>

@@ -70,7 +70,7 @@ export function Pricing() {
           }}
         />
         <div className="absolute -bottom-24 start-[10%] h-72 w-72 rounded-full bg-[#F8C9A5]/25 blur-3xl" />
-        <span className="absolute -top-10 end-[6%] hidden select-none font-display text-[240px] font-bold leading-none text-[#F26C21]/[0.05] lg:block">
+        <span className="absolute -top-10 end-[6%] hidden select-none font-display text-[240px] font-bold leading-none text-safar-orange/[0.05] lg:block">
           %
         </span>
       </div>
@@ -90,7 +90,7 @@ export function Pricing() {
         <div className="mx-auto mb-12 max-w-4xl text-center sm:mb-14" data-reveal>
           <div className="mb-4 inline-flex items-center justify-center gap-3 text-safar-orangeInk">
             <span className="h-px w-10 bg-gradient-to-r from-transparent to-[#F09A5E]" aria-hidden="true" />
-            <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
+            <span className="h-2 w-2 rotate-45 bg-safar-orange" aria-hidden="true" />
             <span className="text-[12px] font-bold uppercase tracking-[0.14em] rtl:tracking-normal">
               {p.eyebrow}
             </span>
@@ -106,13 +106,13 @@ export function Pricing() {
           >
             {titleLead && <span className="block">{titleLead}</span>}
             <span className={titleLead ? 'mt-1 block' : 'block'}>
-              <span className="relative inline-block text-[#E85B17]">
+              <span className="relative inline-block text-safar-orangeInk">
                 {titleTail}
                 <svg
                   viewBox="0 0 280 18"
                   fill="none"
                   preserveAspectRatio="none"
-                  className="absolute -bottom-2 left-0 h-3.5 w-full text-[#F26C21]"
+                  className="absolute -bottom-2 left-0 h-3.5 w-full text-safar-orange"
                   aria-hidden="true"
                 >
                   <path
@@ -140,7 +140,7 @@ export function Pricing() {
             className="relative flex flex-col justify-between overflow-hidden rounded-[26px] border-[3px] border-white bg-[#162332] p-7 text-white shadow-[0_24px_58px_rgba(195,120,70,0.2)] sm:p-9 lg:col-span-5"
           >
             <div
-              className="pointer-events-none absolute -end-16 -top-20 h-64 w-64 rounded-full bg-[#E86A24]/35 blur-3xl"
+              className="pointer-events-none absolute -end-16 -top-20 h-64 w-64 rounded-full bg-safar-orange/35 blur-3xl"
               aria-hidden="true"
             />
             <div
@@ -161,7 +161,7 @@ export function Pricing() {
                 </span>
               </span>
 
-              <p className="mt-6 font-display text-[84px] font-bold leading-[0.9] tracking-[-0.035em] drop-shadow-[0_8px_30px_rgba(232,106,36,0.35)] sm:text-[104px] lg:text-[116px]">
+              <p className="mt-6 font-display text-[84px] font-bold leading-[0.9] tracking-[-0.035em] drop-shadow-[0_8px_30px_rgba(168,67,26,0.35)] sm:text-[104px] lg:text-[116px]">
                 {p.feeRate}
               </p>
               <p className="mt-3 text-[15.5px] font-medium leading-snug text-white/80 sm:text-[17px]">
@@ -170,7 +170,7 @@ export function Pricing() {
             </div>
 
             <div className="relative mt-10 flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 px-4 py-3.5 backdrop-blur-md">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E86A24] text-white">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-safar-orange text-white">
                 <Receipt className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
               </span>
               <span className="text-[13px] font-medium leading-snug text-white/90 sm:text-[13.5px]">
@@ -193,7 +193,7 @@ export function Pricing() {
                   {p.exampleTitle}
                 </h3>
               </div>
-              <span className="rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3 py-1 text-[12px] font-semibold text-[#B4531A]">
+              <span className="rounded-full border border-[#F3DFCC] bg-[#FFF7F0] px-3 py-1 text-[12px] font-semibold text-safar-orangeInk">
                 {p.exampleNote}
               </span>
             </div>
@@ -216,7 +216,7 @@ export function Pricing() {
                 <div className="flex items-center justify-between gap-3 font-semibold text-safar-orangeInk">
                   <span className="flex flex-wrap items-center gap-2 text-sm">
                     {b.fee}
-                    <span className="rounded-full bg-[#E5641C] px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-[0.08em] text-white rtl:tracking-normal">
+                    <span className="rounded-full bg-safar-orange px-2.5 py-0.5 text-[12px] font-bold uppercase tracking-[0.08em] text-white rtl:tracking-normal">
                       {b.feeTag}
                     </span>
                   </span>
@@ -327,7 +327,7 @@ export function Pricing() {
           className="relative mt-5 overflow-hidden rounded-[26px] border-[3px] border-white bg-[#162332] px-7 py-9 text-white shadow-[0_24px_58px_rgba(195,120,70,0.2)] sm:px-10 sm:py-11"
         >
           <div
-            className="pointer-events-none absolute -top-24 end-0 h-72 w-72 rounded-full bg-[#E86A24]/25 blur-3xl"
+            className="pointer-events-none absolute -top-24 end-0 h-72 w-72 rounded-full bg-safar-orange/25 blur-3xl"
             aria-hidden="true"
           />
           <div
@@ -343,7 +343,7 @@ export function Pricing() {
           <div className="relative z-10 grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-12">
             <div>
               <div className="mb-4 flex items-center gap-2.5">
-                <span className="h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
+                <span className="h-2 w-2 rotate-45 bg-safar-orange" aria-hidden="true" />
                 <span className="text-[12px] font-bold uppercase tracking-[0.14em] text-white/70 rtl:tracking-normal">
                   {p.neverTitle}
                 </span>
@@ -365,7 +365,7 @@ export function Pricing() {
             </div>
 
             <div className="lg:border-s lg:border-white/10 lg:ps-10">
-              <span className="mb-3 block h-2 w-2 rotate-45 bg-[#F26C21]" aria-hidden="true" />
+              <span className="mb-3 block h-2 w-2 rotate-45 bg-safar-orange" aria-hidden="true" />
               <p className="font-display text-[23px] font-bold leading-[1.3] text-white sm:text-[28px] lg:text-[30px]">
                 {p.closing}
               </p>

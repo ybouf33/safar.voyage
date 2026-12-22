@@ -163,14 +163,14 @@ export function DashLanguageSwitch({
         aria-expanded={open}
         aria-label={`${t('common.language')}: ${LOCALE_NAME[locale]}`}
         className={cn(
-          'inline-flex h-10 items-center gap-2 rounded-full border ps-2 pe-3 text-[12.5px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f97316]/50 active:scale-[0.97]',
+          'inline-flex h-10 items-center gap-2 rounded-full border ps-2 pe-3 text-[12.5px] font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-safar-orange active:scale-[0.97]',
           trigger,
         )}
       >
         <span
           className={cn(
             'flex h-7 w-7 items-center justify-center rounded-full',
-            tone === 'glass' ? 'bg-white/20' : 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white',
+            tone === 'glass' ? 'bg-white/20' : 'text-white bg-safar-orange',
           )}
           aria-hidden="true"
         >
@@ -209,13 +209,13 @@ export function DashLanguageSwitch({
               <span
                 className={cn(
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[11px] font-extrabold tracking-wide',
-                  active ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white' : 'bg-[#f6efe8] text-[#5f6673]',
+                  active ? 'text-white bg-safar-orange' : 'bg-[#f6efe8] text-[#5f6673]',
                 )}
               >
                 {LOCALE_SHORT[code]}
               </span>
-              <span className={cn('flex-1 text-[13.5px] font-semibold', active ? 'text-[#c2410c]' : 'text-[#1e2139]')}>{LOCALE_NAME[code]}</span>
-              {active && <Check className="h-4 w-4 text-[#ea580c]" aria-hidden="true" />}
+              <span className={cn('flex-1 text-[13.5px] font-semibold', active ? 'text-safar-orangeInk' : 'text-[#1e2139]')}>{LOCALE_NAME[code]}</span>
+              {active && <Check className="h-4 w-4 text-safar-orangeInk" aria-hidden="true" />}
             </button>
           )
         })}

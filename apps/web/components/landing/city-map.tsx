@@ -743,7 +743,7 @@ export function CityMap({
             title={st('3D street view')}
             aria-pressed={street}
             onClick={() => setStreet((v) => !v)}
-            className={cn('cm-btn', street && 'text-[#f26c21]')}
+            className={cn('cm-btn', street && 'text-safar-orangeInk')}
           >
             <Box className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -773,7 +773,7 @@ export function CityMap({
           title={st('3D street view')}
           aria-pressed={street}
           onClick={() => setStreet((v) => !v)}
-          className={cn('cm-btn', street && 'text-[#f26c21]')}
+          className={cn('cm-btn', street && 'text-safar-orangeInk')}
         >
           <Box className="h-4 w-4" aria-hidden="true" />
         </button>

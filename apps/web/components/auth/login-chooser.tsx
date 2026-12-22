@@ -24,7 +24,7 @@ const OPTIONS = [
     title: 'Partner portal',
     description: 'Riads, guides and drivers: open your inbox, answer requests and manage services.',
     icon: Building2,
-    accent: 'bg-[#efe3d6] text-[#8c3d1d]',
+    accent: 'bg-[#efe3d6] text-safar-orangeInk',
     ring: 'hover:border-[#8c3d1d]/60',
     cta: 'Partner login',
   },
@@ -35,7 +35,7 @@ export function LoginChooser() {
   return (
     <div className="relative min-h-screen overflow-hidden bg-gradient-to-br from-[#fdf8f3] via-[#faeee3] to-[#f6e3d3] font-sans text-[#231914] antialiased">
       <StarMark
-        className="pointer-events-none -end-16 -top-16 absolute h-80 w-80 text-[#c97c54]/10 sm:h-96 sm:w-96"
+        className="pointer-events-none -end-16 -top-16 absolute h-80 w-80 text-safar-orangeInk/10 sm:h-96 sm:w-96"
         aria-hidden="true"
       />
       <div
@@ -75,7 +75,7 @@ export function LoginChooser() {
       <main className="relative z-10 mx-auto flex max-w-6xl flex-col items-center px-5 pb-16 pt-12 sm:px-8 sm:pt-16">
         <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-safar-orangeInk">{si('Sign In')}</p>
         <h1 className="mt-3 max-w-2xl text-center font-serif text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl">
-          {si('Choose your')} <span className="text-[#d0642b]">{si('Safar space')}</span>
+          {si('Choose your')} <span className="text-safar-orangeInk">{si('Safar space')}</span>
         </h1>
         <p className="mt-4 max-w-md text-center text-[15px] leading-relaxed text-[#4b382d]/80">
           {si('Each role has its own dedicated sign-in page. Pick the one that matches your account.')}

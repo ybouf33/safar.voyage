@@ -997,7 +997,7 @@ export function TripWizard({
                 <span
                   className={cn(
                     'tw-glass flex h-9 w-9 items-center justify-center rounded-full transition-[transform,color,background] duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-active:scale-90',
-                    active ? 'tw-glass--active text-white' : done ? 'text-[#ea580c]' : 'text-[#7c6a5e]',
+                    active ? 'tw-glass--active text-white' : done ? 'text-safar-orangeInk' : 'text-[#7c6a5e]',
                   )}
                 >
                   {done && !active ? (
@@ -1046,10 +1046,10 @@ export function TripWizard({
                     className={cn(
                       'flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors max-sm:h-6 max-sm:w-6',
                       active
-                        ? 'bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-white shadow-[0_6px_14px_-6px_rgba(234,88,12,0.85)]'
+                        ? 'text-white shadow-[0_6px_14px_-6px_rgba(168,67,26,0.85)] bg-safar-orange'
                         : done
                           ? 'bg-[#fdba74] text-[#7c2d12]'
-                          : 'bg-white text-[#767c90]',
+                          : 'bg-white text-[#5f6673]',
                     )}
                   >
                     {done ? <Check className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" strokeWidth={3} aria-hidden="true" /> : <Icon className="h-4 w-4 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />}
@@ -1279,7 +1279,7 @@ export function TripWizard({
                             <span className="block truncate tw-body font-bold text-[#1e2139]">{cleanServiceTitle(match.title)}</span>
                             <span className="block text-[12px] text-[#6b7280]">{money(match.priceCents)} / night</span>
                           </span>
-                          <MapPin className="h-4 w-4 shrink-0 text-[#f97316]" aria-hidden="true" />
+                          <MapPin className="h-4 w-4 shrink-0 text-safar-orangeInk" aria-hidden="true" />
                         </button>
                       </li>
                     ))}
@@ -1302,7 +1302,7 @@ export function TripWizard({
                               </span>
                             )}
                           </span>
-                          <span className="shrink-0 rounded-full bg-[#fdf6f1] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-[#c2410c]">{st('address')}</span>
+                          <span className="shrink-0 rounded-full bg-[#fdf6f1] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-safar-orangeInk">{st('address')}</span>
                         </button>
                       </li>
                     ))}
@@ -1489,7 +1489,7 @@ export function TripWizard({
                     </div>
                   ) : (
                     <div className="mt-4 flex items-center gap-3 rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] px-3.5 py-3 max-sm:mt-2.5">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-safar-orange text-white">
                         <Plane className="h-5 w-5" aria-hidden="true" />
                       </span>
                       <span className="min-w-0 flex-1">
@@ -1508,11 +1508,11 @@ export function TripWizard({
                       <div className="grid gap-2 max-sm:gap-1.5">
                         {arrival.airports.map((a) => (
                           <Choice key={a.code} on={a.code === airport?.code} onClick={() => setAirportCode(a.code)} className="flex items-center gap-3 px-3 py-2.5 text-start max-sm:gap-2.5 max-sm:px-2.5 max-sm:py-1.5">
-                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white max-sm:h-8 max-sm:w-8">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-safar-orange text-white max-sm:h-8 max-sm:w-8">
                               <Plane className="h-5 w-5 max-sm:h-4 max-sm:w-4" aria-hidden="true" />
                             </span>
                             <span className="min-w-0 flex-1 truncate tw-body font-bold">{a.name}</span>
-                            <span className="rounded-lg bg-white px-2 py-1 text-[12px] font-extrabold tracking-wide text-[#c2410c]">{a.code}</span>
+                            <span className="rounded-lg bg-white px-2 py-1 text-[12px] font-extrabold tracking-wide text-safar-orangeInk">{a.code}</span>
                           </Choice>
                         ))}
                       </div>
@@ -1533,7 +1533,7 @@ export function TripWizard({
                       <p className="hidden text-[13.5px] text-[#6b7280] max-sm:mt-0.5 max-sm:block max-sm:text-[12px]">{st('Choose from popular destinations')}</p>
                     </div>
                   </div>
-                  <div className="mt-3 flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 transition-colors focus-within:border-[#f97316] max-sm:hidden">
+                  <div className="mt-3 flex h-11 items-center gap-2 rounded-full border border-[#f3e7de] bg-[#fffdfb] px-4 transition-colors focus-within:border-safar-orange max-sm:hidden">
                     <Search className="h-4 w-4 shrink-0 text-[#9ca3af]" aria-hidden="true" />
                     <input
                       value={query}
@@ -1561,7 +1561,7 @@ export function TripWizard({
                         className={cn(
                           'inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12px] font-semibold transition-all max-sm:h-9 max-sm:gap-1.5 max-sm:px-3 max-sm:text-[12px]',
                           category === key
-                            ? 'bg-[#ea580c] text-white max-sm:shadow-[0_10px_22px_-12px_rgba(234,88,12,0.9)]'
+                            ? 'bg-safar-orange text-white max-sm:shadow-[0_10px_22px_-12px_rgba(168,67,26,0.9)]'
                             : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4] max-sm:border-white/80 max-sm:bg-white/92 max-sm:shadow-[0_10px_22px_-16px_rgba(30,33,57,0.6)] max-sm:backdrop-blur',
                         )}
                       >
@@ -1597,7 +1597,7 @@ export function TripWizard({
                           className={cn(
                             'group relative h-[132px] overflow-hidden rounded-[18px] text-start transition-all duration-300 max-sm:h-[112px] max-sm:w-[138px] max-sm:shrink-0 max-sm:snap-start',
                             soon && 'cursor-help',
-                            on ? 'ring-2 ring-[#f97316] ring-offset-2 max-sm:-translate-y-1 max-sm:ring-offset-transparent max-sm:ring-[3px]' : !soon && 'hover:-translate-y-0.5',
+                            on ? 'ring-2 ring-safar-orange ring-offset-2 max-sm:-translate-y-1 max-sm:ring-offset-transparent max-sm:ring-[3px]' : !soon && 'hover:-translate-y-0.5',
                           )}
                         >
                           <Image
@@ -1612,12 +1612,12 @@ export function TripWizard({
                           {/* One treatment for a city we cannot plan yet: a muted photo, a
                               sand bar, and the words first, so the card cannot read as live. */}
                           {soon && (
-                            <span className="absolute inset-x-0 top-0 bg-[#f6e3d4] px-2.5 py-1 text-[12px] font-bold uppercase tracking-wider text-[#8a4a20]">
+                            <span className="absolute inset-x-0 top-0 bg-[#f6e3d4] px-2.5 py-1 text-[12px] font-bold uppercase tracking-wider text-safar-orangeInk">
                               {st('Coming soon')}
                             </span>
                           )}
                           {on && (
-                            <span className="absolute end-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#f97316] text-white">
+                            <span className="absolute end-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-safar-orange text-white">
                               <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
                             </span>
                           )}
@@ -1665,7 +1665,7 @@ export function TripWizard({
                         column shows all three panes together, as it always did. */}
                     <div className={cn('col-span-2 grid grid-cols-2 gap-4 max-sm:gap-2', step3Pane !== 0 && 'max-sm:hidden')}>
                     {/* Arrival: the day and the landing time belong together. */}
-                    <div className="col-span-2 rounded-[18px] border border-[#f6e3d4] bg-white/70 p-3 shadow-[0_14px_30px_-24px_rgba(234,88,12,0.55)] max-sm:p-2.5">
+                    <div className="col-span-2 rounded-[18px] border border-[#f6e3d4] bg-white/70 p-3 shadow-[0_14px_30px_-24px_rgba(168,67,26,0.55)] max-sm:p-2.5">
                       <p className="mb-2 flex items-center gap-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-safar-orangeInk">
                         <Plane className="h-3.5 w-3.5" aria-hidden="true" />
                         {st('Your arrival')}
@@ -1701,17 +1701,17 @@ export function TripWizard({
                           const { label, hint, Icon } = LEVEL_INFO[value]
                           return (
                             <Choice key={value} on={level === value} onClick={() => setLevel(value)} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-2.5 text-start sm:gap-x-2.5 sm:p-3">
-                              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl max-sm:h-7 max-sm:w-7', level === value ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
+                              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl max-sm:h-7 max-sm:w-7', level === value ? 'bg-safar-orange text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
                                 <Icon className="h-5 w-5 max-sm:h-3.5 max-sm:w-3.5" aria-hidden="true" />
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="block text-[14px] font-bold max-sm:text-[12px] max-sm:leading-tight">{st(label)}</span>
                                 <span className="mt-0.5 block text-[12px] leading-snug text-[#6b7280] max-sm:hidden">{st(hint)}</span>
                                 {level === value && (
-                                  <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wide text-[#a8431a] max-sm:text-[9px]">{st('Selected')}</span>
+                                  <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-wide text-safar-orangeInk max-sm:text-[9px]">{st('Selected')}</span>
                                 )}
                               </span>
-                              {estimates && estimates[value] > 0 && <span className="w-full shrink-0 text-[14px] font-extrabold text-[#c2410c] max-sm:text-[12px]">≈ {money(estimates[value])}</span>}
+                              {estimates && estimates[value] > 0 && <span className="w-full shrink-0 text-[14px] font-extrabold text-safar-orangeInk max-sm:text-[12px]">≈ {money(estimates[value])}</span>}
                             </Choice>
                           )
                         })}
@@ -1738,7 +1738,7 @@ export function TripWizard({
                           const Icon = mode === 'auto' ? Calculator : Wallet
                           return (
                             <Choice key={mode} on={budgetMode === mode} onClick={() => { setBudgetMode(mode); setError(null) }} className="flex items-center gap-2.5 px-3 py-3 text-start tw-body font-bold">
-                              <Icon className="h-5 w-5 shrink-0 text-[#ea580c]" aria-hidden="true" />
+                              <Icon className="h-5 w-5 shrink-0 text-safar-orangeInk" aria-hidden="true" />
                               {st(mode === 'auto' ? 'Calculate it for me' : 'I have a budget')}
                             </Choice>
                           )
@@ -1787,7 +1787,7 @@ export function TripWizard({
                             aria-pressed={budgetValue === value}
                             className={cn(
                               'h-9 rounded-full px-4 text-[12px] font-bold transition-all',
-                              budgetValue === value ? 'bg-[#ea580c] text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
+                              budgetValue === value ? 'bg-safar-orange text-white' : 'border border-[#f0e8e2] bg-white hover:border-[#f7c7a4]',
                             )}
                           >
                             {money(value * 100)}
@@ -1813,7 +1813,7 @@ export function TripWizard({
                               className="flex h-11 w-11 items-center justify-center"
                             >
                               <span
-                                className={cn('h-2.5 rounded-full transition-all', step3Pane === pane ? 'w-5 bg-[#ea580c]' : 'w-2.5 bg-[#e7dcd3]')}
+                                className={cn('h-2.5 rounded-full transition-all', step3Pane === pane ? 'w-5 bg-safar-orange' : 'w-2.5 bg-[#e7dcd3]')}
                                 aria-hidden="true"
                               />
                             </button>
@@ -1838,7 +1838,7 @@ export function TripWizard({
                           onClick={() => { setStayMode(mode); setError(null) }}
                           className="flex items-center gap-3 p-2.5 text-start max-sm:gap-2 max-sm:p-2 sm:flex-col sm:items-start sm:p-4"
                         >
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white max-sm:h-9 max-sm:w-9 max-sm:rounded-[10px]">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-safar-orange text-white max-sm:h-9 max-sm:w-9 max-sm:rounded-[10px]">
                             <Icon className="h-5 w-5 max-sm:h-4 max-sm:w-4" aria-hidden="true" />
                           </span>
                           <span className="min-w-0 flex-1">
@@ -1862,7 +1862,7 @@ export function TripWizard({
                       </div>
                       {stayName.trim() && (
                         <p className="hidden items-center gap-1.5 tw-body font-bold text-[#1e2139] max-sm:flex">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-[#f97316]" aria-hidden="true" />
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-safar-orangeInk" aria-hidden="true" />
                           <span className="truncate">{stayName}</span>
                         </p>
                       )}
@@ -1882,7 +1882,7 @@ export function TripWizard({
                                   <span className="block truncate text-[13.5px] font-bold text-[#1e2139]">{cleanServiceTitle(match.title)}</span>
                                   <span className="block text-[12px] text-[#6b7280]">{money(match.priceCents)} / night</span>
                                 </span>
-                                <MapPin className="h-4 w-4 shrink-0 text-[#f97316]" aria-hidden="true" />
+                                <MapPin className="h-4 w-4 shrink-0 text-safar-orangeInk" aria-hidden="true" />
                               </button>
                             </li>
                           ))}
@@ -1903,9 +1903,9 @@ export function TripWizard({
                                 </span>
                                 <span className="flex shrink-0 items-center gap-1.5">
                                   {place.priceLevel && (
-                                    <span className="rounded-full bg-[#fff4ec] px-2 py-0.5 text-[12px] font-bold text-[#c2410c]">{place.priceLevel}</span>
+                                    <span className="rounded-full bg-[#fff4ec] px-2 py-0.5 text-[12px] font-bold text-safar-orangeInk">{place.priceLevel}</span>
                                   )}
-                                  <span className="rounded-full bg-[#fdf6f1] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-[#c2410c]">{st('address')}</span>
+                                  <span className="rounded-full bg-[#fdf6f1] px-2 py-0.5 text-[12px] font-bold uppercase tracking-wide text-safar-orangeInk">{st('address')}</span>
                                 </span>
                               </button>
                             </li>
@@ -1929,7 +1929,7 @@ export function TripWizard({
                             onClick={() => setStayKind(kind)}
                             className="flex w-auto shrink-0 flex-row items-center gap-1.5 rounded-full px-3 py-1.5 text-[12px] font-bold"
                           >
-                            <Icon className="h-4 w-4 text-[#ea580c]" aria-hidden="true" />
+                            <Icon className="h-4 w-4 text-safar-orangeInk" aria-hidden="true" />
                             {st(label)}
                           </Choice>
                         ))}
@@ -1946,7 +1946,7 @@ export function TripWizard({
                             onClick={() => setStayKind(kind)}
                             className="flex flex-col items-center gap-1.5 px-2 py-3 tw-body font-bold"
                           >
-                            <Icon className="h-5 w-5 text-[#ea580c]" aria-hidden="true" />
+                            <Icon className="h-5 w-5 text-safar-orangeInk" aria-hidden="true" />
                             {st(label)}
                           </Choice>
                         ))}
@@ -1967,7 +1967,7 @@ export function TripWizard({
                                 <span className="block truncate tw-body font-bold">{cleanServiceTitle(s.title)}</span>
                                 {s.location && <span className="flex items-center gap-1 text-[12px] text-[#6b7280]"><MapPin className="h-3 w-3 shrink-0" aria-hidden="true" /><span className="truncate">{s.location}</span></span>}
                               </span>
-                              <span className="shrink-0 tw-body font-bold text-[#c2410c]">{money(s.priceCents)} <span className="font-medium text-[#6b7280]">{st('per night')}</span></span>
+                              <span className="shrink-0 tw-body font-bold text-safar-orangeInk">{money(s.priceCents)} <span className="font-medium text-[#6b7280]">{st('per night')}</span></span>
                             </li>
                           ))}
                         </ul>
@@ -2011,16 +2011,16 @@ export function TripWizard({
                             interestsOptional
                               ? 'cursor-default border-dashed border-[#e7dcd3] bg-[#fbf8f5]'
                               : on
-                                ? 'border-[#f97316] bg-[#fff4ec]'
+                                ? 'border-safar-orange bg-[#fff4ec]'
                                 : 'border-[#f3ece6] hover:border-[#f7c7a4]',
                           )}
                         >
-                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', interestsOptional ? 'bg-[#f1eae3] text-[#8A7A6D]' : on ? 'bg-[#f97316] text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
+                          <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors', interestsOptional ? 'bg-[#f1eae3] text-[#8A7A6D]' : on ? 'bg-safar-orange text-white' : 'bg-[#fdf1e8] text-safar-orangeInk')}>
                             <Icon className="h-5 w-5" aria-hidden="true" />
                           </span>
                           {/* The icon stays; a small tick in the corner marks the choice. */}
                           {on && (
-                            <span className="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-[#f97316] text-white">
+                            <span className="absolute end-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-safar-orange text-white">
                               <Check className="h-3 w-3" strokeWidth={3.5} aria-hidden="true" />
                             </span>
                           )}
@@ -2043,7 +2043,7 @@ export function TripWizard({
                     ))}
                   </div>
                   {services !== null && interests.length > 0 && (
-                    <p className="mt-4 tw-body font-semibold text-[#9a3412]" aria-live="polite">
+                    <p className="mt-4 tw-body font-semibold text-safar-orangeInk" aria-live="polite">
                       {matching.length > 0
                         ? st('{n} activities match in {city}. See them on the map.', { n: matching.length, city: city.name })
                         : st('No activities for this mix in {city} yet. You can still continue and our partner will confirm what is possible.', { city: city.name })}
@@ -2058,12 +2058,12 @@ export function TripWizard({
                   <p className="mt-1.5 tw-body text-[#6b7280]">{st('We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.')}</p>
                   {account && !editContact && (
                     <div className="mt-4 flex items-center gap-3 rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3">
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#ea580c] text-base font-bold text-white" aria-hidden="true">{(name.trim()[0] ?? 'S').toUpperCase()}</span>
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-safar-orange text-base font-bold text-white" aria-hidden="true">{(name.trim()[0] ?? 'S').toUpperCase()}</span>
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-[14px] font-bold">{name}</p>
                         <p dir="ltr" className="truncate text-[12.5px] text-[#6b7280] rtl:text-right">{[askPhone ? '' : whatsapp, email].filter(Boolean).join(' · ')}</p>
                       </div>
-                      <button type="button" onClick={() => setEditContact(true)} className="h-11 shrink-0 rounded-full px-3.5 tw-body font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6]">{st('Change')}</button>
+                      <button type="button" onClick={() => setEditContact(true)} className="h-11 shrink-0 rounded-full px-3.5 tw-body font-bold text-safar-orangeInk transition-colors hover:bg-[#fff1e6]">{st('Change')}</button>
                     </div>
                   )}
                   {account && askPhone && !editContact && <p className="mt-4 tw-body text-[#6b7280]">{st('Add your WhatsApp number once. We keep it for your next trips.')}</p>}
@@ -2211,7 +2211,7 @@ export function TripWizard({
                           <span
                             className={cn(
                               'block h-1.5 rounded-full transition-all duration-500 ease-[cubic-bezier(0.34,1.4,0.64,1)]',
-                              active ? 'w-6 bg-gradient-to-r from-[#fb923c] to-[#ea580c]' : done ? 'w-1.5 bg-[#f97316]/70' : 'w-1.5 bg-[#d9cfc6]',
+                              active ? 'w-6 bg-safar-orange' : done ? 'w-1.5 bg-safar-orange/70' : 'w-1.5 bg-[#d9cfc6]',
                             )}
                           />
                         </li>
@@ -2249,7 +2249,7 @@ export function TripWizard({
                     }}
                     aria-label={st('Back')}
                     className={cn(
-                      'inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-[#f97316] hover:text-[#ea580c] max-sm:order-1 max-sm:h-11 max-sm:w-11',
+                      'inline-flex h-12 w-12 items-center justify-center rounded-full border border-[#f3e6dc] bg-white transition-colors hover:border-safar-orange hover:text-safar-orangeInk max-sm:order-1 max-sm:h-11 max-sm:w-11',
                       step === 7 && 'max-sm:border-[#f7e6da] max-sm:shadow-[0_10px_22px_-16px_rgba(30,33,57,0.55)]',
                     )}
                   >
@@ -2357,7 +2357,7 @@ export function TripWizard({
             </div>
 
             {stayDetail.price && (
-              <p className="mt-3 text-[15px] font-extrabold text-[#c2410c]">
+              <p className="mt-3 text-[15px] font-extrabold text-safar-orangeInk">
                 {stayDetail.price} <span className="text-[12px] font-medium text-[#6b7280]">{st('per night')}</span>
               </p>
             )}
@@ -2426,7 +2426,7 @@ function MapCityCard({ city, onDetails, className }: { city: Destination; onDeta
           <span className="truncate">{city.tagline}</span>
         </p>
       </div>
-      <button type="button" onClick={onDetails} className="h-11 shrink-0 rounded-full border border-[#f97316] px-3 text-[12px] font-bold text-safar-orangeInk transition-colors hover:bg-[#fff4ec] max-sm:px-2.5 max-sm:text-[12px]">
+      <button type="button" onClick={onDetails} className="h-11 shrink-0 rounded-full border border-safar-orange px-3 text-[12px] font-bold text-safar-orangeInk transition-colors hover:bg-[#fff4ec] max-sm:px-2.5 max-sm:text-[12px]">
         {st('View details')}
       </button>
     </div>
@@ -2445,7 +2445,7 @@ function Choice({ on, onClick, className, children }: { on: boolean; onClick: ()
       role="radio"
       aria-checked={on}
       onClick={onClick}
-      className={cn('rounded-[18px] border transition-all active:scale-[0.98]', on ? 'border-[#f97316] bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]', className)}
+      className={cn('rounded-[18px] border transition-all active:scale-[0.98]', on ? 'border-safar-orange bg-[#fff4ec]' : 'border-[#f3ece6] hover:border-[#f7c7a4]', className)}
     >
       {children}
     </button>
@@ -2467,7 +2467,7 @@ function ReviewRow({ Icon, label, value, onEdit, editLabel }: { Icon: LucideIcon
         type="button"
         onClick={onEdit}
         aria-label={editLabel}
-        className="mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold text-[#c2410c] transition-colors hover:bg-[#fff1e6] max-sm:mt-0 max-sm:flex max-sm:items-center max-sm:gap-1 max-sm:px-1 max-sm:text-[13px] max-sm:text-safar-orangeInk"
+        className="mt-0.5 shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold text-safar-orangeInk transition-colors hover:bg-[#fff1e6] max-sm:mt-0 max-sm:flex max-sm:items-center max-sm:gap-1 max-sm:px-1 max-sm:text-[13px] max-sm:text-safar-orangeInk"
       >
         <Pencil className="hidden max-sm:block" size={14} strokeWidth={2.4} aria-hidden="true" />
         Edit
@@ -2498,7 +2498,7 @@ function Field({ id, label, Icon, children }: { id: string; label: string; Icon:
 }
 
 function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (value: number) => void }) {
-  const button = 'flex h-11 w-11 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk transition-all hover:bg-[#ea580c] hover:text-white active:scale-90 disabled:pointer-events-none disabled:opacity-40'
+  const button = 'flex h-11 w-11 items-center justify-center rounded-full bg-[#fff1e6] text-safar-orangeInk transition-all hover:bg-safar-orangeHover hover:text-white active:scale-90 disabled:pointer-events-none disabled:opacity-40'
   return (
     <div role="group" aria-label={label}>
       <p className={FIELD_LABEL}>{label}</p>
