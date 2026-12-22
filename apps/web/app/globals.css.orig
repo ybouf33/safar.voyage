@@ -1,0 +1,2949 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --primary: 199 89% 34%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 72% 48%;
+    --destructive-foreground: 210 40% 98%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 199 85% 95%;
+    --accent-foreground: 199 89% 28%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 199 89% 34%;
+    --radius: 0.75rem;
+    /* The wizard's type ramp: one root size, so the labels and the body copy gain a step on
+       a desktop card instead of staying at phone size inside it. */
+    --wiz-label: 12px;
+    --wiz-body: 13px;
+
+    /* Orange for text only (finding 37). The brand orange #E56720 is a fill colour: as 12px
+       text on white it reads 3.34:1, under the 4.5:1 AA floor. This darker mix keeps the hue
+       at 6.03:1 on white, 5.45:1 on the #FFF1E6 chips and 5.73:1 on the cream page.
+       Fills, icons and large display type keep #E56720. Change the shade here, once. */
+    --safar-orange-ink: #A8431A;
+  }
+
+  @media (min-width: 1024px) {
+    :root {
+      --wiz-label: 13px;
+      --wiz-body: 14px;
+    }
+  }
+
+  /* Two classes carry the ramp, so a utility can still override either one. */
+  .tw-label { font-size: var(--wiz-label); }
+  .tw-body { font-size: var(--wiz-body); }
+
+  * { @apply border-border; }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+  }
+
+  html[lang='ar'] {
+    --font-sans: var(--font-cairo);
+    --font-display: var(--font-cairo);
+  }
+
+  html[lang='ar'] body,
+  html[lang='ar'] button,
+  html[lang='ar'] input,
+  html[lang='ar'] select,
+  html[lang='ar'] textarea,
+  html[lang='ar'] .font-serif,
+  html[lang='ar'] .font-sneat {
+    font-family: var(--font-cairo), 'Traditional Arabic', ui-sans-serif, system-ui, sans-serif;
+  }
+}
+
+/* Arabic locale: Cairo carries both the display headlines and the UI copy so
+   the Arabic page keeps one cohesive voice instead of falling back to a Latin
+   serif. `html[lang='ar']` covers full-page Arabic; `[lang='ar']` covers
+   embedded RTL previews and pages that tag their own wrapper. */
+[lang='ar'],
+[lang='ar'].font-sans,
+[lang='ar'] .font-sans,
+[lang='ar'] .font-display,
+[lang='ar'] .font-serif,
+[lang='ar'] .font-sneat {
+  font-family: var(--font-cairo), 'Cairo', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Landing page load intro: a white twin-engine Boeing-style airliner flies
+   slowly left to right across a warm sunset sky in the landing palette.
+   A curved front anchored to the left side follows the plane and uncovers the
+   actual page content from left to right. */
+.landing-page {
+  overflow-x: clip;
+}
+
+.landing-page ::selection {
+  background: rgba(180, 85, 45, 0.92);
+  color: #fff;
+}
+
+.landing-page input[type='date'] {
+  color-scheme: light;
+}
+
+/* ---------- Landing splash (components/landing/landing-intro.tsx) ----------
+   3s: the sky is two halves meeting on the flight line. The airliner cuts
+   across; the halves open behind it like a seam (hinged on the right, so the
+   left opens first, following the plane), then part to show the page.
+   Transform/opacity only. */
+/* Off unless a pre-paint script turns it on (html[data-intro='on']). Without that, a
+   visitor with scripts blocked kept a fixed, full-screen splash over the page for ever. */
+.safar-intro {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  overflow: hidden;
+}
+.safar-intro__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+/* Desktop: a 160vw-wide sheet whose left 60vw holds the trumpet cut. It slides
+   right; the tip goes from the left edge to past the right edge. */
+.safar-intro__curtain {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 165vw;
+  height: 100%;
+  clip-path: url(#si-cut-h);
+  animation: si-curtain-h 2.8s cubic-bezier(0.5, 0, 0.45, 1) 0.1s both;
+  will-change: transform;
+}
+.safar-intro__hold {
+  position: absolute;
+  top: 0;
+  left: 35vw;
+  width: 100vw;
+  height: 100%;
+  animation: si-hold-h 2.8s cubic-bezier(0.5, 0, 0.45, 1) 0.1s both;
+  will-change: transform;
+}
+@keyframes si-curtain-h {
+  from { transform: translate3d(-65vw, 0, 0); }
+  to { transform: translate3d(100vw, 0, 0); }
+}
+@keyframes si-hold-h {
+  from { transform: translate3d(30vw, 0, 0); }
+  to { transform: translate3d(-135vw, 0, 0); }
+}
+html[data-intro='on'] .safar-intro { display: block; }
+.safar-intro--quick { animation: si-fade 0.45s ease both; }
+/* Everything waits on its first frame until the page has loaded. */
+.safar-intro:not(.is-play):not(.safar-intro--quick) * { animation-play-state: paused !important; }
+.safar-intro__logo {
+  display: block;
+  margin: 0 auto;
+  height: clamp(4rem, 11vw, 8rem);
+  width: auto;
+  filter: brightness(0) invert(1) drop-shadow(0 10px 30px rgba(28, 25, 23, 0.45));
+}
+.safar-intro--quick * { animation-play-state: paused !important; }
+@keyframes si-fade {
+  to { opacity: 0; }
+}
+.safar-intro__scene {
+  position: absolute;
+  inset: 0;
+}
+
+.safar-intro__sky {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, #1a1416 0%, #3a1f1d 24%, #7a3520 48%, #c0602f 70%, #e9a46a 88%, #f4c78f 100%);
+}
+.safar-intro__sun {
+  position: absolute;
+  left: 70%;
+  top: 62%;
+  width: 50vmin;
+  height: 50vmin;
+  margin: -25vmin 0 0 -25vmin;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff1d6 0%, #ffd08f 16%, rgba(246, 166, 95, 0.5) 36%, rgba(232, 140, 80, 0) 70%);
+  animation: si-sun 3s ease-out both;
+}
+@keyframes si-sun {
+  from { transform: translate3d(0, 5vh, 0) scale(0.92); opacity: 0.6; }
+  to { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+}
+.safar-intro__stars {
+  position: absolute;
+  inset: 0 0 60% 0;
+  background-image:
+    radial-gradient(1.2px 1.2px at 12% 22%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 28% 12%, #fff 50%, transparent 51%),
+    radial-gradient(1.4px 1.4px at 46% 30%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 63% 9%, #fff 50%, transparent 51%),
+    radial-gradient(1.2px 1.2px at 81% 26%, #fff 50%, transparent 51%),
+    radial-gradient(1px 1px at 92% 14%, #fff 50%, transparent 51%);
+  opacity: 0.5;
+  animation: si-twinkle 1.6s ease-in-out infinite alternate;
+}
+@keyframes si-twinkle {
+  to { opacity: 0.2; }
+}
+
+/* Clouds drift left at three speeds (parallax) as if flying past them. */
+.safar-intro__clouds {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  animation: si-drift 3s linear both;
+}
+.safar-intro__clouds span {
+  position: absolute;
+  aspect-ratio: 3.2 / 1;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 228, 200, 0.9), rgba(255, 214, 178, 0.38) 55%, rgba(255, 214, 178, 0) 72%);
+  filter: blur(2px);
+}
+.safar-intro__clouds span::before,
+.safar-intro__clouds span::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: inherit;
+}
+.safar-intro__clouds span::before { width: 46%; height: 120%; left: 18%; top: -45%; }
+.safar-intro__clouds span::after { width: 36%; height: 96%; left: 50%; top: -30%; }
+.safar-intro__clouds--far { opacity: 0.45; --si-drift: -18vw; }
+.safar-intro__clouds--mid { opacity: 0.7; --si-drift: -40vw; }
+.safar-intro__clouds--near { opacity: 0.85; --si-drift: -75vw; }
+.safar-intro__clouds--near span { filter: blur(5px); }
+@keyframes si-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--si-drift), 0, 0); }
+}
+
+.safar-intro__brand {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 20%;
+  text-align: center;
+  color: #fff4e6;
+  animation: si-brand 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.1s both;
+}
+.safar-intro__word {
+  font-family: var(--font-display, Georgia, serif);
+  font-size: clamp(2.8rem, 8vw, 6.5rem);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-shadow: 0 10px 40px rgba(28, 25, 23, 0.45);
+}
+.safar-intro__tag {
+  margin-top: 0.7rem;
+  font-size: clamp(0.7rem, 1.6vw, 0.95rem);
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: rgba(255, 236, 214, 0.8);
+}
+@keyframes si-brand {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* The plane: a zero-size point riding the tip of the cut (same timing). */
+.safar-intro__flight {
+  --pw: clamp(13rem, 26vw, 22rem);
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 50%;
+  width: 0;
+  height: 0;
+  animation: si-flight-h 2.8s cubic-bezier(0.5, 0, 0.45, 1) 0.1s both;
+  will-change: transform;
+}
+@keyframes si-flight-h {
+  from { transform: translate3d(-30vw, 0, 0); }
+  to { transform: translate3d(135vw, 0, 0); }
+}
+/* Places the plane so its tail (6% / 50% of the drawing) is on the point. */
+.safar-intro__pivot {
+  position: absolute;
+  width: var(--pw);
+  left: calc(var(--pw) * -0.06);
+  top: calc(var(--pw) * -0.1635);
+  transform-origin: 6% 50%;
+}.safar-intro__bob {
+  position: relative;
+  animation:
+    si-bank 2.1s ease-in-out 0.1s both,
+    si-bob 0.8s ease-in-out infinite alternate;
+  transform-origin: 60% 55%;
+  will-change: transform;
+}
+@keyframes si-bank {
+  0% { rotate: 3deg; scale: 0.94; }
+  50% { rotate: -2deg; scale: 1; }
+  100% { rotate: -1deg; scale: 1.03; }
+}
+@keyframes si-bob {
+  from { translate: 0 -2px; }
+  to { translate: 0 2px; }
+}
+.safar-intro__plane {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 16px 20px rgba(28, 25, 23, 0.45));
+}
+.safar-intro__trail {
+  position: absolute;
+  right: 44%;
+  height: 3px;
+  width: 34vw;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 240, 222, 0) 0%, rgba(255, 240, 222, 0.25) 55%, rgba(255, 248, 238, 0.85) 100%);
+  transform-origin: right center;
+  animation: si-trail 2.1s ease-out 0.1s both;
+  filter: blur(0.6px);
+}
+.safar-intro__trail--a { top: 73%; }
+.safar-intro__trail--b { top: 70%; height: 2px; right: 47%; opacity: 0.6; }
+@keyframes si-trail {
+  from { transform: scaleX(0.1); opacity: 0; }
+  15% { opacity: 1; }
+  to { transform: scaleX(1); opacity: 1; }
+}
+.safar-intro__beacon { animation: si-blink 0.9s steps(1) infinite; }
+.safar-intro__strobe { animation: si-blink 0.6s steps(1) 0.3s infinite; }
+@keyframes si-blink {
+  0%, 60% { opacity: 1; }
+  61%, 100% { opacity: 0.1; }
+}
+
+/* Phones: vertical. The sheet is 170svh tall, its bottom 70svh holds the cut;
+   it slides up and the plane climbs with its tail on the tip. */
+@media (max-width: 639.98px) {
+  .safar-intro__curtain {
+    top: -34svh;
+    width: 100%;
+    height: 174svh;
+    clip-path: url(#si-cut-v);
+    animation-name: si-curtain-v;
+  }
+  .safar-intro__hold {
+    left: 0;
+    top: 34svh;
+    width: 100%;
+    height: 100svh;
+    animation-name: si-hold-v;
+  }
+  .safar-intro__flight {
+    --pw: 58vw;
+    left: 50%;
+    top: 100svh;
+    animation-name: si-flight-v;
+  }
+  .safar-intro__pivot { transform: rotate(-90deg); }
+  .safar-intro__brand { top: 18%; }
+}
+@keyframes si-curtain-v {
+  from { transform: translate3d(0, 34svh, 0); }
+  to { transform: translate3d(0, -140svh, 0); }
+}
+@keyframes si-hold-v {
+  from { transform: translate3d(0, -34svh, 0); }
+  to { transform: translate3d(0, 140svh, 0); }
+}
+@keyframes si-flight-v {
+  from { transform: translate3d(0, 34svh, 0); }
+  to { transform: translate3d(0, -140svh, 0); }
+}
+
+@keyframes safar-reveal-left {
+  from { opacity: 0; transform: translate3d(-30px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Plan page: item details panel opening under an itinerary row. */
+@keyframes safar-timeline-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.safar-timeline-panel {
+  animation: safar-timeline-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .safar-timeline-panel {
+    animation: none;
+  }
+}
+
+/* Scroll-reveal: marked elements start hidden and receive their entrance every
+   time `ScrollReveal` toggles `data-revealed` while they intersect the
+   viewport. Scrolling away hides them again, so scrolling back replays the
+   transition. Every section has its own named keyframes below — not one shared
+   motion with different distances — so consecutive sections never move the
+   same way. After the animation the natural styles return, keeping hover lifts
+   working.
+   None of these frames scales or tilts in 3D: every revealed block wraps links,
+   buttons or fields, and a transform on the frame shrinks every tap target
+   inside it for as long as the animation runs (finding 44: a 0.97 frame turned
+   the "Get started" button into 42.68). Opacity, translate, rotation about z
+   and a clip-path bloom keep the entrance without ever changing a box. */
+/* Hidden only once the reveal controller is armed (finding 44): the server HTML paints
+   visible, so a slow or broken script cannot leave the page blank. */
+.landing-page[data-reveal-armed='true'] [data-reveal] {
+  opacity: 0;
+}
+
+.landing-page [data-reveal][data-revealed='true'] {
+  opacity: 1;
+  animation-name: var(--reveal-name, safar-reveal-rise);
+  animation-duration: var(--reveal-duration, 0.8s);
+  animation-timing-function: var(--reveal-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  animation-delay: var(--reveal-delay, 0ms);
+  animation-fill-mode: backwards;
+}
+
+/* Scrolling back up: everything simply settles down from above. */
+.landing-page [data-reveal][data-revealed='true'][data-reveal-from='top'] {
+  animation-name: safar-reveal-drop;
+  animation-duration: 0.6s;
+  animation-delay: 0ms;
+}
+@keyframes safar-reveal-drop {
+  from { opacity: 0; transform: translate3d(0, -22px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Fallback (trip planner cards and other one-off blocks): soft rise. */
+@keyframes safar-reveal-rise {
+  from { opacity: 0; transform: translate3d(0, 32px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Navigation bar: drops in from above the top edge with a short spring. */
+.landing-page header[data-reveal] {
+  --reveal-name: safar-reveal-nav;
+  --reveal-duration: 0.75s;
+  --reveal-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes safar-reveal-nav {
+  from { opacity: 0; transform: translate3d(0, -120%, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Hero rail + controls: soft-focus rise that clears from blur. */
+.landing-page #top [data-reveal] {
+  --reveal-name: safar-reveal-hero;
+  --reveal-duration: 0.95s;
+  --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes safar-reveal-hero {
+  from { opacity: 0; transform: translate3d(0, 26px, 0); filter: blur(6px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0px); }
+}
+
+/* How it works: a curtain wipe opening from the inline start (mirrored RTL). */
+.landing-page #how [data-reveal] {
+  --reveal-name: safar-reveal-how;
+  --reveal-duration: 0.95s;
+  --reveal-ease: cubic-bezier(0.65, 0, 0.35, 1);
+}
+@keyframes safar-reveal-how {
+  /* The clip starts and ends outside the box so decorative strokes hanging off
+     the heading are never cropped mid-wipe. */
+  from {
+    opacity: 0;
+    clip-path: inset(-80px calc(100% + 80px) -40px -80px);
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-80px -80px -40px -80px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+[dir='rtl'] .landing-page #how [data-reveal],
+[dir='rtl'].landing-page #how [data-reveal] {
+  --reveal-name: safar-reveal-how-rtl;
+}
+@keyframes safar-reveal-how-rtl {
+  from {
+    opacity: 0;
+    clip-path: inset(-80px -80px -40px calc(100% + 80px));
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-80px -80px -40px -80px);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Activities: leans in from the inline start with a slight tilt (mirrored RTL). */
+.landing-page #activities [data-reveal] {
+  --reveal-name: safar-reveal-activities;
+  --reveal-duration: 0.9s;
+  --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes safar-reveal-activities {
+  from { opacity: 0; transform: translate3d(-40px, 12px, 0) rotate(-1.2deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+[dir='rtl'] .landing-page #activities [data-reveal],
+[dir='rtl'].landing-page #activities [data-reveal] {
+  --reveal-name: safar-reveal-activities-rtl;
+}
+@keyframes safar-reveal-activities-rtl {
+  from { opacity: 0; transform: translate3d(40px, 12px, 0) rotate(1.2deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+/* Destinations: each card blooms down from an oversized frame. */
+.landing-page #destinations [data-reveal] {
+  --reveal-name: safar-reveal-destinations;
+  --reveal-duration: 1s;
+  --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes safar-reveal-destinations {
+  from { opacity: 0; clip-path: inset(6% 6% 6% 6% round 26px); transform: translate3d(0, 18px, 0); }
+  to { opacity: 1; clip-path: inset(0 0 0 0 round 0px); transform: translate3d(0, 0, 0); }
+}
+
+/* Why Safar: cards rise and settle. No hinge: rotateX under perspective
+   foreshortens the card exactly the way a scale does. */
+.landing-page #why [data-reveal] {
+  --reveal-name: safar-reveal-why;
+  --reveal-duration: 1.05s;
+  --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes safar-reveal-why {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 34px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* Pricing: plan cards swing in from the inline end in 3D (mirrored RTL). */
+.landing-page #pricing [data-reveal] {
+  --reveal-name: safar-reveal-pricing;
+  --reveal-duration: 0.95s;
+  --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes safar-reveal-pricing {
+  from {
+    opacity: 0;
+    transform: translate3d(36px, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+[dir='rtl'] .landing-page #pricing [data-reveal],
+[dir='rtl'].landing-page #pricing [data-reveal] {
+  --reveal-name: safar-reveal-pricing-rtl;
+}
+@keyframes safar-reveal-pricing-rtl {
+  from {
+    opacity: 0;
+    transform: translate3d(-36px, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+/* For partners: springy pop-up with a slight counter-tilt (mirrored RTL). */
+.landing-page #partners [data-reveal] {
+  --reveal-name: safar-reveal-partners;
+  --reveal-duration: 0.9s;
+  --reveal-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes safar-reveal-partners {
+  from { opacity: 0; transform: translate3d(0, 32px, 0) rotate(-1deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+[dir='rtl'] .landing-page #partners [data-reveal],
+[dir='rtl'].landing-page #partners [data-reveal] {
+  --reveal-name: safar-reveal-partners-rtl;
+}
+@keyframes safar-reveal-partners-rtl {
+  from { opacity: 0; transform: translate3d(0, 32px, 0) rotate(1deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+}
+
+/* FAQ: the whole answer-desk panel rises and settles; once it is revealed the
+   dark header band slides in and the question rows cascade one after another.
+   Rows are never opacity-hidden by themselves, so a missed observer can never
+   leave an answer invisible. */
+.landing-page #faq [data-reveal] {
+  --reveal-name: safar-reveal-faq;
+  --reveal-duration: 0.9s;
+  --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes safar-reveal-faq {
+  from { opacity: 0; transform: translate3d(0, 34px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.landing-page #faq [data-reveal][data-revealed='true'] [data-faq-band] {
+  animation: safar-faq-band 0.85s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+@keyframes safar-faq-band {
+  from { opacity: 0; transform: translate3d(0, -18px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.landing-page #faq [data-reveal][data-revealed='true'] [data-faq-row] {
+  animation: safar-faq-row 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(0.16s + var(--faq-i, 0) * 65ms);
+}
+@keyframes safar-faq-row {
+  from { opacity: 0; transform: translate3d(0, 20px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+/* Closing CTA: the frame opens from a centred inset and settles. */
+.landing-page #cta [data-reveal] {
+  --reveal-name: safar-reveal-cta;
+  --reveal-duration: 1.05s;
+  --reveal-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes safar-reveal-cta {
+  from { opacity: 0; clip-path: inset(16% 10% 16% 10% round 72px); transform: translate3d(0, 18px, 0); }
+  55% { opacity: 1; }
+  to { opacity: 1; clip-path: inset(0 0 0 0 round 0px); transform: translate3d(0, 0, 0); }
+}
+
+/* Footer: columns straighten up as they rise. */
+.landing-page footer [data-reveal] {
+  --reveal-name: safar-reveal-footer;
+  --reveal-duration: 0.9s;
+  --reveal-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes safar-reveal-footer {
+  from { opacity: 0; transform: translate3d(0, 24px, 0) skewY(-0.8deg); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) skewY(0deg); }
+}
+
+/* Plan preview ("What the plan looks like"): scroll-triggered entrance.
+   While the section is still below the fold its contents are hidden; once it
+   scrolls into view the header settles, the day sheet unfolds upward in 3D,
+   then the budget card slides in from the far edge, drawing its donut arcs
+   and budget bar. `--plan-scroll` (-1 â†’ 1) adds a gentle opposite parallax
+   as the section travels through the viewport. */
+.plan-preview [data-plan-reveal] {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.plan-preview[data-plan-visible='true'] [data-plan-reveal='header'] {
+  animation: safar-plan-header 0.8s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.plan-preview[data-plan-visible='true'] [data-plan-reveal='sheet'] {
+  animation: safar-plan-sheet 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.04s both;
+}
+
+.plan-preview[data-plan-visible='true'] [data-plan-reveal='budget'] {
+  animation: safar-plan-budget 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.14s both;
+}
+
+.plan-preview [data-plan-reveal='sheet'] {
+  translate: 0 calc(var(--plan-scroll, 0) * -10px);
+}
+
+.plan-preview [data-plan-reveal='budget'] {
+  translate: 0 calc(var(--plan-scroll, 0) * 12px);
+}
+
+.plan-preview .plan-ambient {
+  translate: 0 calc(var(--plan-scroll, 0) * -22px);
+}
+
+.plan-preview .plan-day-panel {
+  animation: safar-plan-day 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.plan-preview .plan-donut-arc {
+  stroke-dasharray: var(--arc-dash) var(--arc-circ);
+  stroke-dashoffset: var(--arc-offset);
+}
+
+.plan-preview[data-plan-visible='true'] .plan-donut-arc {
+  animation: safar-plan-donut 0.9s cubic-bezier(0.22, 1, 0.36, 1)
+    calc(0.22s + var(--arc-index, 0) * 70ms) both;
+}
+
+.plan-preview[data-plan-visible='true'] .plan-budget-bar {
+  animation: safar-plan-bar 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.32s both;
+}
+
+[dir='rtl'] .plan-preview {
+  --plan-enter-x: -48px;
+}
+
+@keyframes safar-plan-header {
+  from { opacity: 0; transform: translate3d(0, 30px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes safar-plan-sheet {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) translate3d(0, 56px, -40px) rotateX(9deg) scale(0.965);
+  }
+  55% { opacity: 1; }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes safar-plan-budget {
+  from {
+    opacity: 0;
+    transform: translate3d(var(--plan-enter-x, 48px), 38px, 0) rotate(1.5deg) scale(0.96);
+  }
+  to { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+}
+
+@keyframes safar-plan-day {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes safar-plan-donut {
+  from { stroke-dasharray: 0 var(--arc-circ); stroke-dashoffset: var(--arc-offset); }
+  to { stroke-dasharray: var(--arc-dash) var(--arc-circ); stroke-dashoffset: var(--arc-offset); }
+}
+
+@keyframes safar-plan-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Hero destination rail: horizontal snap scrolling without a visible scrollbar
+   and without chaining the swipe to browser back/forward navigation. */
+.hero-cards {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-inline: contain;
+}
+
+.hero-cards::-webkit-scrollbar {
+  display: none;
+}
+
+.hero-rail {
+  overflow-anchor: none;
+}
+
+/* Hero destination rail bleed. The rail runs past the padded, centred content
+   row all the way to the trailing edge of the screen so the last card peeks at
+   the viewport edge; `padding-inline-end` gives the rail the same gutter as the
+   copy so the final card can still be scrolled fully into view. Logical
+   properties mirror both for RTL. `--hero-gutter` mirrors the outer hero
+   container padding (including the centred max-width offset on wide screens). */
+#top {
+  --hero-gutter: 1.25rem;
+}
+
+@media (min-width: 640px) {
+  #top {
+    --hero-gutter: 2rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  #top {
+    --hero-gutter: max(3rem, calc((100vw - 1800px) / 2));
+  }
+}
+
+@media (min-width: 1280px) {
+  #top {
+    --hero-gutter: max(3.5rem, calc((100vw - 1800px) / 2));
+  }
+}
+
+@media (min-width: 1536px) {
+  #top {
+    --hero-gutter: max(4rem, calc((100vw - 1800px) / 2));
+  }
+}
+
+/* Rail bleed. Below lg the rail runs edge to edge so cards scroll out at the
+   screen edges instead of being clipped at the content gutter; the rail
+   padding keeps the first/last card aligned with the copy gutter. From lg up
+   the rail is the right column and only bleeds past the trailing edge. */
+.hero-rail-bleed {
+  margin-inline: calc(-1 * var(--hero-gutter));
+}
+
+.hero-rail-pad {
+  padding-inline: var(--hero-gutter);
+}
+
+@media (min-width: 1024px) {
+  .hero-rail-bleed {
+    margin-inline-start: 0;
+  }
+
+  .hero-rail-pad {
+    padding-inline-start: 0;
+  }
+}
+
+/* Rail slot for a destination card: collapses to zero width when that
+   destination becomes the active hero backdrop, and unfolds back at the end of
+   the rail when another card takes over. Negative end margin cancels the flex
+   gap while collapsed. Only the hover lift transitions here: the rail's reorder
+   and fold-away are animated with transform/opacity FLIP in hero.tsx, so no
+   width/margin layout transitions run on every frame. */
+.hero-card-slot {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Visible rail cards: compact portrait cards on phones (narrower than tall so
+   two and a half fit with a peek), growing on tablets, then fitting about
+   three and a half cards on laptops but never growing past 236px so wide
+   monitors show more of them instead of huge cards. The percentage resolves
+   against the rail's content box. */
+.hero-card-slot--visible {
+  width: 128px;
+}
+
+@media (min-width: 380px) {
+  .hero-card-slot--visible {
+    width: 136px;
+  }
+}
+
+@media (min-width: 640px) {
+  .hero-card-slot--visible {
+    width: 160px;
+  }
+}
+
+@media (min-width: 768px) {
+  .hero-card-slot--visible {
+    width: 184px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hero-card-slot--visible {
+    width: clamp(150px, calc((100% - 36px) * 0.27778), 236px);
+  }
+}
+
+/* Opening transition: the clicked card's slot expands into the new full-bleed
+   backdrop with a clip-path reveal while the card photo itself scales up
+   gently and dissolves. The full-bleed backdrop only animates transform and
+   opacity, and the rail reorder is transform-only, keeping the whole move
+   compositor-friendly. */
+.hero-opening-box {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  contain: paint;
+  will-change: clip-path;
+  animation: safar-hero-open-box var(--open-ms, 520ms) cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.hero-opening-card-frame {
+  position: absolute;
+  overflow: hidden;
+  border-radius: 22px;
+  will-change: left, top, width, height, opacity;
+  animation: safar-hero-open-card-frame var(--open-ms, 520ms) cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.hero-opening-card {
+  display: block;
+}
+
+.hero-opening-backdrop {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: center;
+  will-change: transform, opacity;
+  animation: safar-hero-open-backdrop var(--open-ms, 520ms) cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.hero-opening-dim {
+  animation: safar-hero-open-dim var(--open-ms, 520ms) cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.hero-opening-scrims {
+  animation: safar-hero-open-scrims 520ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+@keyframes safar-hero-open-box {
+  from {
+    clip-path: inset(
+      var(--open-top, 0px) var(--open-right, 0px) var(--open-bottom, 0px)
+        var(--open-left, 0px)
+        round 22px
+    );
+  }
+  to {
+    clip-path: inset(0px 0px 0px 0px round 0px);
+  }
+}
+
+@keyframes safar-hero-open-card-frame {
+  0% {
+    left: var(--open-left, 0px);
+    top: var(--open-top, 0px);
+    width: var(--open-w, 100%);
+    height: var(--open-h, 100%);
+    border-radius: 22px;
+    opacity: 1;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    left: 0px;
+    top: 0px;
+    width: 100%;
+    height: 100%;
+    border-radius: 0px;
+    opacity: 0;
+  }
+}
+
+@keyframes safar-hero-open-backdrop {
+  from {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes safar-hero-open-dim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 0.55;
+  }
+}
+
+@keyframes safar-hero-open-scrims {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Hero copy: the outgoing copy slides off toward the start edge, while the
+   incoming headline rises in one masked character at a time (words in RTL),
+   followed by the badge, subtitle and buttons. */
+.hero-copy--in .hero-fade {
+  animation: safar-copy-fade-up 0.6s cubic-bezier(0.25, 0.85, 0.3, 1) both;
+  animation-delay: calc(var(--copy-delay, 160ms) + 260ms);
+}
+
+.hero-char-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding: 0.04em 0 0.14em;
+  margin: -0.04em 0 -0.14em;
+}
+
+.hero-char {
+  display: inline-block;
+}
+
+.hero-copy--in .hero-char {
+  animation: safar-char-rise 0.6s cubic-bezier(0.25, 0.85, 0.3, 1) both;
+  animation-delay: calc(var(--copy-delay, 100ms) + 260ms + var(--char-i, 0) * 18ms);
+}
+
+.hero-copy--out {
+  animation: safar-copy-exit 0.42s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+
+@keyframes safar-copy-exit {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(var(--copy-exit-x, -28px));
+  }
+}
+
+@keyframes safar-copy-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes safar-char-rise {
+  from {
+    transform: translateY(112%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+/* Auto-advance timer line along the top edge of the hero. */
+.hero-timer {
+  animation: safar-hero-timer var(--timer-ms, 4000ms) linear both;
+  will-change: transform;
+}
+
+/* Paused or finished: the line holds where it stopped instead of refilling. */
+.hero-timer--paused { animation-play-state: paused; }
+
+@keyframes safar-hero-timer {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* Counter digits roll vertically when the active destination changes. */
+.hero-num-in {
+  animation: safar-num-in 0.34s cubic-bezier(0.25, 0.85, 0.3, 1) both;
+}
+
+.hero-num-out {
+  animation: safar-num-out 0.24s cubic-bezier(0.5, 0, 0.75, 0.4) both;
+}
+
+@keyframes safar-num-in {
+  from {
+    transform: translateY(105%);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes safar-num-out {
+  from {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(-105%);
+    opacity: 0;
+  }
+}
+
+/* ---------- Liquid-glass navigation (components/landing/site-nav.tsx) ----------
+   `--p` (0 → 1) is written on scroll: at 0 the bar is flat and transparent in
+   the hero; as you scroll it lifts off the content into a floating glass pill.
+   Every size, radius and glass value is interpolated from it, so the morph
+   follows the scroll exactly instead of jumping. */
+.safar-nav { --p: 0; }
+.nav-shell {
+  pointer-events: none;
+  padding: calc(var(--p) * 14px) calc(var(--p) * clamp(10px, 2vw, 32px)) 0;
+}
+@media (min-width: 640px) {
+  .nav-shell { padding-top: calc(var(--p) * 16px); }
+}
+.lg-bar {
+  pointer-events: auto;
+  --h0: 68px;
+  --h1: 56px;
+  height: calc(var(--h0) - var(--p) * (var(--h0) - var(--h1)));
+  padding-inline: calc(24px - var(--p) * 16px);
+  border-radius: calc(var(--p) * 999px);
+  transition: color 0.35s ease, scale 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@media (min-width: 640px) {
+  .lg-bar { --h0: 76px; --h1: 60px; padding-inline: calc(40px - var(--p) * 28px); }
+}
+@media (min-width: 1024px) {
+  .lg-bar { --h0: 84px; padding-inline: calc(56px - var(--p) * 44px); }
+}
+/* Pressing anywhere on the bar squishes it a touch, like iOS. */
+.lg-bar.is-floating:active { scale: 0.992; }
+
+/* The glass: blur + saturation + a little refraction (SVG displacement where
+   supported), tinted for what is behind it. */
+.lg-glass,
+.lg-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+.lg-glass {
+  opacity: var(--p);
+  background: var(--lg-tint);
+  -webkit-backdrop-filter: blur(5px) saturate(185%) brightness(1.04);
+  backdrop-filter: blur(5px) saturate(185%) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, var(--lg-rim-top)),
+    inset 0 -1px 0.5px rgba(255, 255, 255, var(--lg-rim-bottom)),
+    inset 1px 0 0.5px rgba(255, 255, 255, 0.12),
+    inset -1px 0 0.5px rgba(255, 255, 255, 0.12),
+    inset 0 0 18px rgba(255, 255, 255, var(--lg-inner)),
+    /* A hairline under the bar: the boundary between the bar and the page, so a heading
+       scrolling under it reads as passing beneath a surface rather than through it. */
+    inset 0 -1px 0 0 rgba(28, 22, 16, 0.10),
+    0 18px 44px -20px rgba(0, 0, 0, var(--lg-drop));
+  transition: background 0.45s ease, box-shadow 0.45s ease;
+}
+/* Specular sheen that follows the pointer + a fixed top glint. */
+.lg-shine {
+  opacity: var(--p);
+  background:
+    radial-gradient(160px 80px at var(--gx, 30%) var(--gy, 0%), rgba(255, 255, 255, var(--lg-spec)), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, var(--lg-glint)) 0%, transparent 45%);
+}
+.lg-bar--dark {
+  --lg-tint: rgba(28, 22, 20, 0.1);
+  --lg-rim-top: 0.38;
+  --lg-rim-bottom: 0.1;
+  --lg-inner: 0.06;
+  --lg-drop: 0.55;
+  --lg-spec: 0.16;
+  --lg-glint: 0.07;
+}
+.lg-bar--light {
+  --lg-tint: rgba(255, 250, 244, 0.16);
+  --lg-rim-top: 0.95;
+  --lg-rim-bottom: 0.4;
+  --lg-inner: 0.35;
+  --lg-drop: 0.3;
+  --lg-spec: 0.45;
+  --lg-glint: 0.25;
+}
+
+/* Liquid lens that glides under the hovered link (springy, iOS-like). */
+.lg-lens {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 38px;
+  border-radius: 999px;
+  opacity: 0;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.14);
+  -webkit-backdrop-filter: blur(6px) saturate(180%);
+  backdrop-filter: blur(6px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.15),
+    0 6px 16px -8px rgba(0, 0, 0, 0.4);
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.25s ease;
+}
+.lg-bar--light .lg-lens { background: rgba(255, 255, 255, 0.6); }
+.lg-link { transition: color 0.25s ease, scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.lg-link:hover { scale: 1.04; }
+
+/* Pressable items: squish on press, spring back. */
+.lg-press { transition-property: background-color, box-shadow, color, scale, translate, height, padding, font-size; }
+.lg-press:active { scale: 0.93; transition-duration: 0.12s; }
+.lg-cta { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 22px -10px rgba(216, 106, 43, 0.9) !important; }
+
+.nav-menu {
+  transform-origin: top center;
+  animation: safar-nav-menu 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes safar-nav-menu {
+  from { opacity: 0; transform: translateY(-10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-page { scroll-behavior: auto; }
+  .safar-intro { display: none; }
+  .landing-page [data-reveal],
+  .landing-page [data-reveal][data-revealed='true'] {
+    opacity: 1;
+    animation: none !important;
+    transform: none;
+    clip-path: none;
+    filter: none;
+  }
+  .landing-page #faq [data-faq-band],
+  .landing-page #faq [data-faq-row] {
+    opacity: 1;
+    animation: none !important;
+    transform: none;
+  }
+  .nav-bar,
+  .nav-bar * {
+    transition-duration: 0.01ms !important;
+  }
+  .nav-menu {
+    animation: none !important;
+  }
+  .hero-timer {
+    display: none !important;
+  }
+  .hero-opening-box,
+  .hero-opening-card-frame,
+  .hero-opening-card,
+  .hero-opening-backdrop,
+  .hero-opening-dim,
+  .hero-opening-scrims,
+  .hero-timer,
+  .hero-copy--in .hero-fade,
+  .hero-copy--in .hero-char,
+  .hero-copy--out,
+  .hero-num-in,
+  .hero-num-out {
+    transition: none !important;
+    animation: none !important;
+  }
+  .hero-card-slot {
+    transition-duration: 0.01ms !important;
+  }
+  .plan-preview [data-plan-reveal],
+  .plan-preview .plan-day-panel {
+    opacity: 1;
+    animation: none !important;
+    transform: none;
+    translate: none;
+    will-change: auto;
+  }
+  .plan-preview .plan-donut-arc {
+    animation: none !important;
+  }
+  .plan-preview .plan-budget-bar {
+    animation: none !important;
+    transform: none;
+  }
+  .plan-preview .plan-ambient {
+    translate: none;
+  }
+}
+
+/* Admin dashboard theme. `dark` is the reference look; `light` is the light
+   palette (same token names, so every admin component follows the toggle).
+   The theme is stored on <html data-admin-theme> before first paint. */
+/* Palette follows the Sneat admin template: #696cff primary (the `teal` token
+   name is kept so every component switches with it), Sneat label tints,
+   headings/body greys and its soft card shadow. */
+:root {
+  --admin-bg: #232333;
+  --admin-card: #2b2c40;
+  --admin-sub: #323249;
+  --admin-ink: #cbcbe2;
+  --admin-muted: #a3a4cc;
+  --admin-faint: #7e7fa8;
+  --admin-line: #444564;
+  --admin-line-soft: rgba(68, 69, 100, 0.55);
+  --admin-hover: rgba(203, 203, 226, 0.06);
+  --admin-tint: rgba(203, 203, 226, 0.07);
+  --admin-brand: #ffffff;
+  --admin-shadow: rgba(20, 20, 35, 0.4);
+  --admin-top-shadow: rgba(20, 20, 35, 0.45);
+  --admin-teal: #696cff;
+  --admin-teal-dark: #5f61e6;
+  --admin-teal-rgb: 105 108 255;
+  --admin-green: #71dd37;
+  --admin-red: #ff3e1d;
+  --admin-purple: #696cff;
+  --admin-gold: #ffab00;
+  --admin-sky: #03c3ec;
+  --admin-tile-sky: rgba(3, 195, 236, 0.16);
+  --admin-tile-gold: rgba(255, 171, 0, 0.16);
+  --admin-tile-purple: rgba(105, 108, 255, 0.16);
+  --admin-bar: #696cff;
+  --admin-bar-secondary: #03c3ec;
+  --admin-gauge-track: #3a3b55;
+  --admin-accent: #696cff;
+  --admin-glass: rgba(43, 44, 64, 0.82);
+  --admin-shimmer: rgba(255, 255, 255, 0.07);
+  color-scheme: dark;
+}
+
+:root[data-admin-theme='light'] {
+  --admin-bg: #f5f5f9;
+  --admin-card: #ffffff;
+  --admin-sub: #f5f5f9;
+  --admin-ink: #566a7f;
+  --admin-muted: #697a8d;
+  --admin-faint: #a1acb8;
+  --admin-line: #d9dee3;
+  --admin-line-soft: #eceef1;
+  --admin-hover: rgba(67, 89, 113, 0.05);
+  --admin-tint: rgba(67, 89, 113, 0.07);
+  --admin-brand: #566a7f;
+  --admin-shadow: rgba(67, 89, 113, 0.12);
+  --admin-top-shadow: rgba(67, 89, 113, 0.12);
+  --admin-teal: #696cff;
+  --admin-teal-dark: #5f61e6;
+  --admin-teal-rgb: 105 108 255;
+  --admin-green: #71dd37;
+  --admin-red: #ff3e1d;
+  --admin-purple: #696cff;
+  --admin-gold: #ffab00;
+  --admin-sky: #03c3ec;
+  --admin-tile-sky: #d7f5fc;
+  --admin-tile-gold: #fff2d6;
+  --admin-tile-purple: #e7e7ff;
+  --admin-bar: #696cff;
+  --admin-bar-secondary: #03c3ec;
+  --admin-gauge-track: #eceef1;
+  --admin-accent: #696cff;
+  --admin-glass: rgba(255, 255, 255, 0.86);
+  --admin-shimmer: rgba(255, 255, 255, 0.75);
+  color-scheme: light;
+}
+
+/* ---------- Admin motion: shimmer, page/feed enter, scroll reveal, ripple ---------- */
+
+/* Skeleton groups: a soft light sweep across every placeholder block. */
+.admin-shimmer {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.admin-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  transform: translateX(-100%);
+  background: linear-gradient(100deg, transparent 20%, var(--admin-shimmer) 50%, transparent 80%);
+  animation: admin-shimmer 1.35s ease-in-out infinite;
+}
+[dir='rtl'] .admin-shimmer::after {
+  animation-name: admin-shimmer-rtl;
+}
+@keyframes admin-shimmer {
+  to { transform: translateX(100%); }
+}
+@keyframes admin-shimmer-rtl {
+  from { transform: translateX(100%); }
+  to { transform: translateX(-100%); }
+}
+
+/* Route change: content fades and rises in. */
+.admin-page-enter {
+  animation: admin-page-enter 0.22s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+@keyframes admin-page-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Cards reveal on scroll (only once JS has armed it, so nothing hides without it). */
+.admin-reveal-armed .admin-card:not(.admin-in) {
+  opacity: 0;
+  transform: translateY(18px);
+}
+.admin-reveal-armed .admin-card {
+  transition:
+    opacity 0.3s cubic-bezier(0.22, 0.8, 0.24, 1) var(--reveal-delay, 0ms),
+    transform 0.3s cubic-bezier(0.22, 0.8, 0.24, 1) var(--reveal-delay, 0ms),
+    box-shadow 0.25s ease;
+}
+.admin-card {
+  transition: box-shadow 0.25s ease;
+}
+.admin-card:hover {
+  box-shadow: 0 4px 16px 0 var(--admin-shadow);
+}
+
+/* Feed items (table rows, list rows, toasts): staggered slide-in. */
+.admin-feed > * {
+  animation: admin-feed-in 0.42s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+.admin-feed > *:nth-child(1) { animation-delay: 0ms; }
+.admin-feed > *:nth-child(2) { animation-delay: 35ms; }
+.admin-feed > *:nth-child(3) { animation-delay: 70ms; }
+.admin-feed > *:nth-child(4) { animation-delay: 105ms; }
+.admin-feed > *:nth-child(5) { animation-delay: 140ms; }
+.admin-feed > *:nth-child(6) { animation-delay: 175ms; }
+.admin-feed > *:nth-child(7) { animation-delay: 210ms; }
+.admin-feed > *:nth-child(8) { animation-delay: 245ms; }
+.admin-feed > *:nth-child(9) { animation-delay: 280ms; }
+.admin-feed > *:nth-child(n + 10) { animation-delay: 315ms; }
+@keyframes admin-feed-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.admin-toast-in {
+  animation: admin-toast-in 0.38s cubic-bezier(0.22, 1.2, 0.36, 1) both;
+}
+@keyframes admin-toast-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes admin-bell {
+  0%, 100% { transform: rotate(0); }
+  20% { transform: rotate(16deg); }
+  40% { transform: rotate(-14deg); }
+  60% { transform: rotate(9deg); }
+  80% { transform: rotate(-5deg); }
+}
+
+.admin-fade {
+  animation: admin-fade 0.35s cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+/* Popup panels: fade in while rising and scaling up, ease-in-out. */
+.admin-fade > [role='dialog'],
+[role='dialog'].admin-pop {
+  animation: admin-dialog-in 0.45s cubic-bezier(0.45, 0, 0.55, 1) both;
+}
+@keyframes admin-dialog-in {
+  from { opacity: 0; transform: translateY(20px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .admin-fade,
+  .admin-fade > [role='dialog'],
+  [role='dialog'].admin-pop {
+    animation: none !important;
+  }
+}
+@keyframes admin-fade {
+  from { opacity: 0; }
+}
+
+/* Dropdowns and popovers: quick scale-in from their anchor. */
+.admin-pop {
+  animation: admin-pop 0.2s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+@keyframes admin-pop {
+  from { opacity: 0; transform: translateY(-8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Theme toggle: colours cross-fade instead of snapping. */
+.admin-theme-anim,
+.admin-theme-anim *,
+.admin-theme-anim *::before,
+.admin-theme-anim *::after {
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    color 0.35s ease,
+    fill 0.35s ease,
+    box-shadow 0.35s ease !important;
+}
+
+/* Material-style ripple on buttons and menu items (spans added by the shell). */
+.admin-ripple {
+  overflow: hidden;
+}
+.admin-ripple:not(.fixed):not(.absolute):not(.sticky) {
+  position: relative;
+}
+.admin-ripple-wave {
+  position: absolute;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scale(0);
+  animation: admin-ripple 0.6s ease-out forwards;
+}
+@keyframes admin-ripple {
+  to { transform: scale(2.6); opacity: 0; }
+}
+
+/* Menu-bar active pill slides between items. */
+.admin-nav-indicator {
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.2s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .admin-shimmer::after,
+  .admin-page-enter,
+  .admin-feed > *,
+  .admin-toast-in,
+  .admin-pop,
+  .admin-ripple-wave {
+    animation: none !important;
+  }
+  .admin-reveal-armed .admin-card:not(.admin-in) {
+    opacity: 1;
+    transform: none;
+  }
+  .admin-nav-indicator {
+    transition: none;
+  }
+}
+
+
+
+/* Default dashboard tokens (auth pages, shared dashboard UI kit). */
+:root {
+  --dash-sand: 245 241 234;
+  --dash-card: 255 255 255;
+  --dash-ink: 26 23 18;
+  --dash-muted: 107 98 85;
+  --dash-faint: 154 145 132;
+  --dash-line: 230 223 211;
+  --dash-ember: 242 107 29;
+  --dash-atlas: 21 88 200;
+  --dash-atlas-dark: 15 68 158;
+  --dash-ok: 31 138 91;
+  --dash-warn: 201 138 0;
+  --dash-bad: 192 57 43;
+}
+
+/* ---------- Traveller desk: admin-style chrome with a terracotta accent ---------- */
+/* The traveller dashboard mirrors the admin's structure (top app bar, pinned
+   horizontal menu with a sliding active pill, white Sneat-like cards, hairline
+   borders, compact 10px/14px scale) but swaps the admin's dark/teal palette for
+   a warm paper canvas and Safar's clay-terracotta accent, distinct from both the
+   admin (teal) and the partner workspace (violet). Values are RGB channels so
+   every dash-* token inside `.traveller-scope` follows this palette. */
+.traveller-scope {
+  --dash-sand: 250 246 240;
+  --dash-card: 255 255 255;
+  --dash-ink: 36 26 20;
+  --dash-muted: 112 93 80;
+  --dash-faint: 160 142 128;
+  --dash-line: 236 225 214;
+  --dash-ember: 194 76 24;
+  --dash-atlas: 180 74 31;
+  --dash-atlas-dark: 143 56 21;
+  --dash-ok: 47 138 91;
+  --dash-warn: 183 121 31;
+  --dash-bad: 184 58 46;
+  color-scheme: light;
+}
+
+.traveller-page-enter {
+  animation: traveller-page-enter 0.24s cubic-bezier(0.22, 0.8, 0.24, 1) both;
+}
+@keyframes traveller-page-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+.traveller-tile {
+  background-image: radial-gradient(120% 120% at 0% 0%, rgb(var(--dash-atlas) / 0.1), transparent 58%);
+}
+
+.traveller-card {
+  transition: box-shadow 0.25s ease, transform 0.25s ease, border-color 0.25s ease;
+}
+.traveller-card:hover {
+  box-shadow: 0 10px 28px -14px rgb(var(--dash-ink) / 0.22);
+  border-color: rgb(var(--dash-atlas) / 0.3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .traveller-page-enter {
+    animation: none !important;
+  }
+  .traveller-card {
+    transition: none;
+  }
+}
+
+/* ---------- Partner workspace: admin-style desk with a violet brand ---------- */
+/* Same layout language as /admin (sidebar + top bar, white cards, hairline
+   borders, rounded-lg, dense rows), but with a violet brand instead of the
+   admin's indigo, so partners see a distinct panel. Values are RGB channels so
+   Tailwind's partner-* tokens keep their /opacity modifiers. Scoped to
+   .partner-scope so the admin and traveller themes are untouched. */
+.partner-scope {
+  --p-canvas: 244 243 250;
+  --p-surface: 255 255 255;
+  --p-sunken: 242 242 247;
+  --p-line: 229 228 236;
+  --p-line-strong: 212 210 222;
+  --p-ink: 30 32 41;
+  --p-muted: 98 101 118;
+  --p-faint: 155 156 170;
+  --p-brand: 103 108 255;
+  --p-brand-deep: 82 86 226;
+  --p-brand-soft: 234 235 255;
+  --p-accent: 255 171 0;
+  --p-accent-soft: 255 242 214;
+  --p-ok: 113 221 55;
+  --p-ok-soft: 238 252 230;
+  --p-bad: 255 62 29;
+  --p-bad-soft: 254 234 231;
+  --p-info: 3 195 236;
+  --p-info-soft: 223 248 252;
+  --p-terra: 191 87 47;
+  --p-terra-soft: 250 233 224;
+  --p-shadow: 0 1px 2px rgba(30, 32, 41, 0.04);
+  --p-shadow-pop: 0 1px 2px rgba(30, 32, 41, 0.06), 0 16px 40px -16px rgba(30, 32, 41, 0.22);
+  color-scheme: light;
+}
+
+/* Fine zellige-style grid used in the sidebar brand block. */
+.partner-grid {
+  background-image:
+    linear-gradient(rgb(var(--p-line) / 0.6) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--p-line) / 0.6) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+@keyframes partner-drawer {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.partner-drawer {
+  animation: partner-drawer 0.28s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+[dir='rtl'] .partner-drawer {
+  animation-name: partner-drawer-rtl;
+}
+
+@keyframes partner-drawer-rtl {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes partner-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.partner-rise {
+  animation: partner-rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .partner-rise,
+  .partner-drawer {
+    animation: none;
+  }
+}
+
+/* ---------- Admin login (components/auth/admin-login.tsx) ---------- */
+.al-scene { --mx: 50%; --my: 40%; }
+.al-grid {
+  background-image:
+    linear-gradient(rgb(var(--admin-teal-rgb) / 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(var(--admin-teal-rgb) / 0.07) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 45%, #000 30%, transparent 75%);
+  animation: al-grid 18s linear infinite;
+}
+@keyframes al-grid { to { background-position: 44px 44px; } }
+.al-orb { border-radius: 50%; filter: blur(70px); will-change: transform; }
+.al-orb--a { width: 34rem; height: 34rem; left: -10rem; top: -12rem; background: rgb(var(--admin-teal-rgb) / 0.3); animation: al-float 14s ease-in-out infinite alternate; }
+.al-orb--b { width: 28rem; height: 28rem; right: -8rem; bottom: -10rem; background: rgb(3 195 236 / 0.2); animation: al-float 17s ease-in-out -4s infinite alternate-reverse; }
+.al-orb--c { width: 18rem; height: 18rem; right: 22%; top: 12%; background: rgb(255 171 0 / 0.14); animation: al-float 11s ease-in-out -2s infinite alternate; }
+@keyframes al-float {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  100% { transform: translate3d(6vw, 5vh, 0) scale(1.15); }
+}
+.al-spot {
+  background: radial-gradient(600px circle at var(--mx) var(--my), rgb(var(--admin-teal-rgb) / 0.12), transparent 60%);
+  transition: background 0.2s;
+}
+.al-rise { animation: al-rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes al-rise { from { opacity: 0; transform: translate3d(0, -10px, 0); } }
+
+/* Card: pops in, tilts with the pointer. */
+.al-perspective { perspective: 1200px; }
+.al-card {
+  --rx: 0deg; --ry: 0deg;
+  transform: rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.35s;
+  box-shadow: 0 30px 70px -20px rgb(0 0 0 / 0.45), 0 0 0 1px rgb(var(--admin-teal-rgb) / 0.05);
+  transform-style: preserve-3d;
+}
+.al-card:hover { box-shadow: 0 40px 90px -24px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(var(--admin-teal-rgb) / 0.18); }
+.al-card-glow {
+  background: radial-gradient(400px circle at var(--mx) var(--my), rgb(var(--admin-teal-rgb) / 0.1), transparent 55%);
+}
+.al-pop { animation: al-pop 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both; }
+@keyframes al-pop {
+  from { opacity: 0; transform: translate3d(0, 30px, 0); filter: blur(6px); }
+  to { opacity: 1; transform: rotateX(var(--rx)) rotateY(var(--ry)); filter: blur(0); }
+}
+.al-shake { animation: al-shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+@keyframes al-shake {
+  10%, 90% { transform: translate3d(-2px, 0, 0); }
+  20%, 80% { transform: translate3d(4px, 0, 0); }
+  30%, 50%, 70% { transform: translate3d(-8px, 0, 0); }
+  40%, 60% { transform: translate3d(8px, 0, 0); }
+}
+.al-card--done { animation: al-done 0.65s cubic-bezier(0.6, 0, 0.4, 1) 0.2s both; }
+@keyframes al-done { to { opacity: 0; transform: translate3d(0, -16px, 0); filter: blur(4px); } }
+.al-stagger > * { animation: al-rise-up 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.al-stagger > *:nth-child(1) { animation-delay: 0.25s; }
+.al-stagger > *:nth-child(2) { animation-delay: 0.32s; }
+.al-stagger > *:nth-child(3) { animation-delay: 0.38s; }
+.al-stagger > *:nth-child(4) { animation-delay: 0.45s; }
+.al-stagger > *:nth-child(5) { animation-delay: 0.52s; }
+@keyframes al-rise-up { from { opacity: 0; transform: translate3d(0, 12px, 0); } }
+.al-badge { transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.al-card:hover .al-badge { transform: rotate(-8deg) scale(1.06); }
+
+/* Floating-label fields. */
+.al-field {
+  position: relative;
+  height: 3.25rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-bg);
+  transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
+}
+.al-field:hover { border-color: rgb(var(--admin-teal-rgb) / 0.45); }
+.al-field.is-focus {
+  border-color: var(--admin-teal);
+  box-shadow: 0 0 0 4px rgb(var(--admin-teal-rgb) / 0.16);
+  background: var(--admin-card);
+}
+.al-field.is-bad:not(.is-focus) { border-color: color-mix(in srgb, var(--admin-red) 60%, transparent); }
+.al-field-icon {
+  position: absolute;
+  inset-inline-start: 0.9rem;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--admin-faint);
+  transition: color 0.25s, scale 0.25s;
+}
+.al-field.is-focus .al-field-icon { color: var(--admin-teal); scale: 1.15; }
+.al-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  padding: 1.2rem 2.6rem 0.2rem 2.6rem;
+  font-size: 0.9rem;
+  color: var(--admin-ink);
+  caret-color: var(--admin-teal);
+}
+.al-label {
+  position: absolute;
+  inset-inline-start: 2.6rem;
+  top: 50%;
+  translate: 0 -50%;
+  font-size: 0.9rem;
+  color: var(--admin-faint);
+  pointer-events: none;
+  transform-origin: left center;
+  transition: translate 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), scale 0.25s, color 0.25s;
+}
+[dir='rtl'] .al-label { transform-origin: right center; }
+.al-field.is-focus .al-label,
+.al-field.is-filled .al-label { translate: 0 -105%; scale: 0.78; }
+.al-field.is-focus .al-label { color: var(--admin-teal); }
+.al-underline {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--admin-teal), rgb(3 195 236));
+  transform: scaleX(0);
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.al-field.is-focus .al-underline { transform: scaleX(1); }
+/* A soft flash on every keystroke. */
+.al-type-pulse {
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  animation: al-type 0.45s ease-out;
+}
+@keyframes al-type {
+  from { box-shadow: 0 0 0 0 rgb(var(--admin-teal-rgb) / 0.35); }
+  to { box-shadow: 0 0 0 7px rgb(var(--admin-teal-rgb) / 0); }
+}
+.al-ok {
+  position: absolute;
+  inset-inline-end: 0.85rem;
+  top: 50%;
+  display: flex;
+  width: 1.4rem;
+  height: 1.4rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: var(--admin-green, #71dd37);
+  color: #fff;
+  translate: 0 -50%;
+  scale: 0;
+  transition: scale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.al-field.is-ok .al-ok { scale: 1; }
+.al-eye-swap { display: flex; animation: al-eye 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes al-eye { from { opacity: 0; transform: rotate(-60deg) scale(0.6); } }
+.al-meter { background: var(--admin-line); transition: background 0.3s, transform 0.3s; transform-origin: left; }
+.al-meter.is-on { background: var(--admin-teal); }
+.al-caps { max-height: 0; opacity: 0; overflow: hidden; transition: max-height 0.3s, opacity 0.3s; }
+.al-caps.is-on { max-height: 2rem; opacity: 1; }
+
+/* Submit button. */
+.al-submit {
+  background: linear-gradient(135deg, var(--admin-teal), color-mix(in srgb, var(--admin-teal) 70%, #03c3ec));
+  box-shadow: 0 10px 24px -8px rgb(var(--admin-teal-rgb) / 0.7);
+  transition: transform 0.2s, box-shadow 0.3s, filter 0.2s;
+}
+.al-submit:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 16px 30px -10px rgb(var(--admin-teal-rgb) / 0.85); }
+.al-submit:active:not(:disabled) { transform: translateY(0) scale(0.98); }
+.al-submit:disabled { filter: saturate(0.85); cursor: progress; }
+.al-submit.is-done { background: var(--admin-green, #71dd37); box-shadow: 0 10px 24px -8px rgb(113 221 55 / 0.7); }
+.al-shine {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.35) 50%, transparent 70%);
+  transform: translateX(-120%);
+}
+.al-submit:hover .al-shine { transition: transform 0.75s ease; transform: translateX(120%); }
+.al-spinner {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-top-color: #fff;
+  animation: al-spin 0.7s linear infinite;
+}
+@keyframes al-spin { to { transform: rotate(360deg); } }
+.al-check { animation: al-eye 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.al-link { position: relative; transition: color 0.2s; }
+.al-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1.5px;
+  background: var(--admin-teal);
+  transform: scaleX(0);
+  transition: transform 0.25s;
+}
+.al-link:hover { color: var(--admin-teal); }
+.al-link:hover::after { transform: scaleX(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .al-grid, .al-orb, .al-pop, .al-stagger > *, .al-rise, .al-type-pulse, .al-shake { animation: none !important; }
+  .al-card { transform: none !important; }
+}
+
+/* ---------- Landing interactions (components/landing/landing-interactions.tsx) ---------- */
+.li-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 60;
+  height: 3px;
+  background: linear-gradient(90deg, #f26c21, #f8a46c, #f26c21);
+  transform: scaleX(0);
+  transform-origin: left center;
+  pointer-events: none;
+  box-shadow: 0 0 10px rgba(242, 108, 33, 0.55);
+}
+[dir='rtl'] .li-progress { transform-origin: right center; }
+
+/* Cards: pointer spotlight + gentle lift (uses `translate`, not `transform`). */
+.landing-page .li-card {
+  transition: translate 0.45s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.45s ease;
+}
+.landing-page .li-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(380px circle at var(--li-x, 50%) var(--li-y, 50%), rgba(255, 186, 130, 0.22), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.35s ease;
+  z-index: 1;
+}
+.landing-page .li-card--on { translate: 0 -5px; }
+.landing-page .li-card--on::after { opacity: 1; }
+
+/* Pill buttons follow the pointer a little. */
+.landing-page .li-magnet {
+  transition: translate 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform 0.25s, box-shadow 0.25s, background-color 0.25s, color 0.25s;
+}
+.landing-page .li-magnet:active { scale: 0.96; }
+
+/* Click ripple. */
+.landing-page .li-ripple-host { overflow: hidden; isolation: isolate; }
+.landing-page .li-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scale(0);
+  animation: li-ripple 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  z-index: 0;
+}
+@keyframes li-ripple {
+  to { transform: scale(1); opacity: 0; }
+}
+
+/* Focus rings for keyboard users across the page. */
+.landing-page a:focus-visible,
+.landing-page button:focus-visible {
+  outline: 2px solid #f26c21;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-page .li-card, .landing-page .li-magnet { transition: none; }
+}
+
+/* Clear glass keeps nav text legible with a soft halo. */
+.lg-bar--light .lg-link, .lg-bar--light .lg-chip { text-shadow: 0 0 12px rgba(255, 252, 248, 0.9); }
+.lg-bar--dark .lg-link, .lg-bar--dark .lg-chip { text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45); }
+
+/* Glass chip (language button) and glass dropdown. */
+.lg-chip {
+  -webkit-backdrop-filter: blur(6px) saturate(180%);
+  backdrop-filter: blur(6px) saturate(180%);
+  box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.6), inset 0 -1px 0.5px rgba(255, 255, 255, 0.15), 0 6px 16px -10px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.25s, scale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.lg-chip--light { background: rgba(255, 255, 255, 0.35); }
+.lg-chip--light:hover { background: rgba(255, 255, 255, 0.55); }
+.lg-chip--dark { background: rgba(255, 255, 255, 0.12); }
+.lg-chip--dark:hover { background: rgba(255, 255, 255, 0.22); }
+.lg-drop {
+  background: rgba(255, 250, 244, 0.42);
+  -webkit-backdrop-filter: blur(18px) saturate(190%);
+  backdrop-filter: blur(18px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.3),
+    inset 0 0 20px rgba(255, 255, 255, 0.25),
+    0 24px 48px -18px rgba(28, 25, 23, 0.45);
+  transform-origin: top right;
+  animation: lg-drop-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+[dir='rtl'] .lg-drop { transform-origin: top left; }
+@keyframes lg-drop-in {
+  from { opacity: 0; transform: translate3d(0, -10px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.lg-drop-item { animation: lg-item-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes lg-item-in { from { opacity: 0; transform: translate3d(0, -4px, 0); } }
+
+/* Glass lens inside the language dropdown, gliding between rows. */
+.lg-drop-lens {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 0;
+  border-radius: 0.8rem;
+  opacity: 0;
+  pointer-events: none;
+  background: rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(6px) saturate(180%);
+  backdrop-filter: blur(6px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0.5px rgba(255, 255, 255, 0.35),
+    0 6px 16px -8px rgba(28, 25, 23, 0.35);
+  transition:
+    transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    height 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
+    opacity 0.2s ease;
+}
+
+/* Language change: the new language spreads out in a soft circle from where
+   you clicked, while the old page dims and blurs away (View Transitions). */
+html.lang-switching::view-transition-old(root) {
+  animation: lang-old 0.75s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+html.lang-switching::view-transition-new(root) {
+  animation: lang-new 0.75s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+@keyframes lang-old {
+  to { opacity: 0.4; filter: blur(6px); transform: scale(0.98); }
+}
+@keyframes lang-new {
+  from { clip-path: circle(0 at var(--lang-x, 50%) var(--lang-y, 40px)); filter: blur(4px); }
+  60% { filter: blur(0); }
+  to { clip-path: circle(150vmax at var(--lang-x, 50%) var(--lang-y, 40px)); }
+}
+
+/* ---------- Destination map (components/landing/city-map.tsx) ---------- */
+.cm-loading {
+  background: linear-gradient(110deg, #e8f1f8 30%, #f6fafd 50%, #e8f1f8 70%);
+  background-size: 200% 100%;
+  animation: cm-shimmer 1.2s linear infinite;
+}
+@keyframes cm-shimmer { to { background-position: -200% 0; } }
+.cm-root .maplibregl-ctrl-attrib { font-size: 10px; }
+/* MapLibre sets position: relative on its container; keep it filling the card. */
+.cm-root .cm-canvas.maplibregl-map, .cm-root .cm-canvas { position: absolute; inset: 0; }
+.cm-btn {
+  display: flex;
+  height: 2.75rem;
+  width: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  color: #1e2139;
+  transition: background-color 0.2s, scale 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.cm-btn:hover { background: #fff4ec; }
+.cm-btn:active { scale: 0.9; }
+
+/* Waze-style pins: round photo + bubble; the selected one opens into a card. */
+.cm-pin {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  animation: cm-drop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes cm-drop { from { opacity: 0; transform: translateY(-18px) scale(0.6); } }
+.cm-pin__card {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 8px 18px -6px rgba(30, 33, 57, 0.45), 0 0 0 2px #fff;
+  transition: gap 0.35s, padding 0.35s, border-radius 0.35s, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.3s;
+}
+.cm-pin__img {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background-size: cover;
+  flex-shrink: 0;
+  transition: width 0.35s, height 0.35s, border-radius 0.35s;
+}
+.cm-pin__text {
+  display: grid;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-align: start;
+  opacity: 0;
+  transition: max-width 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s;
+}
+.cm-pin__name { font: 700 13px/1.15 system-ui, sans-serif; color: #1e2139; }
+.cm-pin__meta { margin-top: 2px; font: 700 11px/1 system-ui, sans-serif; color: #f59e0b; }
+.cm-pin__tip {
+  width: 10px;
+  height: 10px;
+  margin-top: -6px;
+  background: #fff;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  box-shadow: 3px 3px 6px -3px rgba(30, 33, 57, 0.4);
+}
+.cm-pin__dot {
+  width: 10px;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: rgba(30, 33, 57, 0.35);
+  filter: blur(1px);
+}
+.cm-pin:hover .cm-pin__card { transform: translateY(-3px) scale(1.08); }
+.cm-pin.is-active .cm-pin__card {
+  gap: 10px;
+  padding: 5px 14px 5px 5px;
+  border-radius: 18px;
+  box-shadow: 0 16px 30px -10px rgba(30, 33, 57, 0.55), 0 0 0 2px #f26c21;
+  animation: cm-bounce 0.7s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.cm-pin.is-active .cm-pin__img { width: 44px; height: 44px; border-radius: 13px; }
+.cm-pin.is-active .cm-pin__text { max-width: 160px; opacity: 1; }
+.cm-pin.is-active .cm-pin__tip { box-shadow: 2px 2px 0 0 #f26c21; }
+.cm-pin.is-active .cm-pin__dot { animation: cm-pulse 1.6s ease-out infinite; background: rgba(242, 108, 33, 0.55); }
+@keyframes cm-bounce { 0% { transform: translateY(-14px); } 60% { transform: translateY(2px); } 100% { transform: none; } }
+@keyframes cm-pulse { 0% { box-shadow: 0 0 0 0 rgba(242, 108, 33, 0.5); } 100% { box-shadow: 0 0 0 14px rgba(242, 108, 33, 0); } }
+/* Overview (whole country): every city is a location pin with a radar ring at its foot. */
+.cm-pin.is-overview .cm-pin__img { width: 26px; height: 26px; }
+.cm-pin.is-overview .cm-pin__card { box-shadow: 0 10px 20px -8px rgba(30, 33, 57, 0.55), 0 0 0 2px #fff; }
+.cm-pin.is-overview .cm-pin__dot {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: #f97316;
+  filter: none;
+  box-shadow: 0 0 0 2px #fff;
+}
+.cm-pin.is-overview .cm-pin__dot::before,
+.cm-pin.is-overview .cm-pin__dot::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid rgba(249, 115, 22, 0.55);
+  animation: cm-radar 2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+.cm-pin.is-overview .cm-pin__dot::after { animation-delay: 1s; }
+.cm-pin.is-overview.is-soon .cm-pin__dot { background: #9ca3af; }
+.cm-pin.is-overview.is-soon .cm-pin__dot::before,
+.cm-pin.is-overview.is-soon .cm-pin__dot::after { border-color: rgba(156, 163, 175, 0.5); }
+.cm-pin.is-overview.is-active .cm-pin__dot { animation: none; background: #ea580c; width: 10px; height: 10px; }
+.cm-pin.is-overview.is-active .cm-pin__img { width: 40px; height: 40px; }
+@keyframes cm-radar { from { transform: scale(0.6); opacity: 1; } to { transform: scale(3.2); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .cm-pin, .cm-pin__card, .cm-pin__dot, .cm-pin__dot::before, .cm-pin__dot::after { animation: none !important; }
+}
+/* Coming-soon cities: greyed pin, no selection; name shows on hover. */
+.cm-pin.is-soon { cursor: not-allowed; }
+.cm-pin.is-soon .cm-pin__img { filter: grayscale(1) brightness(0.9); }
+.cm-pin.is-soon .cm-pin__card { opacity: 0.75; }
+.cm-pin.is-soon:hover .cm-pin__card { opacity: 1; transform: none; gap: 8px; padding-inline-end: 10px; }
+.cm-pin.is-soon:hover .cm-pin__text { max-width: 140px; opacity: 1; }
+.cm-pin.is-soon .cm-pin__meta { color: #c2410c; text-transform: uppercase; letter-spacing: 0.06em; font-size: 9.5px; }
+/* Arrival airport marker. */
+.cm-airport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 3px;
+  border-radius: 999px;
+  background: #1e2139;
+  color: #fff;
+  font: 800 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  box-shadow: 0 8px 18px -6px rgba(30, 33, 57, 0.55), 0 0 0 2px #fff;
+  animation: cm-drop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+.cm-airport__icon {
+  display: flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #f97316;
+  font-size: 11px;
+}
+/* Trip planner steps and plan timeline. */
+.tw-step { --tw-step-x: 36px; animation: tw-step 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.tw-step[data-dir="back"] { --tw-step-x: -36px; }
+[dir="rtl"] .tw-step { --tw-step-x: -36px; }
+[dir="rtl"] .tw-step[data-dir="back"] { --tw-step-x: 36px; }
+@keyframes tw-step { from { opacity: 0; transform: translateX(var(--tw-step-x)); } }
+/* Children of a step settle one after another, so the step reads top to bottom. */
+.tw-step > * { animation: tw-step-child 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.tw-step > *:nth-child(2) { animation-delay: 60ms; }
+.tw-step > *:nth-child(3) { animation-delay: 110ms; }
+.tw-step > *:nth-child(4) { animation-delay: 160ms; }
+.tw-step > *:nth-child(n + 5) { animation-delay: 200ms; }
+@keyframes tw-step-child { from { opacity: 0; transform: translateY(10px); } }
+
+/* Phone step rail: dots drop in one by one, the fill glides, the current step breathes. */
+.tw-rail-dot { opacity: 0; transform: translateY(-8px) scale(0.8); }
+.tw-rail-dot--in {
+  opacity: 1;
+  transform: none;
+  transition: opacity 0.4s ease, transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition-delay: calc(var(--dot-i, 0) * 55ms);
+}
+.tw-rail-fill { transition: width 0.6s cubic-bezier(0.65, 0, 0.35, 1); }
+.tw-rail-pulse { animation: tw-rail-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+@keyframes tw-rail-pulse { 0% { transform: scale(1); opacity: 0.7; } 70%, 100% { transform: scale(1.75); opacity: 0; } }
+.tw-rail-label { animation: tw-rail-label 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@keyframes tw-rail-label { from { opacity: 0; transform: translateY(5px); } }
+@media (min-width: 640px) { .tw-rail-dot { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tw-step, .tw-step > *, .tw-rail-pulse, .tw-rail-label { animation: none; }
+  .tw-rail-dot { opacity: 1; transform: none; transition: none; }
+  .tw-rail-fill { transition: none; }
+}
+
+/* Price pins for stays and activities on the trip planner map. */
+.cm-point {
+  z-index: 6;
+  padding: 4px 9px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  background: #fff;
+  color: #1e2139;
+  font: 700 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px -8px rgba(30, 33, 57, 0.55), 0 1px 2px rgba(30, 33, 57, 0.18);
+}
+/* A phone shows many of these at once: small pills, price only. */
+@media (max-width: 639px) {
+  .cm-point { padding: 3px 9px; font-size: 11.5px; box-shadow: 0 6px 14px -8px rgba(30, 33, 57, 0.5), 0 1px 2px rgba(30, 33, 57, 0.16); }
+  .cm-point__title { display: none; }
+}
+/* A place from the search, not a stay price: white pill with an orange ring. */
+.cm-point--place { background: #fff; color: #1e2139; box-shadow: 0 4px 10px -4px rgba(30, 33, 57, 0.45), 0 0 0 1.5px #f97316; max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
+.cm-point__title { display: none; margin-inline-start: 6px; }
+/* Stay pins are price pills: a white rounded pill with a soft shadow, an accent icon square,
+   then the price. The selected one is drawn in the accent colour above the rest. */
+.cm-point__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: #f97316;
+  color: #fff;
+  margin-inline-end: 6px;
+}
+.cm-point.is-selected {
+  background: #f97316;
+  color: #fff;
+  box-shadow: 0 6px 16px -6px rgba(234, 88, 12, 0.75), 0 0 0 1.5px #fff;
+}
+.cm-point.is-selected .cm-point__icon { background: #fff; color: #f97316; }
+.cm-point.is-selected .cm-point__title { display: none; }
+.cm-point--cluster { cursor: pointer; }
+.cm-point--cluster .cm-point__title--cluster {
+  display: inline;
+  margin-inline-start: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.65;
+}
+.cm-point--cluster:hover { background: #ea580c; color: #fff; }
+.cm-point--cluster:hover .cm-point__title--cluster { opacity: 0.9; }
+/* Every pill points at its spot: a small tail under the pill, whose tip is the marker anchor
+   (the marker is offset down by the tail's height, so the tip lands on the coordinate). */
+.cm-pin,
+.cm-airport,
+.cm-point {
+  position: relative;
+  overflow: visible;
+}
+.cm-pin::after,
+.cm-airport::after,
+.cm-point::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 12px;
+  height: 6px;
+  margin-left: -6px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 2px 2px rgba(30, 33, 57, 0.22));
+}
+.cm-pin.is-active::after,
+.cm-airport.is-active::after,
+.cm-point.is-selected::after { filter: drop-shadow(0 2px 3px rgba(234, 88, 12, 0.45)); }
+.cm-pin.is-soon::after { opacity: 0.62; }
+
+/* Every marker on the map is the same pill: white, fully rounded, soft shadow, an accent
+   icon square, then the one fact that marker carries. The selected one takes the accent. */
+.cm-pin,
+.cm-airport {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px 3px 4px;
+  border-radius: 999px;
+  border: 0;
+  background: #fff;
+  color: #1e2139;
+  font: 700 12px/1.2 system-ui, sans-serif;
+  letter-spacing: 0;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px -8px rgba(30, 33, 57, 0.55), 0 1px 2px rgba(30, 33, 57, 0.18);
+}
+.cm-pin__name,
+.cm-airport__code { font: 700 12px/1.2 system-ui, sans-serif; }
+.cm-airport__code { letter-spacing: 0.04em; font-weight: 800; }
+.cm-pin__meta {
+  display: none;
+  margin-inline-start: 6px;
+  font: 700 9.5px/1 system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #c2410c;
+}
+/* A coming-soon pill says so in a quiet word, in the same pill as every other marker. */
+.cm-pin.is-soon .cm-pin__meta {
+  display: inline;
+  color: #6b7280;
+  letter-spacing: 0.08em;
+}
+.cm-pin__body {
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+}
+/* MapLibre writes an inline opacity on the marker element, so the dimming lives on the
+   wrapper: a coming-soon pill stays visibly quieter than an available one on the live site. */
+.cm-pin.is-soon .cm-pin__body { opacity: 0.62; }
+.cm-pin.is-soon .cm-point__icon { background: #9ca3af; }
+.cm-pin.is-soon .cm-pin__name { color: #6b7280; }
+.cm-pin.is-active,
+.cm-airport.is-active {
+  background: #f97316;
+  color: #fff;
+  box-shadow: 0 10px 22px -10px rgba(234, 88, 12, 0.8), 0 1px 2px rgba(30, 33, 57, 0.2);
+  transform: none;
+}
+.cm-pin.is-active .cm-point__icon,
+.cm-airport.is-active .cm-point__icon { background: #fff; color: #f97316; }
+@media (max-width: 639px) {
+  .cm-pin,
+  .cm-airport { padding: 3px 9px 3px 4px; font-size: 11.5px; }
+  .cm-pin__name,
+  .cm-airport__code { font-size: 11.5px; }
+  .cm-airport__name { display: none; }
+}
+
+
+@media (max-width: 639px) {
+  .cm-point { border-radius: 999px; padding: 3px 10px 3px 4px; }
+  .cm-point--place { padding: 3px 10px; }
+}
+
+.cm-point:hover { z-index: 9; background: #ea580c; }
+.cm-point:hover .cm-point__title { display: inline; }
+.has-points .cm-pin { display: none; }
+
+/* Plan page: scroll-linked hero, route line and day panels. */
+.trip-hero-photo { transform: translate3d(0, var(--hero-shift, 0), 0); will-change: transform; }
+.trip-line { transform: scaleY(var(--trip-progress, 0)); transform-origin: top; }
+.trip-tabs { scrollbar-width: none; }
+.trip-tabs::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .trip-day > section { opacity: 0; transform: translateY(36px); transition: opacity 0.6s ease, transform 0.8s cubic-bezier(0.22, 1, 0.36, 1); }
+  .trip-day.is-in > section { opacity: 1; transform: none; }
+  .trip-day .trip-row { opacity: 0; translate: 0 14px; transition: opacity 0.5s ease, translate 0.6s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s; transition-delay: calc(120ms + var(--row, 0) * 70ms), calc(120ms + var(--row, 0) * 70ms), 0s; }
+  .trip-day.is-in .trip-row { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) { .trip-hero-photo { transform: none; } }
+
+/* ---------- Partner and traveller panels: the admin design in each role's colours ----------
+   Each palette is a set of RGB channels (--r-*). .role-scope feeds them to the three token
+   families used inside (admin chrome, partner kit, shared dash kit). */
+.role-partner {
+  --r-bg: 24 21 20;
+  --r-card: 34 30 28;
+  --r-sunken: 45 40 37;
+  --r-line: 66 59 55;
+  --r-line-strong: 96 86 80;
+  --r-ink: 238 231 226;
+  --r-muted: 190 179 171;
+  --r-faint: 160 148 140;
+  --r-brand: 200 98 62;
+  --r-deep: 180 82 48;
+  --r-brand-soft: 72 46 35;
+  --r-warn-soft: 66 54 32;
+  --r-ok-soft: 34 58 44;
+  --r-bad-soft: 72 40 42;
+  --r-info-soft: 34 54 66;
+  --r-shade: 8 6 5;
+  --r-ok: 94 205 140;
+  --r-bad: 250 128 134;
+  --r-warn: 240 184 80;
+  --r-info: 110 190 230;
+}
+.role-traveller {
+  /* Same palette as the /start trip planner: deep navy night with Safar orange. */
+  --r-bg: 15 20 36;
+  --r-card: 26 31 52;
+  --r-sunken: 34 40 64;
+  --r-line: 52 58 84;
+  --r-line-strong: 82 90 120;
+  --r-ink: 238 236 232;
+  --r-muted: 176 178 192;
+  --r-faint: 140 144 162;
+  --r-brand: 249 115 22;
+  --r-deep: 234 88 12;
+  --r-brand-soft: 66 40 26;
+  --r-warn-soft: 62 54 36;
+  --r-ok-soft: 30 58 50;
+  --r-bad-soft: 68 40 52;
+  --r-info-soft: 30 54 76;
+  --r-shade: 5 7 14;
+  --r-ok: 94 205 140;
+  --r-bad: 250 128 134;
+  --r-warn: 240 184 80;
+  --r-info: 110 190 230;
+}
+:root[data-admin-theme='light'] .role-partner {
+  --r-bg: 249 247 244;
+  --r-card: 255 255 255;
+  --r-sunken: 244 240 236;
+  --r-line: 233 227 221;
+  --r-line-strong: 209 199 190;
+  --r-ink: 52 44 40;
+  --r-muted: 107 95 88;
+  --r-faint: 124 111 103;
+  --r-brand: 178 84 52;
+  --r-deep: 152 68 40;
+  --r-brand-soft: 250 236 228;
+  --r-warn-soft: 253 243 220;
+  --r-ok-soft: 228 244 234;
+  --r-bad-soft: 253 232 236;
+  --r-info-soft: 226 241 249;
+  --r-shade: 92 70 56;
+  --r-ok: 30 122 74;
+  --r-bad: 190 24 60;
+  --r-warn: 150 92 0;
+  --r-info: 14 108 146;
+}
+:root[data-admin-theme='light'] .role-traveller {
+  /* Light: the cream, orange and navy of the /start steps. */
+  --r-bg: 253 248 243;
+  --r-card: 255 255 255;
+  --r-sunken: 255 246 239;
+  --r-line: 243 231 222;
+  --r-line-strong: 247 199 164;
+  --r-ink: 30 33 57;
+  --r-muted: 107 114 128;
+  --r-faint: 140 146 160;
+  --r-brand: 234 88 12;
+  --r-deep: 194 65 12;
+  --r-brand-soft: 255 241 230;
+  --r-warn-soft: 253 243 220;
+  --r-ok-soft: 228 244 234;
+  --r-bad-soft: 253 232 236;
+  --r-info-soft: 226 241 249;
+  --r-shade: 143 63 31;
+  --r-ok: 30 122 74;
+  --r-bad: 190 24 60;
+  --r-warn: 150 92 0;
+  --r-info: 14 108 146;
+}
+.role-scope {
+  --admin-bg: rgb(var(--r-bg));
+  --admin-card: rgb(var(--r-card));
+  --admin-sub: rgb(var(--r-sunken));
+  --admin-ink: rgb(var(--r-ink));
+  --admin-muted: rgb(var(--r-muted));
+  --admin-faint: rgb(var(--r-faint));
+  --admin-line: rgb(var(--r-line));
+  --admin-line-soft: rgb(var(--r-line) / 0.6);
+  --admin-hover: rgb(var(--r-ink) / 0.06);
+  --admin-tint: rgb(var(--r-ink) / 0.08);
+  --admin-teal: rgb(var(--r-brand));
+  --admin-teal-dark: rgb(var(--r-deep));
+  --admin-teal-rgb: var(--r-brand);
+  --admin-red: #d9361a;
+  --admin-shadow: rgb(var(--r-shade) / 0.16);
+  --admin-top-shadow: rgb(var(--r-shade) / 0.2);
+  --admin-glass: rgb(var(--r-card) / 0.86);
+
+  --dash-sand: var(--r-bg);
+  --dash-card: var(--r-card);
+  --dash-ink: var(--r-ink);
+  --dash-muted: var(--r-muted);
+  --dash-faint: var(--r-faint);
+  --dash-line: var(--r-line);
+  --dash-ember: var(--r-bad);
+  --dash-atlas: var(--r-brand);
+  --dash-atlas-dark: var(--r-deep);
+  --dash-ok: var(--r-ok);
+  --dash-warn: var(--r-warn);
+  --dash-bad: var(--r-bad);
+
+  --p-canvas: var(--r-bg);
+  --p-surface: var(--r-card);
+  --p-sunken: var(--r-sunken);
+  --p-line: var(--r-line);
+  --p-line-strong: var(--r-line-strong);
+  --p-ink: var(--r-ink);
+  --p-muted: var(--r-muted);
+  --p-faint: var(--r-faint);
+  --p-brand: var(--r-brand);
+  --p-brand-deep: var(--r-deep);
+  --p-brand-soft: var(--r-brand-soft);
+  --p-accent: var(--r-warn);
+  --p-accent-soft: var(--r-warn-soft);
+  --p-ok: var(--r-ok);
+  --p-ok-soft: var(--r-ok-soft);
+  --p-bad: var(--r-bad);
+  --p-bad-soft: var(--r-bad-soft);
+  --p-info: var(--r-info);
+  --p-info-soft: var(--r-info-soft);
+  --p-terra: var(--r-warn);
+  --p-terra-soft: var(--r-warn-soft);
+  --p-shadow: 0 2px 6px 0 var(--admin-shadow);
+  --p-shadow-pop: 0 1rem 2.5rem -0.5rem rgb(var(--r-shade) / 0.45);
+}
+
+/* ---------- Phone: follow the visible area, not the layout viewport ----------
+   The on-screen keyboard does not shrink the page on a phone, it is drawn over the
+   bottom of it, so a panel anchored to the bottom of the page ends up behind the keys.
+   `.vv-panel` pins a panel to the part of the screen that is really visible; the two
+   variables are written by use-visual-viewport. Without them it behaves like inset-0. */
+@media (max-width: 639px) {
+  /* Doubled so it wins over the max-sm utilities Tailwind emits after this file. */
+  .vv-panel.vv-panel {
+    position: fixed;
+    left: 0;
+    right: 0;
+    top: var(--vv-top, 0px);
+    bottom: auto;
+    height: var(--vv-height, 100dvh);
+  }
+}
+
+/* Phone country-code picker: a tall sheet that slides up over the page. */
+.pp-backdrop { animation: pp-fade 0.25s ease both; }
+.pp-sheet { position: relative; animation: pp-rise 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes pp-fade { from { opacity: 0; } }
+@keyframes pp-rise { from { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) { .pp-backdrop, .pp-sheet { animation: none; } }
+
+/* Arrival step: every airport is a plane pin; the chosen one shows its city and pulses. */
+.cm-airport { position: relative; cursor: pointer; border: 0; transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s; }
+.cm-airport:hover { transform: scale(1.08); }
+.cm-airport__name { display: none; font-weight: 700; }
+.cm-airport__ring { position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 999px; pointer-events: none; }
+.cm-airport.is-active { background: #ea580c; padding-right: 12px; transform: scale(1.12); box-shadow: 0 12px 24px -10px rgba(234, 88, 12, 0.85), 0 0 0 2px #fff; }
+.cm-airport.is-active .cm-airport__icon { background: #fff; color: #ea580c; }
+.cm-airport.is-active .cm-airport__name { display: inline; margin-left: 4px; opacity: 0.95; }
+.cm-airport.is-active .cm-airport__ring { border: 2px solid rgba(249, 115, 22, 0.7); animation: cm-radar 2s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+@media (prefers-reduced-motion: reduce) { .cm-airport.is-active .cm-airport__ring { animation: none; } }
+
+/* Liquid-glass step rail (phone): frosted bubbles with a bright rim and a sheen,
+   and a warm lens that glides to the current step with a springy stretch. */
+.tw-glass {
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.28));
+  -webkit-backdrop-filter: blur(14px) saturate(180%);
+  backdrop-filter: blur(14px) saturate(180%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.25),
+    0 0 0 1px rgba(255, 255, 255, 0.55),
+    0 8px 18px -10px rgba(30, 33, 57, 0.45);
+}
+.tw-glass:hover { transform: translateY(-1px) scale(1.06); }
+/* The active bubble is see-through so the lens beneath reads as its fill. */
+.tw-glass--active { background: transparent; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.tw-glass--active:hover { transform: none; }
+.tw-lens {
+  z-index: 5;
+  background:
+    radial-gradient(120% 80% at 30% 20%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(180deg, rgba(251, 146, 60, 0.95), rgba(234, 88, 12, 0.95));
+  -webkit-backdrop-filter: blur(6px) saturate(200%);
+  backdrop-filter: blur(6px) saturate(200%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -3px 6px rgba(154, 52, 18, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.6),
+    0 12px 24px -10px rgba(234, 88, 12, 0.9);
+}
+@keyframes tw-lens-squish {
+  0% { transform: translateY(-50%) scale(1, 1); }
+  35% { transform: translateY(-50%) scale(1.35, 0.82); }
+  70% { transform: translateY(-50%) scale(0.94, 1.06); }
+  100% { transform: translateY(-50%) scale(1, 1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tw-lens { animation: none; transition: none; }
+  .tw-glass:hover { transform: none; }
+}
+
+.tw-ripple {
+  transform: translateY(-50%) scale(0.6);
+  opacity: 0;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 0 12px rgba(249, 115, 22, 0.6);
+  animation: tw-ripple 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.5s;
+}
+@keyframes tw-ripple {
+  0% { transform: translateY(-50%) scale(0.8); opacity: 0.9; }
+  100% { transform: translateY(-50%) scale(1.9); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .tw-ripple { animation: none; } }
+
+/* Phone bottom sheet: frosted liquid glass. Strong blur and a light milky tint keep text crisp. */
+@media (max-width: 639px) {
+  .max-sm\:tw-sheet-glass {
+    background:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 250, 245, 0.72) 55%, rgba(255, 247, 240, 0.82) 100%);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    backdrop-filter: blur(26px) saturate(190%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.95),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.45),
+      0 -30px 60px -30px rgba(30, 33, 57, 0.5);
+  }
+  .max-sm\:tw-sheet-glass.max-sm\:tw-sheet-clear {
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+/* iOS liquid-glass search pill: clear glass that bends the light, a bright rim on top,
+   a darker rim underneath and a soft floating shadow. */
+.tw-search-glass {
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.62) 100%);
+  -webkit-backdrop-filter: blur(16px) saturate(180%);
+  backdrop-filter: blur(16px) saturate(180%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    0 0 0 1px rgba(30, 33, 57, 0.08),
+    0 14px 30px -14px rgba(15, 20, 36, 0.5);
+  transition: box-shadow 0.3s, background 0.3s, transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+/* The sheen across the upper half, like light on curved glass. */
+.tw-search-glass::before {
+  content: '';
+  position: absolute;
+  inset: 1px 10px 50% 10px;
+  z-index: -1;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.tw-search-glass:focus-within {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.82) 100%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    0 0 0 1px rgba(30, 33, 57, 0.06),
+    0 18px 36px -16px rgba(15, 20, 36, 0.55);
+}
+.tw-search-glass input,
+.tw-search-glass input:focus,
+.tw-search-glass input:focus-visible { border: 0; box-shadow: none; outline: none; }
+
+/* Traveller panel in the /start look: soft cream canvas, 22px cards, 18px fields, pill buttons. */
+:root[data-admin-theme='light'] .role-traveller.role-scope {
+  background:
+    radial-gradient(900px 420px at 100% -10%, rgba(249, 115, 22, 0.1), transparent 60%),
+    radial-gradient(700px 380px at -10% 10%, rgba(253, 186, 116, 0.14), transparent 60%),
+    rgb(var(--r-bg));
+}
+.role-traveller .admin-card {
+  border-radius: 22px;
+  box-shadow: 0 1px 0 rgb(var(--r-line) / 0.9) inset, 0 18px 40px -30px rgb(var(--r-shade) / 0.5);
+}
+.role-traveller .admin-ripple.rounded-md,
+.role-traveller .admin-ripple.rounded-lg { border-radius: 999px; }
+.role-traveller input.rounded-md,
+.role-traveller select.rounded-md,
+.role-traveller textarea.rounded-md,
+.role-traveller input.rounded-lg,
+.role-traveller select.rounded-lg { border-radius: 18px; }
+.role-traveller .admin-nav-indicator {
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fb923c, #ea580c);
+  box-shadow: 0 10px 20px -10px rgba(234, 88, 12, 0.9);
+}
+.role-traveller .bg-sneat-teal { background-image: linear-gradient(180deg, #fb923c, #ea580c); }
+
+/* ---------- Trip planner inside the traveller dashboard ----------
+   Phone: it sits right under the dashboard's bars instead of under the whole screen. */
+@media (max-width: 639px) {
+  .vv-panel.vv-panel.tw-embedded {
+    top: calc(var(--vv-top, 0px) + var(--dash-top, 118px));
+    height: calc(var(--vv-height, 100dvh) - var(--dash-top, 118px));
+    z-index: 30;
+  }
+}
+
+/* Dark mode of the dashboard: every step of the planner follows it. */
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-white:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-white:not(.tw-map-light, .tw-map-light *) { background-color: #1b1e33; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fffdfb\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fffdfb\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fffdfb\]:not(.tw-map-light, .tw-map-light *) { background-color: #20243b; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf8f3\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf8f3\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf8f3\]:not(.tw-map-light, .tw-map-light *) { background-color: #171a2d; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f3f4f7\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f3f4f7\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f3f4f7\]:not(.tw-map-light, .tw-map-light *) { background-color: #262a44; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#e7dcd3\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#e7dcd3\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#e7dcd3\]:not(.tw-map-light, .tw-map-light *) { background-color: #3a3f5e; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/95:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-white\/95:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-white\/95:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27,30,51,0.95); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/90:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-white\/90:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-white\/90:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27,30,51,0.9); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/5:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-white\/5:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-white\/5:not(.tw-map-light, .tw-map-light *) { background-color: rgba(255,255,255,0.05); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#e8f1f8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#e8f1f8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#e8f1f8\]:not(.tw-map-light, .tw-map-light *) { background-color: #141729; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *) { color: #f4f1ee; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#6b7280\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#6b7280\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#6b7280\]:not(.tw-map-light, .tw-map-light *) { color: #a7acc0; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#9ca3af\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#9ca3af\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#9ca3af\]:not(.tw-map-light, .tw-map-light *) { color: #8d93aa; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#9aa0ae\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#9aa0ae\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#9aa0ae\]:not(.tw-map-light, .tw-map-light *) { color: #8d93aa; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#475569\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#475569\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#475569\]:not(.tw-map-light, .tw-map-light *) { color: #b9bed0; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#4b5563\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#4b5563\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#4b5563\]:not(.tw-map-light, .tw-map-light *) { color: #b9bed0; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#c2410c\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#c2410c\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#c2410c\]:not(.tw-map-light, .tw-map-light *) { color: #fdba74; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#9a3412\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#9a3412\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#9a3412\]:not(.tw-map-light, .tw-map-light *) { color: #fdba74; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#b45309\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#b45309\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#b45309\]:not(.tw-map-light, .tw-map-light *) { color: #fcd34d; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#ea580c\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:text-\[\#ea580c\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:text-\[\#ea580c\]:not(.tw-map-light, .tw-map-light *) { color: #fb923c; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f0e4da\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f0e4da\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f0e4da\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f3e7de\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f3e7de\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f3e7de\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f6ece4\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f6ece4\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f6ece4\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f3ece6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f3ece6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f3ece6\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f3e6dc\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f3e6dc\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f3e6dc\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f0e8e2\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f0e8e2\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f0e8e2\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f7e6da\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f7e6da\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f7e6da\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f7c7a4\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f7c7a4\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f7c7a4\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf1e8\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff7f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf3ea\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff7f0\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fef3ea\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#f6efe8\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f0\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-white:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) { color: #f4f1ee; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) input, :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) textarea, :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) select{ color: #f4f1ee; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) input::placeholder, :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) textarea::placeholder{ color: #7d839b; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *) { background-color: #3b4166; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass:not(.tw-map-light, .tw-map-light *) { background: linear-gradient(180deg, rgba(36, 40, 66, 0.88), rgba(27, 30, 51, 0.82)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 16px 34px -16px rgba(0, 0, 0, 0.7); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass input:not(.tw-map-light, .tw-map-light *) { color: #f4f1ee; }
+@media (max-width: 639px) {
+  :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:tw-sheet-glass {
+    background: linear-gradient(180deg, rgba(30, 33, 57, 0.86) 0%, rgba(23, 26, 45, 0.9) 100%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px rgba(255, 255, 255, 0.05), 0 -30px 60px -30px rgba(0, 0, 0, 0.7);
+  }
+  :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:tw-sheet-glass.max-sm\:tw-sheet-clear { background: transparent; box-shadow: none; }
+  :root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-transparent { background-color: transparent; }
+}
+
+/* Dark planner: the remaining light tints, borders and dark text. */
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#eef0f3\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#eef0f3\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#eef0f3\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f0ece8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f0ece8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f0ece8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f6f1ec\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f6f1ec\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6f1ec\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f6f7fa\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f6f7fa\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f6f7fa\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#f7f7f8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#f7f7f8\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#f7f7f8\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdeadd\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdeadd\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdeadd\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fdece0\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fdece0\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fdece0\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fff6ef\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fff6ef\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fff6ef\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#fffaf6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-\[\#fffaf6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:bg-\[\#fffaf6\]:not(.tw-map-light, .tw-map-light *) { background-color: rgba(249, 115, 22, 0.13); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f1e4d9\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f1e4d9\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f1e4d9\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f3e2d6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f3e2d6\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f3e2d6\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f6d3bd\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f6d3bd\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f6d3bd\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .border-\[\#f6e3d4\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:border-\[\#f6e3d4\]:not(.tw-map-light, .tw-map-light *),
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .sm\:border-\[\#f6e3d4\]:not(.tw-map-light, .tw-map-light *) { border-color: #33395a; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fdf6f1\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.18); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff1e6\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.18); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:bg-\[\#fff4ec\]:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.18); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .hover\:text-\[\#1e2139\]:not(.tw-map-light, .tw-map-light *):hover { color: #e8e6ee; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .cm-btn:not(.tw-map-light, .tw-map-light *) { color: #f4f1ee; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .cm-btn:not(.tw-map-light, .tw-map-light *):hover { background-color: rgba(249, 115, 22, 0.16); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .ring-black\/5:not(.tw-map-light, .tw-map-light *) { --tw-ring-color: rgba(255, 255, 255, 0.08); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/50:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27, 30, 51, 0.60); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/60:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27, 30, 51, 0.60); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-white\/70:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27, 30, 51, 0.70); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .max-sm\:bg-white\/92:not(.tw-map-light, .tw-map-light *) { background-color: rgba(27, 30, 51, 0.92); }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .text-\[\#d6d8de\]:not(.tw-map-light, .tw-map-light *) { color: #4b5170; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .decoration-\[\#e5e7eb\]:not(.tw-map-light, .tw-map-light *) { text-decoration-color: #3d4262; }
+/* Dark planner: the illustrated backdrop of the steps without a map. */
+:root:not([data-admin-theme='light']) .role-traveller #start-planner [class*='#fffaf5_0%'] {
+  background-image: linear-gradient(180deg, #1a1d33 0%, #151829 55%, #11142a 100%);
+}
+
+/* Dark planner: the map keeps its light look, and the search pill becomes dark glass. */
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-map-light { color: #1e2139; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass {
+  background: rgba(30, 33, 57, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 16px 32px -18px rgba(0, 0, 0, 0.75);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass::before,
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass::after { display: none; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass input { color: #f4f1ee; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass input::placeholder { color: #8d93aa; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .tw-search-glass svg { color: #fb923c; }
+:root:not([data-admin-theme='light']) :is(.role-traveller #start-planner, body.tw-planner-open > .vv-panel) .bg-\[\#d9cfc6\] { background-color: #5d6489; }
+
+/* Steps without a map (phone): a real photo of the chosen city behind the sheet. */
+.tw-scene-photo { animation: tw-scene-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) both, tw-scene-drift 26s ease-in-out 1.2s infinite alternate; }
+.tw-scene-veil {
+  background: linear-gradient(180deg, rgba(253, 248, 243, 0.42) 0%, rgba(253, 248, 243, 0.62) 30%, rgba(253, 248, 243, 0.9) 50%, #fdf8f3 64%, #fdf8f3 100%);
+}
+@keyframes tw-scene-in { from { opacity: 0; transform: scale(1.08); } }
+@keyframes tw-scene-drift { to { transform: scale(1.07) translate3d(-1.5%, -1%, 0); } }
+@media (prefers-reduced-motion: reduce) { .tw-scene-photo { animation: none; } }
+:root:not([data-admin-theme='light']) .role-traveller #start-planner .tw-scene-photo { filter: brightness(0.8) saturate(0.9); }
+:root:not([data-admin-theme='light']) .role-traveller #start-planner .tw-scene-veil {
+  background: linear-gradient(180deg, rgba(15, 18, 36, 0.45) 0%, rgba(15, 18, 36, 0.62) 30%, rgba(17, 20, 42, 0.9) 50%, #11142a 64%, #11142a 100%);
+}
+/* Dark review list: rows split by a soft line, never a white one. */
+:root:not([data-admin-theme='light']) .role-traveller #start-planner .tw-review-list > * + * { border-color: rgba(255, 255, 255, 0.07); }
+:root:not([data-admin-theme='light']) .role-traveller #start-planner .tw-review-list { border-color: #33395a; }
+
+/* Desktop arrival-day calendar: floats over the step, the page keeps its height. */
+.tw-cal-pop { transform-origin: top center; animation: tw-cal-pop 0.32s cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes tw-cal-pop { from { opacity: 0; transform: translateY(-8px); } }
+@media (prefers-reduced-motion: reduce) { .tw-cal-pop { animation: none; } }

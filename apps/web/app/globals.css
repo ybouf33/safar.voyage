@@ -2067,7 +2067,7 @@ html.lang-switching::view-transition-new(root) {
   padding: 0;
   animation: cm-drop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
-@keyframes cm-drop { from { opacity: 0; transform: translateY(-18px) scale(0.6); } }
+@keyframes cm-drop { from { opacity: 0; transform: translateY(-20px); } }
 .cm-pin__card {
   display: flex;
   align-items: center;
