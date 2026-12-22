@@ -22,7 +22,7 @@ import {
   Wallet,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { SAMPLE_DAYS, SAMPLE_PLAN, type SampleItem } from './sample'
+import { SAMPLE_DAYS, SAMPLE_PLAN, sampleTotals, type SampleItem } from './sample'
 import { countUnit, fill, formatDate, formatMoney } from './format'
 import { useLanguage } from './language'
 import type { Locale } from './dictionary'
@@ -32,6 +32,7 @@ const CHROME: Record<
   Locale,
   {
     totalSpent: string
+    feeWhen: string
     item: string
     items: string
     steps: [string, string, string, string]
@@ -41,6 +42,7 @@ const CHROME: Record<
 > = {
   en: {
     totalSpent: 'Total spent',
+    feeWhen: 'Charged only if you approve the plan.',
     item: 'item',
     items: 'items',
     steps: ['Plan', 'Travel', 'Enjoy', 'Return'],
@@ -49,6 +51,7 @@ const CHROME: Record<
   },
   es: {
     totalSpent: 'Total gastado',
+    feeWhen: 'Solo se cobra si apruebas el plan.',
     item: 'elemento',
     items: 'elementos',
     steps: ['Planificar', 'Viajar', 'Disfrutar', 'Volver'],
@@ -57,6 +60,7 @@ const CHROME: Record<
   },
   fr: {
     totalSpent: 'Total dépensé',
+    feeWhen: 'Facturés seulement si vous approuvez le plan.',
     item: 'élément',
     items: 'éléments',
     steps: ['Planifier', 'Voyager', 'Profiter', 'Retour'],
@@ -65,6 +69,7 @@ const CHROME: Record<
   },
   ar: {
     totalSpent: 'الإجمالي',
+    feeWhen: 'تُحتسب فقط إذا وافقت على الخطة.',
     item: 'عنصر',
     items: 'عناصر',
     steps: ['التخطيط', 'السفر', 'الاستمتاع', 'العودة'],
@@ -166,7 +171,8 @@ export function PlanPreview() {
   const titleAccent = titleWords[titleWords.length - 1] ?? ''
 
   const money = (cents: number) => formatMoney(cents, locale)
-  const totals = SAMPLE_PLAN.totals
+  // Computed from the sample's own lines, so the figures on the card always add up.
+  const totals = sampleTotals()
 
   const detail = (item: SampleItem) =>
     `${countUnit(t.units[item.unit], item.quantity)} × ${money(item.unitPriceCents)}`
@@ -567,17 +573,33 @@ export function PlanPreview() {
                 </ul>
               </div>
 
-              {/* Total budget progress card */}
+              {/* The fee explains itself here, in copy that does not depend on the catalogue. */}
+              <p className="mt-4 text-[11px] leading-snug text-white/55">
+                {b.feeNote} {chrome.feeWhen}
+              </p>
+
+              {/* Budget, planned and remaining: three labelled figures from one budget value. */}
               <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-3.5 sm:mt-6 sm:p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-xs font-medium text-white/75">
-                    <Wallet className="h-4 w-4 shrink-0 text-[#fb923c]" aria-hidden="true" />
-                    <span className="truncate">{b.budget}</span>
-                  </span>
-                  <span dir="ltr" className="shrink-0 text-base font-extrabold tabular-nums sm:text-lg">
-                    {money(totals.totalCents)}
-                  </span>
-                </div>
+                <dl className="space-y-1.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="inline-flex min-w-0 items-center gap-2 font-medium text-white/75">
+                      <Wallet className="h-4 w-4 shrink-0 text-[#fb923c]" aria-hidden="true" />
+                      <span className="truncate">{b.budget}</span>
+                    </dt>
+                    <dd dir="ltr" className="shrink-0 font-extrabold tabular-nums text-white">
+                      {money(totals.budgetCents)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <dt className="inline-flex min-w-0 items-center gap-2 font-medium text-white/75">
+                      <span className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="truncate">{b.total}</span>
+                    </dt>
+                    <dd dir="ltr" className="shrink-0 font-extrabold tabular-nums text-white">
+                      {money(totals.totalCents)}
+                    </dd>
+                  </div>
+                </dl>
 
                 <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10">
                   <div
@@ -589,7 +611,7 @@ export function PlanPreview() {
                 <p className="mt-2.5 text-center text-xs text-white/70">
                   {b.remaining}:{' '}
                   <strong dir="ltr" className="text-[#4ade80]">
-                    {money(totals.remainingCents)} ↗
+                    {money(totals.remainingCents)}
                   </strong>
                 </p>
               </div>

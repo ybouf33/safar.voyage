@@ -95,6 +95,18 @@ export type TripPrefill = { city?: string; start?: string; nights?: number; peop
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7
 const LAST_STEP: Step = 7
+/** A field a step needs before it can move on. */
+type FieldId = 'airport' | 'city' | 'date' | 'budget' | 'stay' | 'interests' | 'name' | 'whatsapp' | 'email'
+type FieldProblem = { field: FieldId; message: string }
+/** Where a message goes when its control is not a plain input with an id. */
+const FIELD_FOCUS: Partial<Record<FieldId, string>> = {
+  date: 'tw-date',
+  budget: 'tw-budget',
+  stay: 'tw-stay',
+  name: 'tw-name',
+  whatsapp: 'tw-wa',
+  email: 'tw-email',
+}
 const STEPS: Array<{ title: string; Icon: LucideIcon }> = [
   { title: 'Arrival', Icon: Plane },
   { title: 'Cities', Icon: MapPin },
@@ -242,7 +254,12 @@ export function TripWizard({
   const railPos = (n: number) => Math.max(0, shownSteps.findIndex((item) => item.number === n))
   const nextStep = (n: Step): Step => (skipDetails && n === 5 ? 7 : ((n + 1) as Step))
   const prevStep = (n: Step): Step => (skipDetails && n === 7 ? 5 : ((n - 1) as Step))
+  // A step-level notice (a city that is not open, a failed submit). Field problems are not
+  // kept here: they are recomputed from the answers on every render, so a message can never
+  // outlive the mistake it describes.
   const [error, setError] = useState<string | null>(null)
+  // Fields whose message is showing: the traveller asked to leave a step and this one was not ready.
+  const [tried, setTried] = useState<FieldId[]>([])
   const [busy, setBusy] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
   // The phone sheet drags by its handle and snaps between resting and lifted, so the map
@@ -469,6 +486,7 @@ export function TripWizard({
       window.clearTimeout(timer)
     }
   }, [city.name, startDate, nights, people, interests, pace, arrivalTime, stayMode, stayKind])
+  const stayPins = stays.filter((s) => s.lat !== null && s.lon !== null).slice(0, 3)
   const mapPoints = useMemo(() => {
     if (step === 4 && stayMode === 'booked') {
       if (geoPick) return [{ id: geoPick.id, title: geoPick.name, price: geoPick.name, kind: 'place', lat: geoPick.lat, lon: geoPick.lon }]
@@ -488,45 +506,108 @@ export function TripWizard({
       }))
       return [...catalogue, ...places]
     }
-    const list = step === 4 && stayMode === 'recommend' ? areaStays : step === 5 ? matching : []
+    const list = step === 3 ? stayPins : step === 4 && stayMode === 'recommend' ? areaStays : step === 5 ? matching : []
     return list
       .filter((s) => s.lat !== null && s.lon !== null)
       .map((s) => ({ id: s.id, title: cleanServiceTitle(s.title), price: money(s.priceCents), lat: s.lat!, lon: s.lon! }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, stayMode, stayKind, level, interests, services, people, locale, stayMatches, geoPick, areaStays])
+  }, [step, stayMode, stayKind, level, interests, services, people, locale, stayMatches, geoPick, areaStays, stayPins])
   const estimate = estimates?.[level] ?? 0
+  // A city with no stays and no activities has nothing to price a level against. This note
+  // is driven by the catalogue itself, not by the estimate call, so it still appears when
+  // that call fails or answers zero.
+  const priceable = (services ?? []).some((service) => service.type === 'stay' || service.type === 'activity')
+  const noPriceYet = services !== null && !priceable
   const overBudget = budgetMode === 'set' && estimate > budgetValue * 100
 
-  function problemIn(target: Step): string | null {
-    if (target === 1 && !airport) return st('Choose your arrival airport.')
-    if (target === 2 && (!cityChosen || city.comingSoon)) return st('Choose a city to visit.')
+  /** Every field this step still needs, in the order the traveller meets them. */
+  function problemsIn(target: Step): FieldProblem[] {
+    const problems: FieldProblem[] = []
+    if (target === 1 && !airport) problems.push({ field: 'airport', message: st('Choose your arrival airport.') })
+    if (target === 2 && (!cityChosen || city.comingSoon)) problems.push({ field: 'city', message: st('Choose a city to visit.') })
     if (target === 3) {
-      if (!validDate || (minDate && startDate < minDate)) return st('Choose a start date for your trip.')
-      if (budgetMode === 'set' && (!Number.isFinite(budgetValue) || budgetValue < 10)) return st('Budget must be at least 10 EUR.')
+      if (!validDate || (minDate && startDate < minDate)) problems.push({ field: 'date', message: st('Choose a start date for your trip.') })
+      if (budgetMode === 'set' && (!Number.isFinite(budgetValue) || budgetValue < 10)) problems.push({ field: 'budget', message: st('Budget must be at least 10 EUR.') })
     }
-    if (target === 4 && stayMode === 'booked' && stayName.trim().length < 2) return st('Enter the name or address of your riad or hotel.')
-    if (target === 5 && interests.length === 0) return st('Choose at least one interest.')
+    if (target === 4 && stayMode === 'booked' && stayName.trim().length < 2) problems.push({ field: 'stay', message: st('Enter the name or address of your riad or hotel.') })
+    if (target === 5 && interests.length === 0) problems.push({ field: 'interests', message: st('Choose at least one interest.') })
     if (target === 6 || target === 7) {
-      if (name.trim().length < 2) return st('Enter your full name.')
+      if (name.trim().length < 2) problems.push({ field: 'name', message: st('Enter your full name.') })
       // Signed in, the account is the contact: a WhatsApp number is only checked when one is typed.
       if (account ? whatsapp.trim() !== '' && !isWhatsappNumber(whatsapp) : !isWhatsappNumber(whatsapp))
-        return st('Enter your WhatsApp number with the country code, for example +212.')
-      if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) return st('Enter a valid email or leave it empty.')
+        problems.push({ field: 'whatsapp', message: st('Enter your WhatsApp number with the country code, for example +212.') })
+      if (email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())) problems.push({ field: 'email', message: st('Enter a valid email or leave it empty.') })
     }
-    return null
+    return problems
+  }
+  // Recomputed on every render: fixing a field clears its message on the next keystroke.
+  const problems = problemsIn(step)
+  const shownProblems = problems.filter((problem) => tried.includes(problem.field))
+  const problemFor = (field: FieldId) => shownProblems.find((problem) => problem.field === field)?.message ?? null
+  const stepReady = problems.length === 0
+
+  function focusField(field: FieldId) {
+    // The step may be about to paint, so wait for the control to exist.
+    window.setTimeout(() => {
+      const id = FIELD_FOCUS[field]
+      // The stay field has a phone input and a desktop input; take whichever is on screen.
+      const control = (id ? document.getElementById(id) ?? document.getElementById(`${id}-desktop`) : null)
+      if (control) {
+        control.focus({ preventScroll: true })
+        control.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        return
+      }
+      if (field === 'city') cityRowRef.current?.querySelector<HTMLElement>('button')?.focus()
+      if (field === 'interests') formRef.current?.querySelector<HTMLElement>('[data-interest]')?.focus()
+    }, 80)
+  }
+
+  /** The dates step's map caption: the city and the dates, then what the map is really showing. */
+  function tripMapNote() {
+    const pinned = stayPins.length
+    return (
+      <div className="rounded-[16px] border border-[#f3e7de] bg-white/95 px-3 py-2 shadow-[0_10px_24px_-18px_rgba(30,33,57,0.5)] backdrop-blur-sm">
+        <p className="text-[12px] font-bold text-[#1e2139]">
+          {city.name}
+          {validDate ? ` · ${longDate(startDate)} → ${longDate(addDaysIso(startDate, nights))}` : ` · ${st('no date yet')}`}
+        </p>
+        <p className="mt-0.5 text-[11.5px] leading-snug text-[#6b7280]">
+          {services === null
+            ? st('Checking stays in {city}…', { city: city.name })
+            : pinned > 0
+              ? st('{n} stays in {city} are on the map, and your arrival airport is linked to the city.', { n: pinned, city: city.name })
+              : st('No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.', { city: city.name })}
+        </p>
+      </div>
+    )
+  }
+
+  /** A field's message, under the control it belongs to, only while the field is still wrong. */
+  function fieldMessage(field: FieldId) {
+    const message = problemFor(field)
+    if (!message) return null
+    return (
+      <p role="alert" className="mt-1.5 rounded-[10px] bg-red-50 px-2.5 py-1.5 text-[12px] font-semibold leading-snug text-red-700">
+        {message}
+      </p>
+    )
   }
 
   /** Moves to a step, stopping at the first one that still needs something. */
   function goTo(target: Step) {
     for (let current = step; current < target; current += 1) {
-      const problem = problemIn(current as Step)
-      if (problem) {
+      const blocking = problemsIn(current as Step)
+      if (blocking.length > 0) {
         setStep(current as Step)
-        setError(problem)
+        setTried((previous) => [...new Set([...previous, ...blocking.map((problem) => problem.field)])])
+        // The arrival step has no single field to hang a message under, so it keeps the bar.
+        setError(blocking.some((problem) => problem.field === 'airport') ? blocking[0].message : null)
+        focusField(blocking[0].field)
         return
       }
     }
     setError(null)
+    setTried([])
     setStep(target)
     if (window.innerWidth < 1024) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
@@ -611,9 +692,16 @@ export function TripWizard({
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (step < LAST_STEP) return goTo(nextStep(step))
-    const problem = problemIn(LAST_STEP)
-    if (problem) return setError(problem)
+    const blocking = problemsIn(LAST_STEP)
+    if (blocking.length > 0) {
+      setTried((previous) => [...new Set([...previous, ...blocking.map((problem) => problem.field)])])
+      // The review step has no inputs of its own: say it there rather than nowhere.
+      setError(blocking[0].message)
+      focusField(blocking[0].field)
+      return
+    }
     setError(null)
+    setTried([])
     setBusy(true)
     try {
       const phone = whatsapp.trim() ? whatsapp.trim().replace(/^00/, '+').replace(/^(?!\+)/, '+') : ''
@@ -1237,11 +1325,14 @@ export function TripWizard({
                       </div>
                     )}
                   </div>
+                  {fieldMessage('city')}
                 </>
               )}
 
               {step === 3 && (
                 <>
+                  {/* A phone has no room on the map, so the same caption sits at the top of the step. */}
+                  <div className="mb-2 sm:hidden">{tripMapNote()}</div>
                   <StepTitle>{st('When, how many, how much?')}</StepTitle>
                   <div className="mt-4 grid grid-cols-2 gap-4 max-sm:mt-2.5 max-sm:gap-2 sm:grid-cols-2">
                     {/* Arrival: the day and the landing time belong together. */}
@@ -1262,6 +1353,7 @@ export function TripWizard({
                           setError(null)
                         }}
                       />
+                      {fieldMessage('date')}
                       <p className={cn(FIELD_LABEL, 'mt-2.5')}>{st('When do you land?')}</p>
                       <ArrivalTimeField value={arrivalClock} onChange={setArrivalClock} />
                     </div>
@@ -1281,11 +1373,16 @@ export function TripWizard({
                                 <span className="block text-[14px] font-bold max-sm:text-[12px] max-sm:leading-tight">{st(label)}</span>
                                 <span className="mt-0.5 block text-[12px] leading-snug text-[#6b7280] max-sm:hidden">{st(hint)}</span>
                               </span>
-                              {estimates && <span className="w-full shrink-0 text-[14px] font-extrabold text-[#c2410c] max-sm:text-[11px]">≈ {money(estimates[value])}</span>}
+                              {estimates && estimates[value] > 0 && <span className="w-full shrink-0 text-[14px] font-extrabold text-[#c2410c] max-sm:text-[11px]">≈ {money(estimates[value])}</span>}
                             </Choice>
                           )
                         })}
                       </div>
+                      {noPriceYet && (
+                        <p className="mt-2 text-[11.5px] leading-snug text-[#6b7280]">
+                          {st('We cannot price a level in {city} yet: there are no stays or activities here to price against. The estimate appears once there are.', { city: city.name })}
+                        </p>
+                      )}
                     </div>
                     <div className="col-span-2">
                       <p className={FIELD_LABEL}>{st('Budget')}</p>
@@ -1323,6 +1420,7 @@ export function TripWizard({
                         }}
                         className={cn(FIELD_INPUT, 'text-lg font-bold')}
                       />
+                      {fieldMessage('budget')}
                       <input
                         type="range"
                         aria-label={st('Total budget (EUR)')}
@@ -1387,6 +1485,7 @@ export function TripWizard({
                       <div className="max-sm:hidden">
                         <Field id="tw-stay-desktop" label={st('Name or address of your riad or hotel')} Icon={MapPin}>
                           <input id="tw-stay-desktop" maxLength={200} value={stayName} onChange={(e) => { setStayName(e.target.value); setGeoPick(null); setError(null) }} className={cn(FIELD_INPUT, 'ps-11')} />
+                          {fieldMessage('stay')}
                         </Field>
                       </div>
                       {stayName.trim() && (
@@ -1523,6 +1622,7 @@ export function TripWizard({
                         <button
                           key={interest}
                           type="button"
+                          data-interest={interest}
                           aria-pressed={on}
                           // Coverage is a label, never a lock: a city with no activities would
                           // otherwise leave every card disabled and the step unpassable.
@@ -1552,6 +1652,7 @@ export function TripWizard({
                       )
                     })}
                   </div>
+                  {fieldMessage('interests')}
                   <p className={cn(FIELD_LABEL, 'mt-5 max-sm:mt-4')}>{st('Pace')}</p>
                   <div role="radiogroup" aria-label={st('Pace')} className="grid grid-cols-3 gap-2">
                     {PACES.map((value) => (
@@ -1589,6 +1690,7 @@ export function TripWizard({
                   <div className={cn('mt-4 grid gap-4', !askPhone && !askRest && 'hidden')}>
                     {askRest && <Field id="tw-name" label={st('Full name')} Icon={UserRound}>
                       <input id="tw-name" autoComplete="name" maxLength={120} value={name} onChange={(e) => setName(e.target.value)} className={cn(FIELD_INPUT, 'ps-11')} />
+                      {fieldMessage('name')}
                     </Field>}
                     {askPhone && (
                       <div>
@@ -1605,10 +1707,12 @@ export function TripWizard({
                         <p className="mt-1.5 text-[11.5px] leading-snug text-[#6b7280]">
                           {st('We use this number only for this trip: one message now, then the updates you ask for. Nothing is shared without your consent, and you can reply STOP at any time.')}
                         </p>
+                        {fieldMessage('whatsapp')}
                       </div>
                     )}
                     {askRest && <Field id="tw-email" label={st('Email (optional)')} Icon={Mail}>
                       <input id="tw-email" type="email" autoComplete="email" dir="ltr" maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} className={cn(FIELD_INPUT, 'ps-11 rtl:text-right')} />
+                      {fieldMessage('email')}
                     </Field>}
                   </div>
                 </>
@@ -1745,7 +1849,7 @@ export function TripWizard({
                 ) : (
                   <span aria-hidden="true" className="inline-block h-12 w-12 max-sm:order-1 max-sm:h-10 max-sm:w-10" />
                 )}
-                <button type="submit" disabled={busy} className={cn(PRIMARY_BUTTON, 'max-sm:order-3 max-sm:h-11 max-sm:px-5')}>
+                <button type="submit" disabled={busy} aria-disabled={busy || !stepReady} className={cn(PRIMARY_BUTTON, 'max-sm:order-3 max-sm:h-11 max-sm:px-5', !stepReady && 'opacity-80')}>
                   {busy ? st('Building your plan…') : step === LAST_STEP ? st('Create my plan') : st('Continue')}
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />}
                 </button>
@@ -1767,7 +1871,7 @@ export function TripWizard({
                 // A phone has no card in the sheet, so the pin opens the city's details.
                 if (step === 1 && window.matchMedia('(max-width: 639px)').matches) setDetailsOpen(true)
               }}
-              airport={step === 1 ? (airport ?? null) : null}
+              airport={step === 1 || step === 3 ? (airport ?? null) : null}
               airports={step === 1 ? AIRPORTS : undefined}
               hideCities={step === 1}
               onAirportSelect={(code) => {
@@ -1792,6 +1896,11 @@ export function TripWizard({
               onDetails={() => setDetailsOpen(true)}
               className="absolute inset-x-3 bottom-8 z-10 max-sm:hidden sm:inset-x-auto sm:start-3 sm:w-[340px]"
             /> : null}
+            {step === 3 && (
+              <div className="pointer-events-none absolute inset-x-3 top-3 z-10 max-sm:hidden sm:inset-x-auto sm:start-3 sm:w-[340px]">
+                {tripMapNote()}
+              </div>
+            )}
           </div>
         </div>
       </div>

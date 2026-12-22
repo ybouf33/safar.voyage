@@ -11,7 +11,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react'
-import { SAMPLE_PLAN } from './sample'
+import { SAMPLE_PLAN, sampleTotals } from './sample'
 import { formatMoney } from './format'
 import { MoroccanRosette, ZelligePattern } from './bits'
 import { useLanguage } from './language'
@@ -38,7 +38,7 @@ export function Pricing() {
   const p = t.pricing
   const b = t.preview.budget
   const money = (cents: number) => formatMoney(cents, locale)
-  const totals = SAMPLE_PLAN.totals
+  const totals = sampleTotals()
   const isRtl = locale === 'ar'
 
   // Split the headline at its commas so the final clause can carry the same

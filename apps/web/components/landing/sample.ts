@@ -73,16 +73,27 @@ export const SAMPLE_PLAN = {
       dayIndex: 1,
     },
   ] satisfies SampleItem[],
-  totals: {
-    stayCents: 22500,
-    activitiesCents: 23000,
-    transportCents: 15000,
-    baseCents: 60500,
-    serviceFeeCents: 9075,
-    totalCents: 69575,
-    budgetCents: 90000,
-    remainingCents: 20425,
-  },
+}
+
+/** Our service fee, on the partner subtotal only. */
+export const SERVICE_FEE_RATE = 0.15
+
+/**
+ * The sample's arithmetic, computed from its own line items instead of typed beside them:
+ * the subtotal is the sum of the lines, the fee is 15% of it, the total is subtotal plus
+ * fee, and what is left is the budget minus that total. The card cannot disagree with the
+ * lines above it because there is only one copy of each number.
+ */
+export function sampleTotals(budgetCents: number = SAMPLE_PLAN.budgetCents) {
+  const sumOf = (type: SampleItem['type']) =>
+    SAMPLE_PLAN.items.filter((item) => item.type === type).reduce((sum, item) => sum + item.totalCents, 0)
+  const stayCents = sumOf('stay')
+  const activitiesCents = sumOf('activity')
+  const transportCents = sumOf('transport')
+  const baseCents = stayCents + activitiesCents + transportCents
+  const serviceFeeCents = Math.round(baseCents * SERVICE_FEE_RATE)
+  const totalCents = baseCents + serviceFeeCents
+  return { stayCents, activitiesCents, transportCents, baseCents, serviceFeeCents, totalCents, budgetCents, remainingCents: budgetCents - totalCents }
 }
 
 /** Day 1 (arrival), day 2, day 3 — the last one is a free day covered by the riad. Check-out is rendered separately. */

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Moon, Sun, Sunrise, Sunset, X } from 'lucide-react'
 import { addDaysIso } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { useSt } from './start-i18n'
@@ -276,9 +276,7 @@ export function TripCalendar({
   )
 }
 
-const pad = (value: number) => String(value).padStart(2, '0')
-
-/** Landing time on a 24-hour clock, in steps of five minutes. */
+/** The four parts of the day most travellers know before they know their exact flight. */
 const DAYPARTS = [
   { label: 'Morning', clock: '09:00', Icon: Sunrise },
   { label: 'Afternoon', clock: '14:00', Icon: Sun },
@@ -286,125 +284,69 @@ const DAYPARTS = [
   { label: 'Night', clock: '23:00', Icon: Moon },
 ] as const
 
-function daypartOf(hour: number) {
-  return hour < 6 ? DAYPARTS[3] : hour < 12 ? DAYPARTS[0] : hour < 18 ? DAYPARTS[1] : hour < 21 ? DAYPARTS[2] : DAYPARTS[3]
+/** The part of the day the planner actually uses: morning, afternoon or evening. */
+function slotOf(clock: string): 'morning' | 'afternoon' | 'evening' {
+  const hour = Number(clock.slice(0, 2))
+  return hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
 }
 
-/** One scrolling column of values (hours or minutes), centred on the chosen one. */
-function TimeColumn({ label, values, value, onPick }: { label: string; values: string[]; value: string; onPick: (v: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const box = ref.current
-    const on = box?.querySelector<HTMLElement>('[aria-selected="true"]')
-    if (box && on) box.scrollTo({ top: on.offsetTop - box.clientHeight / 2 + on.offsetHeight / 2, behavior: 'smooth' })
-  }, [value])
+/**
+ * Landing time: one real time control plus the four parts of the day, which is all most
+ * travellers know before their flight. The value is the same one the plan is built from,
+ * and the line under it says what it changes: the planner keeps one slot on the arrival day
+ * for a morning landing, keeps that day free until the evening for an afternoon one, and
+ * starts on the next morning for an evening one.
+ */
+export function ArrivalTimeField({ value, onChange }: { value: string; onChange: (clock: string) => void }) {
+  const st = useSt()
+  const slot = slotOf(value)
+  const hour = Number(value.slice(0, 2))
+  const effect =
+    slot === 'morning'
+      ? st('We plan one activity on your arrival day.')
+      : slot === 'afternoon'
+        ? st('Your arrival day stays free until the evening.')
+        : st('Your plan starts the morning after you land.')
   return (
-    <div className="min-w-0 flex-1">
-      <p className="mb-1 text-center text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#9ca3af]">{label}</p>
-      <div
-        ref={ref}
-        role="listbox"
-        aria-label={label}
-        className="relative h-[152px] snap-y snap-mandatory overflow-y-auto overscroll-contain rounded-[18px] bg-[#fff7f1] py-[56px] [mask-image:linear-gradient(transparent,#000_30%,#000_70%,transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {values.map((v) => {
-          const on = v === value
+    <div className="rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] p-3 transition-colors focus-within:border-[#f97316]">
+      <div role="group" aria-label={st('When do you land?')} className="grid grid-cols-4 gap-1.5">
+        {DAYPARTS.map(({ label, clock, Icon }) => {
+          const on = slot === 'morning' ? label === 'Morning' : slot === 'afternoon' ? label === 'Afternoon' : label === (hour >= 21 ? 'Night' : 'Evening')
           return (
             <button
-              key={v}
+              key={label}
               type="button"
-              role="option"
-              aria-selected={on}
-              onClick={() => onPick(v)}
+              onClick={() => onChange(clock)}
+              aria-pressed={on}
               className={cn(
-                'mx-auto flex h-10 w-[72%] snap-center items-center justify-center rounded-xl text-[18px] font-bold tabular-nums transition-all duration-200',
-                on ? 'scale-105 bg-[#f97316] text-white shadow-[0_10px_20px_-10px_rgba(234,88,12,0.9)]' : 'text-[#6b7280] hover:text-[#1e2139]',
+                'flex flex-col items-center gap-0.5 rounded-[14px] py-2 text-[11px] font-bold transition-all',
+                on ? 'bg-[#1e2139] text-white' : 'bg-[#fff7f1] text-[#6b7280] hover:text-[#1e2139]',
               )}
             >
-              {v}
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {st(label)}
             </button>
           )
         })}
       </div>
-    </div>
-  )
-}
-
-const HOURS = Array.from({ length: 24 }, (_, i) => pad(i))
-const MINUTES = Array.from({ length: 12 }, (_, i) => pad(i * 5))
-
-export function ArrivalTimeField({ value, onChange }: { value: string; onChange: (clock: string) => void }) {
-  const st = useSt()
-  const [open, setOpen] = useState(false)
-  const boxRef = useRef<HTMLDivElement>(null)
-  // Opening inside the scrolling sheet: bring the whole picker into view once it has grown.
-  useEffect(() => {
-    if (!open) return
-    const timer = window.setTimeout(() => boxRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 320)
-    return () => window.clearTimeout(timer)
-  }, [open])
-  const [hour, minute] = value.split(':') as [string, string]
-  const part = daypartOf(Number(hour))
-  const PartIcon = part.Icon
-  return (
-    <div ref={boxRef} className="rounded-[18px] border border-[#f0e4da] bg-[#fffdfb] transition-colors focus-within:border-[#f97316] data-[open=true]:border-[#f97316]" data-open={open}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        aria-label={`${st('When do you land?')} ${value}`}
-        className="flex min-h-[56px] w-full items-center gap-3 px-3 text-start"
-      >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f97316] text-white">
-          <Clock className="h-[18px] w-[18px]" aria-hidden="true" />
-        </span>
-        <span dir="ltr" className="text-[20px] font-extrabold tabular-nums tracking-tight text-[#1e2139]">{value}</span>
-        <span className="inline-flex items-center gap-1 rounded-full bg-[#fff1e6] px-2.5 py-1 text-[11.5px] font-bold text-[#c2410c]">
-          <PartIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          {st(part.label)}
-        </span>
-        <ChevronDown className={cn('ms-auto h-4 w-4 shrink-0 text-[#6b7280] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
-      </button>
-
-      <div className={cn('grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')}>
-        <div className="overflow-hidden">
-          <div className="border-t border-[#f3e7de] px-3 pb-3 pt-2.5">
-            {/* Quick picks: most travellers only know roughly when they land. */}
-            <div className="grid grid-cols-4 gap-1.5">
-              {DAYPARTS.map(({ label, clock, Icon }) => {
-                const on = part.label === label
-                return (
-                  <button
-                    key={label}
-                    type="button"
-                    onClick={() => onChange(clock)}
-                    aria-pressed={on}
-                    className={cn(
-                      'flex flex-col items-center gap-0.5 rounded-[18px] py-2 text-[11px] font-bold transition-all',
-                      on ? 'bg-[#1e2139] text-white' : 'bg-[#fff7f1] text-[#6b7280] hover:text-[#1e2139]',
-                    )}
-                  >
-                    <Icon className="h-4 w-4" aria-hidden="true" />
-                    {st(label)}
-                  </button>
-                )
-              })}
-            </div>
-            <div dir="ltr" className="mt-2.5 flex items-center gap-2">
-              <TimeColumn label={st('Hour')} values={HOURS} value={hour} onPick={(h) => onChange(`${h}:${minute}`)} />
-              <span className="mt-5 text-[22px] font-extrabold text-[#1e2139]" aria-hidden="true">:</span>
-              <TimeColumn label={st('Minutes')} values={MINUTES} value={MINUTES.includes(minute) ? minute : '00'} onPick={(m) => onChange(`${hour}:${m}`)} />
-            </div>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="mt-2.5 h-10 w-full rounded-full bg-gradient-to-b from-[#fb923c] to-[#ea580c] text-[13px] font-bold text-white shadow-[0_10px_20px_-12px_rgba(234,88,12,0.9)] active:scale-[0.98]"
-            >
-              {st('Done')}
-            </button>
-          </div>
-        </div>
+      <div className="mt-2.5 flex items-center gap-2.5">
+        <label htmlFor="tw-arrival-time" className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#6b7280]">
+          {st('Exact landing time')}
+        </label>
+        <input
+          id="tw-arrival-time"
+          type="time"
+          step={900}
+          dir="ltr"
+          value={value}
+          onChange={(event) => {
+            const next = event.target.value
+            if (/^([01]\d|2[0-3]):[0-5]\d$/.test(next)) onChange(next)
+          }}
+          className="ms-auto h-11 rounded-[14px] border border-[#f0e4da] bg-white px-3 text-[16px] font-extrabold tabular-nums text-[#1e2139] outline-none transition focus:border-[#f97316] focus:ring-4 focus:ring-[#f97316]/10"
+        />
       </div>
+      <p className="mt-2 text-[11.5px] leading-snug text-[#6b7280]">{effect}</p>
     </div>
   )
 }

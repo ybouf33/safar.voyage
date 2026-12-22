@@ -473,7 +473,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
         <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12 lg:gap-6">
           {/* Featured Live Card: Marrakech */}
           <Link
-            href="/start"
+            href={`/destinations/${featuredLive?.slug ?? 'marrakech'}`}
             data-reveal
             style={{ '--reveal-delay': '20ms' } as CSSProperties}
             className="group relative flex min-h-[380px] cursor-pointer flex-col justify-between overflow-hidden rounded-[26px] border-[3px] border-white ring-1 ring-[#F4C49B]/55 shadow-[0_24px_58px_rgba(195,120,70,0.2)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:shadow-[0_32px_72px_rgba(216,106,43,0.26)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] sm:min-h-[416px] lg:col-span-6"
@@ -640,7 +640,7 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
           </div>
 
           <Link
-            href="/start"
+            href="/destinations"
             className="inline-flex shrink-0 items-center gap-2 self-end whitespace-nowrap rounded-full bg-[#E5641C] px-5 py-2.5 text-[13px] font-semibold text-white shadow-md shadow-[#E5641C]/20 transition-colors hover:bg-[#C95212] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 lg:self-auto"
           >
             <span>{copy.seeAll}</span>
@@ -694,14 +694,14 @@ export function Destinations({ cities }: { cities: CityRow[] }) {
                 </p>
               </div>
               <Link
-                href="/start"
+                href="/destinations"
                 onClick={() => {
                   previewOpenerRef.current = null
                   setPreviewCity(null)
                 }}
                 className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#D86A2B] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#C25A1E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26C21] focus-visible:ring-offset-2 sm:text-sm"
               >
-                <span>{copy.notifyCta}</span>
+                <span>{copy.exploreMore}</span>
                 <ArrowRight className={`h-4 w-4 ${isRtl ? 'rotate-180' : ''}`} strokeWidth={2.2} aria-hidden="true" />
               </Link>
             </div>

@@ -490,19 +490,36 @@ export function CityMap({
         return
       }
       if (overview) {
-        // The whole country: every destination in view above the floating controls.
-        map.fitBounds(
-          [
-            [-13.4, 27.4],
-            [-1.0, 35.95],
-          ],
-          {
-            padding: inset > 0 ? { top: 110, bottom: Math.round(inset) + 70, left: 24, right: 24 } : { top: 60, bottom: 60, left: 40, right: 40 },
-            pitch: 0,
-            bearing: 0,
-            duration,
-          },
-        )
+        // The pins the map is actually showing, not a country-sized box: fitting Morocco's
+        // full outline framed the Atlantic and the Sahara and left the pins clustered in the
+        // middle of the screen, which read as places nowhere in particular.
+        const pins = new maplibregl.LngLatBounds()
+        markersRef.current.forEach((marker) => {
+          const point = marker.getLngLat()
+          pins.extend([point.lng, point.lat])
+        })
+        // One pin cannot make a box, and a single city should still read as a place.
+        if (markersRef.current.size < 2) {
+          const only = anchor
+          if (!only) return
+          pins.extend([only.lon - 1.2, only.lat - 1.2])
+          pins.extend([only.lon + 1.2, only.lat + 1.2])
+        }
+        // Every pill is centred on its coordinate and grows upward from its tail, so the fit
+        // has to reserve half the widest pill on each side and a full pill on top: fitting the
+        // coordinates alone left the outermost pills hanging off the edge of the map.
+        const markers = Array.from(markersRef.current.values())
+        const halfPill = markers.reduce((widest, marker) => Math.max(widest, Math.ceil((marker.getElement().offsetWidth || 0) / 2)), 0)
+        const pillHeight = markers.reduce((tallest, marker) => Math.max(tallest, marker.getElement().offsetHeight || 0), 0)
+        const side = Math.max(28, halfPill + 14)
+        const top = Math.max(60, pillHeight + 16)
+        map.fitBounds(pins, {
+          padding: inset > 0 ? { top: Math.max(top, 96), bottom: Math.round(inset) + 70, left: side, right: side } : { top, bottom: 60, left: side, right: side },
+          maxZoom: 6.4,
+          pitch: 0,
+          bearing: 0,
+          duration,
+        })
         return
       }
       if (street) {
