@@ -96,17 +96,232 @@
   animation: pl-drop-in 0.5s var(--rise) calc(var(--i, 0) * 0.04s) backwards;
 }
 .pl-pin-body { display: inline-flex; align-items: center; gap: 4px; }
-.pl-pin svg { height: 11.5px; width: 11.5px; }
+
+/* A pin with a price is the prominent one; without a price it is a small neutral marker.
+   Neither depends on an icon font: the marker is drawn with CSS, the price is plain text. */
+.pl-pin[data-priced] { font-size: 11px; padding: 3px 7px 3px 6px; }
+/* A teardrop whose tail sits on the coordinate, drawn as an inline SVG inside the marker.
+   A clipped div cannot carry a border, and the outline has to follow the tail. The marker
+   div itself carries no rotate and no transform: the map writes its position there. */
+.pl-pin:not([data-priced]):not([data-active]) {
+  width: 34px;
+  height: 42px;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 6px rgba(11, 16, 36, 0.45));
+  justify-content: center;
+  align-items: flex-start;
+}
+.pl-pin-shape { display: none; width: 34px; height: 42px; overflow: visible; }
+.pl-pin:not([data-priced]):not([data-active]) .pl-pin-shape { display: block; }
+/* A navy body with a white outline on the light map; the same shape inverted on the dark one. */
+/* The viewBox is 24x30, so a stroke of 1.45 units lands at about 2px at the drawn size. */
+.pl-pin-path { fill: #1b2559; stroke: #ffffff; stroke-width: 1.45; stroke-linejoin: round; }
+.pl-pin-dot { fill: #ffffff; }
+/* On the dark map the pin inverts: a white body with a black outline and a dark dot, so it
+   reads against the tiles. The selected callout keeps its white card in both themes. */
+.pl-map[data-theme='dark'] .pl-pin:not([data-priced]):not([data-active]) {
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+.pl-map[data-theme='dark'] .pl-pin-path { fill: #f4f6fb; stroke: #111318; }
+.pl-map[data-theme='dark'] .pl-pin-dot { fill: #1b2559; }
+.pl-pin:not([data-priced]):not([data-active]) .pl-pin-body { display: none; }
+
+/* A city wears the same white pill as a stay, with a small tail on the coordinate. */
+.pl-pin[data-kind='city'][data-priced], .pl-pin[data-kind='airport'][data-priced]:not([data-active]) {
+  background: #ffffff;
+  color: #1b2559;
+  box-shadow: inset 0 0 0 1px rgba(27, 37, 89, 0.14), 0 8px 16px -12px rgba(30, 33, 57, 0.55);
+  font-weight: 800;
+}
+.pl-pin[data-kind='city'][data-priced], .pl-pin[data-kind='airport'][data-priced]:not([data-active]) small { color: #7b8199; font-weight: 700; }
+/* The tail belongs to the pseudo-element only: without the second ::after the city pill itself
+   took left: 50%, and every city marker sat half a map to the right of its own coordinate. */
+.pl-pin[data-kind='city'][data-priced]::after, .pl-pin[data-kind='airport'][data-priced]:not([data-active])::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  translate: -50% 0;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid #ffffff;
+}
+.pl-map[data-theme='dark'] .pl-pin[data-kind='city'][data-priced], .pl-pin[data-kind='airport'][data-priced]:not([data-active]) {
+  background: #1b1f2e;
+  color: #f4f6fb;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 8px 16px -12px rgba(0, 0, 0, 0.7);
+}
+.pl-map[data-theme='dark'] .pl-pin[data-kind='city'][data-priced], .pl-pin[data-kind='airport'][data-priced]:not([data-active]) small { color: #a7aec6; }
+.pl-map[data-theme='dark'] .pl-pin[data-kind='city'][data-priced], .pl-pin[data-kind='airport'][data-priced]:not([data-active])::after { border-top-color: #1b1f2e; }
+
+/* The place he chose keeps the action colour, so it reads as his even with the card closed. */
+.pl-pin[data-chosen] .pl-pin-path { fill: #a8431a; }
+.pl-map[data-theme='dark'] .pl-pin[data-chosen] .pl-pin-path { fill: #a8431a; stroke: #111318; }
+.pl-pin[data-chosen] .pl-pin-dot { fill: #ffffff; }
+.pl-map[data-theme='dark'] .pl-pin[data-chosen] .pl-pin-dot { fill: #fff5ee; }
+/* the card's tail belongs to the chosen pin, so it takes the same accent */
+.pl-pin[data-chosen][data-active]::before { border-top-color: #a8431a; }
+.pl-pin[data-chosen][data-active][data-below]::before { border-bottom-color: #a8431a; }
+/* The chosen pin is the biggest marker on the map at every zoom: it grows upward from its tip,
+   so the callout tail still meets the coordinate. */
+.pl-pin[data-chosen] > .pl-pin-shape { transform: scale(1.25); transform-origin: 50% 100%; }
+
+/* The card sits above its own pin, so the marker on the coordinate is the chosen one, in accent. */
+.pl-pin[data-active]:not([data-kind='city']):not([data-kind='airport']) > .pl-pin-shape {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: -51px;
+  translate: -50% 0;
+  width: 34px;
+  height: 42px;
+  transform: scale(1.25);
+  transform-origin: 50% 100%;
+}
+.pl-pin[data-active][data-below] > .pl-pin-shape { bottom: auto; top: -51px; translate: -50% 0; transform-origin: 50% 0%; }
+/* The chosen city is the same pill as the others, in the accent colour and bigger. */
+.pl-pin[data-kind='city'][data-active],
+.pl-pin[data-kind='airport'][data-active] {
+  background: #a8431a;
+  color: #ffffff;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-weight: 800;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 10px 20px -12px rgba(168, 67, 26, 0.8);
+}
+.pl-pin[data-kind='city'][data-active] small,
+.pl-pin[data-kind='airport'][data-active] small { color: rgba(255, 255, 255, 0.82); font-weight: 700; }
+/* A card on a city's marker takes the pill's place: the card is the body now, and the teardrop on
+   the coordinate is the marker its tail points at, exactly as on a chosen stay. */
+/* The marker box is a bare point on the coordinate; the card hangs from it and carries its own
+   tail, and the teardrop stands on the point. Nothing is sized from the marker's own box. */
+.pl-pin[data-kind='city'][data-active][data-card],
+.pl-pin[data-kind='airport'][data-active][data-card] {
+  display: block;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+/* The card carries its own tail: the marker's own tails must not draw on the point. */
+.pl-pin[data-card]::before,
+.pl-pin[data-card]::after,
+.pl-pin[data-card][data-active]::before,
+.pl-pin[data-card][data-active]::after,
+.pl-pin[data-kind='city'][data-active][data-card]::before,
+.pl-pin[data-kind='city'][data-active][data-card]::after,
+.pl-pin[data-kind='airport'][data-active][data-card]::before,
+.pl-pin[data-kind='airport'][data-active][data-card]::after { display: none; }
+.pl-pin[data-card] .pl-pin-body { display: block; position: absolute; left: 0; bottom: 51px; }
+.pl-pin[data-card] .pl-callout { position: relative; transform: translateX(-50%); }
+.pl-pin[data-card] .pl-callout::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  translate: -50% 0;
+  width: 0;
+  height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-top: 9px solid #fff;
+  filter: drop-shadow(0 2px 2px rgba(11, 16, 36, 0.12));
+}
+.pl-pin[data-card][data-below] .pl-pin-body { bottom: auto; top: 51px; }
+.pl-pin[data-card][data-below] .pl-callout::after { bottom: auto; top: -9px; border-top: 0; border-bottom: 9px solid #fff; }
+.pl-pin[data-card] > .pl-pin-shape {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  translate: -50% 0;
+  width: 34px;
+  height: 42px;
+  transform: scale(1.25);
+  transform-origin: 50% 100%;
+}
+.pl-pin[data-card][data-below] > .pl-pin-shape { bottom: auto; top: 0; transform-origin: 50% 0%; }
+.pl-pin[data-card] .pl-callout-row { color: #5b6070; }
+/* The city's card shares the map with the strip, so it is a size down from a stay's. */
+.pl-pin[data-card] .pl-callout { width: min(76vw, 264px); padding: 10px; border-radius: 16px; }
+.pl-pin[data-card] .pl-callout-main { gap: 10px; }
+.pl-pin[data-card] .pl-callout-thumb { width: 56px; height: 56px; border-radius: 11px; }
+.pl-pin[data-card] .pl-callout-text { gap: 5px; min-height: 56px; }
+.pl-pin[data-card] .pl-callout-title b { font-size: 13.5px; }
+.pl-pin[data-card] .pl-callout-type { font-size: 9px; padding: 3px 6px; }
+.pl-pin[data-card] .pl-callout-row { font-size: 11px; gap: 5px; }
+.pl-pin[data-card] .pl-callout-row svg { width: 12px; height: 12px; }
+.pl-pin[data-card] .pl-callout-actions { gap: 6px; margin-top: 8px; }
+.pl-pin[data-card] .pl-callout-btn { height: 34px; font-size: 12.5px; border-radius: 10px; }
+.pl-pin[data-kind='city'][data-active]::after,
+.pl-pin[data-kind='airport'][data-active]::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  translate: -50% 0;
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid #a8431a;
+}
+.pl-pin[data-active] > .pl-pin-path { fill: #a8431a; stroke: #ffffff; }
+.pl-map[data-theme='dark'] .pl-pin[data-active] > .pl-pin-path { fill: #a8431a; stroke: #111318; }
+/* the pin replaces the tail: the card points at the marker below it */
+.pl-pin[data-active]::before { display: none; }
+
+.pl-pin[data-active] { width: auto; height: auto; padding: 0; border: 0; background: transparent; box-shadow: none; border-radius: 0; }
+.pl-pin[data-active] .pl-pin-body { display: block; }
+.pl-pin[data-active]::after { display: none; }
+.pl-pin[data-active]::before { content: ''; display: block; position: absolute; bottom: -9px; left: 50%; translate: -50% 0; width: 0; height: 0;
+  border-left: 9px solid transparent; border-right: 9px solid transparent; border-top: 9px solid #fff; filter: drop-shadow(0 2px 2px rgba(11, 16, 36, 0.12)); }
+.pl-pin[data-active][data-below]::before { bottom: auto; top: -9px; border-top: 0; border-bottom: 9px solid #fff; }
+.pl-callout { display: block; width: min(84vw, 304px); padding: 12px; border-radius: 18px; background: #fff; color: var(--ink);
+  box-shadow: 0 22px 46px -18px rgba(11, 16, 36, 0.55), 0 0 0 1px rgba(11, 16, 36, 0.06); text-align: start; }
+.pl-callout-main { display: flex; align-items: flex-start; gap: 12px; }
+.pl-callout-thumb { display: block; flex: none; width: 72px; height: 72px; border-radius: 14px; overflow: hidden; background: var(--mist, #eef0f5); }
+.pl-callout-thumb[data-empty] { background: linear-gradient(140deg, #f7ddca 0%, #ecc4a6 52%, #d9a98c 100%); }
+.pl-callout-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pl-callout-text { display: grid; gap: 7px; min-width: 0; align-content: center; min-height: 72px; }
+.pl-callout-title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.pl-callout-title b { font-size: 15px; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; color: #14172b; }
+.pl-callout-type { flex: none; font-style: normal; font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: 0.02em; color: #96603f;
+  background: #fbf0e8; border-radius: 999px; padding: 4px 7px; }
+.pl-pin[data-active] .pl-callout-row, .pl-pin[data-active] .pl-callout-row span { color: #5b6070; }
+.pl-callout-row { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: #5b6070; line-height: 1.3; }
+.pl-callout-row svg { flex: none; width: 14px; height: 14px; opacity: 0.85; }
+.pl-callout-row span { min-width: 0; overflow-wrap: anywhere; }
+.pl-callout-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.pl-callout-btn { display: flex; align-items: center; justify-content: center; height: 40px; border-radius: 12px; border: 1px solid #e4e6ef;
+  background: #fff; color: var(--ink); font-size: 13.5px; font-weight: 700; text-decoration: none; }
+.pl-callout-btn--primary { background: #a8431a; border-color: #a8431a; color: #fff; }
+.pl-callout-btn.is-off { opacity: 0.55; pointer-events: none; }
+.pl-pin[data-size='dot'] { width: 14px; height: 14px; padding: 0; border-radius: 50%; }
+/* A pin squeezed for a dense area keeps its shape, drawn smaller, so the cluster stays readable. */
+.pl-pin[data-size='dot'] .pl-pin-shape { width: 18px; height: 22px; }
+.pl-pin[data-size='dot']::after { width: 4px; height: 4px; }
+.pl-pin[data-size='gone'] { display: none; }
+.pl-pin svg:not(.pl-pin-shape) { height: 11.5px; width: 11.5px; }
 .pl-pin small { color: var(--ink-2); font-weight: 500; }
 /* Light map: an unselected pin is black with white lettering, so the chosen one reads at a glance. */
-.pl-map[data-theme='light'] .pl-pin:not([data-active]) { background: var(--navy); color: #fff; border-color: transparent; }
-.pl-map[data-theme='light'] .pl-pin:not([data-active]) small { color: rgba(255, 255, 255, 0.72); }
+.pl-map[data-theme='light'] .pl-pin[data-priced]:not([data-active]) { background: var(--navy); color: #fff; border-color: transparent; }
+.pl-map[data-theme='light'] .pl-pin[data-priced]:not([data-active]) small { color: rgba(255, 255, 255, 0.72); }
 /* The chosen pin is the action colour in both modes, with white lettering: the brand orange
    deepened one step (#B84A0C, same hue) so white on it reads at 5.2:1 instead of 3.3:1. */
-.pl-pin[data-active] { background: #b84a0c; color: #fff; border-color: transparent; box-shadow: 0 12px 26px -12px rgba(184, 74, 12, 0.92); }
-.pl-pin[data-active] small { color: rgba(255, 255, 255, 0.86); }
 /* on his dark map the deeper orange sits close to the ground, so the pin takes a light rim */
-.pl-map[data-theme='dark'] .pl-pin[data-active] { border-color: rgba(255, 255, 255, 0.55); }
 .pl-pin[data-soon] { opacity: 0.6; }
 .pl-photo {
   position: absolute;
@@ -170,7 +385,7 @@
 .pl-logo { display: inline-flex; flex: none; align-items: center; }
 .pl-logo img { height: 24px; width: auto; filter: brightness(0) invert(1) drop-shadow(0 1px 3px rgba(11, 16, 36, 0.26)); transition: filter 0.4s; }
 /* the landing bar's behaviour: over pale ground the mark goes back to its own navy */
-.pl-top[data-logo='light'] .pl-logo img { filter: none; }
+.pl-top[data-logo='light'] .pl-logo img { filter: brightness(0); }
 .pl-lang { flex: none; border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: var(--ink); backdrop-filter: blur(10px); }
 .pl-lang, .pl-lang * { color: var(--ink); }
 /* the chip itself, smaller than the landing's 44px nav button */
@@ -374,7 +589,13 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   align-items: center;
   gap: 10px;
   height: 52px;
-  padding: 0 7px 0 20px;
+  /* The button is as wide as its word: a consistent padding, a sensible floor, never a fixed width. */
+  width: auto;
+  flex: none;
+  min-width: 112px;
+  max-width: 64%;
+  /* Equal air on both sides: the gap to the orange circle matches the gap from the label. */
+  padding: 0 8px;
   border-radius: 999px;
   background: var(--ink);
   color: #fff;
@@ -383,6 +604,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   white-space: nowrap;
   transition: scale 0.3s var(--press), background-color 0.2s;
 }
+.pl-cta span { overflow: hidden; text-overflow: ellipsis; }
 .pl-cta:active { scale: 0.97; }
 .pl-cta:disabled { opacity: 0.7; }
 .pl-cta i {
@@ -511,7 +733,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-airport { display: block; flex: none; width: max-content; min-width: max-content; max-width: 74vw; padding: 5px 14px 5px 12px; }
 .pl-airport strong { white-space: nowrap; }
 /* The chosen airport s mark: a squircle, orange, centred on the card, white tick inside. */
-.pl-airport .pl-tick { top: 50%; transform: translateY(-50%); border-radius: 7px; background: var(--sun); }
+.pl-airport .pl-tick { top: 50%; transform: translateY(-50%); border-radius: 50%; background: var(--ink); color: #fff; box-shadow: 0 0 0 2px #fff; }
 .pl-airport .pl-airport-text { display: grid; gap: 1px; min-width: 0; padding-inline-end: 0; transition: padding-inline-end 0.18s ease; }
 /* the badge only takes room once the card is chosen, so an unchosen card ends where its text ends */
 .pl-airport[data-on] .pl-airport-text { padding-inline-end: 34px; }
@@ -581,7 +803,8 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   inset-inline-start: 4px;
   width: calc((100% - 8px) / var(--n, 2));
   border-radius: 999px;
-  background: #fff;
+  /* The chosen side carries the same navy as the Continue button, so the pick is unmistakable. */
+  background: var(--ink);
   box-shadow: 0 4px 12px -6px rgba(11, 16, 36, 0.4);
   transform: translateX(calc(var(--at, 0) * 100%));
   transition: transform 0.35s var(--rise);
@@ -600,7 +823,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   font-weight: 600;
   color: var(--ink-2);
 }
-.pl-seg button[aria-pressed='true'] { color: var(--ink); }
+.pl-seg button[aria-pressed='true'] { color: #fff; }
 
 /* ---------- Steppers ---------- */
 .pl-step-count { display: grid; gap: 6px; }
@@ -642,14 +865,15 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   text-align: center;
 }
 .pl-kind span { line-height: 1.15; }
-.pl-stay { width: 200px; flex: none; gap: 4px; scroll-snap-align: start; }
-.pl-stay strong { font-size: 14px; line-height: 1.25; }
+.pl-stay { width: 186px; flex: none; gap: 3px; padding: 9px 11px; scroll-snap-align: start; }
+.pl-stay-ask { color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.pl-stay strong { font-size: 13.5px; line-height: 1.2; }
 .pl-stay > span { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
-.pl-stay b { font-size: 15px; font-weight: 600; }
+.pl-stay b { font-size: 14px; font-weight: 600; }
 .pl-stay em { border-radius: 6px; background: var(--mist); padding: 1px 5px; font-size: 10.5px; font-style: normal; font-weight: 600; color: var(--ink-2); }
 .pl-bone {
   display: block;
-  height: 92px;
+  height: 74px;
   width: 200px;
   flex: none;
   border-radius: 18px;
@@ -658,19 +882,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   animation: pl-shimmer 1.3s linear infinite;
 }
 @keyframes pl-shimmer { to { background-position: -120% 0; } }
-.pl-booked {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-top: 10px;
-  border-radius: 16px;
-  background: var(--mist);
-  padding: 12px 14px;
-}
-.pl-booked > span { display: grid; min-width: 0; }
-.pl-booked b { font-size: 14px; font-weight: 600; }
-.pl-booked small { font-size: 12.5px; color: var(--ink-2); }
-.pl-booked button { margin-inline-start: auto; font-size: 13px; font-weight: 600; color: var(--sun-ink); }
+
 
 /* ---------- Step 5: interests and pace ---------- */
 .pl-loves { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -727,6 +939,10 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   border: 2px solid var(--sun);
 }
 .pl-range::-moz-range-thumb { height: 20px; width: 20px; border-radius: 50%; background: #fff; border: 2px solid var(--sun); }
+/* In Arabic the bar fills from the right edge toward the knob, like the rest of the sheet */
+[dir='rtl'] .pl-range {
+  background: linear-gradient(to left, var(--sun) calc(var(--t, 0) * 100%), rgba(30, 33, 57, 0.16) calc(var(--t, 0) * 100%));
+}
 
 /* ---------- Step 7: details ---------- */
 .pl-field { display: grid; gap: 5px; margin-bottom: 12px; }
@@ -747,6 +963,21 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-phone { display: flex; gap: 8px; }
 .pl-phone-code { display: inline-flex; width: auto; align-items: center; gap: 7px; padding-inline: 12px; font-size: 15px; white-space: nowrap; }
 .pl-phone > input { flex: 1; min-width: 0; }
+
+/* The contact fields read as one deliberate column: same width, same height, even gaps,
+   labels and text centred, and the code chip sized so the row lines up with the fields. */
+@media (max-width: 639px) {
+  .pl-contact { max-width: 340px; margin-inline: auto; }
+  .pl-contact .pl-field { gap: 7px; margin-bottom: 16px; }
+  .pl-contact .pl-field:last-of-type { margin-bottom: 12px; }
+  .pl-contact .pl-label { text-align: center; }
+  .pl-contact .pl-input { text-align: center; }
+  .pl-contact .pl-input::placeholder { text-align: center; }
+  .pl-contact .pl-phone { justify-content: center; }
+  .pl-contact .pl-phone-code { width: 96px; justify-content: center; padding-inline: 0; }
+  .pl-contact .pl-phone > input { flex: 1 1 auto; }
+  .pl-contact .pl-hint { text-align: center; }
+}
 
 /* ---------- Step 8: review slip ---------- */
 .pl-slip { border-radius: 18px; border: 1px solid var(--line); background: #fff; overflow: hidden; }
@@ -907,6 +1138,15 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   background: rgba(30, 33, 57, 0.045);
   padding: 4px 6px 4px 4px;
 }
+/* The booked stay starts with this field: a short orange ring says "type here", then settles. */
+.pl-search-bar[data-attn] { animation: pl-attn 0.6s ease-in-out 3; }
+@keyframes pl-attn {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(236, 106, 36, 0); }
+  50% { box-shadow: 0 0 0 6px rgba(236, 106, 36, 0.38); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-search-bar[data-attn] { animation: none; box-shadow: 0 0 0 2px var(--sun-ink); }
+}
 .pl-search-bar input {
   flex: 1;
   min-width: 0;
@@ -993,25 +1233,27 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   font-size: 13px;
   color: var(--ink-2);
 }
-/* Idle: one round cream-glass search button on the right, a little higher than the field. */
+/* Idle: one round cream-glass search button, directly under the language pill it belongs with,
+   bigger than the map keys so it reads as the primary way in. */
 .pl-search-fab {
   position: absolute;
   inset-inline-end: 14px;
-  top: calc(var(--bars, 84px) - 22px);
+  top: calc(var(--cover-t, 0px) - 34px);
   z-index: 38;
   display: grid;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
   place-items: center;
   border-radius: 50%;
   border: 0;
   background: rgba(255, 250, 242, 0.58);
   -webkit-backdrop-filter: blur(22px) saturate(1.6);
   backdrop-filter: blur(22px) saturate(1.6);
-  box-shadow: 0 12px 30px -14px rgba(11, 16, 36, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  box-shadow: 0 10px 24px -12px rgba(11, 16, 36, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.5);
   color: #14172c;
   transition: transform 0.25s var(--press), background-color 0.25s;
 }
+.pl-search-fab svg { width: 20px; height: 20px; }
 .pl-search-fab { transition: opacity 0.2s ease; }
 .pl-search-fab:active { transform: scale(0.94); }
 .pl-search-fab:focus, .pl-search-fab:focus-visible { outline: none; }
@@ -1213,7 +1455,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   position: absolute;
   inset-block: 3px;
   inset-inline: -3px;
-  background: rgba(236, 106, 36, 0.2);
+  background: var(--sun-ink, #a8431a);
   z-index: 0;
 }
 /* Half a band on the first and the last day, so the run reads as one piece across the row. */
@@ -1225,9 +1467,207 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   position: absolute;
   inset: 3px;
   border-radius: 999px;
-  background: var(--sun-ink, #ec6a24);
+  background: var(--sun-ink, #a8431a);
   z-index: 0;
 }
+/* One stay, one colour: the first day, the days between and the last day are the same
+   brown with the same white numerals; only the two outer ends are rounded. */
+.pl-cal button[data-part] { color: #fff; font-weight: 600; }
 .pl-cal button[data-part='start'],
-.pl-cal button[data-part='end'] { color: #fff; font-weight: 700; }
-.pl-cal button[data-part='mid'] { font-weight: 600; }
+.pl-cal button[data-part='end'] { font-weight: 700; }
+
+/* ---------- Place sheet (معلومات) ---------- */
+.pl-info { position: absolute; inset: 0; z-index: 60; }
+.pl-info-scrim { position: absolute; inset: 0; border: 0; padding: 0; background: rgba(11, 16, 36, 0.34); }
+.pl-info-sheet {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: grid;
+  gap: 12px;
+  border-radius: 26px 26px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.97), #fff 34%);
+  box-shadow: 0 -28px 60px -30px rgba(11, 16, 36, 0.55);
+  padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+  animation: pl-info-rise 0.32s var(--rise, ease-out);
+}
+@keyframes pl-info-rise { from { transform: translateY(14px); opacity: 0; } }
+.pl-info-grab { display: block; width: 44px; height: 4px; margin: 0 auto 4px; border-radius: 999px; background: rgba(20, 23, 44, 0.18); }
+.pl-info-x {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 12px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(20, 23, 44, 0.06);
+  color: var(--ink);
+}
+.pl-info-head { display: grid; gap: 4px; padding-inline-end: 42px; }
+.pl-info-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pl-info-head b { font-size: 17px; font-weight: 700; color: var(--ink); }
+.pl-info-name em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-2);
+  background: rgba(20, 23, 44, 0.06);
+  border-radius: 999px;
+  padding: 3px 8px;
+}
+.pl-info-head small { font-size: 13px; color: var(--ink-2); }
+.pl-info-head .pl-info-price { font-weight: 600; color: var(--ink); }
+.pl-info-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.pl-info-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 44px;
+  border: 1px solid rgba(20, 23, 44, 0.12);
+  border-radius: 13px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.pl-info-btn { padding-inline: 8px; }
+.pl-info-btn:first-child { border-color: transparent; background: var(--navy, #1b2559); color: #fff; }
+.pl-info-btn:only-child { grid-column: 1 / -1; }
+
+/* Cities and airports wear the white pill of the stays, so the navy price pill rule above
+   must not take them over. */
+.pl-map[data-theme='light'] .pl-pin[data-kind='city'][data-priced]:not([data-active]),
+.pl-map[data-theme='light'] .pl-pin[data-kind='airport'][data-priced]:not([data-active]) {
+  background: #ffffff;
+  color: #1b2559;
+  box-shadow: inset 0 0 0 1px rgba(27, 37, 89, 0.14), 0 8px 16px -12px rgba(30, 33, 57, 0.55);
+}
+.pl-map[data-theme='light'] .pl-pin[data-kind='city'][data-priced]:not([data-active]) small,
+.pl-map[data-theme='light'] .pl-pin[data-kind='airport'][data-priced]:not([data-active]) small { color: #7b8199; }
+.pl-pin[data-kind='city'][data-priced]:not([data-active])::after,
+.pl-pin[data-kind='airport'][data-priced]:not([data-active])::after { border-top-color: #ffffff; }
+.pl-map[data-theme='dark'] .pl-pin[data-kind='city'][data-priced]:not([data-active])::after,
+.pl-map[data-theme='dark'] .pl-pin[data-kind='airport'][data-priced]:not([data-active])::after { border-top-color: #1b1f2e; }
+
+/* Far out, a city or an airport is a dot: the name and the code would collide with their
+   neighbours, so only the pill itself stays. */
+.pl-pin[data-kind='city'][data-size='dot'] .pl-pin-body,
+.pl-pin[data-kind='airport'][data-size='dot'] .pl-pin-body { padding: 0; gap: 0; }
+.pl-pin[data-kind='city'][data-size='dot'] .pl-pin-body > *,
+.pl-pin[data-kind='airport'][data-size='dot'] .pl-pin-body > * { display: none; }
+.pl-pin[data-kind='city'][data-size='icon'] .pl-pin-body small,
+.pl-pin[data-kind='airport'][data-size='icon'] .pl-pin-body small { display: none; }
+
+
+/* ---------- The city marker: an amber glass pill with a white pin badge and a ring on the spot ---------- */
+
+/* The marker element is only a point and a box: the pill itself carries the design. */
+.pl-pin[data-kind='city'][data-active]:not([data-card]),
+.pl-pin[data-kind='airport'][data-active]:not([data-card]) {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  gap: 0;
+}
+.pl-pin[data-kind='city'][data-active]::after,
+.pl-pin[data-kind='airport'][data-active]::after { display: none; }
+
+.pl-pin-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-block: 3px;
+  padding-inline: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: linear-gradient(180deg, rgba(228, 161, 66, 0.97) 0%, rgba(176, 110, 28, 0.97) 100%);
+  color: #fff;
+  font-weight: 800;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 10px 22px -10px rgba(140, 84, 16, 0.85),
+    0 0 24px rgba(232, 168, 80, 0.5);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.pl-pin-pill > .pl-pin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  color: #b06f1c;
+  flex: none;
+}
+.pl-pin-pill > .pl-pin-badge svg { width: 13px; height: 13px; }
+.pl-pin-pill > b {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  color: #fff;
+  white-space: nowrap;
+}
+/* The tail under the pill, in the same amber, on the spot. */
+.pl-pin-pill::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  translate: -50% 0;
+  width: 0;
+  height: 0;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 8px solid #b9711f;
+}
+/* The ring on the coordinate itself. */
+.pl-pin-ring {
+  position: absolute;
+  left: 50%;
+  bottom: -23px;
+  translate: -50% 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 236, 200, 0.95) 0%, rgba(240, 176, 86, 0.6) 42%, rgba(240, 176, 86, 0) 72%);
+  box-shadow: 0 0 22px 7px rgba(240, 176, 86, 0.42);
+}
+.pl-pin[data-card] .pl-pin-ring { bottom: -15px; }
+.pl-pin[data-card] .pl-pin-body { bottom: 8px; }
+/* An open city is a plain light pill: the name and its code, no badge, no tail, no glow. */
+.pl-pin[data-kind='city'][data-priced]:not([data-active]),
+.pl-pin[data-kind='airport'][data-priced]:not([data-active]) {
+  background: rgba(255, 255, 255, 0.97);
+  color: #1b2559;
+  border: 1px solid rgba(27, 37, 89, 0.14);
+  box-shadow: 0 6px 14px -10px rgba(30, 33, 57, 0.55);
+  font-weight: 700;
+}
+.pl-pin[data-kind='city'][data-priced]:not([data-active])::after,
+.pl-pin[data-kind='airport'][data-priced]:not([data-active])::after { display: none; }
+.pl-pin[data-kind='city'][data-priced]:not([data-active]) small,
+.pl-pin[data-kind='airport'][data-priced]:not([data-active]) small { color: #6b7290; font-weight: 700; }
+.pl-map[data-theme='dark'] .pl-pin[data-kind='city'][data-priced]:not([data-active]),
+.pl-map[data-theme='dark'] .pl-pin[data-kind='airport'][data-priced]:not([data-active]) {
+  background: rgba(255, 255, 255, 0.94);
+  color: #14172b;
+  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.8);
+}
+.pl-map[data-theme='dark'] .pl-pin[data-kind='city'][data-priced]:not([data-active]) small,
+.pl-map[data-theme='dark'] .pl-pin[data-kind='airport'][data-priced]:not([data-active]) small { color: #4b5372; }
+
+/* The card sits over the marker: the pill hangs under it, so the tail and the ring still point. */
+/* The card and the pill are one column standing on the spot, centred on it. */
+.pl-pin[data-card] .pl-pin-body { display: flex; flex-direction: column; align-items: center; gap: 6px; transform: translateX(-50%); }
+.pl-pin[data-card] .pl-callout { transform: none; }
+.pl-pin[data-card] > .pl-pin-shape { display: none; }

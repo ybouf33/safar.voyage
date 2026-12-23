@@ -7,18 +7,20 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react'
 import { AIRPORTS, cleanServiceTitle, type HeroSlideDto } from '@safar/shared'
 import type { Destination } from '../destinations-data'
-import { placeKey, placeName } from '../home/names'
+import { placeKey, placeName, placeTagline } from '../home/names'
 import { useLanguage } from '../language'
 import { LanguageDropdown } from '../language-switch'
 import { useSt } from '../start-i18n'
 import { useVisualViewport } from '../use-visual-viewport'
 import type { Cover, Pin, Shot } from './map'
-import { STEP_INFO, type TripPrefill } from './model'
+import { STEP_INFO, airportFor, type TripPrefill } from './model'
 import { Problem } from './parts'
 import { Pop } from './pop'
 import { Dots, Rail } from './rail'
 import { PhotoScene } from './scene'
 import { PlaceSearch, searchStep } from './search'
+import { shortAddress } from './address'
+import { PlaceInfoSheet, type InfoPlace } from './info'
 import { StageContext, type Stage } from './stage'
 import { CityAbout, StepView } from './steps'
 import { PlannerContext, usePlan, usePlanner } from './use-planner'
@@ -57,6 +59,21 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
   const panel = useRef<HTMLFormElement>(null)
   const [node, setNode] = useState<HTMLDivElement | null>(null)
   const [mode, setMode] = useState<Stage['mode']>('sheet')
+  // The place sheet the map's معلومات button opens.
+  const [info, setInfo] = useState<InfoPlace | null>(null)
+  useEffect(() => {
+    const onInfo = (event: Event) => setInfo((event as CustomEvent).detail as InfoPlace)
+    window.addEventListener('safar:place-info', onInfo)
+    return () => window.removeEventListener('safar:place-info', onInfo)
+  }, [])
+  // معلومات on a city's card opens the same sheet the Info button on its row opens.
+  const openAbout = useRef(plan.openLayer)
+  openAbout.current = plan.openLayer
+  useEffect(() => {
+    const onAbout = () => openAbout.current('city')
+    window.addEventListener('safar:city-about', onAbout)
+    return () => window.removeEventListener('safar:city-about', onAbout)
+  }, [])
   const [cover, setCover] = useState<Cover>(NO_COVER)
   const stage = useMemo(() => ({ node, mode }), [node, mode])
 
@@ -78,8 +95,17 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
   const slide = place && photos.find((one) => placeKey(one.title) === placeKey(place.name))
   const focus = slide ? slide.cardFocusX / 100 : (parseFloat(place?.focus ?? '50') || 50) / 100
 
-  const pins = usePins()
-  const shot = useShot()
+  // A city picked on the map flies the map into it: the country view is too tight to hold its
+  // card, and the same tap on step 1 lands you on the city there too.
+  const [zoomCity, setZoomCity] = useState<string | null>(null)
+  // The opening card is open; a tap on the bare map puts it away.
+  const [cardOff, setCardOff] = useState(false)
+  useEffect(() => {
+    setZoomCity(null)
+    setCardOff(false)
+  }, [plan.step])
+  const pins = usePins(zoomCity, cardOff)
+  const shot = useShot(zoomCity)
   const searching = searchStep(plan.step, plan.draft.stayMode === 'booked')
 
   /* ---------- Entrance: the scene first, then the steps, then the sheet ---------- */
@@ -121,7 +147,17 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           style={{ '--cover-t': `${cover.top}px`, '--cover-b': `${cover.bottom}px`, '--cover-l': `${cover.left}px`, '--cover-r': `${cover.right}px` } as CSSProperties}
         >
           <div className="pl-scene">
-            <PlannerMap pins={pins} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => pressPin(plan, pin)} onReady={onMapReady} onTone={onMapTone} />
+            <PlannerMap pins={pins} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => {
+              // A city that is open is chosen and flown to; a closed one only answers.
+              if (pin.kind === 'city' && !pin.soon) setZoomCity(pin.id)
+              if (pin.kind === 'airport') setCardOff(false)
+              pressPin(plan, pin)
+            }} onCard={(pin) => pressCard(plan, pin)} onBlank={() => {
+              // A tap on the bare map puts the card away and leaves the marker on its spot.
+              setCardOff(true)
+              setZoomCity(null)
+              plan.pickStay(null)
+            }} onReady={onMapReady} onTone={onMapTone} />
             {place && <PhotoScene photo={slide?.backdropUrl ?? place.image} focus={focus} name={placeName(place.name, locale)} clock={plan.draft.clock} arabic={locale === 'ar'} shown={scene === 'photo'} />}
           </div>
           <div className="pl-topshade" aria-hidden="true" />
@@ -139,6 +175,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           )}
 
           {searching && mode === 'sheet' && <PlaceSearch key={searching} step={searching} floating />}
+          {info ? <PlaceInfoSheet place={info} onClose={() => setInfo(null)} /> : null}
           <Panel root={root} panel={panel} mode={mode} onLayout={(nextMode, nextCover) => {
             setMode(nextMode)
             setCover((now) => (now.top === nextCover.top && now.bottom === nextCover.bottom && now.left === nextCover.left && now.right === nextCover.right ? now : nextCover))
@@ -299,7 +336,8 @@ function Panel({
     if (low) return plan.setLow(false)
     plan.next()
   }
-  const layered = plan.layer !== null
+  // The stay search is a light layer over the map: the sheet stays usable, so the mode toggle still answers.
+  const layered = plan.layer !== null && !(plan.layer === 'search' && plan.step === 'stay')
 
   return (
     <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-full={full || undefined} data-review={last || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
@@ -474,53 +512,203 @@ function useSheetDrag({ body, low, setLow, room, enabled, height }: { body: Reac
 
 /* ---------- What the map shows on each step ---------- */
 
-function usePins(): Pin[] {
+function usePins(zoomCity: string | null, cardOff = false): Pin[] {
   const plan = usePlan()
   const st = useSt()
   const { locale } = useLanguage()
   const { step, draft, city } = plan
   return useMemo(() => {
     if (step === 'arrival') {
+      const count = plan.services?.length ?? null
+      const services = count === null ? null : st('{n} partner services', { n: count })
       return AIRPORTS.map((one) => {
         const active = one.code === draft.airport
         const name = placeName(one.city, locale)
-        return { id: one.code, kind: 'airport' as const, lat: one.lat, lon: one.lon, label: active ? name : one.code, title: `${name}, ${one.name} (${one.code})`, note: active ? one.code : undefined, active }
+        // The city this airport lands him in: its photo, and its count once it is the chosen one.
+        const dest = plan.destinations.find((city) => placeKey(city.name) === placeKey(one.city)) ?? null
+        const mine = Boolean(dest && plan.city && dest.key === plan.city.key)
+        const line = mine && services ? services : dest ? placeTagline(dest.tagline, locale) || st('Morocco') : st('Morocco')
+        // The arrival step wears the same white pill: the city name, then its airport code.
+        return {
+          id: one.code,
+          kind: 'airport' as const,
+          lat: one.lat,
+          lon: one.lon,
+          label: name,
+          title: `${name}, ${one.name} (${one.code})`,
+          note: one.code,
+          priced: true,
+          active,
+          chosen: active,
+          // The airport he lands at opens the city's own card, the one a marker opens: what the
+          // catalogue has there, and the way on. It is already open on the first screen.
+          card: active && !cardOff
+            ? {
+                title: name,
+                price: line,
+                meta: one.name,
+                imageUrl: dest?.image ?? null,
+                type: one.code,
+                about: mine,
+                detailsLabel: st('Details'),
+                chooseLabel: st('Continue'),
+              }
+            : undefined,
+        }
       })
     }
     if (step === 'city') {
+      const count = plan.services?.length ?? null
       return plan.destinations.map((one) => {
         const name = placeName(one.name, locale)
-        return { id: one.key, kind: 'city' as const, lat: one.lat, lon: one.lon, label: name, title: one.comingSoon ? `${name}, ${st('Coming soon')}` : name, note: one.comingSoon ? st('Soon') : undefined, active: one.key === city?.key, soon: one.comingSoon }
+        // A city reads as the same white pill as a stay: the name, then its airport code.
+        const code = airportFor(one)?.code
+        const note = [code, one.comingSoon ? st('Soon') : null].filter(Boolean).join(' · ')
+        const on = one.key === city?.key
+        // The chosen city carries its card on the map too, so tapping a marker and tapping its
+        // row in the strip do the same thing.
+        return {
+          id: one.key,
+          kind: 'city' as const,
+          lat: one.lat,
+          lon: one.lon,
+          label: name,
+          title: one.comingSoon ? `${name}, ${st('Coming soon')}` : name,
+          note: note || undefined,
+          priced: true,
+          active: on,
+          chosen: on,
+          soon: one.comingSoon,
+          // The card opens once the map has flown into the city: on the country view the markers
+          // sit near the map's edges and the card would be cut off.
+          card:
+            on && zoomCity === one.key
+              ? {
+                  title: name,
+                  price: count === null ? placeTagline(one.tagline, locale) || st('Morocco') : st('{n} partner services', { n: count }),
+                  meta: note || st('Morocco'),
+                  imageUrl: one.image,
+                  type: code,
+                  about: true,
+                  detailsLabel: st('Details'),
+                  chooseLabel: st('Choose'),
+                }
+              : undefined,
+        }
       })
     }
     if (step === 'stay' && draft.stayMode === 'booked') {
-      const chosen = draft.stayPlace ? [{ id: draft.stayPlace.id, kind: 'place' as const, lat: draft.stayPlace.lat, lon: draft.stayPlace.lon, label: draft.stayPlace.name, title: draft.stayPlace.name, active: true }] : []
+      // The chosen place opens the same card as tapping its pin. Without the card the map drew a
+      // bare marker and no callout, which is what a place picked from search used to look like.
+      const picked = draft.stayPlace ? plan.stays.find((one) => one.id === draft.stayPlace?.id) : undefined
+      const pickedPrice = picked ? priceOf(picked.priceCents) : null
+      const chosen = draft.stayPlace
+        ? [
+            {
+              id: draft.stayPlace.id,
+              kind: 'place' as const,
+              lat: draft.stayPlace.lat,
+              lon: draft.stayPlace.lon,
+              label: draft.stayPlace.name,
+              title: draft.stayPlace.name,
+              active: true,
+              chosen: true,
+              card: {
+                title: draft.stayPlace.name,
+                price: pickedPrice !== null ? plan.money(pickedPrice) : st('Price on request'),
+                meta: shortAddress(draft.stayPlace.address, draft.stayPlace.name) || st('Stay'),
+                imageUrl: (picked as unknown as { imageUrl?: string | null } | undefined)?.imageUrl ?? null,
+                detailsUrl: (picked as unknown as { sourceUrl?: string | null } | undefined)?.sourceUrl ?? null,
+                phone: (picked as unknown as { phone?: string | null } | undefined)?.phone ?? null,
+                website: (picked as unknown as { website?: string | null } | undefined)?.website ?? null,
+                detailsLabel: st('Details'),
+                chooseLabel: st('Choose'),
+              },
+            },
+          ]
+        : []
       const found = plan.query.trim().length > 2 ? plan.places.slice(0, 6) : []
       return [...chosen, ...found.filter((one) => one.id !== draft.stayPlace?.id).map((one) => ({ id: one.id, kind: 'place' as const, lat: one.lat, lon: one.lon, label: one.name, title: one.name }))]
     }
     const list = step === 'stay' ? plan.stays : step === 'interests' ? plan.matching : []
     return list
       .filter((one) => one.lat !== null && one.lon !== null)
-      .map((one) => ({
-        id: one.id,
-        kind: one.type === 'stay' ? ('stay' as const) : ('activity' as const),
-        lat: one.lat!,
-        lon: one.lon!,
-        label: plan.money(one.priceCents),
-        title: `${cleanServiceTitle(one.title)}, ${plan.money(one.priceCents)}`,
-        active: one.id === draft.stayId,
-      }))
+      .map((one) => {
+        const on = one.id === draft.stayId
+        const price = priceOf(one.priceCents)
+        return {
+          id: one.id,
+          kind: one.type === 'stay' ? ('stay' as const) : ('activity' as const),
+          lat: one.lat!,
+          lon: one.lon!,
+          // A pin carries its price, never its name; the name appears only once it is chosen.
+          label: on ? cleanServiceTitle(one.title) : price !== null ? plan.money(price) : '',
+          card: on
+            ? {
+                title: cleanServiceTitle(one.title),
+                price: price !== null ? plan.money(price) : st('Price on request'),
+                // The kind rides next to the name as a chip; this line is the short address.
+                meta: /[\p{L}]/u.test(one.location ?? '')
+                  ? one.location!
+                  : one.stayKind === 'riad'
+                    ? st('Riad')
+                    : one.stayKind === 'hotel'
+                      ? st('Hotel')
+                      : one.stayKind === 'villa'
+                        ? st('Villa')
+                        : st('Stay'),
+                imageUrl: (one as unknown as { imageUrl?: string | null }).imageUrl ?? null,
+                detailsUrl: (one as unknown as { sourceUrl?: string | null }).sourceUrl ?? null,
+                phone: (one as unknown as { phone?: string | null }).phone ?? null,
+                website: (one as unknown as { website?: string | null }).website ?? null,
+                type:
+                  one.stayKind === 'riad' ? st('Riad') : one.stayKind === 'hotel' ? st('Hotel') : one.stayKind === 'villa' ? st('Villa') : undefined,
+                detailsLabel: st('Details'),
+                chooseLabel: st('Choose'),
+              }
+            : undefined,
+          priced: !on && price !== null,
+          title: price !== null ? `${cleanServiceTitle(one.title)}, ${plan.money(price)}` : cleanServiceTitle(one.title),
+          active: on,
+          chosen: on || one.id === (draft.stayChosen ?? null),
+        }
+      })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, locale, st])
+  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, draft.stayChosen, city, plan.city, plan.services, zoomCity, cardOff, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, locale, st])
 }
 
-function useShot(): Shot {
-  const { step, draft, city, stay } = usePlan()
+function useShot(zoomCity: string | null): Shot {
+  const { step, draft, city, stay, airport } = usePlan()
+  // The city the map was flown into from its marker on the choose-a-city step.
+  const flown = step === 'city' && city && zoomCity === city.key ? city : null
   const spot = step === 'stay' ? (draft.stayMode === 'booked' ? draft.stayPlace : stay) : null
   const lat = spot?.lat ?? city?.lat
   const lon = spot?.lon ?? city?.lon
   const inTown = step === 'stay' || step === 'interests'
-  return useMemo<Shot>(() => (!inTown || lat === undefined || lon === undefined || lat === null || lon === null ? { kind: 'all' } : { kind: spot ? 'spot' : 'around', lat, lon }), [inTown, lat, lon, spot])
+  // The first step opens on the city the strip has already picked, at street level, and follows
+  // the strip from there: the whole country was the old opening view and it hid the place.
+  const cityView = step === 'arrival'
+  return useMemo<Shot>(() => {
+    if (lat === undefined || lon === undefined || lat === null || lon === null) return { kind: 'all' }
+    // Centred on the airport itself, not the city's middle: the marker that is lit is the airport's.
+    if (cityView) return { kind: 'spot', lat: airport?.lat ?? lat, lon: airport?.lon ?? lon, zoom: 11.6, pitch: 30, bearing: -8 }
+    if (flown) return { kind: 'spot', lat: flown.lat, lon: flown.lon, zoom: 12.6, pitch: 30, bearing: -8 }
+    if (!inTown) return { kind: 'all' }
+    return { kind: spot ? 'spot' : 'around', lat, lon }
+  }, [inTown, cityView, flown, lat, lon, spot, airport])
+}
+
+/** The card's own action: confirming a city from its card carries the plan on to the next step. */
+function pressCard(plan: ReturnType<typeof usePlan>, pin: Pin) {
+  // A city that is not open yet says so instead of moving on.
+  if (pin.kind === 'airport' || (pin.kind === 'city' && !pin.soon)) {
+    if (pin.kind === 'airport') plan.pickAirport(pin.id)
+    else plan.pickCity(pin.id)
+    const next = plan.steps[plan.index + 1]
+    if (next) plan.go(next)
+    return
+  }
+  pressPin(plan, pin)
 }
 
 /** A pin means the same as the card for the same place. */
@@ -535,3 +723,6 @@ function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
   plan.setQuery('')
   if (plan.layer === 'search') plan.closeLayer()
 }
+
+const priceOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
+const capOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
