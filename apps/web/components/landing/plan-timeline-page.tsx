@@ -14,7 +14,6 @@ import {
   ChevronDown,
   Clock,
   Home,
-  Gem,
   Info,
   MapPin,
   Loader2,
@@ -44,6 +43,7 @@ import { cn, formatCents } from '@/lib/utils'
 import { useLanguage } from './language'
 import { INTEREST_INFO } from './interests'
 import { planNote, useSt } from './start-i18n'
+import { placeName } from './home/names'
 import { cleanDescription } from './trip-wizard'
 
 const SLOT_LABEL: Record<TimelineSlot, string> = {
@@ -93,10 +93,10 @@ async function withRetry<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The cities of a trip, in order; a plan made before the list existed shows its single city. */
-function tripCities(plan: { city: string; cities?: string[] }): string {
+/** The cities of a trip, in order, in the reader's language; an older plan shows its single city. */
+function tripCities(plan: { city: string; cities?: string[] }, locale: 'fr' | 'en' | 'ar' | 'es'): string {
   const list = plan.cities && plan.cities.length > 0 ? plan.cities : [plan.city]
-  return list.join(' · ')
+  return list.map((name) => placeName(name, locale)).join(' · ')
 }
 
 export function PlanTimelinePage({ id }: { id: string }) {
@@ -118,7 +118,13 @@ export function PlanTimelinePage({ id }: { id: string }) {
   const tabsRef = useRef<HTMLDivElement>(null)
   const costsRef = useRef<HTMLElement>(null)
 
-  const load = useCallback(() => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${id}`))).then(setData), [id])
+  // The traveller opens the link by its public token, so the page reads it from the public endpoint;
+  // every later change still addresses the plan by its own id, which that response carries.
+  const planId = data?.plan.id ?? id
+  const load = useCallback(
+    () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/public/status/${id}`))).then(setData),
+    [id],
+  )
 
   useEffect(() => {
     load().catch((caught) => setError(caught instanceof TypeError ? st('Connection lost. Please try again.') : caught instanceof Error ? caught.message : 'Error'))
@@ -207,7 +213,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
     setBusy(key)
     setError(null)
     try {
-      const call = () => apiFetch<PlanResponse>(apiPath(`/plans/${id}${path}`), { method, ...(body ? { body: JSON.stringify(body) } : {}) })
+      const call = () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), { method, ...(body ? { body: JSON.stringify(body) } : {}) })
       // Confirming and cancelling can be repeated safely; adding an item cannot.
       setData(await (method === 'POST' ? withRetry(call) : call()))
       return true
@@ -277,7 +283,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
   const totalBlock = (
     <div>
       <p dir="ltr" className="text-2xl font-extrabold tabular-nums lg:text-[34px] lg:leading-tight rtl:text-right">{formatCents(totals.totalCents)}</p>
-      <p className={cn('text-[12px]', over ? 'font-bold text-[#fdba74]' : 'text-white/75')}>
+      <p className={cn('text-[12px]', over ? 'font-bold text-red-600' : 'text-[#5b6178]')}>
         {over
           ? st('{amount} over your budget', { amount: formatCents(-totals.remainingCents) })
           : st('Including {fee} service fee (15%)', { fee: formatCents(totals.serviceFeeCents) })}
@@ -328,50 +334,69 @@ export function PlanTimelinePage({ id }: { id: string }) {
   )
 
   return (
-    <div ref={rootRef} className="mx-auto max-w-6xl px-4 pb-10 text-[#1e2139] sm:px-6">
-      <header className="tw-step relative overflow-hidden rounded-[28px]">
-        <div className="trip-hero-photo absolute inset-x-0 -top-16 bottom-0" aria-hidden="true">
-          <Image src={photo} alt="" fill priority sizes="(min-width: 1152px) 1104px, 100vw" className="object-cover" />
-        </div>
-        <div className="absolute inset-0 bg-gradient-to-t from-[#0f1424]/90 via-[#0f1424]/40 to-[#0f1424]/10" aria-hidden="true" />
-        <div className="relative flex min-h-[230px] flex-col justify-between gap-6 p-4 text-white sm:min-h-[360px] sm:p-8">
-          <div className="flex items-center justify-between gap-3">
-            <span className={cn('rounded-full px-3 py-1.5 text-xs font-bold', status.chip)}>{st(status.label)}</span>
-            <Link href={`/me?claim=${plan.id}`} className="relative ms-auto inline-flex h-10 items-center rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-white/35">{st('Save to my account')}</Link>
-            <Link href={`/status/${plan.publicToken}`} className="relative inline-flex h-10 items-center gap-1.5 rounded-full bg-white/20 px-4 text-xs font-bold backdrop-blur transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-white/35">
-              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-              {st('Share')}
-            </Link>
-          </div>
-          <div>
-            <h1 className="text-balance font-serif text-[30px] font-bold leading-tight sm:text-6xl">
-              {st('Your trip to {city}', { city: tripCities(plan) })}
-            </h1>
-            <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[13px] font-semibold sm:mt-4 sm:gap-x-5 sm:text-sm text-white/90">
-              <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden="true" />{date(plan.startDate)} · {st('{n} nights', { n: plan.nights })}</span>
-              <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" />{plan.people}</span>
-              <span className="inline-flex items-center gap-1.5"><Gem className="h-4 w-4" aria-hidden="true" />{st(LEVEL_LABEL[plan.level])}</span>
-              {plan.arrivalAirport && <span className="inline-flex items-center gap-1.5"><Plane className="h-4 w-4" aria-hidden="true" />{plan.arrivalAirport}{plan.arrivalClock ? ` · ${plan.arrivalClock}` : ''}</span>}
-            </p>
-            {plan.interests.length > 0 && (
-              <ul className="trip-tabs -mx-4 mt-3 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:mt-4 sm:flex-wrap sm:gap-2 sm:px-0">
-                {plan.interests.map((interest) => {
-                  const { label, Icon } = INTEREST_INFO[interest]
-                  return (
-                    <li key={interest} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold backdrop-blur">
-                      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      {st(label)}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
+    <div ref={rootRef} className="mx-auto max-w-6xl text-[#1e2139]">
+      {/* The page stands alone; this is the only way back, and it is not a bar. */}
+      <Link href="/" className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] font-semibold text-[#8b90a6] transition-colors hover:text-[#1e2139]">
+        <ArrowRight className="h-3.5 w-3.5 rotate-180 rtl:rotate-0" aria-hidden="true" />
+        Safar
+      </Link>
+      <header className="tw-step rounded-[26px] bg-white p-3 ring-1 ring-[#eceef4] sm:p-4">
+        {/* The photo is a band now, not the page: the trip itself is the subject. */}
+        <div className="relative h-24 w-full overflow-hidden rounded-[18px] sm:h-32">
+          <Image src={photo} alt="" fill priority sizes="100vw" className="object-cover" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0f1424]/55 via-[#0f1424]/10 to-transparent" aria-hidden="true" />
+          <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-between gap-2 p-2.5">
+            <span className="rounded-full bg-white/95 px-3 py-1 text-[11px] font-bold text-safar-orangeInk">{st(status.label)}</span>
+            <div className="flex items-center gap-1.5">
+              <Link
+                href={`/me?claim=${plan.id}`}
+                className="relative inline-flex h-9 items-center rounded-full bg-white/90 px-3.5 text-[12px] font-bold text-[#1e2139] transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-white"
+              >
+                {st('Save to my account')}
+              </Link>
+              <Link
+                href={`/status/${plan.publicToken}`}
+                className="relative inline-flex h-9 items-center gap-1.5 rounded-full bg-white/90 px-3.5 text-[12px] font-bold text-[#1e2139] transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-white"
+              >
+                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {st('Share')}
+              </Link>
+            </div>
           </div>
         </div>
+
+        <div className="mt-3 flex items-end justify-between gap-3 px-1">
+          <div className="min-w-0">
+            <h1 className="truncate text-[26px] font-bold leading-tight tracking-tight sm:text-[34px]">{tripCities(plan, locale)}</h1>
+          </div>
+          <span className="mb-1 shrink-0 rounded-full bg-[#f4f2ec] px-3 py-1.5 text-[12px] font-bold text-[#1e2139]">{st(LEVEL_LABEL[plan.level])}</span>
+        </div>
+
+        <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 px-1 text-[13px] font-medium text-[#5b6178]">
+          <span className="inline-flex items-center gap-1.5"><CalendarDays className="h-4 w-4" aria-hidden="true" />{date(plan.startDate)} · {st('{n} nights', { n: plan.nights })}</span>
+          <span className="inline-flex items-center gap-1.5"><Users className="h-4 w-4" aria-hidden="true" />{plan.people}</span>
+          {plan.arrivalAirport && (
+            <span className="inline-flex items-center gap-1.5"><Plane className="h-4 w-4" aria-hidden="true" />{plan.arrivalAirport}{plan.arrivalClock ? ` · ${plan.arrivalClock}` : ''}</span>
+          )}
+        </p>
+
+        {plan.interests.length > 0 && (
+          <ul className="mt-2.5 flex flex-wrap gap-1.5 px-1">
+            {plan.interests.map((interest) => {
+              const { label, Icon } = INTEREST_INFO[interest]
+              return (
+                <li key={interest} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-[#f6f4ee] px-3 py-1.5 text-[12px] font-bold text-[#1e2139]">
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {st(label)}
+                </li>
+              )
+            })}
+          </ul>
+        )}
       </header>
 
       {/* Day tabs follow the scroll */}
-      <nav aria-label={st('Days of your trip')} className="sticky top-[5.25rem] z-30 mt-3 rounded-[20px] sm:mt-4 sm:rounded-full bg-white/90 p-1.5 shadow-[0_16px_34px_-24px_rgba(30,33,57,0.7)] backdrop-blur">
+      <nav aria-label={st('Days of your trip')} className="sticky top-2 z-30 mt-2 rounded-[20px] bg-white p-1.5 shadow-[0_16px_34px_-24px_rgba(30,33,57,0.45)] ring-1 ring-[#eceef4] sm:rounded-full">
         <div ref={tabsRef} className="trip-tabs flex gap-1 overflow-x-auto">
           {days.map((day, index) => (
             <button
@@ -381,7 +406,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
               aria-current={activeDay === index ? 'step' : undefined}
               className={cn(
                 'flex h-12 shrink-0 flex-col items-center justify-center rounded-2xl px-4 text-[13px] leading-tight sm:h-11 sm:flex-row sm:gap-2 sm:rounded-full font-bold transition-colors duration-300',
-                activeDay === index ? 'bg-safar-orange text-white' : 'text-[#4b5563] hover:bg-[#fdf1e8]',
+                activeDay === index ? 'bg-[#1e2139] text-white' : 'text-[#4b5563] hover:bg-[#f6f4ee]',
               )}
             >
               {dayName(day)}
@@ -391,10 +416,10 @@ export function PlanTimelinePage({ id }: { id: string }) {
         </div>
       </nav>
 
-      <div className="mt-4 grid items-start gap-5 sm:mt-6 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8">
+      <div className="mt-4 grid items-start gap-5 pb-24 sm:mt-6 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:pb-0">
         <div className="min-w-0">
           {totals.messages.map((message) => (
-            <p key={planNote(st, message)} className="mb-3 flex items-start gap-2.5 rounded-2xl bg-white px-4 py-3 text-[13px] leading-relaxed text-[#4b5563]">
+            <p key={planNote(st, message)} className="mb-2.5 flex items-start gap-2.5 rounded-[18px] bg-white px-4 py-3 text-[13px] leading-relaxed text-[#4b5563] ring-1 ring-[#eceef4]">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-safar-orangeInk" aria-hidden="true" />
               {st(message)}
             </p>
@@ -416,7 +441,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
                 const reached = index <= activeDay
                 const DayIcon = day.kind === 'arrival' ? Plane : day.kind === 'return' ? Home : CalendarDays
                 return (
-                  <li key={day.dayIndex} className="trip-day relative scroll-mt-[9.75rem] pb-3.5 sm:pb-5 sm:ps-16">
+                  <li key={day.dayIndex} className="trip-day relative scroll-mt-[5.5rem] pb-3.5 sm:pb-5 sm:ps-16">
                     <span
                       className={cn(
                         'absolute start-0 top-3 hidden h-11 w-11 items-center justify-center rounded-full text-base font-extrabold transition-all duration-500 sm:flex',
@@ -591,18 +616,18 @@ export function PlanTimelinePage({ id }: { id: string }) {
         </div>
 
         {/* Summary: beside the days on desktop, below them on phones */}
-        <aside ref={costsRef} className="scroll-mt-[10rem] lg:sticky lg:top-[9.75rem]">
-          <div className="rounded-[24px] bg-[#1e2139] p-5 text-white">
+        <aside ref={costsRef} className="scroll-mt-[5.5rem] lg:sticky lg:top-[4.5rem]">
+          <div className="rounded-[24px] bg-white p-5 text-[#1e2139] ring-1 ring-[#eceef4]">
             <h2 className="text-[15px] font-bold">{st('Trip total')}</h2>
             <div className="mt-2">{totalBlock}</div>
-            <div className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
+            <div className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-[#f1efe9]" aria-hidden="true">
               {costs.filter((cost) => cost.cents > 0).map((cost) => <span key={cost.label} className={cn('transition-[flex-grow] duration-700', cost.color)} style={{ flexGrow: cost.cents, flexBasis: 0 }} />)}
             </div>
             <dl className="mt-4 grid gap-2.5 text-[13.5px]">
               {costs.map((cost) => (
                 <div key={cost.label} className="flex items-center gap-2.5">
                   <span className={cn('h-2.5 w-2.5 rounded-full', cost.color)} aria-hidden="true" />
-                  <dt className="flex-1 text-white/80">{st(cost.label)}</dt>
+                  <dt className="flex-1 text-[#5b6178]">{st(cost.label)}</dt>
                   <dd dir="ltr" className="font-bold tabular-nums">{formatCents(cost.cents)}</dd>
                 </div>
               ))}

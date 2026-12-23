@@ -46,8 +46,8 @@ function ArrivalStep() {
     <CardRow chosen={plan.draft.airport} label={st('Arrival airport')} className="pl-cards--airports">
       {airports.map((one, i) => (
         <Opt key={one.code} data-field={i === 0 && mode === 'sheet' ? 'airport' : undefined} on={one.code === plan.draft.airport} className="pl-airport" onPick={() => plan.pickAirport(one.code)}>
-          <b className="pl-code">{one.code}</b>
-          <span>
+          <span className="pl-airport-text">
+            <b className="pl-code">{one.code}</b>
             <strong>{placeName(one.city, locale)}</strong>
             <small dir="auto">{one.name}</small>
           </span>
@@ -148,6 +148,8 @@ function DatesStep() {
   const day = useDay()
   const nights = useNights()
   const { draft } = plan
+  // The same city the hero names: the picked one, or the one open city before he picks.
+  const city = plan.city ?? plan.destinations.find((one) => !one.comingSoon) ?? plan.destinations[0] ?? null
   const dateProblem = plan.problemFor('date')
   const clockProblem = plan.problemFor('clock')
   return (
@@ -168,7 +170,7 @@ function DatesStep() {
         )}
       </button>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
-      <LandingTime value={draft.clock} onChange={(clock) => plan.set({ clock })} />
+      <LandingTime value={draft.clock} city={city} date={draft.startDate} onChange={(clock) => plan.set({ clock })} />
       <Problem>{clockProblem && st(clockProblem)}</Problem>
       <div className="pl-two">
         <Stepper label={st('Nights')} value={draft.nights} min={1} max={MAX_NIGHTS} onChange={(value) => plan.set({ nights: value })} />

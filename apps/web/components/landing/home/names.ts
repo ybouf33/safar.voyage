@@ -66,11 +66,35 @@ const WIDTHS: Record<string, number> = {
  * How wide a name sets, in em, and how far to condense it: a long name is narrowed so it can
  * stand as tall as a short one. Known before the page paints, so the name never jumps to fit.
  */
+/** Measured widths of the Arabic city names in Cairo Bold, in ems - Arabic joins its letters, so a per-letter sum does not fit. */
+const AR_WIDTHS: Record<string, number> = {
+  'مراكش': 3.32,
+  'الدار البيضاء': 5.223,
+  'شفشاون': 4.138,
+  'فاس': 2.25,
+  'طنجة': 2.375,
+  'الصويرة': 3.484,
+  'أكادير': 2.533,
+  'مرزوكة': 3.208,
+  'ورزازات': 3.016,
+  'الداخلة': 3.043,
+  'تغازوت': 3.114,
+  'الصحراء': 3.388,
+  'زاكورة': 2.866,
+  'الرباط': 2.448,
+}
+
 export function fitName(name: string, arabic: boolean): { em: number; stretch: number } {
-  if (arabic) return { em: Math.max(1.4, name.replace(/\s/g, '').length * 0.5), stretch: 100 }
+  if (arabic) {
+    const measured = AR_WIDTHS[name.trim()]
+    if (measured) return { em: measured, stretch: 100 }
+    return { em: Math.max(1.4, name.replace(/\s/g, '').length * 0.56), stretch: 100 }
+  }
+  // The name is drawn in capitals, and capitals are wider: measure what is drawn.
+  const shown = name.toUpperCase()
   let units = 0
-  for (const letter of name) units += WIDTHS[letter] ?? WIDTHS[letter.normalize('NFD')[0]!] ?? 580
-  const natural = units / 1000 - name.length * 0.045
+  for (const letter of shown) units += WIDTHS[letter] ?? WIDTHS[letter.normalize('NFD')[0]!] ?? 580
+  const natural = units / 1000 - shown.length * 0.045
   const stretch = natural > 4.6 ? 78 : natural > 3.2 ? 86 : 100
   return { em: natural * (1 - (1 - stretch / 100) * 1.04), stretch }
 }

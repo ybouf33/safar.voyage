@@ -35,3 +35,21 @@ export async function resolveMapStyle(settings: MapSettings, except?: MapProvide
   }
   return null
 }
+
+/**
+ * The planner draws one fixed style: the owner's own, served from this site, with its
+ * tiles, sprite and fonts on OpenFreeMap. Used exactly as delivered, not restyled.
+ */
+export const PLANNER_STYLE_URL = '/map/glovo-light.json'
+/** His dark counterpart, used when the device is in dark mode or the reader picks it. */
+export const PLANNER_DARK_STYLE_URL = '/map/dark-waze.json'
+
+export async function resolvePlannerStyle(dark = false): Promise<ResolvedStyle | null> {
+  try {
+    const response = await fetch(dark ? PLANNER_DARK_STYLE_URL : PLANNER_STYLE_URL, { signal: AbortSignal.timeout(8000) })
+    if (!response.ok) return null
+    return { provider: 'openfreemap', style: (await response.json()) as StyleSpecification }
+  } catch {
+    return null
+  }
+}

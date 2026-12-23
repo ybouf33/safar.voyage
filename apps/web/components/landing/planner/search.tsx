@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, BedDouble, Check, LoaderCircle, MapPin, PencilLine, Search, X } from 'lucide-react'
-import { AIRPORTS, airportsByDistance, cleanServiceTitle, type Airport } from '@safar/shared'
+import { AIRPORTS, airportsByDistance, airportsForCity, cleanServiceTitle, type Airport } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { placeKey, placeName, placeTagline } from '../home/names'
 import { useLanguage } from '../language'
@@ -35,7 +35,8 @@ function useRows(step: SearchStep): Row[] {
   const has = (...texts: string[]) => texts.some((text) => placeKey(text).includes(wanted))
 
   if (step === 'arrival') {
-    return airports
+    if (!wanted) return []
+    const found = airports
       .filter((one) => !wanted || has(one.code, one.city, one.name, placeName(one.city, locale)))
       .map((one) => ({
         id: one.code,
@@ -45,9 +46,33 @@ function useRows(step: SearchStep): Row[] {
         on: one.code === plan.draft.airport,
         pick: () => plan.pickAirport(one.code),
       }))
+    // A city with no airport of its own still answers: it offers the airport you would fly into.
+    const cities =
+      wanted.length < 2
+        ? []
+        : plan.destinations
+            .filter((one) => has(one.name, placeName(one.name, locale)))
+            .map((one) => ({ one, near: airportsForCity(one.name, one.lat, one.lon).airports[0] ?? null }))
+            // the airport list above may already answer this city: never list the same thing twice
+            .filter(({ near }) => !near || !found.some((row) => row.id === near.code))
+            .slice(0, 3)
+            .map(({ one, near }) => {
+              return {
+                id: `city-${one.key}`,
+                mark: <b className="pl-code">{near?.code ?? '?'}</b>,
+                title: placeName(one.name, locale),
+                sub: near ? near.name : st('No airport nearby'),
+                end: one.comingSoon ? st('Coming soon') : undefined,
+                soon: one.comingSoon,
+                on: Boolean(near) && near!.code === plan.draft.airport,
+                pick: () => near && plan.pickAirport(near.code),
+              }
+            })
+    return [...found, ...cities]
   }
 
   if (step === 'city') {
+    if (!wanted) return []
     return [...plan.destinations]
       .sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
       .filter((one) => !wanted || has(one.name, one.tagline, placeName(one.name, locale), placeTagline(one.tagline, locale)))
@@ -168,7 +193,24 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
     to.focus()
   }
 
-  const showRows = open && (step !== 'stay' || plan.query.trim().length >= 2)
+  const typed = plan.query.trim().length >= 2
+  const showRows = open && typed
+  // Closed on the map: the search is one round glass button, and pressing it opens the field.
+  if (floating && !open) {
+    return (
+      <button
+        type="button"
+        className="pl-search-fab"
+        aria-label={st('Search')}
+        onClick={() => {
+          plan.openLayer('search')
+          window.setTimeout(() => input.current?.focus(), 30)
+        }}
+      >
+        <Search size={22} strokeWidth={2.4} aria-hidden="true" />
+      </button>
+    )
+  }
   return (
     <div ref={root} className={cn('pl-search', floating && 'pl-search--float')} data-open={open || undefined} data-mode={mode} onKeyDown={onKeyDown}>
       <div ref={bar} className="pl-search-bar">
@@ -228,7 +270,13 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
           {rows.length === 0 && <li className="pl-empty">{step === 'city' ? st('No destinations found') : st('No airport found. Try a city or a code such as RAK.')}</li>}
         </ul>
       ) : floating && open ? (
-        <p className="pl-found pl-empty">{st('Type the name, the street or the neighbourhood.')}</p>
+        <p className="pl-search-hint">
+          {step === 'arrival'
+            ? st('Type a city or an airport code.')
+            : step === 'city'
+              ? st('Type the name of a city.')
+              : st('Type the name, the street or the neighbourhood.')}
+        </p>
       ) : (
         children
       )}

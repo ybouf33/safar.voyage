@@ -115,7 +115,7 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
         <ChevronDown className={cn('h-3.5 w-3.5 opacity-70 transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
       </button>
       {open && (
-        <ul ref={listRef} role="listbox" aria-label={t.nav.language} onPointerLeave={() => moveLens(null)} className="lg-drop absolute end-0 top-[calc(100%+10px)] z-10 min-w-[11rem] rounded-2xl p-1.5 text-safar-ink">
+        <ul ref={listRef} role="listbox" aria-label={t.nav.language} onPointerLeave={() => moveLens(null)} className="lg-drop absolute end-0 top-[calc(100%+8px)] z-10 min-w-[12.5rem] rounded-2xl p-1.5 text-safar-ink">
           <span ref={lensRef} className="lg-drop-lens" aria-hidden="true" />
           {LOCALES.map((code, index) => {
             const active = locale === code

@@ -1,14 +1,14 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react'
+import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
 import { addDaysIso, arrivalTimeOf } from '@safar/shared'
 import { INTL_TAG } from '../format'
 import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
-import { clockMinutes, isClock, isDay, localDay, minutesClock } from './model'
+import { clockMinutes, isDay, localDay, minutesClock } from './model'
 import { Pop } from './pop'
-import { lightAt } from './scene'
+import { sunShare, sunTimes } from './sky'
 
 export function useDay() {
   const { locale } = useLanguage()
@@ -32,48 +32,81 @@ const HINTS = {
   evening: 'Your plan starts the morning after you land.',
 } as const
 
-/** Landing time as a day you can drag through: the light behind the planner follows it. */
-export function LandingTime({ value, onChange }: { value: string; onChange: (clock: string) => void }) {
+/** The knob's own colours: moonlight at night, sunlight through the day, mixed between by the hour. */
+const MOON_FILL = [234, 239, 255]
+const MOON_GLOW = [172, 190, 255]
+const SUN_FILL = [255, 223, 160]
+const SUN_GLOW = [255, 203, 128]
+const mixRgb = (a: number[], b: number[], t: number) => `rgb(${a.map((v, i) => Math.round(v + (b[i]! - v) * t)).join(' ')})`
+/** Only used before a city is picked: Marrakech's rough year-round average. */
+const FALLBACK_LIGHT = { sunrise: 6.6, sunset: 19.2 }
+
+/** Landing time: one handle that follows the value, and a designed picker instead of a raw field. */
+export function LandingTime({
+  value,
+  onChange,
+  city,
+  date,
+}: {
+  value: string
+  onChange: (clock: string) => void
+  /** The city he flies to, so dawn and dusk are its own rather than a guess. */
+  city: { lat: number; lon: number } | null
+  /** The day he lands: the sun moves with the season. */
+  date: string | null
+}) {
   const st = useSt()
   const minutes = clockMinutes(value)
-  const light = lightAt(value)
-  const [text, setText] = useState(value)
-  useEffect(() => setText(value), [value])
-
-  /** Reads 14:35, 1435, 9:5 or 9; anything else goes back to the last good time. */
-  const commit = () => {
-    const parts = /^\s*(\d{1,2})\s*[:h.]?\s*(\d{0,2})\s*$/i.exec(text)
-    const clock = parts ? `${parts[1]!.padStart(2, '0')}:${(parts[2] || '0').padStart(2, '0')}` : ''
-    if (isClock(clock)) onChange(clock)
-    setText(isClock(clock) ? clock : value)
-  }
+  const maskId = 'pl-orb-' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const lat = Number(city?.lat)
+  const lon = Number(city?.lon)
+  const wanted = (date ?? '').slice(0, 10)
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? wanted : new Date().toISOString().slice(0, 10)
+  const times = Number.isFinite(lat) && Number.isFinite(lon) ? sunTimes(lat, lon, iso) : FALLBACK_LIGHT
+  const sun = sunShare(value, times.sunrise, times.sunset)
+  const [open, setOpen] = useState(false)
+  const hour = Math.floor(minutes / 60)
+  const minute = minutes % 60
+  const pick = (h: number, m: number) => onChange(minutesClock(Math.min(1425, h * 60 + m)))
 
   return (
     <div className="pl-time">
       <div className="pl-time-head">
-        <label className="pl-label" htmlFor="pl-clock">
-          {st('Landing time')}
-        </label>
-        <input
-          id="pl-clock"
+        <span className="pl-label">{st('Landing time')}</span>
+        <button
+          type="button"
+          className="pl-clock-chip"
           data-field="clock"
-          dir="ltr"
-          inputMode="numeric"
-          autoComplete="off"
-          maxLength={5}
-          value={text}
-          onFocus={(event) => event.target.select()}
-          onChange={(event) => setText(event.target.value)}
-          onBlur={commit}
-          onKeyDown={(event) => {
-            if (event.key !== 'Enter') return
-            event.preventDefault()
-            commit()
-          }}
-        />
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(true)}
+        >
+          <Clock size={15} aria-hidden="true" />
+          <b dir="ltr">{value}</b>
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
       </div>
-      <div className="pl-daysky" data-body={light.day ? 'sun' : 'moon'} style={{ '--t': minutes / 1425 } as CSSProperties}>
-        <span className="pl-daysky-orb" aria-hidden="true" />
+      <div
+        className="pl-daysky"
+        data-body={sun > 0.5 ? 'sun' : 'moon'}
+        data-light={`${lat.toFixed(2)}/${lon.toFixed(2)} ${iso} ${times.sunrise.toFixed(2)}/${times.sunset.toFixed(2)}`}
+        style={{ '--t': minutes / 1425, '--sun': sun.toFixed(3), '--orb': mixRgb(MOON_FILL, SUN_FILL, sun), '--glow': mixRgb(MOON_GLOW, SUN_GLOW, sun) } as CSSProperties}
+      >
+        {/* One shape that turns from a moon into a sun with the hour: the bite slides off the disc. */}
+        <span className="pl-daysky-orb" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <defs>
+              <mask id={maskId}>
+                <rect width="24" height="24" fill="#fff" />
+                <circle cx={(12 + 4.2 + sun * 14).toFixed(2)} cy="12" r="7.4" fill="#000" />
+              </mask>
+            </defs>
+            <g className="pl-orb-rays" opacity={sun.toFixed(3)}>
+              <path d="M12 1.2v2.2M12 20.6v2.2M1.2 12h2.2M20.6 12h2.2M4.4 4.4l1.6 1.6M18 18l1.6 1.6M19.6 4.4L18 6M6 18l-1.6 1.6" />
+            </g>
+            <circle cx="12" cy="12" r="7.2" fill="var(--orb)" mask={`url(#${maskId})`} />
+          </svg>
+        </span>
         <input
           type="range"
           min={0}
@@ -86,6 +119,32 @@ export function LandingTime({ value, onChange }: { value: string; onChange: (clo
         />
       </div>
       <p className="pl-hint">{st(HINTS[arrivalTimeOf(value)])}</p>
+      <Pop
+        open={open}
+        title={st('Landing time')}
+        onClose={() => setOpen(false)}
+        foot={
+          <button type="button" className="pl-cta pl-cta--plain" onClick={() => setOpen(false)}>
+            {st('Done')}
+          </button>
+        }
+      >
+        <div className="pl-clock-grid">
+          {Array.from({ length: 24 }, (_, h) => (
+            <button key={h} type="button" data-on={h === hour || undefined} onClick={() => pick(h, minute)}>
+              {String(h).padStart(2, '0')}
+            </button>
+          ))}
+        </div>
+        <div className="pl-clock-mins">
+          {[0, 15, 30, 45].map((m) => (
+            <button key={m} type="button" data-on={m === minute || undefined} onClick={() => pick(hour, m)}>
+              :{String(m).padStart(2, '0')}
+            </button>
+          ))}
+        </div>
+        <p className="pl-hint">{st(HINTS[arrivalTimeOf(value)])}</p>
+      </Pop>
     </div>
   )
 }
@@ -206,7 +265,7 @@ export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open:
               aria-label={day(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
               onClick={() => setPick(iso)}
             >
-              {i + 1}
+              <span>{i + 1}</span>
             </button>
           )
         })}

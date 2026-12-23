@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
-import { INTERESTS } from '@safar/shared'
-import { StartTripPage } from '@/components/landing/start-trip-page'
-import type { CategoryRow, CityRow } from '@/components/landing/types'
+import { INTERESTS, type HeroSlideDto } from '@safar/shared'
+import { LanguageProvider } from '@/components/landing/language'
+import { TripPlanner } from '@/components/landing/planner/planner'
+import { buildDestinations } from '@/components/landing/destinations-data'
+import type { CityRow } from '@/components/landing/types'
 
 export const metadata: Metadata = {
   title: 'Plan your Morocco trip — Safar',
@@ -17,31 +19,41 @@ async function getCities(): Promise<CityRow[]> {
     if (!response.ok) return []
     const data = (await response.json()) as unknown
     if (!Array.isArray(data)) return []
-    return data.filter(
-      (row): row is CityRow =>
-        typeof row === 'object' &&
-        row !== null &&
-        typeof (row as CityRow).city === 'string' &&
-        typeof (row as CityRow).serviceCount === 'number',
-    )
+    return data
+      .filter(
+        (row) =>
+          typeof row === 'object' &&
+          row !== null &&
+          typeof (row as CityRow).city === 'string' &&
+          typeof (row as CityRow).serviceCount === 'number',
+      )
+      .map((row) => {
+        const city = row as CityRow
+        return { ...city, comingSoon: city.comingSoon === true }
+      })
   } catch {
     return []
   }
 }
 
-async function getCategories(): Promise<CategoryRow[]> {
+async function getHeroSlides(): Promise<HeroSlideDto[]> {
   try {
-    const response = await fetch(`${API_BASE}/v1/catalog/categories`, { cache: 'no-store' })
+    const response = await fetch(`${API_BASE}/v1/catalog/hero-slides`, { cache: 'no-store' })
     if (!response.ok) return []
     const data = (await response.json()) as unknown
     if (!Array.isArray(data)) return []
-    return data.filter(
-      (row): row is CategoryRow =>
-        typeof row === 'object' &&
-        row !== null &&
-        typeof (row as CategoryRow).slug === 'string' &&
-        typeof (row as CategoryRow).name === 'string',
-    )
+    return data.filter((row): row is HeroSlideDto => {
+      if (typeof row !== 'object' || row === null) return false
+      const slide = row as HeroSlideDto
+      return (
+        typeof slide.id === 'string' &&
+        typeof slide.title === 'string' &&
+        typeof slide.description === 'string' &&
+        typeof slide.backdropUrl === 'string' &&
+        typeof slide.cardUrl === 'string' &&
+        typeof slide.linkUrl === 'string'
+      )
+    })
   } catch {
     return []
   }
@@ -71,6 +83,10 @@ export default async function StartPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const [cities, categories, params] = await Promise.all([getCities(), getCategories(), searchParams])
-  return <StartTripPage cities={cities} categories={categories} prefill={readPrefill(params)} />
+  const [cities, slides, params] = await Promise.all([getCities(), getHeroSlides(), searchParams])
+  return (
+    <LanguageProvider>
+      <TripPlanner destinations={buildDestinations(cities)} prefill={readPrefill(params)} photos={slides} />
+    </LanguageProvider>
+  )
 }

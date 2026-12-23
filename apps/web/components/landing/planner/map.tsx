@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, Marker } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { LocateFixed, Minus, Plus } from 'lucide-react'
+import { LocateFixed, Minus, Moon, Plus, Sun } from 'lucide-react'
 import { distanceKm } from '@safar/shared'
-import { loadMapSettings, resolveMapStyle, type MapProvider } from '../map-style'
+import { loadMapSettings, PLANNER_DARK_STYLE_URL, PLANNER_STYLE_URL, resolveMapStyle, resolvePlannerStyle, type MapProvider } from '../map-style'
 import { useSt } from '../start-i18n'
 
 // The bundler does not ship MapLibre's module worker; it is served from /public.
@@ -41,6 +41,19 @@ const GLYPHS: Record<PinKind, string> = {
 
 type Live = { pin: Pin; el: HTMLButtonElement; body: HTMLElement; marker: Marker; width: number }
 
+/** Light, dark, or follow the device. A hand choice is remembered; otherwise the system decides. */
+type MapMode = 'auto' | 'light' | 'dark'
+const MODE_KEY = 'safar-map-mode'
+
+function readMode(): MapMode {
+  try {
+    const saved = localStorage.getItem(MODE_KEY)
+    return saved === 'light' || saved === 'dark' ? saved : 'auto'
+  } catch {
+    return 'auto'
+  }
+}
+
 export function PlannerMap({
   pins,
   shot,
@@ -48,6 +61,7 @@ export function PlannerMap({
   shown,
   onPin,
   onReady,
+  onTone,
 }: {
   pins: Pin[]
   shot: Shot
@@ -57,6 +71,8 @@ export function PlannerMap({
   onPin: (pin: Pin) => void
   /** Called once: true when the map has drawn, false when it could not. */
   onReady: (works: boolean) => void
+  /** What sits behind the wordmark: sea and photos keep it white, pale ground turns it navy. */
+  onTone?: (tone: 'light' | 'dark') => void
 }) {
   const st = useSt()
   const box = useRef<HTMLDivElement>(null)
@@ -64,8 +80,71 @@ export function PlannerMap({
   const live = useRef(new Map<string, Live>())
   const [made, setMade] = useState(false)
   const [moved, setMoved] = useState(false)
-  const latest = useRef({ pins, shot, cover, onPin, onReady })
-  latest.current = { pins, shot, cover, onPin, onReady }
+  const [mode, setMode] = useState<MapMode>('auto')
+  const [systemDark, setSystemDark] = useState(false)
+  const dark = mode === 'auto' ? systemDark : mode === 'dark'
+  const latest = useRef({ pins, shot, cover, onPin, onReady, onTone, dark })
+  latest.current = { pins, shot, cover, onPin, onReady, onTone, dark }
+
+  const darkRef = useRef(dark)
+  darkRef.current = dark
+  // What the map is actually drawing, so the system flipping does not reload the same style.
+  const applied = useRef<boolean | null>(null)
+
+  // Follow the device live, without a reload.
+  useEffect(() => {
+    setMode(readMode())
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    setSystemDark(query.matches)
+    const onSystem = (event: MediaQueryListEvent) => setSystemDark(event.matches)
+    query.addEventListener('change', onSystem)
+    return () => query.removeEventListener('change', onSystem)
+  }, [])
+
+  // A hand choice, or the device flipping: swap the style under the same camera, dissolving
+  // one map into the other instead of cutting. The camera, the pins and the open step never move:
+  // only the drawn map fades, and the pins stay above the snapshot the whole time.
+  useEffect(() => {
+    const on = map.current
+    if (!on || applied.current === null || applied.current === dark) return
+    applied.current = dark
+    const url = dark ? PLANNER_DARK_STYLE_URL : PLANNER_STYLE_URL
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const source = on.getCanvas()
+    const host = source.parentElement
+    if (still || !host) {
+      on.setStyle(url, { diff: false })
+      return
+    }
+    let gone = false
+    const snap = document.createElement('canvas')
+    snap.width = source.width
+    snap.height = source.height
+    snap.className = 'pl-map-snap'
+    snap.setAttribute('aria-hidden', 'true')
+    const context = snap.getContext('2d')
+    host.append(snap)
+    const swap = () => {
+      if (gone) return
+      try {
+        context?.drawImage(source, 0, 0)
+      } catch {
+        // No readable buffer: the swap still happens, just without the dissolve.
+      }
+      on.setStyle(url, { diff: false })
+      requestAnimationFrame(() => {
+        snap.dataset.gone = ''
+      })
+      window.setTimeout(() => snap.remove(), 200)
+    }
+    // The frame has to be drawn before it can be copied, and it has to be the old style.
+    on.once('render', swap)
+    on.triggerRepaint()
+    return () => {
+      gone = true
+      snap.remove()
+    }
+  }, [dark, made])
 
   useEffect(() => {
     let gone = false
@@ -79,7 +158,8 @@ export function PlannerMap({
     }
     const start = async () => {
       const settings = await loadMapSettings()
-      const found = await resolveMapStyle(settings)
+      // the planner has its own style, fixed; the admin setting only drives the fallback below
+      const found = await resolvePlannerStyle(darkRef.current)
       if (gone || !box.current) return
       if (!found) return answer(false)
       let provider: MapProvider = found.provider
@@ -99,6 +179,7 @@ export function PlannerMap({
         return answer(false)
       }
       const made = mine
+      applied.current = darkRef.current
       map.current = made
       made.scrollZoom.setWheelZoomRate(1 / 300)
       made.on('load', () => {
@@ -122,6 +203,50 @@ export function PlannerMap({
         })
       })
       // Only a hand on the map counts as moving it, not our own flights.
+      // The wordmark is white on the sea and on a photo, navy over pale ground. Read it off the map
+      // itself: a few points across the mark, sea under half of them keeps it white.
+      let tone: 'light' | 'dark' = 'dark'
+      const tell = (next: 'light' | 'dark') => {
+        if (next === tone) return
+        tone = next
+        latest.current.onTone?.(next)
+      }
+      let seaLayers: string[] = []
+      made.on('styledata', () => {
+        seaLayers = []
+      })
+      const readTone = () => {
+        const logo = document.querySelector<HTMLElement>('.pl-top .pl-logo')
+        const host = box.current
+        if (!logo || !host || !made.loaded()) return
+        // A dark map takes the white mark everywhere.
+        if (latest.current.dark) return tell('dark')
+        if (!seaLayers.length) seaLayers = made.getStyle().layers.filter((one) => one.type === 'fill' && /water/i.test(one.id)).map((one) => one.id)
+        if (!seaLayers.length) return
+        const mark = logo.getBoundingClientRect()
+        const frame = host.getBoundingClientRect()
+        if (!mark.width || !mark.height || !frame.width) return
+        const mid = { x: mark.left + mark.width / 2, y: mark.top + mark.height / 2 }
+        // A sheet tall enough to reach the mark: it stands on the card, not the map.
+        const card = document.querySelector<HTMLElement>('.pl-panel')?.getBoundingClientRect()
+        if (card && mid.x >= card.left && mid.x <= card.right && mid.y >= card.top && mid.y <= card.bottom) return tell('light')
+        let sea = 0
+        let seen = 0
+        for (let i = 0; i < 5; i++) {
+          const point = { x: mark.left - frame.left + mark.width * (0.1 + i * 0.2), y: mid.y - frame.top }
+          if (point.x < 0 || point.y < 0 || point.x > frame.width || point.y > frame.height) continue
+          seen++
+          try {
+            if (made.queryRenderedFeatures(new maplibregl.Point(point.x, point.y), { layers: seaLayers }).length) sea++
+          } catch {
+            // A fallback style without those layers: leave the mark as it is.
+          }
+        }
+        if (!seen) return
+        tell(sea * 2 > seen ? 'dark' : 'light')
+      }
+      made.on('idle', readTone)
+      made.on('moveend', readTone)
       made.on('movestart', (event) => {
         if ((event as { originalEvent?: Event }).originalEvent) setMoved(true)
       })
@@ -274,7 +399,7 @@ export function PlannerMap({
   }, [coverKey, made, shown])
 
   return (
-    <div className="pl-map" data-moved={moved || undefined}>
+    <div className="pl-map" data-moved={moved || undefined} data-theme={dark ? 'dark' : 'light'}>
       <div ref={box} className="pl-map-box" />
       <div className="pl-map-keys">
         <button type="button" className="pl-mapkey pl-mapkey--zoom" aria-label={st('Zoom in')} onClick={() => map.current?.zoomIn()}>
@@ -282,6 +407,26 @@ export function PlannerMap({
         </button>
         <button type="button" className="pl-mapkey pl-mapkey--zoom" aria-label={st('Zoom out')} onClick={() => map.current?.zoomOut()}>
           <Minus size={18} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="pl-mapkey pl-mapkey--theme"
+          data-mode={mode}
+          aria-label={dark ? st('Light map') : st('Dark map')}
+          aria-pressed={mode !== 'auto'}
+          title={mode === 'auto' ? st('Following the device') : undefined}
+          onClick={() => {
+            const next: MapMode = mode === 'auto' ? (systemDark ? 'light' : 'dark') : mode === 'dark' ? 'light' : 'auto'
+            setMode(next)
+            try {
+              if (next === 'auto') localStorage.removeItem(MODE_KEY)
+              else localStorage.setItem(MODE_KEY, next)
+            } catch {
+              // Private mode: the choice holds for this visit only.
+            }
+          }}
+        >
+          {dark ? <Sun size={18} aria-hidden="true" /> : <Moon size={18} aria-hidden="true" />}
         </button>
         <button
           type="button"

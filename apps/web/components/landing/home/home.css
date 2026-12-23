@@ -318,6 +318,7 @@
   display: flex;
   justify-content: center;
   color: #fff;
+  text-transform: uppercase;
   font-size: min(calc(90cqw / var(--em)), 42cqh);
   font-stretch: var(--stretch, 100%);
   font-weight: 600;
@@ -667,16 +668,19 @@
 @media (max-width: 639px) {
   /* Same phone mock-up as desktop, with its frame and notch, sized to the stage. */
   .hm-ph {
-    --ph: clamp(340px, calc(100svh - 244px), 600px);
+    --ph: clamp(340px, calc(100svh - 200px), 600px);
     --hd: 8.2em;
     --rw: 3.35em;
     --tl: 1.75em;
     top: 0;
-    width: max(calc(var(--ph) * 0.53), 270px);
+    /* a real handset shape: 9:19.5, height following the width */
+    width: calc(var(--ph) * 9 / 19.5);
+    aspect-ratio: 9 / 19.5;
     border-radius: 3.3em;
     background: linear-gradient(145deg, #a9adbf, #4a4e63 22%, #23263a 52%, #6b6f86 84%, #b9bccb);
     box-shadow: 0 40px 70px -26px rgba(30, 22, 48, 0.5), 0 14px 26px -16px rgba(30, 22, 48, 0.4);
-    font-size: clamp(14px, calc(var(--ph) / 37), 16.2px);
+    /* type follows the frame WIDTH, so nothing wraps that does not wrap on desktop */
+    font-size: clamp(9.5px, calc(var(--ph) / 42.5), 16.2px);
   }
   .hm-ph::before, .hm-ph-screen::after { display: block; }
   .hm-ph-screen { inset: 0.6em; border-radius: 2.75em; }
@@ -690,8 +694,8 @@
   .hm-ph-head small, .hm-line small { font-size: 0.88em; }
   .hm-ph-sheet { transform: translateY(calc((1 - var(--swap, 1)) * 2em)); }
   .hm-ask { inset-inline: 1.2em; top: 0.4em; }
-  .hm-ask-row { height: 3.3em; }
-  .hm-ask-go { margin-top: 0.8em; height: 2.9em; }
+  .hm-ask-row { height: 4.05em; }
+  .hm-ask-go { margin-top: 1.1em; height: 3.3em; }
   .hm-lines { top: calc(var(--hd) + 0.6em); }
   .hm-line { inset-inline: 0.3em; padding-inline: 0.8em; }
   .hm-tile { height: 2.35em; width: 2.35em; }
@@ -1103,4 +1107,45 @@ textarea.hm-input { height: auto; min-height: 84px; padding-block: 14px; resize:
 @media (prefers-reduced-motion: reduce) {
   .hm-hero, .hm-close { height: 100vh; height: 100svh; }
   .hm *, .hm *::before, .hm *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+}
+
+/* Mobile pass: sections keep their content, not a desktop viewport of air, and the dock stops covering text. */
+@media (max-width: 639px) {
+  .hm-acts { padding: 46px 0 30px; }
+  .hm-partners { padding: 46px 0 64px; }
+  .hm-fee { padding: 56px 0 64px; }
+  .hm-faq { padding: 56px 0 64px; }
+  .hm-why { padding: 44px 0 64px; }
+  .hm-dock { display: none !important; }
+}
+
+/* Phones, second pass: the request card is filled before it is reached, and the cards size to
+   their content instead of the desktop row. */
+@media (max-width: 1023px) {
+  /* The stage is on screen from the first pixel of the section, so the entrance never ran. */
+  .hm-ask-value b { opacity: 1; transform: none; }
+  .hm-ask-go { opacity: 1; }
+}
+
+@media (max-width: 639px) {
+  .hm-bento { margin-top: 26px; }
+  /* The desktop row's min-heights and the absolutely placed art left bands of empty card. */
+  .hm-bento article, .hm-bento .hm-tile-a { min-height: 0; }
+  .hm-orbit { position: static; margin: 0 0 20px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; justify-items: center; }
+  .hm-orbit span { position: static; inset: auto; height: 58px; width: 58px; border-radius: 18px; transform: none; }
+  .hm-orbit svg { height: 26px; width: 26px; }
+  .hm-count { margin-bottom: 20px; }
+  .hm-count b { font-size: 78px; }
+  .hm-tags { height: auto; margin-bottom: 20px; display: grid; gap: 10px; }
+  .hm-tags p { position: static; width: auto; }
+  .hm-tags p:first-child { transform: rotate(-3deg); }
+  .hm-tags p:last-child { transform: rotate(2deg); }
+  .hm-tags b { font-size: 30px; }
+  .hm-link, .hm-fields { margin-bottom: 20px; }
+  .hm-link p, .hm-fields p { height: 54px; }
+  .hm-meter { margin-top: 26px; }
+  .hm-terms { margin-top: 42px; }
+  .hm-partners-grid { gap: 26px; }
+  .hm-partners-copy ul { margin-top: 22px; }
+  .hm-partners-acts { margin-top: 24px; }
 }

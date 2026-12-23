@@ -149,38 +149,51 @@ export function usePainter(el: RefObject<HTMLElement | null>) {
 export function useReveal(root: RefObject<HTMLElement | null>, key: string) {
   useEffect(() => {
     const node = root.current
-    if (!node || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    let waiting = [...node.querySelectorAll<HTMLElement>('[data-in]:not(.is-in)')]
-    const limit = () => window.innerHeight * 0.9
+    if (!node) return
+    const items = [...node.querySelectorAll<HTMLElement>('[data-in]')]
+    if (items.length === 0) return
+    const show = (el: HTMLElement) => el.classList.add('is-in')
+    // Less motion, or no observer: everything is simply there.
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || typeof IntersectionObserver === 'undefined') {
+      items.forEach(show)
+      return
+    }
     // What is already on screen stays as it is; only what is still below gets an entrance.
-    waiting = waiting.filter((el) => {
-      if (el.getBoundingClientRect().top < window.innerHeight) {
-        el.classList.add('is-in')
-        return false
-      }
-      return true
-    })
+    const waiting = new Set<HTMLElement>()
+    for (const el of items) {
+      if (el.getBoundingClientRect().top < window.innerHeight) show(el)
+      else waiting.add(el)
+    }
     node.classList.add('is-armed')
-    let queued = false
+    // Shown the moment any part of it is in view, so the last element on the page is never left
+    // hidden for want of another scroll.
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue
+        const el = entry.target as HTMLElement
+        show(el)
+        waiting.delete(el)
+        observer.unobserve(el)
+      }
+      if (waiting.size === 0) observer.disconnect()
+    })
+    waiting.forEach((el) => observer.observe(el))
+    // A jump, a zoom or a rebuilt list can move things without a scroll event.
     const sweep = () => {
-      queued = false
-      const edge = limit()
-      waiting = waiting.filter((el) => {
-        if (el.getBoundingClientRect().top > edge) return true
-        el.classList.add('is-in')
-        return false
-      })
+      for (const el of [...waiting]) {
+        const rect = el.getBoundingClientRect()
+        if (rect.top < window.innerHeight && rect.bottom > 0) {
+          show(el)
+          waiting.delete(el)
+          observer.unobserve(el)
+        }
+      }
+      if (waiting.size === 0) window.clearInterval(timer)
     }
-    const onScroll = () => {
-      if (queued || waiting.length === 0) return
-      queued = true
-      requestAnimationFrame(sweep)
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
+    const timer = window.setInterval(sweep, 500)
     return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
+      window.clearInterval(timer)
+      observer.disconnect()
     }
   }, [root, key])
 }

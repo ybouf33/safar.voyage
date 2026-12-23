@@ -64,6 +64,9 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
 
   const [mapState, setMapState] = useState<'waiting' | 'works' | 'failed'>('waiting')
   const onMapReady = useCallback((works: boolean) => setMapState(works ? 'works' : 'failed'), [])
+  // What the wordmark stands on, told by the map: the sea keeps it white, pale ground turns it navy.
+  const [mapTone, setMapTone] = useState<'light' | 'dark'>('dark')
+  const onMapTone = useCallback((tone: 'light' | 'dark') => setMapTone(tone), [])
   const { setNotice } = plan
   useEffect(() => {
     if (mapState === 'failed') setNotice(st('The map is not available right now. You can still plan your trip.'))
@@ -100,6 +103,10 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
   }, [plan.embedded])
 
   const layered = plan.layer !== null
+  /* The map keys need room between the top bar and the sheet. When a tall step leaves
+     only a sliver of map, drop the zoom pair; when there is nothing left, step out. */
+  const freeBand = (typeof window === 'undefined' ? 2000 : window.innerHeight) - cover.top - cover.bottom
+  const keysFit = freeBand >= 158 ? 'full' : freeBand >= 44 ? 'compact' : 'none'
   return (
     <StageContext.Provider value={stage}>
       <div ref={root} className="hm pl" data-embedded={plan.embedded || undefined} dir={dir} lang={locale}>
@@ -107,29 +114,28 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           ref={setNode}
           className="pl-stage"
           data-scene={scene}
+          data-keys={keysFit}
           data-enter={enter || undefined}
           data-low={plan.low || undefined}
           data-search={(plan.layer === 'search' && mode === 'sheet') || undefined}
           style={{ '--cover-t': `${cover.top}px`, '--cover-b': `${cover.bottom}px`, '--cover-l': `${cover.left}px`, '--cover-r': `${cover.right}px` } as CSSProperties}
         >
           <div className="pl-scene">
-            <PlannerMap pins={pins} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => pressPin(plan, pin)} onReady={onMapReady} />
+            <PlannerMap pins={pins} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => pressPin(plan, pin)} onReady={onMapReady} onTone={onMapTone} />
             {place && <PhotoScene photo={slide?.backdropUrl ?? place.image} focus={focus} name={placeName(place.name, locale)} clock={plan.draft.clock} arabic={locale === 'ar'} shown={scene === 'photo'} />}
           </div>
           <div className="pl-topshade" aria-hidden="true" />
 
           {!plan.embedded && (
-            <header className="pl-top" inert={layered}>
+            <header className="pl-top" inert={layered} data-logo={scene === 'photo' ? 'dark' : mapTone}>
               <Link href="/" className="pl-logo" aria-label={st('Back to safar.voyage')}>
                 <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
               </Link>
+              <div className="pl-rail-box" inert={layered}>
+                <Rail />
+              </div>
               <LanguageDropdown tone="onGlass" className="pl-lang" />
             </header>
-          )}
-          {!plan.embedded && (
-            <div className="pl-rail-box" inert={layered}>
-              <Rail />
-            </div>
           )}
 
           {searching && mode === 'sheet' && <PlaceSearch key={searching} step={searching} floating />}
@@ -182,7 +188,42 @@ function Panel({
   const title = useRef<HTMLHeadingElement>(null)
   /** Height of the step's own part of the sheet, in pixels; null until it has been measured. */
   const [height, setHeight] = useState<number | null>(null)
+  /** True while the sheet has grown to the whole page because the step needs the room. */
+  const [full, setFull] = useState(false)
+  /** True while the sheet's top edge sits at the top of the page, so its top corners read as part of the page. */
+  const [flush, setFlush] = useState(false)
+  const isFull = useRef(false)
+  /** Re-reads where the sheet's top edge sits; run after every render so it tracks a drag frame by frame. */
+  const flushCheck = useRef<() => void>(() => {})
+  useEffect(() => {
+    const el = panel.current
+    if (!el) return
+    const check = () => {
+      const top = el.getBoundingClientRect().top
+      setFlush(top <= 1)
+      // The free band above the sheet, so the city name in the scene fits it whatever the step.
+      el.parentElement?.style.setProperty('--band', `${Math.round(top)}px`)
+    }
+    flushCheck.current = check
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    window.addEventListener('resize', check)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener('resize', check)
+    }
+  }, [])
+  useEffect(() => {
+    flushCheck.current()
+  })
+
+  /** Room the floating step rail needs above the head of a full-height sheet. */
+  const RAIL_ROOM = 38
   const room = useRef(0)
+  /** The step the measurement belongs to, read inside measure without re-creating it. */
+  const at = useRef(plan.step)
+  at.current = plan.step
   const { title: heading, hint, label } = STEP_INFO[plan.step]
   const layout = useRef(onLayout)
   layout.current = onLayout
@@ -207,14 +248,26 @@ function Panel({
       layout.current('side', { top: rail ? Math.round(rail.height + px('--gap')) : 20, bottom: 0, left: document.documentElement.dir === 'rtl' ? 0 : taken, right: document.documentElement.dir === 'rtl' ? taken : 0 })
       return void box
     }
-    const top = rail && rail.height > 0 ? Math.round(px('--bars')) : 0
-    const fixed = form.offsetHeight - body.current.offsetHeight
+    // The last step is one answer in one place: its sheet runs to the very top, under the rail.
+    const railTop = rail && rail.height > 0 ? Math.round(px('--bars')) : 0
+    // The chrome around the step (handle, head, action bar), without the rail room a full sheet adds.
+    const base = form.offsetHeight - body.current.offsetHeight - (isFull.current ? RAIL_ROOM : 0)
     const natural = inner.current.offsetHeight
-    room.current = Math.max(120, all.height - top - px('--strip') - fixed - px('--under'))
-    const shown = Math.min(natural, room.current)
+    // How tall the sheet can be while it still starts under the rail.
+    const underRail = Math.max(120, all.height - railTop - px('--strip') - base - px('--under'))
+    // A step that does not fit there takes the whole page: nothing scrolls unless the page itself is too short.
+    const needsFull = at.current === 'review' || natural > underRail
+    if (needsFull !== isFull.current) {
+      isFull.current = needsFull
+      setFull(needsFull)
+    }
+    const whole = Math.max(120, all.height - base - RAIL_ROOM)
+    room.current = needsFull ? whole : underRail
+    // a couple of pixels of slack: the content's own rounding must never leave a 2px scroll behind
+    const shown = needsFull ? whole : Math.min(Math.ceil(natural) + 2, room.current)
     setHeight(shown)
-    const tall = fixed + (form.dataset.low ? 0 : shown) + px('--under')
-    layout.current('sheet', { top, bottom: Math.round(tall), left: 0, right: 0 })
+    const tall = base + (needsFull ? RAIL_ROOM : 0) + (form.dataset.low ? 0 : shown)
+    layout.current('sheet', { top: needsFull ? 0 : railTop, bottom: Math.round(tall), left: 0, right: 0 })
   }, [root, panel])
 
   useLayout(() => {
@@ -249,7 +302,7 @@ function Panel({
   const layered = plan.layer !== null
 
   return (
-    <form ref={panel} className="pl-panel" data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
+    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-full={full || undefined} data-review={last || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
       <button type="button" className="pl-handle" aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>

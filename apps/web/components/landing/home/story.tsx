@@ -134,7 +134,8 @@ export function Story({ photo }: { photo: string | null }) {
             <div className="hm-ph hm-ph--me" aria-hidden="true">
               <div className="hm-ph-screen">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                {photo ? <img src={photo} alt="" className="hm-ph-photo" loading="lazy" /> : null}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo ?? '/photos/marrakech.jpg'} alt="" className="hm-ph-photo" loading="lazy" />
                 <div className="hm-ph-head hm-ph-head--a">
                   <b>{s.request.title}</b>
                 </div>
