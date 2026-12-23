@@ -4,7 +4,7 @@ import { LanguageProvider } from "@/components/landing/language"
 export default function PlanLayout({ children }: { children: React.ReactNode }) {
   return (
     <LanguageProvider>
-      <div className="landing-page min-h-screen bg-safar-cream font-sans text-safar-ink antialiased">
+      <div className="plan-page landing-page min-h-screen bg-white font-sans text-safar-ink antialiased">
         <main className="px-3 pb-10 pt-4 sm:px-6 sm:pt-6">{children}</main>
       </div>
     </LanguageProvider>
