@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, BedDouble, Check, LoaderCircle, MapPin, PencilLine, Search, X } from 'lucide-react'
 import { AIRPORTS, airportsByDistance, airportsForCity, cleanServiceTitle, type Airport } from '@safar/shared'
 import { cn } from '@/lib/utils'
@@ -9,6 +9,7 @@ import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
 import { useStage } from './stage'
 import { usePlan } from './use-planner'
+import { shortAddress } from './address'
 
 /** Airports in the order that helps: the chosen city's own first, then by distance from it. */
 export function useAirports(): Airport[] {
@@ -114,7 +115,7 @@ function useRows(step: SearchStep): Row[] {
         id: one.id,
         mark: <MapPin size={18} aria-hidden="true" />,
         title: one.name,
-        sub: one.address,
+        sub: shortAddress(one.address, one.name) || one.address,
         end: rate ? `${new Intl.NumberFormat(locale, { style: 'currency', currency: rate.currency, maximumFractionDigits: 0 }).format(rate.amount)} ${st('per night')}` : undefined,
         pick: () => plan.set({ stayName: one.name, stayPlace: { id: one.id, name: one.name, address: one.address, lat: one.lat, lon: one.lon } }),
       }
@@ -146,6 +147,16 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
   const root = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const open = floating ? plan.layer === 'search' : plan.query.trim() !== ''
+  // On the booked stay the search is the whole step: draw the eye to it as it arrives.
+  const [attention, setAttention] = useState(false)
+  const asked = useRef(false)
+  useEffect(() => {
+    if (step !== 'stay' || !open || asked.current) return
+    asked.current = true
+    setAttention(true)
+    const off = window.setTimeout(() => setAttention(false), 1900)
+    return () => window.clearTimeout(off)
+  }, [step, open])
 
   // The bar travels from above the sheet to the top of the screen instead of jumping there.
   const bar = useRef<HTMLDivElement>(null)
@@ -207,13 +218,13 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
           window.setTimeout(() => input.current?.focus(), 30)
         }}
       >
-        <Search size={22} strokeWidth={2.4} aria-hidden="true" />
+        <Search size={18} strokeWidth={2.2} aria-hidden="true" />
       </button>
     )
   }
   return (
     <div ref={root} className={cn('pl-search', floating && 'pl-search--float')} data-open={open || undefined} data-mode={mode} onKeyDown={onKeyDown}>
-      <div ref={bar} className="pl-search-bar">
+      <div ref={bar} className="pl-search-bar" data-attn={attention || undefined}>
         {floating && open ? (
           <button type="button" className="pl-search-key" aria-label={st('Close')} onClick={() => plan.closeLayer()}>
             <ArrowLeft size={20} className="pl-flip" aria-hidden="true" />
@@ -275,7 +286,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
             ? st('Type a city or an airport code.')
             : step === 'city'
               ? st('Type the name of a city.')
-              : st('Type the name, the street or the neighbourhood.')}
+              : st('Search the hotel or riad you booked.')}
         </p>
       ) : (
         children

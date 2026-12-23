@@ -55,6 +55,8 @@ export type Draft = {
   stayKind: StayKind | null
   /** A stay picked from the catalogue; null leaves the choice to us. */
   stayId: string | null
+  /** The place he chose, kept after the card closes so its pin keeps its colour. */
+  stayChosen: string | null
   stayName: string
   stayPlace: Place | null
   interests: Interest[]
@@ -83,7 +85,7 @@ export function withPrefill(draft: Draft, destinations: Destination[], prefill: 
   const wanted = prefill.city ? openCities(destinations).find((dest) => placeKey(dest.name) === placeKey(prefill.city!)) : undefined
   return {
     ...draft,
-    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, stayId: null, stayName: '', stayPlace: null } : {}),
+    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, stayId: null, stayChosen: null, stayName: '', stayPlace: null } : {}),
     ...(prefill.start ? { startDate: prefill.start } : {}),
     ...(prefill.nights ? { nights: prefill.nights } : {}),
     ...(prefill.people ? { people: prefill.people } : {}),
@@ -96,10 +98,14 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
   const open = openCities(destinations)
   // With a single open city there is nothing to choose, so it is already chosen.
   const only = open.length === 1 ? open[0]! : null
+  // The planner opens on Marrakech: it is the city the catalogue can serve today, and a first
+  // screen that lands on whichever airport the list happens to start with asks nothing of him.
+  const home = open.find((dest) => placeKey(dest.name) === 'marrakech') ?? null
+  const start = only ?? home
   return withPrefill(
     {
-      airport: airportFor(only)?.code ?? null,
-      city: only?.key ?? null,
+      airport: airportFor(start)?.code ?? null,
+      city: start?.key ?? null,
       startDate: '',
       clock: '14:00',
       nights: 3,
@@ -107,6 +113,7 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
       stayMode: 'recommend',
       stayKind: null,
       stayId: null,
+      stayChosen: null,
       stayName: '',
       stayPlace: null,
       interests: [],
@@ -133,10 +140,13 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
   const saved = raw as Partial<Record<keyof Draft, unknown>>
   const place = saved.stayPlace as Partial<Place> | null | undefined
   const city = openCities(destinations).find((dest) => dest.key === saved.city)
+  // A draft that never got as far as a city has no choices worth keeping: it opens on the fresh
+  // default, the way a first visit does.
+  const unstarted = saved.city === undefined || saved.city === null
   return {
-    airport: AIRPORTS.some((airport) => airport.code === saved.airport) ? (saved.airport as string) : fresh.airport,
+    airport: city && AIRPORTS.some((airport) => airport.code === saved.airport) ? (saved.airport as string) : fresh.airport,
     // A city that has closed since is asked again, never swapped for another one.
-    city: city ? city.key : null,
+    city: city ? city.key : unstarted ? fresh.city : null,
     startDate: isText(saved.startDate) && isDay(saved.startDate) ? saved.startDate : fresh.startDate,
     clock: isText(saved.clock) && isClock(saved.clock) ? saved.clock : fresh.clock,
     nights: whole(saved.nights, 1, MAX_NIGHTS) ? (saved.nights as number) : fresh.nights,
@@ -144,6 +154,7 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     stayMode: oneOf(['recommend', 'booked'] as const, saved.stayMode) ? saved.stayMode : fresh.stayMode,
     stayKind: oneOf(['riad', 'hotel', 'villa'] as const, saved.stayKind) ? saved.stayKind : null,
     stayId: isText(saved.stayId) ? saved.stayId : null,
+    stayChosen: isText(saved.stayChosen) ? saved.stayChosen : null,
     stayName: isText(saved.stayName) ? saved.stayName : '',
     stayPlace: place && isText(place.name) && typeof place.lat === 'number' && typeof place.lon === 'number' ? (place as Place) : null,
     interests: Array.isArray(saved.interests) ? INTERESTS.filter((interest) => (saved.interests as unknown[]).includes(interest)) : [],

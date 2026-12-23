@@ -2,7 +2,11 @@ import type { Locale, Plural } from './dictionary'
 
 export const INTL_TAG: Record<Locale, string> = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-MA', es: 'es-ES' }
 
-export function formatMoney(cents: number, locale: Locale, currency = 'EUR'): string {
+export function formatMoney(cents: number | null, locale: Locale, currency = 'EUR'): string {
+  if (cents === null) {
+    const words = { en: 'Price on request', fr: 'Prix sur demande', ar: 'السعر عند الطلب', es: 'Precio a consultar' } as const
+    return words[locale]
+  }
   return new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency }).format(cents / 100)
 }
 

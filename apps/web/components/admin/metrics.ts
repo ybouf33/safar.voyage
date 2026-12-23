@@ -90,7 +90,7 @@ export function computeMetrics(
   const pipelineCents = plans.reduce((sum, entry) => sum + entry.totals.totalCents, 0)
   const confirmedValueCents = items
     .filter((item) => item.status === 'accepted')
-    .reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents), 0)
+    .reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents ?? 0), 0)
 
   const today = startOfDay(now)
   const days = Array.from({ length: 7 }, (_, index) => addDays(today, index - 6))

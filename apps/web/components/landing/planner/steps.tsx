@@ -206,7 +206,18 @@ function StayStep() {
           { value: 'recommend', label: st('Find one for me') },
           { value: 'booked', label: st('I already booked') },
         ]}
-        onChange={(stayMode) => plan.set({ stayMode })}
+        onChange={(stayMode) => {
+          // Whatever the search is doing, a tap on either side switches: drop its focus first.
+          ;(document.activeElement as HTMLElement | null)?.blur?.()
+          plan.closeLayer()
+          plan.set({ stayMode })
+          // Booked means typing next: open the field and put the cursor in it inside the tap,
+          // so the phone brings its keyboard up without a second touch.
+          if (stayMode === 'booked') {
+            plan.openLayer('search')
+            window.setTimeout(focusSearch, 30)
+          }
+        }}
       />
       {draft.stayMode === 'recommend' ? (
         <>
@@ -215,31 +226,14 @@ function StayStep() {
               const none = value !== null && plan.services !== null && !plan.allStays.some((one) => one.stayKind === value)
               return (
                 <Opt key={label} on={draft.stayKind === value} disabled={none} className="pl-kind" onPick={() => plan.pickKind(value)}>
-                  <Icon size={19} aria-hidden="true" />
+                  <Icon size={17} aria-hidden="true" />
                   <span>{st(label)}</span>
                 </Opt>
               )
             })}
           </div>
           {plan.services === null && <div className="pl-cards pl-cards--stays" aria-hidden="true">{[0, 1, 2].map((i) => <span key={i} className="pl-bone" />)}</div>}
-          {plan.stays.length > 0 && (
-            <CardRow chosen={draft.stayId} label={st('Stays you can pick yourself')} className="pl-cards--stays">
-              {plan.stays.map((one) => {
-                const Icon = one.stayKind ? KIND_ICON[one.stayKind] : BedDouble
-                return (
-                  <Opt key={one.id} on={draft.stayId === one.id} className="pl-stay" onPick={() => plan.pickStay(one.id)}>
-                    <Icon size={19} aria-hidden="true" />
-                    <strong dir="auto">{cleanServiceTitle(one.title)}</strong>
-                    <span>
-                      <b>{plan.money(one.priceCents)}</b> <small>{st('per night')}</small>
-                      {one.level && <em>{st(LEVEL_LABEL[one.level])}</em>}
-                    </span>
-                    <Tick />
-                  </Opt>
-                )
-              })}
-            </CardRow>
-          )}
+
           <p className="pl-hint">
             {plan.services !== null && plan.allStays.length === 0
               ? st('No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.', { city: plan.cityName })
@@ -251,28 +245,7 @@ function StayStep() {
       ) : (
         <>
           {mode === 'side' && <PlaceSearch step="stay" />}
-          {draft.stayName ? (
-            <div className="pl-booked">
-              <BedDouble size={22} aria-hidden="true" />
-              <span>
-                <b dir="auto">{draft.stayName}</b>
-                <small dir="auto">{draft.stayPlace?.address || st('We confirm the address with you on WhatsApp.')}</small>
-              </span>
-              <button type="button" onClick={focusSearch}>
-                {st('Change')}
-              </button>
-            </div>
-          ) : (
-            mode === 'sheet' && (
-              <button type="button" className="pl-date" data-field="stay" data-bad={problem ? true : undefined} onClick={focusSearch}>
-                <Search size={22} aria-hidden="true" />
-                <span>
-                  <small>{st('Your booked stay')}</small>
-                  <b>{st('Riad, hotel or address')}</b>
-                </span>
-              </button>
-            )
-          )}
+          {/* The map holds the chosen place: its card, its pin and the search that changes it. The sheet stays empty here. */}
           <Problem>{problem && st(problem)}</Problem>
           <p className="pl-hint">{plan.far ? st('We plan every day around it.') : st('We plan around it and take you there from the airport.')}</p>
         </>
@@ -451,7 +424,7 @@ function DetailsStep() {
   }
   const phoneProblem = plan.problemFor('whatsapp')
   return (
-    <>
+    <div className="pl-contact">
       {field('name', 'Full name', { type: 'text', autoComplete: 'name', maxLength: 120 })}
       <div className="pl-field">
         <label className="pl-label" htmlFor="pl-whatsapp">
@@ -472,7 +445,7 @@ function DetailsStep() {
       <p id="pl-whatsapp-why" className="pl-hint">
         {st('We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.')}
       </p>
-    </>
+    </div>
   )
 }
 
@@ -489,7 +462,7 @@ function ReviewStep() {
   const leave = draft.startDate ? addDaysIso(draft.startDate, draft.nights) : ''
   const row = (step: StepId, Icon: LucideIcon, label: string, change: string, main: ReactNode, sub?: ReactNode) => (
     <li>
-      <Icon size={19} aria-hidden="true" />
+      <Icon size={17} aria-hidden="true" />
       <span>
         <small>{st(label)}</small>
         <b dir="auto">{main}</b>
@@ -529,7 +502,7 @@ function ReviewStep() {
           {draft.stayMode === 'booked'
             ? row('stay', BedDouble, 'Your stay', 'Change stay', draft.stayName, st('Already booked by you'))
             : plan.stay
-              ? row('stay', BedDouble, 'Your stay', 'Change stay', cleanServiceTitle(plan.stay.title), `${plan.money(plan.stay.priceCents)} ${st('per night')}`)
+              ? row('stay', BedDouble, 'Your stay', 'Change stay', cleanServiceTitle(plan.stay.title), priceOf(plan.stay.priceCents) !== null ? `${plan.money(plan.stay.priceCents)} ${st('per night')}` : st('Price on request'))
               : row('stay', kind.Icon, 'Your stay', 'Change stay', draft.stayKind ? st(kind.label) : st('We choose it for you'), st('We confirm your riad or hotel with our local partner before you pay.'))}
           {row(
             'interests',
@@ -599,3 +572,6 @@ export function CityAbout({ className }: { className?: string }) {
     </div>
   )
 }
+
+const priceOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
+const capOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)

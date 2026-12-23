@@ -67,7 +67,7 @@ export function PartnerInbox() {
       setPrices((current) => {
         const next = { ...current }
         for (const row of rows) {
-          if (next[row.item.id] === undefined) next[row.item.id] = (row.item.proposedTotalCents / 100).toFixed(2)
+          if (next[row.item.id] === undefined && row.item.proposedTotalCents !== null) next[row.item.id] = (row.item.proposedTotalCents / 100).toFixed(2)
         }
         return next
       })

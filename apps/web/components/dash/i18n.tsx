@@ -24,7 +24,7 @@ type DashContextValue = {
   dir: 'ltr' | 'rtl'
   setLocale: (next: Locale) => void
   t: (key: DashKey, vars?: Record<string, string | number>) => string
-  money: (cents: number) => string
+  money: (cents: number | null) => string
   /** Formats a YYYY-MM-DD date or an ISO timestamp as a date. */
   date: (value: string) => string
   dateTime: (iso: string) => string
@@ -98,7 +98,7 @@ export function DashLanguageProvider({ children }: { children: React.ReactNode }
       dir: locale === 'ar' ? 'rtl' : 'ltr',
       setLocale,
       t,
-      money: (cents: number) => formatMoney(cents, locale),
+      money: (cents: number | null) => formatMoney(cents, locale),
       date: (input: string) =>
         /^\d{4}-\d{2}-\d{2}$/.test(input) ? formatDate(input, locale) : formatDateTime(input, locale).split(',')[0] ?? input,
       dateTime: (iso: string) => formatDateTime(iso, locale),

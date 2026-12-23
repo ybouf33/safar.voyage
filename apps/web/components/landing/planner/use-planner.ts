@@ -128,7 +128,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     }
   }, [cityKey])
 
-  const fitting = useMemo(() => (services ?? []).filter((one) => one.capacity >= draft.people), [services, draft.people])
+  const fitting = useMemo(() => (services ?? []).filter((one) => { const fit = capOf(one.capacity); return fit === null || fit >= draft.people }), [services, draft.people])
   const activities = useMemo(() => fitting.filter((one) => one.type === 'activity'), [fitting])
   const matching = useMemo(
     () => (draft.interests.length === 0 ? activities : activities.filter((one) => one.interests.some((interest) => draft.interests.includes(interest)))),
@@ -141,7 +141,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     () =>
       allStays
         .filter((one) => draft.stayKind === null || one.stayKind === draft.stayKind)
-        .sort((a, b) => Number(b.level === draft.level) - Number(a.level === draft.level) || a.priceCents - b.priceCents),
+        .sort((a, b) => Number(b.level === draft.level) - Number(a.level === draft.level) || (priceOf(a.priceCents) ?? Number.MAX_SAFE_INTEGER) - (priceOf(b.priceCents) ?? Number.MAX_SAFE_INTEGER)),
     [allStays, draft.stayKind, draft.level],
   )
   const stay = draft.stayId ? (allStays.find((one) => one.id === draft.stayId) ?? null) : null
@@ -353,8 +353,11 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
       const saved = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as Saved | null
       if (saved?.trip) {
         trip.current = saved.trip
-        nextDraft = readDraft(saved.draft, destinations, fresh)
-        if (STEP_IDS.includes(saved.step)) nextStep = saved.step
+        // The opening step always opens on the default city: a draft that never left it holds no
+        // choice worth keeping, and restoring it would reopen on whatever was tapped last time.
+        const past = STEP_IDS.includes(saved.step) && saved.step !== 'arrival'
+        nextDraft = past ? readDraft(saved.draft, destinations, fresh) : fresh
+        if (past) nextStep = saved.step
         // The link asks for something this draft was not started from: the newer choice wins.
         if (asked !== '{}' && saved.asked !== asked) {
           nextDraft = withPrefill(nextDraft, destinations, prefill)
@@ -502,11 +505,12 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setNotice(null)
     setTried([])
     if (dest.key === draft.city) return
-    set({ city: dest.key, stayId: null, stayName: '', stayPlace: null })
+    set({ city: dest.key, stayId: null, stayChosen: null, stayName: '', stayPlace: null })
   }
 
   function pickStay(id: string | null) {
-    set({ stayId: id === draft.stayId ? null : id, stayMode: 'recommend' })
+    // Closing the card clears stayId but not the choice, so the chosen pin keeps its colour.
+    set({ stayId: id === draft.stayId ? null : id, stayChosen: id ?? draft.stayChosen, stayMode: 'recommend' })
   }
 
   function pickKind(kind: StayKind | null) {
@@ -597,3 +601,6 @@ export function reveal(node: HTMLElement) {
   const box = body.getBoundingClientRect()
   body.scrollTo({ top: body.scrollTop + at.top - box.top - (box.height - at.height) / 2, behavior: 'smooth' })
 }
+
+const priceOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
+const capOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
