@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { and, asc, eq, gte, inArray, lt, ne } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import type { Interest, PlanDto, PlanResponse, ServiceType, TotalsDto } from '@safar/shared'
 import { ANSWER_TARGET_DISCLAIMER, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto } from '@safar/shared'
 import { db } from '../../db/index.js'
@@ -28,22 +28,30 @@ type DraftItem = {
   title: string
 }
 
+/** A service with a real price. A null price means "price on request" and never enters a budget. */
+export type PricedService = ServiceRow & { priceCents: number }
+
+const priced = (rows: ServiceRow[]): PricedService[] =>
+  rows.filter((row): row is PricedService => row.priceCents !== null)
+
 export function isOutsideCentre(service: ServiceRow): boolean {
   if (/transport included/i.test(service.description ?? '')) return false
   return /outside|atlas|desert|sahara/i.test(`${service.title} ${service.description ?? ''}`)
 }
 
 export function computeTotals(
-  lines: { kind: ServiceType; amount: number }[],
+  lines: { kind: ServiceType; amount: number | null }[],
   budgetCents: number,
   droppedActivities: string[] = [],
   messages: string[] = [],
 ): TotalsDto {
-  const stayCents = lines.filter((line) => line.kind === 'stay').reduce((sum, line) => sum + line.amount, 0)
-  const activitiesCents = lines
+  // A line whose price is on request adds nothing to the total rather than counting as free.
+  const known = lines.filter((line): line is { kind: ServiceType; amount: number } => line.amount !== null)
+  const stayCents = known.filter((line) => line.kind === 'stay').reduce((sum, line) => sum + line.amount, 0)
+  const activitiesCents = known
     .filter((line) => line.kind === 'activity')
     .reduce((sum, line) => sum + line.amount, 0)
-  const transportCents = lines
+  const transportCents = known
     .filter((line) => line.kind === 'transport')
     .reduce((sum, line) => sum + line.amount, 0)
   const baseCents = stayCents + activitiesCents + transportCents
@@ -72,7 +80,7 @@ function serviceMatchesRequest(service: ServiceRow, requested: string[]): boolea
   })
 }
 
-const costFor = (service: ServiceRow, people: number) => service.priceCents * (service.unit === 'person' ? people : 1)
+const costFor = (service: PricedService, people: number) => service.priceCents * (service.unit === 'person' ? people : 1)
 
 /** Kilometres between two services, or null when one has no map position. */
 function kmBetween(a: ServiceRow | undefined, b: ServiceRow | undefined): number | null {
@@ -90,7 +98,7 @@ const keyWords = (title: string) =>
 
 type PlannerInput = EstimatePlanInput & Pick<CreatePlanInput, 'level' | 'budgetMode' | 'budgetCents'>
 
-type DayPlan = { index: number; daytime: number; evening: number; picks: ServiceRow[]; fullDay: boolean }
+type DayPlan = { index: number; daytime: number; evening: number; picks: PricedService[]; fullDay: boolean }
 
 /** False when the traveller lands at an airport that does not serve the city, where its transfer cannot collect them. */
 async function landsNearby(airport: string | undefined, city: string): Promise<boolean> {
@@ -105,19 +113,19 @@ async function landsNearby(airport: string | undefined, city: string): Promise<b
  */
 export async function generatePlan(input: PlannerInput) {
   const messages: string[] = []
-  const conditions = [eq(services.city, input.city), eq(services.active, true), gte(services.capacity, input.people)]
+  const conditions = [eq(services.city, input.city), eq(services.active, true), or(isNull(services.capacity), gte(services.capacity, input.people))!]
   if (!isHighSeason(input.startDate)) conditions.push(ne(services.season, 'high'))
   const found = await db.select().from(services).where(and(...conditions)).orderBy(asc(services.priceCents))
-  const rows = await bookable(found, input.startDate, input.nights)
+  const rows = priced(await bookable(found, input.startDate, input.nights))
   const ofType = (type: ServiceType) => rows.filter((service) => service.type === type)
 
   // The 15% fee is part of the traveller's budget, so everything is chosen against the amount before the fee.
   // In automatic mode nothing is capped: the level and the pace decide, and the total becomes the budget.
   const auto = input.budgetMode === 'auto'
   let left = auto ? Number.MAX_SAFE_INTEGER : Math.floor((input.budgetCents ?? 0) / (1 + SERVICE_FEE_RATE))
-  const chosen: ServiceRow[] = []
+  const chosen: PricedService[] = []
   const drafts: DraftItem[] = []
-  const add = (service: ServiceRow, dayIndex: number, quantity: number) => {
+  const add = (service: PricedService, dayIndex: number, quantity: number) => {
     const amount = service.priceCents * quantity
     drafts.push({
       serviceId: service.id,
@@ -135,14 +143,14 @@ export async function generatePlan(input: PlannerInput) {
 
   // Stay: skipped when the traveller already booked one.
   let nights = input.nights
-  let stay: ServiceRow | undefined
-  let picked: ServiceRow | undefined
+  let stay: PricedService | undefined
+  let picked: PricedService | undefined
   if (input.stayMode === 'recommend') {
-    const stayCost = (s: ServiceRow) => s.priceCents * Math.max(input.nights, s.minNights)
+    const stayCost = (s: PricedService) => s.priceCents * Math.max(input.nights, s.minNights)
     const affordable = ofType('stay').filter((s) => stayCost(s) <= left)
     // Right kind first, then stays that leave money for activities, then the wanted level, then the price.
     const comfortable = left * STAY_BUDGET_SHARE
-    const kindGap = (s: ServiceRow) => Number(input.stayKind !== undefined && s.stayKind !== input.stayKind)
+    const kindGap = (s: PricedService) => Number(input.stayKind !== undefined && s.stayKind !== input.stayKind)
     picked = affordable.find((s) => s.id === input.stayServiceId)
     stay = picked ?? [...affordable].sort((a, b) => {
       const overA = Number(stayCost(a) > comfortable)
@@ -175,7 +183,7 @@ export async function generatePlan(input: PlannerInput) {
     .sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || a.priceCents - b.priceCents)
   // Best level that fits both ways within a quarter of what is left, otherwise the cheapest.
   const transfer = nearby
-    ? (transfers.find((s) => s.priceCents * 2 <= left * 0.25) ?? [...transfers].sort((a, b) => a.priceCents - b.priceCents)[0])
+    ? (transfers.find((s) => s.priceCents * 2 <= left * 0.25) ?? [...transfers].sort((a, b) => (a.priceCents ?? Number.MAX_SAFE_INTEGER) - (b.priceCents ?? Number.MAX_SAFE_INTEGER))[0])
     : undefined
   const canArrive = transfer !== undefined && transfer.priceCents <= left
   if (transfer && canArrive) add(transfer, 0, 1)
@@ -211,13 +219,13 @@ export async function generatePlan(input: PlannerInput) {
     return !day.fullDay && day.daytime < day.daytimeSlots
   }
 
-  function bestFor(day: (typeof days)[number], ceiling: number, onlyMatching: boolean): ServiceRow | undefined {
+  function bestFor(day: (typeof days)[number], ceiling: number, onlyMatching: boolean): PricedService | undefined {
     const previousWasFull = days.find((other) => other.index === day.index - 1)?.fullDay ?? false
-    let best: { service: ServiceRow; score: number } | undefined
+    let best: { service: PricedService; score: number } | undefined
     for (const service of ofType('activity')) {
       if (used.has(service.id) || !fits(service, day)) continue
       if (isOutsideCentre(service) && !vehicle) continue
-      const cost = costFor(service, input.people) + (isOutsideCentre(service) ? vehicle!.priceCents : 0)
+      const cost = costFor(service, input.people) + (isOutsideCentre(service) ? (vehicle?.priceCents ?? 0) : 0)
       if (cost > ceiling) continue
       const matched = matches(service)
       const asked = requested.length > 0 && serviceMatchesRequest(service, requested)
@@ -243,7 +251,7 @@ export async function generatePlan(input: PlannerInput) {
     return best?.service
   }
 
-  function place(service: ServiceRow, day: (typeof days)[number]) {
+  function place(service: PricedService, day: (typeof days)[number]) {
     add(service, day.index, service.unit === 'person' ? input.people : 1)
     if (isOutsideCentre(service) && vehicle) add(vehicle, day.index, 1)
     used.add(service.id)
@@ -432,7 +440,7 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
         eq(services.city, plan.city),
         eq(services.type, currentService.type),
         ne(services.id, currentService.id),
-        gte(services.capacity, plan.people),
+        or(isNull(services.capacity), gte(services.capacity, plan.people))!,
       ),
     )
     .orderBy(asc(services.priceCents))
@@ -442,7 +450,7 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
   const taken = new Set(inPlan.map((row) => row.serviceId))
   const wanted = new Set(plan.interests ?? [])
   const interestCount = (service: ServiceRow) => (service.interests ?? []).filter((interest) => wanted.has(interest)).length
-  const candidate = (await bookable(candidates, plan.startDate, plan.nights))
+  const candidate = priced(await bookable(candidates, plan.startDate, plan.nights))
     .filter((service) => !taken.has(service.id) && (service.type === 'activity' || service.unit === currentService.unit))
     .sort((a, b) => interestCount(b) - interestCount(a) || levelGap(a, plan.level) - levelGap(b, plan.level) || a.priceCents - b.priceCents)[0]
   if (!candidate) {
@@ -465,7 +473,7 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
     dayIndex: item.dayIndex,
     quantity,
     unitPriceCents: candidate.priceCents,
-    proposedTotalCents: candidate.priceCents * quantity,
+    proposedTotalCents: candidate.priceCents === null ? null : candidate.priceCents * quantity,
     status: 'proposed',
   })
   const inserted = await db.select().from(planItems).where(eq(planItems.id, itemId)).limit(1)
@@ -559,9 +567,9 @@ async function queuePartnerRequests(planId: string, items: PlanItemRow[]): Promi
         .sort((a, b) => a.dayIndex - b.dayIndex)
       const lines = mine.map(
         (item) =>
-          `• ${dayDate(plan.startDate, item.dayIndex)} — ${titleOf.get(item.serviceId) ?? 'Service'} — x${item.quantity} — ${euros(item.proposedTotalCents)}`,
+          `• ${dayDate(plan.startDate, item.dayIndex)} — ${titleOf.get(item.serviceId) ?? 'Service'} — x${item.quantity} — ${item.proposedTotalCents === null ? 'prix sur demande' : euros(item.proposedTotalCents)}`,
       )
-      const total = mine.reduce((sum, item) => sum + item.proposedTotalCents, 0)
+      const total = mine.reduce((sum, item) => sum + (item.proposedTotalCents ?? 0), 0)
       const contactLine = plan.travellerContact && plan.travellerContact !== plan.whatsapp ? plan.travellerContact : null
       const message = [
         `🧭 *Safar — Nouvelle demande de réservation*`,
@@ -597,7 +605,7 @@ async function queuePartnerRequests(planId: string, items: PlanItemRow[]): Promi
   }
 }
 
-export async function acceptItem(itemId: string, confirmedPriceCents: number, message?: string | null) {
+export async function acceptItem(itemId: string, confirmedPriceCents: number | null, message?: string | null) {
   const found = await db.select().from(planItems).where(eq(planItems.id, itemId)).limit(1)
   const item = found[0]
   if (!item) return undefined

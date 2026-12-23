@@ -185,7 +185,7 @@ function itinerary({ plan, items: all }: LoadedPlan): string {
   const days = buildTimeline(items, plan.startDate, plan.nights).map((day) => {
     const label = day.kind === 'arrival' ? t.arrival : day.kind === 'return' ? t.home : fill(t.day, { n: day.dayIndex })
     const lines = day.entries.map(
-      ({ item, slot }) => `${ICON[item.status]} ${t.slots[slot]}: ${cleanServiceTitle(item.service?.title)} · ${euros(item.confirmedPriceCents ?? item.proposedTotalCents)}${item.service?.location ? `\n   📍 ${item.service.location}` : ''}`,
+      ({ item, slot }) => `${ICON[item.status]} ${t.slots[slot]}: ${cleanServiceTitle(item.service?.title)} · ${moneyOrRequest(item.confirmedPriceCents ?? item.proposedTotalCents)}${item.service?.location ? `\n   📍 ${item.service.location}` : ''}`,
     )
     if (day.kind === 'arrival' && plan.stayMode === 'booked') {
       const afterTransfer = day.entries.filter((entry) => entry.slot === 'arrival').length
@@ -194,7 +194,7 @@ function itinerary({ plan, items: all }: LoadedPlan): string {
     const date = dateFormat.format(new Date(`${day.date}T00:00:00Z`))
     return `*${label}* · ${date}\n${lines.length > 0 ? lines.join('\n') : `– ${t.free}`}`
   })
-  const base = items.reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents), 0)
+  const base = items.reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents ?? 0), 0)
   const head = [
     `👥 ${t.people}: ${plan.people}`,
     plan.arrivalAirport ? `✈️ ${t.airport}: ${plan.arrivalAirport}${plan.arrivalClock ? ` · ${plan.arrivalClock}` : ''}` : null,
@@ -396,3 +396,6 @@ export async function notifyPartnerAnswer(planId: string, itemId: string, answer
     console.error('Partner answer WhatsApp notification failed', error)
   }
 }
+
+/** A price on request reads as words, never as a number. */
+const moneyOrRequest = (cents: number | null) => (cents === null ? 'prix sur demande' : euros(cents))

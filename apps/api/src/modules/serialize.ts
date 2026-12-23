@@ -44,10 +44,10 @@ export function serializeService(row: ServiceRow): ServiceDto {
     title: row.title,
     city: row.city,
     description: row.description,
-    priceCents: row.priceCents,
+    priceCents: (row.priceCents ?? null) as unknown as number,
     currency: row.currency,
     unit: row.unit,
-    capacity: row.capacity,
+    capacity: (row.capacity ?? null) as unknown as number,
     minNights: row.minNights,
     season: row.season,
     active: row.active,
@@ -57,7 +57,12 @@ export function serializeService(row: ServiceRow): ServiceDto {
     interests: row.interests ?? [],
     stayKind: row.stayKind,
     level: row.level,
-  }
+    sourceUrl: row.sourceUrl ?? null,
+    phone: row.phone ?? null,
+    website: row.website ?? null,
+    imageUrl: row.imageUrl ?? null,
+    imageSourceUrl: row.imageSourceUrl ?? null,
+  } as unknown as ServiceDto
 }
 
 export function serializePlan(row: PlanRow): PlanDto {

@@ -93,7 +93,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
             partnerId: service.partnerId,
             quantity,
             unitPriceCents: service.priceCents,
-            proposedTotalCents: service.priceCents * quantity,
+            proposedTotalCents: service.priceCents === null ? null : service.priceCents * quantity,
           })
           .where(eq(planItems.id, desired.id))
       }
@@ -118,7 +118,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
           dayIndex: desired.dayIndex,
           quantity,
           unitPriceCents: service.priceCents,
-          proposedTotalCents: service.priceCents * quantity,
+          proposedTotalCents: service.priceCents === null ? null : service.priceCents * quantity,
           status: 'proposed',
         })
       }

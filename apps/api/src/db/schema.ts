@@ -59,10 +59,10 @@ export const services = mysqlTable('services', {
   title: varchar('title', { length: 200 }).notNull(),
   city: varchar('city', { length: 120 }).notNull(),
   description: text('description'),
-  priceCents: int('price_cents').notNull(),
+  priceCents: int('price_cents'),
   currency: varchar('currency', { length: 3 }).default('EUR').notNull(),
   unit: mysqlEnum('unit', ['night', 'person', 'group', 'day', 'trip']).notNull(),
-  capacity: int('capacity').notNull(),
+  capacity: int('capacity'),
   minNights: int('min_nights').default(1).notNull(),
   season: mysqlEnum('season', ['low', 'high', 'all']).default('all').notNull(),
   active: boolean('active').default(true).notNull(),
@@ -72,6 +72,11 @@ export const services = mysqlTable('services', {
   interests: json('interests').$type<Interest[]>(),
   stayKind: mysqlEnum('stay_kind', ['riad', 'hotel', 'villa']),
   level: mysqlEnum('level', ['essential', 'comfort', 'vip']),
+  sourceUrl: varchar('source_url', { length: 500 }),
+  imageUrl: varchar('image_url', { length: 500 }),
+  imageSourceUrl: varchar('image_source_url', { length: 500 }),
+  phone: varchar('phone', { length: 48 }),
+  website: varchar('website', { length: 255 }),
 })
 
 export const plans = mysqlTable('plans', {
@@ -128,8 +133,8 @@ export const planItems = mysqlTable('plan_items', {
     .notNull(),
   dayIndex: int('day_index').notNull(),
   quantity: int('quantity').notNull(),
-  unitPriceCents: int('unit_price_cents').notNull(),
-  proposedTotalCents: int('proposed_total_cents').notNull(),
+  unitPriceCents: int('unit_price_cents'),
+  proposedTotalCents: int('proposed_total_cents'),
   confirmedPriceCents: int('confirmed_price_cents'),
   status: mysqlEnum('status', ['proposed', 'sent', 'accepted', 'declined', 'expired'])
     .default('proposed')

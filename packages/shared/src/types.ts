@@ -160,8 +160,8 @@ export type PlanItemDto = {
   partnerId: string
   dayIndex: number
   quantity: number
-  unitPriceCents: number
-  proposedTotalCents: number
+  unitPriceCents: number | null
+  proposedTotalCents: number | null
   confirmedPriceCents: number | null
   status: ItemStatus
   declineReason: string | null

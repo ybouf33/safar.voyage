@@ -1,4 +1,4 @@
-import { and, asc, count, eq, gte, ne } from 'drizzle-orm'
+import { and, asc, count, eq, gte, isNull, ne, or } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { servicesQuerySchema, type CatalogCityDto } from '@safar/shared'
 import { db } from '../../db/index.js'
@@ -109,7 +109,7 @@ export async function catalogModule(app: FastifyInstance): Promise<void> {
 
     if (query.city) conditions.push(eq(services.city, query.city))
     if (query.type) conditions.push(eq(services.type, query.type))
-    if (query.people) conditions.push(gte(services.capacity, query.people))
+    if (query.people) conditions.push(or(isNull(services.capacity), gte(services.capacity, query.people))!)
     if (query.date && !isHighSeason(query.date)) {
       conditions.push(ne(services.season, 'high'))
     }
