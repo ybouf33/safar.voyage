@@ -79,6 +79,8 @@ export function PlannerMap({
   const map = useRef<MlMap | null>(null)
   const live = useRef(new Map<string, Live>())
   const [made, setMade] = useState(false)
+  // The airports belong on a map that is already drawn: they wait for the map's own load.
+  const [loaded, setLoaded] = useState(false)
   const [moved, setMoved] = useState(false)
   const [mode, setMode] = useState<MapMode>('auto')
   const [systemDark, setSystemDark] = useState(false)
@@ -184,6 +186,7 @@ export function PlannerMap({
       made.scrollZoom.setWheelZoomRate(1 / 300)
       made.on('load', () => {
         answer(true)
+        setLoaded(true)
         // The credit is read once, then folds into its "i" so it does not cover a small map.
         window.setTimeout(() => {
           const credit = box.current?.querySelector('.maplibregl-ctrl-attrib')
@@ -276,7 +279,7 @@ export function PlannerMap({
   const pinsKey = JSON.stringify(pins)
   useEffect(() => {
     const on = map.current
-    if (!on || !made) return
+    if (!on || !made || !loaded) return
     const now = live.current
     const wanted = new Map(latest.current.pins.map((pin) => [`${pin.kind}:${pin.id}`, pin]))
     now.forEach((one, key) => {
@@ -328,7 +331,7 @@ export function PlannerMap({
       }
     })
     settlePins(on, now, latest.current.cover)
-  }, [pinsKey, made])
+  }, [pinsKey, made, loaded])
 
   /* ---------- Camera ---------- */
 

@@ -293,7 +293,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
   const mainAction = (
     <>
       {editable && toSend && (
-        <button type="button" disabled={busy !== null} onClick={() => void run('send', '/send', 'POST')} className="inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 lg:w-full bg-safar-orange">
+        <button type="button" disabled={busy !== null} onClick={() => void run('send', '/send', 'POST')} className="inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[13.5px] font-bold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 sm:px-5 sm:text-sm lg:w-full bg-safar-orange">
           {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
           {plan.status === 'planned' ? st('Confirm my plan') : st('Confirm the new items')}
         </button>
@@ -641,16 +641,25 @@ export function PlanTimelinePage({ id }: { id: string }) {
       {/* Phones: total and confirm stay within reach */}
       <div className="sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-20 mt-4 rounded-[26px] bg-white p-2.5 shadow-[0_18px_44px_-14px_rgba(30,33,57,0.5)] ring-1 ring-[#f0e4da] lg:hidden">
         {alert}
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => costsRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })}
-            className="min-w-0 rounded-2xl px-2.5 py-1 text-start"
+            className="min-w-0 rounded-2xl px-2 py-0.5 text-start"
           >
-            <span className="flex items-center gap-1 text-[12px] font-medium text-[#5b6178]">{st('Trip total')}<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></span>
-            <span dir="ltr" className="block text-[19px] font-extrabold leading-tight tabular-nums">{formatCents(totals.totalCents)}</span>
+            <span className="flex items-center gap-1 text-[11.5px] font-medium leading-tight text-[#5b6178]">{st('Trip total')}<ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /></span>
+            <span dir="ltr" className="mt-0.5 block text-[15px] font-bold leading-tight tabular-nums">{formatCents(totals.totalCents)}</span>
           </button>
-          {mainAction}
+          {/* Always in the bar: it waits, greyed, until there is something to confirm. */}
+          <button
+            type="button"
+            disabled={!(editable && toSend) || busy !== null}
+            onClick={() => void run('send', '/send', 'POST')}
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-safar-orange px-4 text-[13.5px] font-bold text-white transition-all active:scale-[0.98] disabled:bg-[#ece7e0] disabled:text-[#a9a29a] disabled:active:scale-100"
+          >
+            {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
+            {editable && toSend && plan.status !== 'planned' ? st('Confirm the new items') : st('Confirm my plan')}
+          </button>
         </div>
       </div>
     </div>
