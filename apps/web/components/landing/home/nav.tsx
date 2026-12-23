@@ -31,9 +31,11 @@ export function Nav() {
   const [tone, setTone] = useState<Tone>('photo')
   const [top, setTop] = useState(true)
   const [cta, setCta] = useState(false)
+  const [moving, setMoving] = useState(false)
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
+  const idle = useRef<number | null>(null)
 
   useEffect(() => {
     let queued = false
@@ -45,6 +47,9 @@ export function Nav() {
       setCta(now.cta)
     }
     const onScroll = () => {
+      setMoving(true)
+      if (idle.current) window.clearTimeout(idle.current)
+      idle.current = window.setTimeout(() => setMoving(false), 340)
       if (queued) return
       queued = true
       requestAnimationFrame(update)
@@ -55,6 +60,7 @@ export function Nav() {
     return () => {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
+      if (idle.current) window.clearTimeout(idle.current)
     }
   }, [])
 
@@ -165,7 +171,7 @@ export function Nav() {
         </div>
       </div>
 
-      <Link href="/start" className={cn('hm-dock')} data-show={(cta && !open) || undefined} tabIndex={cta ? undefined : -1} aria-hidden={!cta}>
+      <Link href="/start" className={cn('hm-dock')} data-show={(cta && !moving && !open) || undefined} tabIndex={cta && !moving && !open ? undefined : -1} aria-hidden={!(cta && !moving && !open)}>
         {copy.hero.start}
         <span className="hm-btn-dot" aria-hidden="true">
           <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />

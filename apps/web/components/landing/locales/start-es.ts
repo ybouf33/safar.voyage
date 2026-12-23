@@ -200,6 +200,8 @@ export const START_ES: Record<string, string> = {
   'Your own accommodation': 'Tu propio alojamiento',
   'Already booked by you': 'Ya reservado por ti',
   'No stay of the type you chose fits your group and budget, so we suggest another one.': 'Ningún alojamiento del tipo elegido encaja con tu grupo y presupuesto, así que sugerimos otro.',
+  'The stay you chose does not fit your dates, group or budget, so we suggest another one.': 'El alojamiento que elegiste no encaja con tus fechas, tu grupo o tu presupuesto, así que sugerimos otro.',
+  'You land at an airport of another city, so the journey between the two is not in this plan.': 'Aterrizas en un aeropuerto de otra ciudad, así que el trayecto entre las dos no está incluido en este plan.',
   'No stay in our catalogue fits this budget and group, so the plan has no accommodation yet.': 'Ningún alojamiento del catálogo encaja con este presupuesto y grupo, así que el plan aún no incluye alojamiento.',
   'An airport transfer is missing because none fits your group and budget.': 'Falta un traslado al aeropuerto porque ninguno encaja con tu grupo y presupuesto.',
   'Some activities are outside your interests. We added them so no day stays empty.': 'Algunas actividades no están entre tus intereses. Las añadimos para que ningún día quede vacío.',

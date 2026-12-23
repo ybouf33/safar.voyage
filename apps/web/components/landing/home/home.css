@@ -1116,7 +1116,8 @@ textarea.hm-input { height: auto; min-height: 84px; padding-block: 14px; resize:
   .hm-fee { padding: 56px 0 64px; }
   .hm-faq { padding: 56px 0 64px; }
   .hm-why { padding: 44px 0 64px; }
-  .hm-dock { display: none !important; }
+  /* The dock floats over the page, so the foot keeps room for it. */
+  .hm-foot { padding-bottom: calc(104px + env(safe-area-inset-bottom)); }
 }
 
 /* Phones, second pass: the request card is filled before it is reached, and the cards size to

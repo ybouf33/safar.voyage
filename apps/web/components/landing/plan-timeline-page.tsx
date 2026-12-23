@@ -421,7 +421,7 @@ export function PlanTimelinePage({ id }: { id: string }) {
           {totals.messages.map((message) => (
             <p key={planNote(st, message)} className="mb-2.5 flex items-start gap-2.5 rounded-[18px] bg-white px-4 py-3 text-[13px] leading-relaxed text-[#4b5563] ring-1 ring-[#eceef4]">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-safar-orangeInk" aria-hidden="true" />
-              {st(message)}
+              {planNote(st, message)}
             </p>
           ))}
 

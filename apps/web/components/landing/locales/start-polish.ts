@@ -281,6 +281,16 @@ export const START_ES_POLISH: Table = {
     'Todavía no hay coincidencias en {city}. Te propondremos otras actividades.',
   'No stay of the type you chose fits your group and budget, so we suggest another one.':
     'Ningún alojamiento del tipo elegido se ajusta a tu grupo y presupuesto, así que te proponemos otro.',
+  'The stay you chose does not fit your dates, group or budget, so we suggest another one.':
+    'El alojamiento que elegiste no se ajusta a tus fechas, tu grupo o tu presupuesto, así que te proponemos otro.',
+  'You land at an airport of another city, so the journey between the two is not in this plan.':
+    'Aterrizas en un aeropuerto de otra ciudad, así que el trayecto entre ambas no está incluido en este plan.',
+  'Some activities are outside your interests. We added them so no day stays empty.':
+    'Algunas actividades están fuera de tus intereses. Las añadimos para que ningún día quede vacío.',
+  'Some services are from another level: the one you chose has no option there for your group or budget.':
+    'Algunos servicios son de otro nivel: el que elegiste no tiene opción allí para tu grupo o presupuesto.',
+  'Declined or unanswered: {list}. Replacements are shown where available.':
+    'Rechazados o sin respuesta: {list}. Se muestran alternativas cuando las hay.',
   'No stay in our catalogue fits this budget and group, so the plan has no accommodation yet.':
     'Ningún alojamiento del catálogo se ajusta a este presupuesto y grupo, así que el plan aún no incluye alojamiento.',
   'An airport transfer is missing because none fits your group and budget.':
