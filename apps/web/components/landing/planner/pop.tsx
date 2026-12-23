@@ -21,7 +21,7 @@ export function Pop({ open, title, onClose, children, foot, tall }: { open: bool
 
   useEffect(() => {
     if (open || !mounted) return
-    const timer = window.setTimeout(() => setMounted(false), 320)
+    const timer = window.setTimeout(() => setMounted(false), 420)
     return () => window.clearTimeout(timer)
   }, [open, mounted])
 

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Role } from '../types.js';
 /** Browser settings that follow the account; the names are the localStorage keys the web app uses. */
-export declare const PREF_KEYS: readonly ["safar-locale", "safar-admin-theme", "safar-admin-notif-seen", "safar-admin-notif-dismissed", "safar-wa-read", "safar-me-notif-seen"];
+export declare const PREF_KEYS: readonly ["safar-locale", "safar-admin-theme", "safar-admin-notif-seen", "safar-admin-notif-dismissed", "safar-wa-read", "safar-me-notif-seen", "safar-me-msg-seen"];
 export type PrefKey = (typeof PREF_KEYS)[number];
 export type Prefs = Partial<Record<PrefKey, string>>;
 export declare const prefsSchema: z.ZodRecord<z.ZodEnum<{
@@ -11,6 +11,7 @@ export declare const prefsSchema: z.ZodRecord<z.ZodEnum<{
     "safar-admin-notif-dismissed": "safar-admin-notif-dismissed";
     "safar-wa-read": "safar-wa-read";
     "safar-me-notif-seen": "safar-me-notif-seen";
+    "safar-me-msg-seen": "safar-me-msg-seen";
 }> & z.core.$partial, z.ZodString>;
 export declare const messageInputSchema: z.ZodObject<{
     body: z.ZodString;
@@ -46,12 +47,14 @@ export type TripMessageDto = {
 export type AdminTripMessageDto = TripMessageDto & {
     city: string;
 };
-/** Something new about a traveller's trip: a partner answer or a message from Safar. */
+/** Something that happened to a traveller's trip: a partner answer, a message from Safar, or a step of the trip itself. */
 export type TravellerNoteDto = {
     id: string;
     planId: string;
     city: string;
-    kind: 'accepted' | 'declined' | 'expired' | 'message';
+    kind: 'accepted' | 'declined' | 'expired' | 'message' | 'replacement' | 'created' | 'updated' | 'sent' | 'cancelled';
+    /** The booking it is about, or null when it is about the whole trip. */
+    itemId: string | null;
     title: string;
     detail: string;
     at: string;

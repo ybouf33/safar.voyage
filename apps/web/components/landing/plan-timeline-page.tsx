@@ -2,84 +2,89 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   AlertCircle,
   ArrowRight,
+  ArrowLeftRight,
+  Baby,
   BedDouble,
   Binoculars,
+  BookmarkPlus,
   CalendarDays,
+  CalendarPlus,
   Car,
   Check,
-  ChevronDown,
-  Clock,
-  Home,
+  ChevronUp,
   Info,
-  MapPin,
   Loader2,
-  Plane,
+  Map as MapIcon,
+  MapPin,
+  Minus,
+  Moon,
+  Pencil,
+  PlaneLanding,
+  PlaneTakeoff,
   Plus,
+  Printer,
   Send,
   Share2,
+  Shuffle,
+  Sun,
   Trash2,
   Users,
   X,
 } from 'lucide-react'
 import {
+  addDaysIso,
   AIRPORTS,
   buildTimeline,
   cleanServiceTitle,
   type CatalogCityDto,
   type ItemStatus,
-  type Level,
   type PlanItemDto,
   type PlanResponse,
   type ServiceDto,
   type ServiceType,
-  type TimelineSlot,
 } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
-import { cn, formatCents } from '@/lib/utils'
-import { useLanguage } from './language'
-import { INTEREST_INFO } from './interests'
-import { planNote, useSt } from './start-i18n'
+import { formatMoney } from './format'
 import { placeName } from './home/names'
-import { cleanDescription } from './trip-wizard'
+import { INTEREST_INFO } from './interests'
+import { useLanguage } from './language'
+import { moroccoToday } from './planner/model'
+import { PlacePage, usePlace } from './planner/place-page'
+import { CalendarGrid, useDay, useNights, useParty, usePeople, useRange } from './planner/when'
+import { planNote, useSt } from './start-i18n'
+import { download, tripCalendar } from './trip/calendar'
+import { canMoveTo, cleanText, costOf, fits, ideasFor, isLocked, isOff, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
+import { Sheet } from './trip/sheet'
+import { serviceSubject, TripMap, useWide } from './trip/trip-map'
+import './planner/planner.css'
+import './trip/trip.css'
 
-const SLOT_LABEL: Record<TimelineSlot, string> = {
-  arrival: 'Arrival',
-  checkin: 'Check-in',
-  fullday: 'Full day',
-  morning: 'Morning',
-  afternoon: 'Afternoon',
-  evening: 'Evening',
-  checkout: 'Check-out',
-  departure: 'Departure',
+const TYPE_ICON: Record<ServiceType, typeof Car> = { transport: Car, stay: BedDouble, activity: Binoculars }
+const FREE: Record<FreePart, { label: string; Icon: typeof Sun }> = {
+  day: { label: 'Free day', Icon: Sun },
+  afternoon: { label: 'Free afternoon', Icon: Sun },
+  evening: { label: 'Free evening', Icon: Moon },
 }
-const TYPE_STYLE: Record<ServiceType, { label: string; box: string; Icon: typeof Plane }> = {
-  transport: { label: 'Transport', box: 'bg-[var(--mist)] text-[var(--ink-2)]', Icon: Car },
-  stay: { label: 'Stay', box: 'bg-[var(--leaf-tint)] text-[var(--leaf)]', Icon: BedDouble },
-  activity: { label: 'Activity', box: 'bg-[var(--sun-tint)] text-[var(--sun-ink)]', Icon: Binoculars },
-}
-const ITEM_CHIP: Record<ItemStatus, { label: string; chip: string } | null> = {
+const ITEM_STATUS: Record<ItemStatus, { label: string; tone: string } | null> = {
   proposed: null,
-  sent: { label: 'Waiting for the partner', chip: 'bg-amber-50 text-amber-700' },
-  accepted: { label: 'Confirmed', chip: 'bg-[var(--leaf-tint)] text-[var(--leaf)]' },
-  declined: { label: 'Declined', chip: 'bg-red-50 text-red-700' },
-  expired: { label: 'No answer', chip: 'bg-[var(--mist)] text-[var(--ink-2)]' },
+  sent: { label: 'Waiting for the partner', tone: 'wait' },
+  accepted: { label: 'Confirmed', tone: 'yes' },
+  declined: { label: 'Declined', tone: 'no' },
+  expired: { label: 'No answer', tone: 'no' },
 }
-const PLAN_STATUS: Record<string, { label: string; chip: string }> = {
-  draft: { label: 'To confirm', chip: 'bg-white text-safar-orangeInk' },
-  planned: { label: 'To confirm', chip: 'bg-white text-safar-orangeInk' },
-  sent: { label: 'Waiting for partners', chip: 'bg-amber-100 text-amber-800' },
-  partially_confirmed: { label: 'Partly confirmed', chip: 'bg-amber-100 text-amber-800' },
-  confirmed: { label: 'Confirmed', chip: 'bg-[var(--leaf-tint)] text-[var(--leaf)]' },
-  expired: { label: 'Expired', chip: 'bg-white text-[var(--ink-2)]' },
-  cancelled: { label: 'Cancelled', chip: 'bg-red-100 text-red-800' },
-}
-const LEVEL_LABEL: Record<Level, string> = { essential: 'Essential', comfort: 'Comfort', vip: 'VIP' }
-const TYPES: ServiceType[] = ['activity', 'transport', 'stay']
+const TYPES: ServiceType[] = ['activity', 'stay', 'transport']
 const POLL_MS = 20_000
+const UNDO_MS = 8_000
+
+type Panel =
+  | { view: 'item' | 'swap' | 'move'; id: string }
+  | { view: 'add'; day: number; part: FreePart | null; type: ServiceType }
+  | { view: 'trip' | 'total' | 'send' | 'cancel' }
 
 /** fetch throws a TypeError when the server cannot be reached. Only for calls that are safe to repeat. */
 async function withRetry<T>(call: () => Promise<T>): Promise<T> {
@@ -93,61 +98,54 @@ async function withRetry<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-/** The cities of a trip, in order, in the reader's language; an older plan shows its single city. */
-function tripCities(plan: { city: string; cities?: string[] }, locale: 'fr' | 'en' | 'ar' | 'es'): string {
-  const list = plan.cities && plan.cities.length > 0 ? plan.cities : [plan.city]
-  return list.map((name) => placeName(name, locale)).join(' · ')
-}
+const shapeOf = ({ startDate, nights, people, children }: PlanResponse['plan']) => ({ startDate, nights, adults: people - children, children })
 
-export function PlanTimelinePage({ id }: { id: string }) {
+/** What to show first, asked for by a menu of the dashboard. */
+export type OpenAt = { view: 'item' | 'swap' | 'move' | 'add' | 'trip' | 'send' | 'cancel'; item: string | null; day: number }
+
+/** The trip page. `embedded` is the same trip inside the traveller's dashboard, addressed by its own id. */
+export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onChange }: { id: string; embedded?: boolean; openAt?: OpenAt; onOpened?: () => void; onChange?: (next: PlanResponse) => void }) {
   const st = useSt()
   const { locale } = useLanguage()
+  const dayText = useDay()
+  const nightsText = useNights()
+  const peopleText = usePeople()
+  const partyText = useParty()
+  const rangeText = useRange()
+  const wide = useWide()
+  const money = (cents: number | null) => formatMoney(cents || null, locale)
+
   const [data, setData] = useState<PlanResponse | null>(null)
   const [catalog, setCatalog] = useState<ServiceDto[]>([])
   const [photo, setPhoto] = useState('/media/destinations/marrakech.jpg')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  const [addingDay, setAddingDay] = useState<number | null>(null)
-  const [addType, setAddType] = useState<ServiceType>('activity')
-  const [confirmCancel, setConfirmCancel] = useState(false)
-  const [totalOpen, setTotalOpen] = useState(false)
-  const [closedDays, setClosedDays] = useState<number[]>([])
-  const [openItem, setOpenItem] = useState<string | null>(null)
-  const [activeDay, setActiveDay] = useState(0)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const listRef = useRef<HTMLOListElement>(null)
-  const tabsRef = useRef<HTMLDivElement>(null)
-  const costsRef = useRef<HTMLElement>(null)
-  const totalPanelRef = useRef<HTMLDivElement>(null)
-  const totalBtnRef = useRef<HTMLButtonElement>(null)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  /** Keeps the last panel drawn while the sheet slides away. */
+  const lastPanel = useRef<Panel>({ view: 'total' })
+  if (panel) lastPanel.current = panel
+  const [toast, setToast] = useState<{ text: string; undo?: PlanEdit } | null>(null)
+  const [skipped, setSkipped] = useState<Record<string, number>>({})
+  /** The day on show, in the list and on the map. Null is the whole trip. */
+  const [picked, setPicked] = useState<{ day: number | null; way: 'on' | 'back' }>({ day: null, way: 'on' })
+  /** The pin whose card is open, and the row under the mouse. */
+  const [focus, setFocus] = useState<string | null>(null)
+  const [lit, setLit] = useState<string | null>(null)
+  const spot = usePlace()
+  const [shape, setShape] = useState({ startDate: '', nights: 1, adults: 1, children: 0 })
+  const railRef = useRef<HTMLDivElement>(null)
+  const topRef = useRef<HTMLDivElement>(null)
 
-  // The trip total panel: one at a time, and it closes on an outside tap or any scroll.
-  useEffect(() => {
-    if (!totalOpen) return
-    const onDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (totalPanelRef.current?.contains(target) || totalBtnRef.current?.contains(target)) return
-      setTotalOpen(false)
-    }
-    const onScroll = () => setTotalOpen(false)
-    document.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      document.removeEventListener('pointerdown', onDown, true)
-      window.removeEventListener('scroll', onScroll)
-    }
-  }, [totalOpen])
-
-  // The traveller opens the link by its public token, so the page reads it from the public endpoint;
-  // every later change still addresses the plan by its own id, which that response carries.
-  const planId = data?.plan.id ?? id
-  const load = useCallback(
-    () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/public/status/${id}`))).then(setData),
-    [id],
+  const say = useCallback(
+    (caught: unknown) => (caught instanceof TypeError ? st('Connection lost. Please try again.') : caught instanceof Error ? st(caught.message) : st('Something went wrong. Please try again.')),
+    [st],
   )
 
+  // The traveller opens the link by its public token; every change addresses the plan by its own id.
+  const planId = data?.plan.id ?? id
+  const load = useCallback(() => withRetry(() => apiFetch<PlanResponse>(apiPath(embedded ? `/me/plans/${id}` : `/public/status/${id}`))).then(setData), [id, embedded])
   useEffect(() => {
-    load().catch((caught) => setError(caught instanceof TypeError ? st('Connection lost. Please try again.') : caught instanceof Error ? caught.message : 'Error'))
+    load().catch((caught) => setError(say(caught)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [load])
 
@@ -171,545 +169,922 @@ export function PlanTimelinePage({ id }: { id: string }) {
     return () => window.clearInterval(timer)
   }, [waiting, busy, load])
 
+  useEffect(() => {
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), toast.undo ? UNDO_MS : 4_000)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+
   const days = useMemo(() => (data ? buildTimeline(data.items, data.plan.startDate, data.plan.nights) : []), [data])
+  const over = data ? addDaysIso(data.plan.startDate, data.plan.nights) < moroccoToday() : false
+  const editable = Boolean(data) && data!.plan.status !== 'cancelled' && !over
+  const shaping = editable && data!.plan.status === 'planned'
 
-  // Scroll effects: hero parallax, the route line filling up, and the day tab that follows the page.
+  // One idea per free moment, never the same one twice on the page.
+  const ideas = useMemo(() => {
+    const found = new Map<string, { service: ServiceDto; more: boolean }>()
+    if (!data || !shaping) return found
+    const shown = new Set<string>()
+    for (const day of days) {
+      for (const row of rowsOf(day, data.plan, true)) {
+        if (row.kind !== 'free') continue
+        const key = `${day.dayIndex}-${row.part}`
+        const list = ideasFor(catalog, data, row.part).filter((one) => !shown.has(one.id))
+        const service = list[(skipped[key] ?? 0) % list.length]
+        if (!service) continue
+        shown.add(service.id)
+        found.set(key, { service, more: list.length > 1 })
+      }
+    }
+    return found
+  }, [data, days, catalog, skipped, shaping])
+
+  // A shorter trip can leave the day on show behind.
+  const shownDay = picked.day !== null && picked.day < days.length ? picked.day : null
+  const pick = (day: number | null) => {
+    setPicked({ day, way: (day ?? -1) >= (shownDay ?? -1) ? 'on' : 'back' })
+    setFocus(null)
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    // Deep in a long list, the day he asks for starts at its top again.
+    const top = topRef.current
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+  }
   useEffect(() => {
-    const root = rootRef.current
-    const list = listRef.current
-    if (!root || !list || days.length === 0) return
-    let frame = 0
-    const update = () => {
-      frame = 0
-      const box = list.getBoundingClientRect()
-      const progress = Math.min(1, Math.max(0, (window.innerHeight * 0.45 - box.top) / box.height))
-      root.style.setProperty('--trip-progress', progress.toFixed(4))
-      root.style.setProperty('--hero-shift', `${Math.min(60, window.scrollY * 0.14).toFixed(1)}px`)
-      let current = 0
-      Array.from(list.children).forEach((child, index) => {
-        if (child.getBoundingClientRect().top < window.innerHeight * 0.4) current = index
-      })
-      setActiveDay(current)
-    }
-    const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(update)
-    }
-    update()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    window.addEventListener('resize', onScroll)
-    const observer = new IntersectionObserver(
-      (entries) => entries.forEach((entry) => {
-        if (!entry.isIntersecting) return
-        entry.target.classList.add('is-in')
-        observer.unobserve(entry.target)
-      }),
-      { rootMargin: '0px 0px -10% 0px' },
-    )
-    Array.from(list.children).forEach((child) => observer.observe(child))
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      window.removeEventListener('resize', onScroll)
-      window.cancelAnimationFrame(frame)
-      observer.disconnect()
-    }
-  }, [days.length])
+    const rail = railRef.current
+    const chip = rail?.children[shownDay === null ? 0 : shownDay + 1] as HTMLElement | undefined
+    if (!rail || !chip) return
+    rail.scrollBy({ left: chip.getBoundingClientRect().left - rail.getBoundingClientRect().left - (rail.clientWidth - chip.clientWidth) / 2, behavior: 'smooth' })
+  }, [shownDay])
 
-  // Keep the current day's tab visible inside the horizontal strip.
-  useEffect(() => {
-    const strip = tabsRef.current
-    const tab = strip?.children[activeDay] as HTMLElement | undefined
-    if (!strip || !tab) return
-    strip.scrollBy({ left: tab.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - tab.clientWidth) / 2, behavior: 'smooth' })
-  }, [activeDay])
-
-  function jumpTo(index: number) {
-    const dayIndex = days[index]?.dayIndex
-    setClosedDays((list) => list.filter((day) => day !== dayIndex))
-    const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    listRef.current?.children[index]?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'start' })
+  const open = (next: Panel) => {
+    setError(null)
+    setPanel(next)
+  }
+  const close = () => {
+    setError(null)
+    setPanel(null)
   }
 
-  async function run(key: string, path: string, method: 'PATCH' | 'POST', body?: unknown): Promise<boolean> {
+  // Opens what was asked for once, and only when the trip still allows it.
+  useEffect(() => {
+    if (!openAt || !data) return
+    const { view, item: itemId, day } = openAt
+    const item = data.items.find((one) => one.id === itemId)
+    const free = !item || !isLocked(item)
+    if (view === 'item' && item) open({ view, id: item.id })
+    else if ((view === 'swap' || view === 'move') && item) open({ view: editable && free ? view : 'item', id: item.id })
+    else if (view === 'add' && editable) open({ view, day: Math.min(Math.max(day, 0), data.plan.nights), part: null, type: day >= data.plan.nights ? 'transport' : 'activity' })
+    else if (view === 'send' && editable && data.items.some((one) => one.status === 'proposed')) open({ view })
+    else if (view === 'cancel' && editable) open({ view })
+    else if (view === 'trip' && editable && !data.items.some(isLocked)) {
+      setShape(shapeOf(data.plan))
+      open({ view })
+    }
+    onOpened?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the request or the trip arrives, not on every edit
+  }, [openAt, data === null])
+
+  async function run(key: string, call: () => Promise<PlanResponse>): Promise<PlanResponse | null> {
+    if (busy) return null
     setBusy(key)
     setError(null)
     try {
-      const call = () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), { method, ...(body ? { body: JSON.stringify(body) } : {}) })
-      // Confirming and cancelling can be repeated safely; adding an item cannot.
-      setData(await (method === 'POST' ? withRetry(call) : call()))
-      return true
+      const next = await call()
+      setData(next)
+      onChange?.(next)
+      return next
     } catch (caught) {
-      setError(caught instanceof TypeError ? st('Connection lost. Please try again.') : caught instanceof Error ? caught.message : 'Error')
-      return false
+      setError(say(caught))
+      return null
     } finally {
       setBusy(null)
     }
   }
 
-  const remove = (item: PlanItemDto) =>
-    run(item.id, '', 'PATCH', {
-      items: data!.items.filter((other) => other.id !== item.id).map((other) => ({ id: other.id, serviceId: other.serviceId })),
-    })
-
-  async function add(service: ServiceDto, dayIndex: number) {
-    if (await run(service.id, '', 'PATCH', { addItems: [{ serviceId: service.id, dayIndex }] })) setAddingDay(null)
+  /** Saves one edit, closes the sheet and offers the way back. */
+  async function edit(key: string, body: PlanEdit, done: string, undoable = true): Promise<void> {
+    const before = data
+    const after = await run(key, () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}`), { method: 'PATCH', body: JSON.stringify(body) }))
+    if (!before || !after) return
+    setPanel(null)
+    setToast({ text: done, undo: undoable ? undoOf(before, after) : undefined })
   }
+  const post = (key: string, path: string) => run(key, () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), { method: 'POST' })))
 
   if (!data) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 pb-24 sm:px-6">
-        {error ? (
-          <div className="rounded-[28px] bg-white p-10 text-center">
-            <AlertCircle className="mx-auto h-8 w-8 text-red-500" aria-hidden="true" />
-            <h1 className="mt-3 text-xl font-bold text-[var(--ink)]">{st('We could not open this plan')}</h1>
-            <p className="mt-1 text-sm text-[var(--ink-2)]">{error}</p>
-            <Link href="/start" className="mt-5 inline-flex h-11 items-center rounded-full bg-safar-orange px-6 text-sm font-bold text-white">
-              {st('Plan a new trip')}
-            </Link>
-          </div>
-        ) : (
-          <div aria-busy="true">
-            <div className="cm-loading h-60 rounded-[28px]" />
-            {[0, 1, 2].map((i) => <div key={i} className="cm-loading ms-14 mt-6 h-28 rounded-3xl" />)}
-          </div>
-        )}
+    return error ? (
+      <div className="tp-gone">
+        <AlertCircle size={30} aria-hidden="true" />
+        <h1>{st('We could not open this plan')}</h1>
+        <p>{error}</p>
+        <Link href={embedded ? '/me/new' : '/start'} className="tp-cta">
+          {st('Plan a new trip')}
+        </Link>
+      </div>
+    ) : (
+      <div className="tp tp-wait" aria-busy="true">
+        <span />
+        <span />
+        <span />
       </div>
     )
   }
 
-  const { plan, totals } = data
-  const editable = plan.status !== 'cancelled'
-  const toSend = data.items.some((item) => item.status === 'proposed')
-  const status = PLAN_STATUS[plan.status] ?? PLAN_STATUS.planned
-  const over = totals.remainingCents < 0
-  const airport = AIRPORTS.find((a) => a.code === plan.arrivalAirport)
-  const airportName = airport ? `${airport.name} (${airport.code})` : st('Airport')
-  const stayItem = data.items.find((item) => item.service?.type === 'stay' && item.status !== 'declined' && item.status !== 'expired')
-  const stayLabel = plan.stayMode === 'booked' ? (plan.stayName ?? st('Your own accommodation')) : stayItem ? cleanServiceTitle(stayItem.service?.title) : st('City centre')
-  const intl = locale === 'ar' ? 'ar-MA' : locale
-  const date = (iso: string) =>
-    new Date(`${iso}T00:00:00Z`).toLocaleDateString(intl, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+  const { plan, totals, items } = data
+  const cityText = (plan.cities?.length > 0 ? plan.cities : [plan.city]).map((name) => placeName(name, locale)).join(' · ')
+  const airport = AIRPORTS.find((one) => one.code === plan.arrivalAirport)
+  const landsIn = airport ? placeName(airport.city, locale) : cityText
+  const locked = items.some(isLocked)
+  const fresh = items.filter((item) => item.status === 'proposed')
+  const live = items.filter((item) => !isOff(item))
+  const accepted = items.filter((item) => item.status === 'accepted').length
+  const partners = new Set(fresh.map((item) => item.partnerId)).size
+  const overBudget = plan.budgetMode === 'set' && totals.remainingCents < 0
+  const endDate = addDaysIso(plan.startDate, plan.nights)
 
-  const shortDate = (iso: string) =>
-    new Date(`${iso}T00:00:00Z`).toLocaleDateString(intl, { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  const endDate = days.length > 0 ? days[days.length - 1]!.date : plan.startDate
-  const dayName = (day: (typeof days)[number]) =>
-    day.kind === 'arrival' ? st('Arrival') : day.kind === 'return' ? st('Return') : st('Day {n}', { n: day.dayIndex })
-  const costs = [
-    { label: 'Stay', cents: totals.stayCents, color: 'bg-[var(--ink)]' },
-    { label: 'Activities', cents: totals.activitiesCents, color: 'bg-[var(--sun)]' },
-    { label: 'Transport', cents: totals.transportCents, color: 'bg-[var(--sun-ink)]' },
-    { label: 'Service fee (15%)', cents: totals.serviceFeeCents, color: 'bg-[#c9cbd6]' },
-  ]
+  const list = (change?: { id: string; serviceId?: string; dayIndex?: number }) =>
+    items.map((item) => ({ id: item.id, serviceId: change?.id === item.id && change.serviceId ? change.serviceId : item.serviceId, ...(change?.id === item.id && change.dayIndex !== undefined ? { dayIndex: change.dayIndex } : {}) }))
+  const nameOf = (item: PlanItemDto) => cleanServiceTitle(item.service?.title)
+  const dayName = (day: Day) => (day.kind === 'arrival' ? st('Arrival') : day.kind === 'return' ? st('Return') : st('Day {n}', { n: day.dayIndex }))
 
-  const totalBlock = (
-    <div>
-      <p dir="ltr" className="text-2xl font-extrabold tabular-nums lg:text-[34px] lg:leading-tight rtl:text-right">{totals.totalCents > 0 ? formatCents(totals.totalCents) : st('Total at confirmation')}</p>
-      <p className={cn('text-[12px]', over ? 'font-bold text-red-600' : 'text-[var(--ink-2)]')}>
-        {over
-          ? st('{amount} over your budget', { amount: formatCents(-totals.remainingCents) })
-          : st('Including {fee} service fee (15%)', { fee: formatCents(totals.serviceFeeCents) })}
-      </p>
-    </div>
-  )
-  const summaryBody = (
-    <>
-      <h2 className="text-[15px] font-bold">{st('Trip total')}</h2>
-      <div className="mt-2">{totalBlock}</div>
-      <div className="mt-4 flex h-2 gap-0.5 overflow-hidden rounded-full bg-[var(--mist)]" aria-hidden="true">
-        {costs.filter((cost) => cost.cents > 0).map((cost) => <span key={cost.label} className={cn('transition-[flex-grow] duration-700', cost.color)} style={{ flexGrow: cost.cents, flexBasis: 0 }} />)}
+  const canChange = (item: PlanItemDto) => editable && !isLocked(item)
+  const wordsOf = (item: PlanItemDto) => ({
+    type: item.service ? st(TYPE_LABEL[item.service.type]) : '',
+    facts: item.service?.level ? [st(LEVEL_LABEL[item.service.level])] : [],
+    price: paidFor(item) ? money(paidFor(item)) : '',
+  })
+
+  const add = (service: ServiceDto, day: number) => void edit(service.id, { addItems: [{ serviceId: service.id, dayIndex: day }] }, st('{title} added', { title: cleanServiceTitle(service.title) }))
+  const remove = (item: PlanItemDto) => void edit(item.id, { items: list().filter((one) => one.id !== item.id) }, st('{title} removed', { title: nameOf(item) }))
+  const swap = (item: PlanItemDto, service: ServiceDto) => void edit(service.id, { items: list({ id: item.id, serviceId: service.id }) }, st('Swapped for {title}', { title: cleanServiceTitle(service.title) }))
+  const move = (item: PlanItemDto, day: Day) => void edit(`move-${day.dayIndex}`, { items: list({ id: item.id, dayIndex: day.dayIndex }) }, st('Moved to {day}', { day: dayText(day.date) }))
+
+  async function share() {
+    const url = `${window.location.origin}/status/${plan.publicToken}`
+    try {
+      if (navigator.share) await navigator.share({ title: `Safar · ${cityText}`, url })
+      else {
+        await navigator.clipboard.writeText(url)
+        setToast({ text: st('Link copied') })
+      }
+    } catch (caught) {
+      // Closing the share menu is not a problem worth a message.
+      if (!(caught instanceof DOMException && caught.name === 'AbortError')) setToast({ text: url })
+    }
+  }
+  function toCalendar() {
+    const notes = days
+      .map((day) => {
+        const lines = day.entries.filter(({ item }) => !isOff(item)).map(({ item, slot }) => `• ${st(SLOT_LABEL[slot])}: ${nameOf(item)}`)
+        return [`${dayName(day)} · ${dayText(day.date)}`, ...lines].join('\n')
+      })
+      .join('\n\n')
+    const url = `${window.location.origin}/status/${plan.publicToken}`
+    download('safar-trip.ics', 'text/calendar;charset=utf-8', tripCalendar({ id: plan.id, title: `Safar · ${cityText}`, startDate: plan.startDate, nights: plan.nights, notes, url }))
+  }
+  function print() {
+    // On paper the trip is whole, whatever day was on show.
+    flushSync(() => setPicked({ day: null, way: 'on' }))
+    window.print()
+  }
+  async function send() {
+    const asked = partners
+    if (await post('send', '/send')) {
+      setPanel(null)
+      setToast({ text: asked === 1 ? st('Sent to 1 partner') : st('Sent to {n} partners', { n: asked }) })
+    }
+  }
+
+  const stage = plan.status === 'confirmed' ? 3 : plan.status === 'cancelled' || over ? 0 : locked || plan.status === 'sent' || plan.status === 'partially_confirmed' ? 2 : 1
+  const story =
+    plan.status === 'cancelled'
+      ? st('This trip is cancelled.')
+      : over
+        ? st('This trip is over. We hope it was a good one.')
+        : stage === 3
+          ? st('Every booking is confirmed. Have a wonderful trip.')
+          : stage === 2
+            ? st('{n} of {total} confirmed. Answers appear here on their own.', { n: accepted, total: live.length })
+            : st('Swap, move or remove anything. Nothing is booked until you confirm.')
+
+  const spin = <Loader2 size={17} className="animate-spin" aria-hidden="true" />
+  const chooser = (service: ServiceDto, onPick: () => void, side: React.ReactNode) => {
+    const Icon = TYPE_ICON[service.type]
+    return (
+      <li key={service.id}>
+        <button type="button" className="tp-pick" disabled={busy !== null} onClick={onPick}>
+          <span className="tp-tile" data-type={service.type}>
+            {busy === service.id ? spin : <Icon size={19} aria-hidden="true" />}
+          </span>
+          <span className="tp-pick-text">
+            <b>{cleanServiceTitle(service.title)}</b>
+            <small>{service.location ?? cleanText(service.description)}</small>
+          </span>
+          {side}
+        </button>
+      </li>
+    )
+  }
+
+  /* ---------- The sheet ---------- */
+  const view = panel ?? lastPanel.current
+  const target = 'id' in view ? items.find((item) => item.id === view.id) : undefined
+  const party = shape.adults + shape.children
+  const shapeChanged = shape.startDate !== plan.startDate || shape.nights !== plan.nights || party !== plan.people || shape.children !== plan.children
+  const comesOff = shape.nights < plan.nights ? live.filter((item) => item.service?.type === 'activity' && item.dayIndex >= shape.nights) : []
+  const tooSmall = party > plan.people ? live.filter((item) => item.service && !fits(item.service, party)) : []
+
+  let sheet: { title: string; note?: React.ReactNode; back?: () => void; body: React.ReactNode; foot?: React.ReactNode } = { title: st('Trip total'), body: null }
+  if (view.view === 'item' && target?.service) {
+    const item = target
+    const service = target.service
+    const status = ITEM_STATUS[item.status]
+    const own = editable && !isLocked(item)
+    const about = serviceSubject(service, wordsOf(item))
+    const place = service.lat !== null && service.lon !== null ? `${service.lat},${service.lon}` : service.location ? `${service.location}, ${plan.city}` : null
+    sheet = {
+      title: nameOf(item),
+      body: (
+        <>
+          <p className="tp-price">
+            <bdi>{money(paidFor(item))}</bdi>
+            {item.quantity > 1 && item.unitPriceCents ? (
+              <small>
+                <bdi>
+                  {item.quantity} × {money(item.unitPriceCents)}
+                </bdi>
+              </small>
+            ) : null}
+          </p>
+          {status && (
+            <span className="tp-tag" data-tone={status.tone}>
+              {st(status.label)}
+            </span>
+          )}
+          <p className="tp-about">{isOff(item) && item.declineReason ? item.declineReason : cleanText(service.description)}</p>
+          {isLocked(item) && <p className="tp-note">{st('The partner already has this booking, so it can no longer be changed here.')}</p>}
+          <div className="tp-acts">
+            {about && (
+              <button type="button" onClick={() => (close(), spot.show(about))}>
+                <Info size={18} aria-hidden="true" />
+                {st('Details')}
+              </button>
+            )}
+            {own && (
+              <button type="button" onClick={() => open({ view: 'swap', id: item.id })}>
+                <ArrowLeftRight size={18} aria-hidden="true" />
+                {st('Swap')}
+              </button>
+            )}
+            {own && service.type === 'activity' && days.length > 1 && (
+              <button type="button" onClick={() => open({ view: 'move', id: item.id })}>
+                <CalendarDays size={18} aria-hidden="true" />
+                {st('Change day')}
+              </button>
+            )}
+            {place && (
+              <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`} target="_blank" rel="noreferrer">
+                <MapPin size={18} aria-hidden="true" />
+                {st('Open in Maps')}
+              </a>
+            )}
+            {own && (
+              <button type="button" data-tone="no" disabled={busy !== null} onClick={() => remove(item)}>
+                {busy === item.id ? spin : <Trash2 size={18} aria-hidden="true" />}
+                {st('Remove')}
+              </button>
+            )}
+          </div>
+        </>
+      ),
+    }
+  } else if (view.view === 'swap' && target) {
+    const item = target
+    const now = paidFor(item)
+    const options = swapsFor(catalog, data, item)
+    sheet = {
+      title: st('Swap {title}', { title: nameOf(item) }),
+      note: options.length > 0 ? st('The difference is on your trip total, service fee included.') : undefined,
+      back: () => open({ view: 'item', id: item.id }),
+      body: (
+        <ul className="tp-picks">
+          {options.length === 0 && <li className="tp-empty">{st('Nothing else is available here.')}</li>}
+          {options.map((service) => {
+            const cost = costOf(service, plan)
+            const gap = cost === null || now === null ? null : withFee(cost) - withFee(now)
+            return chooser(
+              service,
+              () => swap(item, service),
+              <span className="tp-gap" data-sign={gap === null ? undefined : gap < 0 ? 'less' : gap > 0 ? 'more' : undefined}>
+                <bdi>{gap === null ? money(cost) : gap === 0 ? st('Same price') : `${gap > 0 ? '+' : '−'}${money(Math.abs(gap))}`}</bdi>
+              </span>,
+            )
+          })}
+        </ul>
+      ),
+    }
+  } else if (view.view === 'move' && target) {
+    const item = target
+    const free = days.filter((day) => canMoveTo(day, item, plan))
+    sheet = {
+      title: st('Which day for {title}?', { title: nameOf(item) }),
+      back: () => open({ view: 'item', id: item.id }),
+      body: (
+        <ul className="tp-picks">
+          {free.length === 0 && <li className="tp-empty">{st('No other day has room for this.')}</li>}
+          {free.map((day) => {
+            const count = day.entries.filter((entry) => entry.item.service?.type === 'activity' && !isOff(entry.item)).length
+            return (
+              <li key={day.dayIndex}>
+                <button type="button" className="tp-pick" disabled={busy !== null} onClick={() => move(item, day)}>
+                  <span className="tp-tile">{busy === `move-${day.dayIndex}` ? spin : <CalendarDays size={19} aria-hidden="true" />}</span>
+                  <span className="tp-pick-text">
+                    <b>{dayText(day.date, { weekday: 'long', day: 'numeric', month: 'long' })}</b>
+                    <small>{count === 0 ? st('Nothing planned yet') : count === 1 ? st('1 activity planned') : st('{n} activities planned', { n: count })}</small>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      ),
+    }
+  } else if (view.view === 'add') {
+    const day = days[view.day]
+    const taken = new Set(items.map((item) => item.serviceId))
+    const options = view.type === 'activity' ? ideasFor(catalog, data, view.part) : catalog.filter((one) => one.type === view.type && !taken.has(one.id) && fits(one, plan.people))
+    sheet = {
+      title: view.part ? st(view.part === 'evening' ? 'Ideas for the evening' : view.part === 'afternoon' ? 'Ideas for the afternoon' : 'Ideas for the day') : st('Add something'),
+      note: day && dayText(day.date, { weekday: 'long', day: 'numeric', month: 'long' }),
+      body: (
+        <>
+          {!view.part && (
+            <div className="tp-types">
+              {TYPES.map((type) => (
+                <button key={type} type="button" aria-pressed={view.type === type} onClick={() => open({ ...view, type })}>
+                  {st(TYPE_LABEL[type])}
+                </button>
+              ))}
+            </div>
+          )}
+          <ul className="tp-picks">
+            {options.length === 0 && <li className="tp-empty">{st('Nothing else is available here.')}</li>}
+            {options.map((service) =>
+              chooser(
+                service,
+                () => add(service, view.day),
+                <span className="tp-gap">
+                  <bdi>{money(costOf(service, plan))}</bdi>
+                  <Plus size={16} aria-hidden="true" />
+                </span>,
+              ),
+            )}
+          </ul>
+        </>
+      ),
+    }
+  } else if (view.view === 'trip') {
+    const stepper = (key: 'nights' | 'adults' | 'children', label: string, min: number, max: number) => (
+      <div className="tp-stepper">
+        <span>{st(label)}</span>
+        <button type="button" className="tp-round" aria-label={`${st(label)} −1`} disabled={shape[key] <= min} onClick={() => setShape((now) => ({ ...now, [key]: now[key] - 1 }))}>
+          <Minus size={17} aria-hidden="true" />
+        </button>
+        <b aria-live="polite">{shape[key]}</b>
+        <button type="button" className="tp-round" aria-label={`${st(label)} +1`} disabled={shape[key] >= max} onClick={() => setShape((now) => ({ ...now, [key]: now[key] + 1 }))}>
+          <Plus size={17} aria-hidden="true" />
+        </button>
       </div>
-      <dl className="mt-4 grid gap-2.5 text-[13.5px]">
-        {costs.map((cost) => (
-          <div key={cost.label} className="flex items-center gap-2.5">
-            <span className={cn('h-2.5 w-2.5 rounded-full', cost.color)} aria-hidden="true" />
-            <dt className="flex-1 text-[var(--ink-2)]">{st(cost.label)}</dt>
-            <dd dir="ltr" className="font-bold tabular-nums">{cost.cents > 0 ? formatCents(cost.cents) : '—'}</dd>
+    )
+    sheet = {
+      title: st('Dates and travellers'),
+      body: (
+        <>
+          <div className="tp-steppers">
+            {stepper('nights', 'Nights', 1, 21)}
+            {stepper('adults', 'Adults', 1, 20 - shape.children)}
+            {stepper('children', 'Children', 0, Math.min(19, 20 - shape.adults))}
+          </div>
+          <CalendarGrid key={plan.startDate} value={shape.startDate} nights={shape.nights} onPick={(startDate) => setShape((now) => ({ ...now, startDate }))} />
+        </>
+      ),
+      foot: (
+        <>
+          {tooSmall.length > 0 ? (
+            <p className="tp-note">{st('Too small for {n} travellers: {list}. Swap it first.', { n: party, list: tooSmall.map(nameOf).join(', ') })}</p>
+          ) : (
+            comesOff.length > 0 && <p className="tp-note">{st('A shorter trip leaves out: {list}.', { list: comesOff.map(nameOf).join(', ') })}</p>
+          )}
+          <div className="tp-foot">
+            <p>
+              <b>
+                {dayText(shape.startDate || plan.startDate)} <ArrowRight size={14} className="rtl:rotate-180" aria-hidden="true" /> {dayText(addDaysIso(shape.startDate || plan.startDate, shape.nights))}
+              </b>
+              <small>
+                {nightsText(shape.nights)} · {partyText(shape.adults, shape.children)}
+              </small>
+            </p>
+            <button
+              type="button"
+              className="tp-cta"
+              disabled={!shapeChanged || tooSmall.length > 0 || busy !== null}
+              onClick={() =>
+                void edit(
+                  'trip',
+                  {
+                    ...(shape.startDate !== plan.startDate ? { startDate: shape.startDate } : {}),
+                    ...(shape.nights !== plan.nights ? { nights: shape.nights } : {}),
+                    ...(party !== plan.people || shape.children !== plan.children ? { people: party, children: shape.children } : {}),
+                  },
+                  st('Trip updated'),
+                )
+              }
+            >
+              {busy === 'trip' && spin}
+              {st('Update my trip')}
+            </button>
+          </div>
+        </>
+      ),
+    }
+  } else if (view.view === 'send') {
+    sheet = {
+      title: st('Ready to confirm?'),
+      body: (
+        <>
+          <ol className="tp-next">
+            <li>{partners === 1 ? st('We ask 1 local partner on WhatsApp.') : st('We ask {n} local partners on WhatsApp.', { n: partners })}</li>
+            <li>{st('They aim to answer within 24 hours. You see each answer here.')}</li>
+            <li>{st('Once sent, these bookings and your dates can no longer be changed here.')}</li>
+          </ol>
+          <dl className="tp-lines">
+            {fresh.map((item) => (
+              <div key={item.id}>
+                <dt>{nameOf(item)}</dt>
+                <dd>
+                  <bdi>{money(paidFor(item))}</bdi>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </>
+      ),
+      foot: (
+        <div className="tp-foot">
+          <p>
+            <small>{st('Trip total')}</small>
+            <b>
+              <bdi>{totals.totalCents > 0 ? money(totals.totalCents) : st('Total at confirmation')}</bdi>
+            </b>
+          </p>
+          <button type="button" className="tp-cta" disabled={busy !== null || fresh.length === 0} onClick={() => void send()}>
+            {busy === 'send' ? spin : <Send size={16} className="rtl:-scale-x-100" aria-hidden="true" />}
+            {st('Send to partners')}
+          </button>
+        </div>
+      ),
+    }
+  } else if (view.view === 'cancel') {
+    sheet = {
+      title: st('Cancel this trip?'),
+      body: <p className="tp-about">{st('Every open request is closed. This cannot be undone.')}</p>,
+      foot: (
+        <div className="tp-foot tp-foot--two">
+          <button type="button" className="tp-cta tp-cta--soft" onClick={close}>
+            {st('Keep it')}
+          </button>
+          <button
+            type="button"
+            className="tp-cta tp-cta--no"
+            disabled={busy !== null}
+            onClick={async () => {
+              if (await post('cancel', '/cancel')) close()
+            }}
+          >
+            {busy === 'cancel' && spin}
+            {st('Yes, cancel it')}
+          </button>
+        </div>
+      ),
+    }
+  }
+
+  const costs = [
+    { label: 'Stay', cents: totals.stayCents, tone: 'stay' },
+    { label: 'Activities', cents: totals.activitiesCents, tone: 'activity' },
+    { label: 'Transport', cents: totals.transportCents, tone: 'transport' },
+    { label: 'Service fee (15%)', cents: totals.serviceFeeCents, tone: 'fee' },
+  ]
+  const breakdown = (
+    <>
+      <p className="tp-sum">
+        <bdi key={totals.totalCents}>{totals.totalCents > 0 ? money(totals.totalCents) : st('Total at confirmation')}</bdi>
+      </p>
+      {totals.totalCents > 0 && plan.people > 1 && (
+        <p className="tp-each">
+          <bdi>{st('{amount} per traveller', { amount: money(Math.round(totals.totalCents / plan.people)) ?? '' })}</bdi>
+        </p>
+      )}
+      {overBudget && <p className="tp-over">{st('{amount} over your budget', { amount: money(-totals.remainingCents) })}</p>}
+      <div className="tp-bar" aria-hidden="true">
+        {costs.filter((one) => one.cents > 0).map((one) => <span key={one.tone} data-tone={one.tone} style={{ flexGrow: one.cents }} />)}
+      </div>
+      <dl className="tp-lines">
+        {costs.filter((one) => one.cents > 0).map((one) => (
+          <div key={one.tone}>
+            <dt>
+              <i data-tone={one.tone} aria-hidden="true" />
+              {st(one.label)}
+            </dt>
+            <dd>
+              <bdi>{money(one.cents)}</bdi>
+            </dd>
           </div>
         ))}
       </dl>
     </>
   )
-  const mainAction = (
-    <>
-      {editable && toSend && (
-        <button type="button" disabled={busy !== null} onClick={() => void run('send', '/send', 'POST')} className="inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 text-[13.5px] font-bold text-white transition-all hover:brightness-110 active:scale-[0.98] disabled:opacity-60 sm:px-5 sm:text-sm lg:w-full bg-[var(--ink)]">
-          {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
-          {plan.status === 'planned' ? st('Confirm my plan') : st('Confirm the new items')}
-        </button>
-      )}
-      {!toSend && waiting && <span className="inline-flex items-center gap-2 text-[13px] font-bold"><Clock className="h-4 w-4" aria-hidden="true" />{st('Waiting for partners')}</span>}
-      {plan.status === 'confirmed' && <span className="inline-flex items-center gap-2 text-[13px] font-bold text-[var(--leaf)] lg:text-emerald-300"><Check className="h-4 w-4" aria-hidden="true" />{st('Confirmed')}</span>}
-    </>
+  if (view.view === 'total') sheet = { title: st('Trip total'), body: breakdown }
+
+  const confirm = editable && fresh.length > 0 && (
+    <button type="button" className="tp-cta tp-cta--go" onClick={() => open({ view: 'send' })}>
+      <span>{plan.status === 'planned' ? st('Confirm my plan') : st('Confirm the new items')}</span>
+      <i>
+        <ArrowRight size={18} className="rtl:rotate-180" aria-hidden="true" />
+      </i>
+    </button>
   )
-  const alert = error && (
-    <div role="alert" className="mb-2.5 flex items-center gap-2 rounded-2xl bg-red-50 ps-3 text-[13px] font-semibold text-red-700">
-      <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1 py-2.5">{error}</span>
-      <button type="button" onClick={() => setError(null)} aria-label={st('Close')} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl transition-colors hover:bg-red-100">
-        <X className="h-4 w-4" aria-hidden="true" />
-      </button>
-    </div>
+  const state = !confirm && stage >= 2 && (
+    <span className="tp-tag" data-tone={stage === 3 ? 'yes' : 'wait'}>
+      {stage === 3 ? st('Confirmed') : st('Waiting for partners')}
+    </span>
   )
-  const cancelAction = editable && (
-    confirmCancel ? (
-      <div className="flex items-center justify-center gap-2">
-        <button type="button" onClick={() => setConfirmCancel(false)} className="h-11 rounded-full px-4 text-[13px] font-bold transition-colors hover:bg-black/5">{st('Keep it')}</button>
-        <button
-          type="button"
-          disabled={busy !== null}
-          onClick={async () => {
-            if (await run('cancel', '/cancel', 'POST')) setConfirmCancel(false)
-          }}
-          className="h-11 rounded-full bg-red-600 px-5 text-[13px] font-bold text-white disabled:opacity-60"
-        >
-          {st('Yes, cancel it')}
-        </button>
-      </div>
-    ) : (
-      <button type="button" onClick={() => setConfirmCancel(true)} className="mx-auto block h-11 rounded-full px-4 text-[13px] font-bold text-[var(--ink-2)] transition-colors hover:bg-red-50 hover:text-red-600">
-        {st('Cancel trip')}
-      </button>
-    )
-  )
+  const canReshape = editable && !locked
+  const reshape = () => {
+    setShape(shapeOf(plan))
+    open({ view: 'trip' })
+  }
+  const Facts = canReshape ? 'button' : 'div'
+  const count = (day: Day) => Math.min(3, day.entries.filter(({ item }) => !isOff(item)).length)
+  const dayRows = (day: Day) =>
+    rowsOf(day, plan, shaping).map((row) => {
+      if (row.kind === 'land' || row.kind === 'home') {
+        const Icon = row.kind === 'land' ? PlaneLanding : PlaneTakeoff
+        return (
+          <li key={row.kind} className="tp-row" data-quiet>
+            <span className="tp-tile" data-type="flight">
+              <Icon size={18} aria-hidden="true" />
+            </span>
+            <p className="tp-row-text">
+              <b>{row.kind === 'land' ? st('You land in {city}', { city: landsIn }) : st('Time to head home')}</b>
+              {row.kind === 'land' && plan.arrivalClock && (
+                <small>
+                  <bdi>{plan.arrivalClock}</bdi>
+                  {airport && ` · ${airport.name}`}
+                </small>
+              )}
+            </p>
+          </li>
+        )
+      }
+      if (row.kind === 'own-stay') {
+        return (
+          <li key="own" className="tp-row" data-quiet>
+            <span className="tp-tile" data-type="stay">
+              <BedDouble size={19} aria-hidden="true" />
+            </span>
+            <p className="tp-row-text">
+              <small>{st('Already booked by you')}</small>
+              <b>{plan.stayName ?? st('Your own accommodation')}</b>
+            </p>
+          </li>
+        )
+      }
+      if (row.kind === 'no-stay') {
+        return (
+          <li key="stay" className="tp-row" data-free>
+            <button type="button" className="tp-open" onClick={() => open({ view: 'add', day: 0, part: null, type: 'stay' })}>
+              <span className="tp-tile">
+                <BedDouble size={19} aria-hidden="true" />
+              </span>
+              <span className="tp-row-text">
+                <b>{st('No stay yet')}</b>
+                <small>{st('Choose where you sleep')}</small>
+              </span>
+            </button>
+            <span className="tp-key" data-main aria-hidden="true">
+              <Plus size={18} />
+            </span>
+          </li>
+        )
+      }
+      if (row.kind === 'free') {
+        const key = `${day.dayIndex}-${row.part}`
+        const idea = ideas.get(key)
+        const { label, Icon } = FREE[row.part]
+        if (!idea) return null
+        return (
+          <li key={key} className="tp-row" data-free>
+            <button type="button" className="tp-open" onClick={() => open({ view: 'add', day: day.dayIndex, part: row.part, type: 'activity' })}>
+              <span className="tp-tile">
+                <Icon size={18} aria-hidden="true" />
+              </span>
+              <span className="tp-row-text">
+                <small>{st('{moment} · idea', { moment: st(label) })}</small>
+                <b key={idea.service.id} className="tp-idea">
+                  {cleanServiceTitle(idea.service.title)}
+                </b>
+                <small>
+                  <bdi>{money(costOf(idea.service, plan))}</bdi>
+                </small>
+              </span>
+            </button>
+            {idea.more && (
+              <button type="button" className="tp-key" aria-label={st('Another idea')} onClick={() => setSkipped((now) => ({ ...now, [key]: (now[key] ?? 0) + 1 }))}>
+                <Shuffle size={17} aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" className="tp-key" data-main aria-label={st('Add {title}', { title: cleanServiceTitle(idea.service.title) })} disabled={busy !== null} onClick={() => add(idea.service, day.dayIndex)}>
+              {busy === idea.service.id ? spin : <Plus size={19} aria-hidden="true" />}
+            </button>
+          </li>
+        )
+      }
+      if (row.kind !== 'item') return null
+      const { item, slot } = row
+      const type = item.service?.type ?? 'activity'
+      const Icon = TYPE_ICON[type]
+      const status = ITEM_STATUS[item.status]
+      return (
+        <li key={item.id} className="tp-row" data-off={isOff(item) || undefined} data-lit={focus === item.id || undefined} onPointerEnter={(event) => event.pointerType === 'mouse' && setLit(item.id)} onPointerLeave={() => setLit(null)}>
+          <button type="button" className="tp-open" onClick={() => open({ view: 'item', id: item.id })}>
+            <span className="tp-tile" data-type={type}>
+              <Icon size={19} aria-hidden="true" />
+            </span>
+            <span className="tp-row-text">
+              <small>{st(SLOT_LABEL[slot])}</small>
+              <b>{nameOf(item)}</b>
+              <small>
+                <bdi>{money(paidFor(item))}</bdi>
+                {type !== 'transport' && item.service?.location && ` · ${item.service.location}`}
+              </small>
+              {status && (
+                <span className="tp-tag" data-tone={status.tone}>
+                  {item.status === 'accepted' && <Check size={13} strokeWidth={3} aria-hidden="true" />}
+                  {st(status.label)}
+                </span>
+              )}
+            </span>
+          </button>
+          {canChange(item) && (
+            <button type="button" className="tp-key" aria-label={st('Swap {title}', { title: nameOf(item) })} onClick={() => open({ view: 'swap', id: item.id })}>
+              <ArrowLeftRight size={17} aria-hidden="true" />
+            </button>
+          )}
+        </li>
+      )
+    })
 
   return (
-    <div ref={rootRef} className="mx-auto max-w-6xl text-[var(--ink)]">
-      {/* The page stands alone; this is the only way back, and it is not a bar. */}
-      <Link href="/" className="mb-2 inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[12px] font-semibold text-[var(--ink-2)] transition-colors hover:text-[var(--ink)]">
-        <ArrowRight className="h-3.5 w-3.5 rotate-180 rtl:rotate-0" aria-hidden="true" />
-        Safar
-      </Link>
-      <header className="tw-step rounded-[26px] bg-white p-2.5 shadow-[0_14px_30px_-24px_rgba(30,33,57,0.55)] ring-1 ring-[var(--line)] sm:p-4">
-        {/* The trip as a boarding pass: the legs on the dark panel, the facts on the white sheet. */}
-        <div className="bp">
-          <Image src={photo} alt="" fill sizes="100vw" className="bp-photo object-cover" />
-          <span className="bp-status">{st(status.label)}</span>
-          <div className="bp-codes">
-            <div className="bp-end">
-              <b className="bp-code" dir="ltr">{plan.arrivalAirport || '—'}</b>
-              {plan.arrivalClock && <span className="bp-time" dir="ltr">{plan.arrivalClock}</span>}
-            </div>
-            <div className="bp-end bp-end--to">
-              <b className="bp-code bp-city truncate">{tripCities(plan, locale)}</b>
-            </div>
-          </div>
-          <div className="bp-hero">
-            <svg viewBox="0 0 320 46" preserveAspectRatio="none" className="bp-route-path" aria-hidden="true">
-              <path d="M4 40 C 84 6, 236 2, 316 24" fill="none" stroke="rgba(255,255,255,0.3)" strokeWidth="1.4" strokeDasharray="1 5" strokeLinecap="round" />
-            </svg>
-            <span className="bp-halo" aria-hidden="true" />
-            <span className="bp-nights">{st('{n} nights', { n: plan.nights })}</span>
-          </div>
+    <div className="tp">
+      <div className="tp-map">
+        <Image src={photo} alt="" fill priority sizes="(min-width: 1000px) 60vw, 100vw" className="object-cover" />
+        <TripMap
+          data={data}
+          days={days}
+          day={shownDay}
+          airport={airport}
+          focus={focus}
+          lit={lit}
+          slotLabel={SLOT_LABEL}
+          words={wordsOf}
+          changeable={canChange}
+          onFocus={setFocus}
+          onChange={(item) => open({ view: 'item', id: item.id })}
+          onDetails={spot.show}
+          onCopied={() => setToast({ text: st('Link copied') })}
+        />
+        <div className="tp-top">
+          {embedded ? (
+            <span />
+          ) : (
+            <Link href="/" className="tp-glass" aria-label={st('Back to Safar')}>
+              <ArrowRight size={17} className="rotate-180 rtl:rotate-0" aria-hidden="true" />
+              Safar
+            </Link>
+          )}
+          <button type="button" className="tp-glass tp-glass--round" aria-label={st('Share')} onClick={() => void share()}>
+            <Share2 size={18} aria-hidden="true" />
+          </button>
         </div>
+      </div>
 
-        <div className="bp-sheet">
-          <div className="bp-fact"><span className="bp-fact-label">{st('Travel style')}</span><span className="bp-fact-value">{st(LEVEL_LABEL[plan.level])}</span></div>
-          <span className="bp-div" aria-hidden="true" />
-          <div className="bp-fact"><span className="bp-fact-label">{st('Travellers')}</span><span className="bp-fact-value">{plan.people}</span></div>
-        </div>
+      <div className="tp-panel">
+        <header className="tp-head">
+          <h1>{cityText}</h1>
+          <Facts
+            className="tp-facts"
+            {...(canReshape ? { type: 'button' as const, onClick: reshape, 'aria-label': `${st('Dates and travellers')}: ${dayText(plan.startDate)} – ${dayText(endDate)}, ${nightsText(plan.nights)}, ${partyText(plan.people - plan.children, plan.children)}` } : {})}
+          >
+            <span>
+              <small>{st('Dates')}</small>
+              <b>
+                {rangeText(plan.startDate, endDate)}
+              </b>
+            </span>
+            <span>
+              <small>{st('Nights')}</small>
+              <b>{plan.nights}</b>
+            </span>
+            <span>
+              <small>{st('Travellers')}</small>
+              <b>
+                <Users size={15} aria-hidden="true" /> {plan.people - plan.children}
+                {plan.children > 0 && (
+                  <>
+                    <Baby size={16} aria-label={st('Children')} /> {plan.children}
+                  </>
+                )}
+              </b>
+            </span>
+            {canReshape && (
+              <i>
+                <Pencil size={15} aria-hidden="true" />
+              </i>
+            )}
+          </Facts>
+        </header>
 
-        <div className="bp-actions">
-          <Link href={`/me?claim=${plan.id}`} className="bp-action">{st('Save to my account')}</Link>
-          <Link href={`/status/${plan.publicToken}`} className="bp-action">
-            <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {st('Share')}
-          </Link>
-        </div>
-
-        {plan.interests.length > 0 && (
-          <ul className="trip-interests mt-2.5 flex flex-nowrap gap-1.5 overflow-x-auto px-1">
-            {plan.interests.map((interest) => {
-              const { label, Icon } = INTEREST_INFO[interest]
+        <section className="tp-story" data-stage={stage} aria-label={st('Where your trip stands')}>
+          <ol>
+            {['Your plan', 'Partners answer', 'Confirmed'].map((label, index) => {
+              const done = stage > index + 1 || stage === 3
               return (
-                <li key={interest} className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--mist)] px-3 py-1.5 text-[12px] font-bold text-[var(--ink)]">
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <li key={label} data-state={done ? 'done' : stage === index + 1 ? 'now' : undefined} aria-current={stage === index + 1 ? 'step' : undefined}>
+                  <i aria-hidden="true">{done ? <Check size={14} strokeWidth={3} /> : index + 1}</i>
                   {st(label)}
                 </li>
               )
             })}
-          </ul>
-        )}
-      </header>
+          </ol>
+          <p>{story}</p>
+        </section>
 
-      {/* Day tabs follow the scroll */}
-      <nav aria-label={st('Days of your trip')} className="trip-strip sticky top-2 z-30 -mx-3 mt-2 sm:-mx-6">
-        <span className="trip-frost" aria-hidden="true" />
-        <div ref={tabsRef} className="trip-tabs flex gap-2 overflow-x-auto px-3 sm:px-6">
-          {days.map((day, index) => {
-            const on = activeDay === index
-            const label = day.kind === 'arrival' ? st('Arrival') : day.kind === 'return' ? st('Return') : String(day.dayIndex)
-            return (
-              <button
-                key={day.dayIndex}
-                type="button"
-                onClick={() => jumpTo(index)}
-                aria-current={on ? 'step' : undefined}
-                aria-label={`${dayName(day)} · ${shortDate(day.date)}`}
-                data-on={on || undefined}
-                className={cn(
-                  'trip-chip flex h-[46px] shrink-0 flex-col items-center justify-center gap-[3px] overflow-hidden rounded-full px-3.5 font-bold leading-none transition-colors duration-300',
-                  on ? 'text-white' : 'text-[var(--ink)]',
-                )}
-              >
-                <span className={cn('whitespace-nowrap', day.kind === 'day' ? 'text-[13.5px]' : 'text-[12px]')}>{label}</span>
-                <span className={cn('whitespace-nowrap text-[10px] font-medium leading-none', on ? 'text-white/70' : 'text-[var(--ink-2)]')}>{shortDate(day.date)}</span>
+        <div ref={topRef} className="tp-anchor" />
+        <nav aria-label={st('Days of your trip')} className="tp-rail">
+          <div ref={railRef}>
+            <button type="button" data-all aria-pressed={shownDay === null} onClick={() => pick(null)}>
+              <MapIcon size={18} aria-hidden="true" />
+              <small>{st('Whole trip')}</small>
+            </button>
+            {days.map((day, index) => (
+              <button key={day.dayIndex} type="button" aria-pressed={shownDay === index} aria-label={`${dayName(day)} · ${dayText(day.date)}`} onClick={() => pick(index)}>
+                <small>{dayText(day.date, { weekday: 'short' })}</small>
+                <b>{dayText(day.date, { day: 'numeric' })}</b>
+                <i data-n={count(day)} aria-hidden="true" />
               </button>
-            )
-          })}
-        </div>
-      </nav>
-
-      <div className="mt-4 grid items-start gap-5 pb-24 sm:mt-6 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-8 lg:pb-0">
-        <div className="min-w-0">
-          {totals.messages.map((message) => (
-            <p key={planNote(st, message)} className="mb-2.5 flex items-start gap-2.5 rounded-[18px] bg-white px-4 py-3 shadow-[0_14px_30px_-24px_rgba(30,33,57,0.55)] text-[13px] leading-relaxed text-[var(--ink-2)] ring-1 ring-[var(--line)]">
-              <Info className="mt-0.5 h-4 w-4 shrink-0 text-safar-orangeInk" aria-hidden="true" />
-              {planNote(st, message)}
-            </p>
-          ))}
-
-          <div className="relative">
-            {/* Route line, filled as you scroll */}
-            <div className="absolute bottom-10 start-[21px] top-6 hidden w-0.5 rounded-full bg-[var(--line)] sm:block" aria-hidden="true">
-              <span className="trip-line absolute inset-0 rounded-full bg-safar-orange" />
-            </div>
-
-            <ol ref={listRef} aria-label={st('Day-by-day timeline')}>
-              {days.map((day, index) => {
-                const taken = new Set(day.entries.map(({ item }) => item.serviceId))
-                const options = catalog.filter((s) => s.type === addType && !taken.has(s.id) && s.capacity >= plan.people)
-                const ownStay = day.kind === 'arrival' && plan.stayMode === 'booked'
-                const count = day.entries.length + (ownStay ? 1 : 0)
-                const open = !closedDays.includes(day.dayIndex)
-                const reached = index <= activeDay
-                const DayIcon = day.kind === 'arrival' ? Plane : day.kind === 'return' ? Home : CalendarDays
-                return (
-                  <li key={day.dayIndex} className="trip-day relative scroll-mt-[5.5rem] pb-3.5 sm:pb-5 sm:ps-16">
-                    <span
-                      className={cn(
-                        'absolute start-0 top-3 hidden h-11 w-11 items-center justify-center rounded-full text-base font-extrabold transition-all duration-500 sm:flex',
-                        reached ? 'bg-safar-orange text-white' : 'border-2 border-[var(--line)] bg-white text-safar-orangeInk',
-                        activeDay === index && 'scale-110 shadow-[0_0_0_7px_rgba(168,67,26,0.14)]',
-                      )}
-                      aria-hidden="true"
-                    >
-                      {day.kind === 'day' ? day.dayIndex : <DayIcon className="h-5 w-5" />}
-                    </span>
-
-                    <section className="rounded-[18px] bg-[var(--mist)] p-2.5 ring-1 ring-[var(--line)] sm:p-4">
-                      <h2>
-                        <button
-                          type="button"
-                          aria-expanded={open}
-                          onClick={() => setClosedDays((list) => (open ? [...list, day.dayIndex] : list.filter((d) => d !== day.dayIndex)))}
-                          className="flex min-h-[2.75rem] w-full items-center gap-3 rounded-2xl px-1 text-start"
-                        >
-                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--sun-tint)] text-[var(--sun-ink)] sm:hidden">
-                            <DayIcon className="h-5 w-5" aria-hidden="true" />
-                          </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block text-[17px] font-bold leading-tight">{dayName(day)}</span>
-                            <span className="block text-[13px] font-normal text-[var(--ink-2)]">{date(day.date)}</span>
-                          </span>
-                          <span className="shrink-0 text-[13px] font-medium text-[var(--ink-2)]">{count === 0 ? st('Free day') : st('{n} items', { n: count })}</span>
-                          <ChevronDown className={cn('h-4 w-4 shrink-0 text-[var(--ink-2)] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
-                        </button>
-                      </h2>
-
-                      <div className={cn('grid transition-[grid-template-rows] duration-500 ease-out', open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')} inert={!open}>
-                        <div className="overflow-hidden">
-                          <ul className="grid gap-2 p-px pt-2.5 sm:gap-2.5 sm:pt-3">
-                            {count === 0 && <li className="rounded-2xl bg-white px-4 py-4 text-[13px] text-[var(--ink-2)]">{st('Free time to explore on your own.')}</li>}
-                            {day.entries.map(({ item, slot }, row) => {
-                              const service = item.service
-                              const { Icon, box, label } = TYPE_STYLE[service?.type ?? 'activity']
-                              const chip = ITEM_CHIP[item.status]
-                              const title = cleanServiceTitle(service?.title)
-                              const isTransfer = service?.type === 'transport' && (slot === 'arrival' || slot === 'departure')
-                              const off = item.status === 'declined' || item.status === 'expired'
-                              const shown = openItem === item.id
-                              const RowIcon = isTransfer ? Plane : Icon
-                              return (
-                                <li key={item.id} style={{ order: slot === 'arrival' ? 0 : 2, '--row': row } as CSSProperties} className="trip-row rounded-2xl bg-white ring-1 ring-[var(--line)] transition-shadow hover:shadow-[0_16px_30px_-22px_rgba(30,33,57,0.6)]">
-                                  <button type="button" aria-expanded={shown} onClick={() => setOpenItem(shown ? null : item.id)} className="flex w-full items-start gap-3 p-3 text-start sm:items-center sm:p-3.5">
-                                    <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', box)}><RowIcon className="h-5 w-5" aria-hidden="true" /></span>
-                                    <span className="min-w-0 flex-1">
-                                      <span className={cn('block text-[15px] font-bold leading-snug', off && 'text-[var(--ink-2)] line-through')}>{title}</span>
-                                      <span className="mt-0.5 block text-[13px] leading-snug text-[var(--ink-2)]">
-                                        {isTransfer ? (
-                                          <span className="inline-flex flex-wrap items-center gap-x-1.5">
-                                            {slot === 'arrival' ? airportName : stayLabel}
-                                            <ArrowRight className="h-3 w-3 shrink-0 text-safar-orangeInk rtl:rotate-180" aria-hidden="true" />
-                                            {slot === 'arrival' ? stayLabel : airportName}
-                                          </span>
-                                        ) : (
-                                          [st(SLOT_LABEL[slot]), service?.location].filter(Boolean).join(' · ')
-                                        )}
-                                      </span>
-                                      <span className="mt-1.5 flex items-center gap-2 sm:hidden">
-                                        <span dir="ltr" className="text-[15px] font-extrabold tabular-nums">{(item.confirmedPriceCents ?? item.proposedTotalCents) ? formatCents(item.confirmedPriceCents ?? item.proposedTotalCents, service?.currency) : st('Price on request')}</span>
-                                        <span className={cn('rounded-full px-2 py-0.5 text-[12px] font-bold', box)}>{st(label)}</span>
-                                      </span>
-                                      {chip && item.status !== 'accepted' && <span className={cn('mt-1.5 inline-flex rounded-full px-2.5 py-0.5 text-[12px] font-bold', chip.chip)}>{st(chip.label)}</span>}
-                                    </span>
-                                    <span className={cn('hidden shrink-0 rounded-full px-2.5 py-1 text-[12px] font-bold md:block', box)}>{st(label)}</span>
-                                    <span dir="ltr" className="hidden shrink-0 text-base font-extrabold tabular-nums sm:block">{(item.confirmedPriceCents ?? item.proposedTotalCents) ? formatCents(item.confirmedPriceCents ?? item.proposedTotalCents, service?.currency) : st('Price on request')}</span>
-                                    {item.status === 'accepted' ? (
-                                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--leaf)] text-white">
-                                        <Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" />
-                                        <span className="sr-only">{st('Confirmed')}</span>
-                                      </span>
-                                    ) : (
-                                      <ChevronDown className={cn('mt-3.5 h-4 w-4 shrink-0 text-[var(--ink-2)] sm:mt-0 transition-transform duration-300', shown && 'rotate-180')} aria-hidden="true" />
-                                    )}
-                                  </button>
-                                  <div className={cn('grid transition-[grid-template-rows] duration-300 ease-out', shown ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]')} inert={!shown}>
-                                    <div className="overflow-hidden">
-                                      <div className="px-3 pb-3.5 sm:px-3.5 sm:ps-[4.5rem]">
-                                        <p className="max-w-[60ch] text-[13.5px] leading-relaxed text-[var(--ink-2)]">{off && item.declineReason ? item.declineReason : cleanDescription(service?.description)}</p>
-                                        {item.quantity > 1 && <p dir="ltr" className="mt-1 text-[13px] tabular-nums text-[var(--ink-2)] rtl:text-right">{item.quantity} × {item.unitPriceCents ? formatCents(item.unitPriceCents, service?.currency) : st('Price on request')}</p>}
-                                        <div className="mt-2 flex flex-wrap items-center gap-2">
-                                          {!isTransfer && service?.location && (
-                                            <a
-                                              href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(service.lat !== null && service.lon !== null ? `${service.lat},${service.lon}` : `${service.location}, ${plan.city}`)}`}
-                                              target="_blank"
-                                              rel="noreferrer"
-                                              className="relative inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--sun-tint)] px-4 text-[13px] font-bold text-safar-orangeInk transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-[var(--sun-tint)]"
-                                            >
-                                              <MapPin className="h-4 w-4" aria-hidden="true" />
-                                              {st('Open in Maps')}
-                                            </a>
-                                          )}
-                                          {editable && item.status === 'proposed' && (
-                                            <button
-                                              type="button"
-                                              onClick={() => void remove(item)}
-                                              disabled={busy !== null}
-                                              aria-label={st('Remove {title}', { title })}
-                                              className="relative inline-flex h-10 items-center gap-1.5 rounded-full px-4 text-[13px] font-bold text-[var(--ink-2)] transition-colors after:absolute after:-inset-0.5 after:content-[''] hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                                            >
-                                              {busy === item.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Trash2 className="h-4 w-4" aria-hidden="true" />}
-                                              {st('Remove')}
-                                            </button>
-                                          )}
-                                        </div>
-                                      </div>
-                                    </div>
-                                  </div>
-                                </li>
-                              )
-                            })}
-                            {ownStay && (
-                              <li style={{ order: 1, '--row': 1 } as CSSProperties} className="trip-row flex items-center gap-3 rounded-2xl bg-white p-3 ring-1 ring-[var(--line)] sm:p-3.5">
-                                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--leaf-tint)] text-[var(--leaf)]"><BedDouble className="h-5 w-5" aria-hidden="true" /></span>
-                                <span className="min-w-0 flex-1">
-                                  <span className="block break-words text-[15px] font-bold leading-snug">{stayLabel}</span>
-                                  <span className="mt-0.5 block text-[13px] text-[var(--ink-2)]">{st('Check-in')} · {st('Already booked by you')}</span>
-                                </span>
-                                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[var(--leaf)] text-white"><Check className="h-3.5 w-3.5" strokeWidth={3} aria-hidden="true" /></span>
-                              </li>
-                            )}
-                          </ul>
-
-                          {editable && addingDay !== day.dayIndex && (
-                            <button type="button" onClick={() => setAddingDay(day.dayIndex)} className="group mt-2.5 flex h-12 w-full items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[var(--line)] text-[13.5px] font-bold text-[var(--ink-2)] transition-colors hover:border-safar-orange hover:bg-white hover:text-safar-orangeInk">
-                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-safar-orange text-white transition-transform duration-300 group-hover:rotate-90"><Plus className="h-4 w-4" aria-hidden="true" /></span>
-                              {st('Add something')}
-                            </button>
-                          )}
-                          {editable && addingDay === day.dayIndex && (
-                            <div className="tw-step mt-2.5 rounded-2xl bg-white p-3 ring-1 ring-[var(--line)]">
-                              <div className="flex items-center gap-1">
-                                {TYPES.map((type) => (
-                                  <button key={type} type="button" aria-pressed={addType === type} onClick={() => setAddType(type)} className={cn('h-10 rounded-full px-3 text-[13px] font-bold transition-colors sm:px-4', addType === type ? 'bg-safar-orange text-white' : 'text-[var(--ink-2)] hover:bg-[var(--sun-tint)]')}>
-                                    {st(TYPE_STYLE[type].label)}
-                                  </button>
-                                ))}
-                                <button type="button" onClick={() => setAddingDay(null)} aria-label={st('Close')} className="ms-auto flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink-2)] transition-colors hover:bg-red-600 hover:text-white">
-                                  <X className="h-4 w-4" aria-hidden="true" />
-                                </button>
-                              </div>
-                              <ul className="mt-2 max-h-72 overflow-y-auto overscroll-contain">
-                                {options.length === 0 && <li className="px-2 py-4 text-[13px] text-[var(--ink-2)]">{st('Nothing else is available here.')}</li>}
-                                {options.map((service) => (
-                                  <li key={service.id}>
-                                    <button type="button" disabled={busy !== null} onClick={() => void add(service, day.dayIndex)} className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl px-2 py-2 text-start transition-colors hover:bg-[var(--sun-tint)] disabled:opacity-50">
-                                      <span className="min-w-0 text-[13.5px] font-bold">
-                                        {cleanServiceTitle(service.title)}
-                                        {service.location && <span className="block truncate text-[12.5px] font-medium text-[var(--ink-2)]">{service.location}</span>}
-                                      </span>
-                                      <span className="flex shrink-0 items-center gap-2 text-[13.5px] font-bold">
-                                        <span dir="ltr">{priceOf(service.priceCents) !== null ? formatCents(service.priceCents * (service.unit === 'person' ? plan.people : service.unit === 'night' ? plan.nights : 1), service.currency) : st('Price on request')}</span>
-                                        {busy === service.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Plus className="h-4 w-4 text-safar-orangeInk" aria-hidden="true" />}
-                                      </span>
-                                    </button>
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </section>
-                  </li>
-                )
-              })}
-            </ol>
+            ))}
           </div>
+        </nav>
+
+        {totals.messages.map((message) => (
+          <p key={message} className="tp-note">
+            <Info size={16} aria-hidden="true" />
+            <span>{planNote(st, message)}</span>
+          </p>
+        ))}
+
+        <ol key={shownDay ?? 'all'} className="tp-days" data-way={picked.way} aria-label={st('Day-by-day timeline')}>
+          {days.map((day, index) =>
+            shownDay !== null && shownDay !== index ? null : (
+              <li key={day.dayIndex} className="tp-day">
+                <h2>
+                  <span>
+                    {dayName(day)}
+                    <small>{dayText(day.date, { weekday: 'long', day: 'numeric', month: 'long' })}</small>
+                  </span>
+                  {shownDay === null && (
+                    <button type="button" className="tp-key" aria-label={`${st('Show on the map')} · ${dayName(day)}`} onClick={() => pick(index)}>
+                      <MapIcon size={18} aria-hidden="true" />
+                    </button>
+                  )}
+                </h2>
+                <div className="tp-group">
+                  <ul>{dayRows(day)}</ul>
+                  {editable && (
+                    <button type="button" className="tp-add" onClick={() => open({ view: 'add', day: day.dayIndex, part: null, type: day.kind === 'return' ? 'transport' : 'activity' })}>
+                      <Plus size={17} aria-hidden="true" />
+                      {st('Add something')}
+                    </button>
+                  )}
+                </div>
+              </li>
+            ),
+          )}
+        </ol>
+
+        <section className="tp-card">
+          <h2>{st('Trip total')}</h2>
+          {breakdown}
+        </section>
+        <div className="tp-keys">
+          {editable && (
+            <button type="button" onClick={() => open({ view: 'add', day: shownDay ?? Math.min(1, plan.nights), part: null, type: shownDay === plan.nights ? 'transport' : 'activity' })}>
+              <i>
+                <Plus size={21} aria-hidden="true" />
+              </i>
+              {st('Add')}
+            </button>
+          )}
+          <button type="button" onClick={() => void share()}>
+            <i>
+              <Share2 size={19} aria-hidden="true" />
+            </i>
+            {st('Share')}
+          </button>
+          <button type="button" onClick={toCalendar}>
+            <i>
+              <CalendarPlus size={20} aria-hidden="true" />
+            </i>
+            {st('Calendar')}
+          </button>
+          <button type="button" onClick={print}>
+            <i>
+              <Printer size={20} aria-hidden="true" />
+            </i>
+            {st('Print')}
+          </button>
+          {!embedded && (
+            <Link href={`/me?claim=${plan.id}`} aria-label={st('Save to my account')}>
+              <i>
+                <BookmarkPlus size={20} aria-hidden="true" />
+              </i>
+              {st('Save')}
+            </Link>
+          )}
         </div>
 
-        {/* Summary: beside the days on desktop, below them on phones */}
-        <aside ref={costsRef} className="scroll-mt-[5.5rem] lg:sticky lg:top-[4.5rem]">
-          <div className="hidden rounded-[18px] bg-white p-5 text-[var(--ink)] shadow-[0_14px_30px_-24px_rgba(30,33,57,0.55)] ring-1 ring-[var(--line)] lg:block">
-            {summaryBody}
-            <div className="mt-5 hidden lg:block">{alert}{mainAction}</div>
-          </div>
-          <div className="mt-2">{cancelAction}</div>
-        </aside>
+        <section className="tp-card">
+          <h2>{st('Made for you')}</h2>
+          <ul className="tp-likes">
+            {[st(LEVEL_LABEL[plan.level]), ...plan.interests.map((one) => st(INTEREST_INFO[one].label))].map((one) => (
+              <li key={one}>{one}</li>
+            ))}
+          </ul>
+        </section>
+        {editable && (
+          <button type="button" className="tp-quit" onClick={() => open({ view: 'cancel' })}>
+            {st('Cancel trip')}
+          </button>
+        )}
+
+        <div className="tp-dock">
+          <button type="button" className="tp-dock-sum" onClick={() => open({ view: 'total' })}>
+            <small>
+              {st('Trip total')}
+              <ChevronUp size={13} aria-hidden="true" />
+            </small>
+            <b data-over={overBudget || undefined}>
+              <bdi key={totals.totalCents}>{totals.totalCents > 0 ? money(totals.totalCents) : st('Total at confirmation')}</bdi>
+            </b>
+          </button>
+          {confirm || state}
+        </div>
       </div>
 
-      {/* Phones: total and confirm stay within reach */}
-      {/* While the total panel is open, the page behind it blurs and dims; the tap that lands here closes it. */}
-      <div className="trip-scrim lg:hidden" data-open={totalOpen || undefined} aria-hidden="true" onClick={() => setTotalOpen(false)} />
-
-      <div className="trip-bar sticky bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-40 mt-4 p-2.5 lg:hidden">
-        {totalOpen && (
-          <div
-            ref={totalPanelRef}
-            role="dialog"
-            aria-label={st('Trip total')}
-            className="trip-panel absolute inset-x-0 bottom-full mb-2 p-4 text-[var(--ink)]"
-          >
-            {summaryBody}
+      <div className="tp-toasts" aria-live="polite">
+        {error && !panel && (
+          <div className="tp-toast" role="alert" data-tone="no">
+            <span>{error}</span>
+            <button type="button" aria-label={st('Close')} onClick={() => setError(null)}>
+              <X size={16} aria-hidden="true" />
+            </button>
           </div>
         )}
-        {alert}
-        <div className="flex items-center justify-between gap-2">
-          <button
-            ref={totalBtnRef}
-            type="button"
-            aria-expanded={totalOpen}
-            onClick={() => { setAddingDay(null); setTotalOpen((open) => !open) }}
-            className="min-w-0 rounded-2xl px-2 py-0.5 text-start"
-          >
-            <span className="flex items-center gap-1 text-[11.5px] font-medium leading-tight text-[var(--ink-2)]">{st('Trip total')}<ChevronDown className={cn('h-3.5 w-3.5 transition-transform duration-300', totalOpen && 'rotate-180')} aria-hidden="true" /></span>
-            <span dir="ltr" className="mt-0.5 block text-[15px] font-bold leading-tight tabular-nums">{totals.totalCents > 0 ? formatCents(totals.totalCents) : st('Total at confirmation')}</span>
-          </button>
-          {/* Always in the bar: it waits, greyed, until there is something to confirm. */}
-          <button
-            type="button"
-            disabled={!(editable && toSend) || busy !== null}
-            onClick={() => void run('send', '/send', 'POST')}
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[var(--ink)] px-4 text-[13.5px] font-bold text-white transition-all active:scale-[0.98] disabled:opacity-70 disabled:active:scale-100"
-          >
-            {busy === 'send' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />}
-            {editable && toSend && plan.status !== 'planned' ? st('Confirm the new items') : st('Confirm my plan')}
-          </button>
-        </div>
+        {toast && (
+          <div key={toast.text} className="tp-toast">
+            <span>{toast.text}</span>
+            {toast.undo && (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => {
+                  const back = toast.undo!
+                  setToast(null)
+                  void edit('undo', back, st('Back as it was'), false)
+                }}
+              >
+                {st('Undo')}
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      <Sheet open={panel !== null && !('id' in panel && !target)} title={sheet.title} note={sheet.note} error={error} onBack={sheet.back} onClose={close} foot={sheet.foot}>
+        {sheet.body}
+      </Sheet>
+      <PlacePage page {...spot.page} side={wide} onCopied={() => setToast({ text: st('Link copied') })} />
     </div>
   )
 }
-
-const priceOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
-const capOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)

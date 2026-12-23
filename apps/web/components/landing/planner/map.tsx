@@ -8,6 +8,8 @@ import { LocateFixed, Minus, Moon, Plus, Sun } from 'lucide-react'
 import { distanceKm } from '@safar/shared'
 import { loadMapSettings, PLANNER_DARK_STYLE_URL, PLANNER_STYLE_URL, resolveMapStyle, resolvePlannerStyle, type MapProvider } from '../map-style'
 import { useSt } from '../start-i18n'
+import { cardShift, closeCard, createPin, openCard, placeCard, settlePins, updatePin, type Box, type MapPin } from './pins'
+import { clearRoad, drawRoad, middleOf, type LonLat, type Road } from './road'
 
 // The bundler does not ship MapLibre's module worker; it is served from /public.
 maplibregl.setWorkerUrl('/vendor/maplibre-gl-worker.mjs')
@@ -18,47 +20,47 @@ export type Pin = {
   kind: PinKind
   lat: number
   lon: number
-  /** Short text on the pin: a code, a name or a price. */
+  /** The price on the pin; without one it is a round sign. */
   label: string
-  /** The whole name, for screen readers and on hover. */
-  title: string
+  /** Stands beside the pin where there is room, with the note under it. */
+  name?: string
   note?: string
+  /** The whole name, for screen readers. */
+  title: string
+  /** Its card is open. */
   active?: boolean
-  /** The place he pressed Choose on: it keeps a colour of its own with the card closed. */
+  /** His choice: the large drop. */
   chosen?: boolean
+  /** The card he swiped to in the panel. */
+  lit?: boolean
   soon?: boolean
-  /** What the selected pin shows in its callout card. */
+  /** Stays small: something else is the subject now. */
+  quiet?: boolean
+  /** What opens over the pin. */
   card?: {
     title: string
     price: string
     meta: string
     imageUrl?: string | null
-    detailsUrl?: string | null
     phone?: string | null
     website?: string | null
     type?: string
-    /** The card speaks for a city: معلومات opens the city sheet, not a place's call buttons. */
-    about?: boolean
-    detailsLabel: string
-    chooseLabel: string
+    /** Our own words about it, for its page. */
+    text?: string
+    /** Left out when the card only informs. */
+    chooseLabel?: string
+    /** Short facts next to the type: the level, how many it takes. */
+    facts?: string[]
+    /** The name open sources know it by, when the title is translated. */
+    query?: string
   }
-  /** Carries a price: the prominent pin. Unpriced places stay small markers. */
-  priced?: boolean
 }
 /** Pixels of the map hidden behind the panel and the bars. */
 export type Cover = { top: number; right: number; bottom: number; left: number }
-/** What the camera shows: every pin, the pins around a point, or one spot. */
-export type Shot = { kind: 'all' } | { kind: 'around' | 'spot'; lat: number; lon: number; zoom?: number; pitch?: number; bearing?: number }
+/** What the camera shows: every pin, the pins around a point, one spot, or a whole way. */
+export type Shot = { kind: 'all' } | { kind: 'way'; id: string; points: LonLat[] } | { kind: 'around' | 'spot'; lat: number; lon: number; zoom?: number; pitch?: number; bearing?: number }
 
-const GLYPHS: Record<PinKind, string> = {
-  airport: '<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z" fill="currentColor" stroke="none"/>',
-  city: '<path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
-  stay: '<path d="M3 18V7"/><path d="M3 12h11a4 4 0 0 1 4 4v2"/><path d="M3 18h18"/>',
-  place: '<path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
-  activity: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
-}
-
-type Live = { pin: Pin; el: HTMLDivElement; body: HTMLElement; marker: Marker; width: number }
+type Live = { pin: Pin; el: HTMLDivElement; marker: Marker; mark: MapPin }
 
 /** Light, dark, or follow the device. A hand choice is remembered; otherwise the system decides. */
 type MapMode = 'auto' | 'light' | 'dark'
@@ -75,16 +77,22 @@ function readMode(): MapMode {
 
 export function PlannerMap({
   pins,
+  road,
   shot,
   cover,
   shown,
   onPin,
   onCard,
+  onDetails,
+  onShare,
   onBlank,
   onReady,
   onTone,
+  calm = false,
 }: {
   pins: Pin[]
+  /** The drive from the airport to where he sleeps. */
+  road: Road | null
   shot: Shot
   cover: Cover
   /** False while another scene covers the map. */
@@ -92,12 +100,17 @@ export function PlannerMap({
   onPin: (pin: Pin) => void
   /** What the card's own button does, when it is more than picking the pin again. */
   onCard?: (pin: Pin) => void
+  /** Opens the page of a place, growing out of its card. */
+  onDetails: (pin: Pin, card: HTMLElement) => void
+  onShare: (pin: Pin) => void
   /** A tap on the map itself, away from any pin. */
   onBlank?: () => void
   /** Called once: true when the map has drawn, false when it could not. */
   onReady: (works: boolean) => void
   /** What sits behind the wordmark: sea and photos keep it white, pale ground turns it navy. */
   onTone?: (tone: 'light' | 'dark') => void
+  /** On a page that scrolls: one finger and the wheel move the page, two fingers move the map. */
+  calm?: boolean
 }) {
   const st = useSt()
   const box = useRef<HTMLDivElement>(null)
@@ -111,8 +124,61 @@ export function PlannerMap({
   const [mode, setMode] = useState<MapMode>('auto')
   const [systemDark, setSystemDark] = useState(false)
   const dark = mode === 'auto' ? systemDark : mode === 'dark'
-  const latest = useRef({ pins, shot, cover, onPin, onCard, onBlank, onReady, onTone, dark })
-  latest.current = { pins, shot, cover, onPin, onCard, onBlank, onReady, onTone, dark }
+  const now = { pins, road, shot, cover, onPin, onCard, onDetails, onShare, onBlank, onReady, onTone, dark, st }
+  const latest = useRef(now)
+  latest.current = now
+  /** Counts the styles drawn so far: a new one comes without the road, which is then drawn again. */
+  const [styles, setStyles] = useState(0)
+  const roadTag = useRef<Marker | null>(null)
+  const settle = useRef(() => undefined as void)
+  settle.current = () => map.current && settleAll(map.current, live.current, latest.current.cover, roadTag.current)
+
+  /* ---------- Cards of the pins: under the mouse, or the one he tapped ---------- */
+
+  const hovered = useRef<string | null>(null)
+  const hoverTimer = useRef(0)
+  const shownCard = useRef<string | null>(null)
+  const syncCards = useRef(() => undefined as void)
+  syncCards.current = () => {
+    const on = map.current
+    if (!on) return
+    const pinned = [...live.current].find(([, one]) => one.pin.active && one.pin.card)?.[0] ?? null
+    const over = hovered.current && live.current.get(hovered.current)?.pin.card ? hovered.current : null
+    const key = over ?? pinned
+    live.current.forEach((one, id) => {
+      if (id !== key) closeCard(one.mark)
+    })
+    const one = key ? live.current.get(key) : undefined
+    const fresh = shownCard.current !== key
+    shownCard.current = key
+    if (one) {
+      const { st } = latest.current
+      openCard(one.mark, one.pin, {
+        choose: () => (latest.current.onCard ?? latest.current.onPin)(one.pin),
+        details: (card) => latest.current.onDetails(one.pin, card),
+        share: () => latest.current.onShare(one.pin),
+        words: { details: st('Details'), share: st('Share') },
+      })
+    }
+    settle.current()
+    if (!one || !fresh || over || latest.current.shot.kind === 'spot') return
+    // Tapped where its card would be cut off: the map gives way just enough, without zooming.
+    const at = on.project([one.pin.lon, one.pin.lat])
+    const screen = screenOf(on, latest.current.cover)
+    if (placeCard(one.mark, at.x, at.y, screen)) return
+    const [x, y] = cardShift(one.mark, at.x, at.y, screen)
+    setMoved(true)
+    on.panBy([-x, -y], { duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450 })
+  }
+  const hover = (key: string | null, wait: number) => {
+    window.clearTimeout(hoverTimer.current)
+    hoverTimer.current = window.setTimeout(() => {
+      if (hovered.current === key) return
+      hovered.current = key
+      syncCards.current()
+    }, wait)
+  }
+  useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
 
   const darkRef = useRef(dark)
   darkRef.current = dark
@@ -201,6 +267,12 @@ export function PlannerMap({
           minZoom: 3.6,
           attributionControl: { compact: true },
           renderWorldCopies: false,
+          cooperativeGestures: calm,
+          locale: {
+            'CooperativeGesturesHandler.WindowsHelpText': latest.current.st('Hold Ctrl and scroll to zoom the map'),
+            'CooperativeGesturesHandler.MacHelpText': latest.current.st('Hold ⌘ and scroll to zoom the map'),
+            'CooperativeGesturesHandler.MobileHelpText': latest.current.st('Use two fingers to move the map'),
+          },
         })
       } catch {
         // No WebGL on this device.
@@ -232,48 +304,14 @@ export function PlannerMap({
         })
       })
       // Only a hand on the map counts as moving it, not our own flights.
-      // The wordmark is white on the sea and on a photo, navy over pale ground. Read it off the map
-      // itself: a few points across the mark, sea under half of them keeps it white.
       let tone: 'light' | 'dark' = 'dark'
       const tell = (next: 'light' | 'dark') => {
         if (next === tone) return
         tone = next
         latest.current.onTone?.(next)
       }
-      let seaLayers: string[] = []
-      made.on('styledata', () => {
-        seaLayers = []
-      })
-      const readTone = () => {
-        const logo = document.querySelector<HTMLElement>('.pl-top .pl-logo')
-        const host = box.current
-        if (!logo || !host || !made.loaded()) return
-        // A dark map takes the white mark everywhere.
-        if (latest.current.dark) return tell('dark')
-        if (!seaLayers.length) seaLayers = made.getStyle().layers.filter((one) => one.type === 'fill' && /water/i.test(one.id)).map((one) => one.id)
-        if (!seaLayers.length) return
-        const mark = logo.getBoundingClientRect()
-        const frame = host.getBoundingClientRect()
-        if (!mark.width || !mark.height || !frame.width) return
-        const mid = { x: mark.left + mark.width / 2, y: mark.top + mark.height / 2 }
-        // A sheet tall enough to reach the mark: it stands on the card, not the map.
-        const card = document.querySelector<HTMLElement>('.pl-panel')?.getBoundingClientRect()
-        if (card && mid.x >= card.left && mid.x <= card.right && mid.y >= card.top && mid.y <= card.bottom) return tell('light')
-        let sea = 0
-        let seen = 0
-        for (let i = 0; i < 5; i++) {
-          const point = { x: mark.left - frame.left + mark.width * (0.1 + i * 0.2), y: mid.y - frame.top }
-          if (point.x < 0 || point.y < 0 || point.x > frame.width || point.y > frame.height) continue
-          seen++
-          try {
-            if (made.queryRenderedFeatures(new maplibregl.Point(point.x, point.y), { layers: seaLayers }).length) sea++
-          } catch {
-            // A fallback style without those layers: leave the mark as it is.
-          }
-        }
-        if (!seen) return
-        tell(sea * 2 > seen ? 'dark' : 'light')
-      }
+      // Land and sea are both pale on the day map: only the night one takes the white mark.
+      const readTone = () => tell(latest.current.dark ? 'dark' : 'light')
       // A tap on the map itself, not on a pin, clears the selection.
       made.on('click', () => latest.current.onBlank?.())
       made.on('idle', readTone)
@@ -281,7 +319,11 @@ export function PlannerMap({
       made.on('movestart', (event) => {
         if ((event as { originalEvent?: Event }).originalEvent) setMoved(true)
       })
-      made.on('moveend', () => settlePins(made, pinsNow, latest.current.cover))
+      made.on('moveend', () => settle.current())
+      made.on('style.load', () => {
+        hideTownNames(made)
+        setStyles((n) => n + 1)
+      })
       setMade(true)
     }
     void start()
@@ -289,6 +331,7 @@ export function PlannerMap({
       gone = true
       pinsNow.forEach((one) => one.marker.remove())
       pinsNow.clear()
+      roadTag.current = null
       mine?.remove()
       map.current = null
       setMade(false)
@@ -317,132 +360,83 @@ export function PlannerMap({
     })
     let fresh = 0
     wanted.forEach((pin, key) => {
-      let one = now.get(key)
-      if (!one) {
-        // A div, not a button: the selected pin holds its own buttons and a link, and nesting
-        // interactive elements inside a button is invalid.
-        const el = document.createElement('div')
-        el.className = 'pl-pin'
-        el.setAttribute('role', 'button')
-        el.tabIndex = 0
-        el.dataset.kind = pin.kind
-        el.style.setProperty('--i', String(Math.min(fresh++, 14)))
-        // The body is an inline SVG, not a CSS shape: a clipped div cannot carry a border, and
-        // the outline has to follow the tail. The map positions this div, so it stays free of
-        // any CSS rotate or transform of its own.
-        const shape = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-        shape.setAttribute('class', 'pl-pin-shape')
-        shape.setAttribute('viewBox', '0 0 24 30')
-        shape.setAttribute('width', '24')
-        shape.setAttribute('height', '30')
-        shape.setAttribute('aria-hidden', 'true')
-        const drop = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-        drop.setAttribute('class', 'pl-pin-path')
-        drop.setAttribute('d', 'M12 29.4 C12 29.4 22.4 17.6 22.4 11.4 A10.4 10.4 0 1 0 1.6 11.4 C1.6 17.6 12 29.4 12 29.4 Z')
-        const pip = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
-        pip.setAttribute('class', 'pl-pin-dot')
-        pip.setAttribute('cx', '12')
-        pip.setAttribute('cy', '11.4')
-        pip.setAttribute('r', '3.6')
-        shape.append(drop, pip)
-        el.append(shape)
-        const body = document.createElement('span')
-        body.className = 'pl-pin-body'
-        el.append(body)
-        const marker = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([pin.lon, pin.lat]).addTo(on)
-        const made: Live = { pin, el, body, marker, width: 0 }
-        one = made
-        const mine = made
-        el.addEventListener('click', (event) => {
-          event.stopPropagation()
-          latest.current.onPin(mine.pin)
-        })
-        el.addEventListener('keydown', (event) => {
-          if (event.key !== 'Enter' && event.key !== ' ') return
-          event.preventDefault()
-          latest.current.onPin(mine.pin)
-        })
-        now.set(key, one)
+      const had = now.get(key)
+      if (had) {
+        const same = JSON.stringify(had.pin) === JSON.stringify(pin)
+        const moved = had.pin.lat !== pin.lat || had.pin.lon !== pin.lon
+        had.pin = pin
+        if (moved) had.marker.setLngLat([pin.lon, pin.lat])
+        if (!same) updatePin(had.mark, pin)
+        return
       }
-      const changed =
-        one.width === 0 ||
-        one.pin.label !== pin.label ||
-        one.pin.note !== pin.note ||
-        Boolean(one.pin.active) !== Boolean(pin.active) ||
-        // A card can arrive without the pin changing: the map flies to a city and its card opens.
-        Boolean(one.pin.card) !== Boolean(pin.card)
-      one.pin = pin
-      one.marker.setLngLat([pin.lon, pin.lat])
-      one.el.title = pin.title
-      one.el.setAttribute('aria-label', pin.title)
-      one.el.setAttribute('aria-pressed', String(Boolean(pin.active)))
-      one.el.toggleAttribute('data-active', Boolean(pin.active))
-      one.el.toggleAttribute('data-priced', Boolean(pin.priced))
-      one.el.toggleAttribute('data-chosen', Boolean(pin.chosen))
-      one.el.toggleAttribute('data-card', Boolean(pin.active && pin.card))
-      one.el.toggleAttribute('data-soon', Boolean(pin.soon))
-      if (changed) {
-        const place = pin.kind === 'city' || pin.kind === 'airport'
-        const carded = Boolean(pin.active && pin.card)
-        const amber = Boolean(pin.active && place)
-        one.body.replaceChildren()
-        if (carded) {
-          try {
-            one.body.append(buildCallout(pin, () => (latest.current.onCard ?? latest.current.onPin)(pin)))
-          } catch (caught) {
-            // A callout that cannot build must never take the map down with it.
-            console.warn('callout failed', caught)
-            one.body.textContent = pin.card!.title
-          }
-        }
-        if (amber) {
-          // The chosen city: a white badge holding the pin, then its name, in the accent glass.
-          const pill = document.createElement('span')
-          pill.className = 'pl-pin-pill'
-          const badge = document.createElement('span')
-          badge.className = 'pl-pin-badge'
-          badge.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GLYPHS[pin.kind]}</svg>`
-          const label = document.createElement('b')
-          label.textContent = pin.label
-          pill.append(badge, label)
-          one.body.append(pill)
-        }
-        if (!carded && !amber) {
-          // An open place is a plain pill: the name, then its code, and nothing else.
-          if (!place) one.body.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${GLYPHS[pin.kind]}</svg>`
-          const label = document.createElement('b')
-          label.textContent = pin.label
-          one.body.append(label)
-          if (pin.note) {
-            const note = document.createElement('small')
-            note.textContent = pin.note
-            one.body.append(note)
-          }
-        }
-        one.width = one.body.offsetWidth || 60
-        one.el.dataset.size = 'full'
-      }
-      // The ring on the spot itself, under the tail, only for the city he is going to.
-      let ring = one.el.querySelector(':scope > .pl-pin-ring')
-      if (pin.active && (pin.kind === 'city' || pin.kind === 'airport')) {
-        if (!ring) {
-          ring = document.createElement('span')
-          ring.className = 'pl-pin-ring'
-          one.el.append(ring)
-        }
-      } else if (ring) {
-        ring.remove()
-      }
+      // The marker is a bare point on the coordinate; everything drawn hangs from it.
+      const el = document.createElement('div')
+      const marker = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([pin.lon, pin.lat]).addTo(on)
+      const mine: Live = { pin, el, marker, mark: createPin(el, pin.kind, () => latest.current.onPin(mine.pin)) }
+      el.style.setProperty('--i', String(Math.min(fresh++, 14)))
+      // A mouse only has to pass over it; leaving waits a moment, so the card can be reached.
+      el.addEventListener('pointerenter', (event) => {
+        if (event.pointerType === 'mouse' && event.buttons === 0) hover(key, hovered.current ? 60 : 110)
+      })
+      el.addEventListener('pointerleave', (event) => {
+        if (event.pointerType === 'mouse') hover(null, 240)
+      })
+      el.addEventListener('focusin', () => {
+        if (el.querySelector(':focus-visible')) hover(key, 0)
+      })
+      el.addEventListener('focusout', (event) => {
+        if (!el.contains(event.relatedTarget as Node | null)) hover(null, 60)
+      })
+      el.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && hovered.current === key) hover(null, 0)
+      })
+      updatePin(mine.mark, pin)
+      now.set(key, mine)
     })
-    settlePins(on, now, latest.current.cover)
+    if (hovered.current && !now.has(hovered.current)) hovered.current = null
+    syncCards.current()
     // A step changes its pins and its shot at nearly the same moment: frame again once the real
     // pins are on the map, so the camera fits what is actually drawn.
     const ids = pins.map((pin) => pin.id).join()
     if (ids !== framedIds.current) {
       framedIds.current = ids
-      if (latest.current.shot.kind !== 'spot') window.setTimeout(() => frameNow.current(true), 30)
+      const { kind } = latest.current.shot
+      if (kind === 'all' || kind === 'around') window.setTimeout(() => frameNow.current(true), 30)
     }
   }, [pinsKey, made, loaded])
+
+  /* ---------- The road to where he sleeps ---------- */
+
+  const roadId = road ? `${road.id}|${road.line ? 'road' : 'none'}` : ''
+  const drawnRoad = useRef('')
+  useEffect(() => {
+    const on = map.current
+    if (!on || !loaded) return
+    const now = latest.current.road
+    roadTag.current?.remove()
+    roadTag.current = null
+    try {
+      if (!now) {
+        drawnRoad.current = ''
+        clearRoad(on)
+        return settle.current()
+      }
+      const animate = drawnRoad.current !== roadId && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      drawnRoad.current = roadId
+      const stop = drawRoad(on, now, latest.current.dark, animate)
+      const tag = document.createElement('div')
+      tag.className = 'pl-road'
+      tag.toggleAttribute('data-late', animate)
+      const text = document.createElement('b')
+      text.textContent = now.label
+      tag.append(text)
+      roadTag.current = new maplibregl.Marker({ element: tag, anchor: 'center' }).setLngLat(middleOf(now)).addTo(on)
+      settle.current()
+      return stop
+    } catch {
+      // The style is still loading: the road is drawn when it arrives.
+    }
+  }, [roadId, road?.label, loaded, styles])
 
   /* ---------- Camera ---------- */
 
@@ -457,15 +451,32 @@ export function PlannerMap({
     // Room for the pins themselves: they stand up to 46px above their point and spread sideways.
     const free = { w: w - cover.left - cover.right, h: h - cover.top - cover.bottom }
     const side = Math.min(52, free.w * 0.16)
-    const padding = { top: cover.top + Math.min(54, free.h * 0.24), bottom: cover.bottom + Math.min(24, free.h * 0.1), left: cover.left + side, right: cover.right + side }
+    // On the whole country the pins also stay clear of the map's own buttons.
+    const keys = shot.kind === 'all' ? Math.min(28, free.w * 0.08) : 0
+    const mirrored = getComputedStyle(on.getContainer()).direction === 'rtl'
+    const padding = {
+      top: cover.top + Math.min(54, free.h * 0.24),
+      bottom: cover.bottom + Math.min(24, free.h * 0.1),
+      left: cover.left + side + (mirrored ? keys : 0),
+      right: cover.right + side + (mirrored ? 0 : keys),
+    }
     // The middle of the part you can see, measured from the middle of the map.
-    const offset: [number, number] = [(cover.left - cover.right) / 2, (cover.top - cover.bottom) / 2 + 14]
+    // Under an open card the point moves down, so that card and point together are in the middle.
+    const card = [...live.current.values()].find((one) => one.mark.card)?.mark.card
+    const drop = card ? Math.max(14, Math.min((card.offsetHeight + 16) / 2, free.h / 2 - 16)) : 14
+    const offset: [number, number] = [(cover.left - cover.right) / 2, (cover.top - cover.bottom) / 2 + drop]
     on.stop()
     if (shot.kind === 'spot') {
       on.flyTo({ center: [shot.lon, shot.lat], zoom: shot.zoom ?? 14.6, pitch: shot.pitch ?? 48, bearing: shot.bearing ?? -14, offset, duration, essential: true })
       return
     }
     const bounds = new maplibregl.LngLatBounds()
+    if (shot.kind === 'way') {
+      shot.points.forEach((point) => bounds.extend(point))
+      // The drop at its end stands 52px above its point.
+      on.fitBounds(bounds, { padding: { ...padding, top: cover.top + Math.min(72, free.h * 0.3) }, maxZoom: 15.2, pitch: 0, bearing: 0, duration, essential: true })
+      return
+    }
     // Around a city, far day trips stay off screen so the pins in town can be read.
     const inView = shot.kind === 'around' ? pins.filter((pin) => distanceKm(pin.lat, pin.lon, shot.lat, shot.lon) < 14) : pins
     inView.forEach((pin) => bounds.extend([pin.lon, pin.lat]))
@@ -491,7 +502,7 @@ export function PlannerMap({
   frameNow.current = frame
 
   // A new subject always wins over where the traveller had moved the map to.
-  const shotKey = `${JSON.stringify(shot)}|${shot.kind === 'spot' ? '' : pins.map((pin) => pin.id).join()}`
+  const shotKey = shot.kind === 'way' ? shot.id : `${JSON.stringify(shot)}|${shot.kind === 'spot' ? '' : pins.map((pin) => pin.id).join()}`
   // Dismissing a callout goes back from the place to the area: that must not re-frame the map.
   const lastShot = useRef({ kind: shot.kind, ids: '' })
   const firstShot = useRef(true)
@@ -504,7 +515,7 @@ export function PlannerMap({
     const ids = pins.map((pin) => pin.id).join()
     const was = lastShot.current
     lastShot.current = { kind: shot.kind, ids }
-    if (was.kind === 'spot' && shot.kind !== 'spot' && was.ids === ids) return
+    if (was.kind === 'spot' && (shot.kind === 'all' || shot.kind === 'around') && was.ids === ids) return setMoved(true) // and offers the way back
     const timer = window.setTimeout(() => frameNow.current(quick), 40)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -571,153 +582,33 @@ export function PlannerMap({
   )
 }
 
-/**
- * Pins that would cover each other give way: the ones that matter most keep their label, the
- * others shrink to their icon, then to a dot. Zooming in brings the labels back.
- */
-
-const ICON_CAL =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4M16 3v4M3 11h18"/></svg>'
-const ICON_PIN =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>'
-
-/** The selected pin: a floating card with a thumbnail, the name, two facts and two actions. */
-function buildCallout(pin: Pin, onChoose: () => void): HTMLElement {
-  const card = document.createElement('span')
-  card.className = 'pl-callout'
-  const main = document.createElement('span')
-  main.className = 'pl-callout-main'
-  const thumb = document.createElement('span')
-  thumb.className = 'pl-callout-thumb'
-  const src = pin.card?.imageUrl
-  if (src) {
-    const img = document.createElement('img')
-    img.src = src
-    img.alt = ''
-    img.loading = 'lazy'
-    thumb.append(img)
-  } else {
-    // No photo on the row: a warm block in its place keeps the card's shape.
-    thumb.toggleAttribute('data-empty', true)
-  }
-  const text = document.createElement('span')
-  text.className = 'pl-callout-text'
-  const head = document.createElement('span')
-  head.className = 'pl-callout-title'
-  const title = document.createElement('b')
-  title.textContent = pin.card?.title ?? pin.title
-  head.append(title)
-  if (pin.card?.type) {
-    const kind = document.createElement('em')
-    kind.className = 'pl-callout-type'
-    kind.textContent = pin.card.type
-    head.append(kind)
-  }
-  const row1 = document.createElement('small')
-  row1.className = 'pl-callout-row'
-  row1.innerHTML = ICON_CAL
-  const price = document.createElement('span')
-  price.textContent = pin.card?.price ?? ''
-  row1.append(price)
-  const row2 = document.createElement('small')
-  row2.className = 'pl-callout-row'
-  row2.innerHTML = ICON_PIN
-  const meta = document.createElement('span')
-  meta.textContent = pin.card?.meta ?? ''
-  row2.append(meta)
-  text.append(head, row1, row2)
-  main.append(thumb, text)
-
-  const actions = document.createElement('span')
-  actions.className = 'pl-callout-actions'
-  // معلومات opens the place sheet; the sheet carries the website, so no link is needed here.
-  const details = document.createElement('button')
-  details.type = 'button'
-  details.className = 'pl-callout-btn'
-  details.textContent = pin.card?.detailsLabel ?? 'Details'
-  details.addEventListener('click', (event) => {
-    event.stopPropagation()
-    // A city's card opens the city itself, not a place's call buttons.
-    if (pin.card?.about) return window.dispatchEvent(new CustomEvent('safar:city-about'))
-    window.dispatchEvent(
-      new CustomEvent('safar:place-info', {
-        detail: {
-          title: pin.card?.title ?? pin.title,
-          meta: pin.card?.meta ?? '',
-          price: pin.card?.price ?? '',
-          url: pin.card?.website ?? pin.card?.detailsUrl ?? null,
-          phone: pin.card?.phone ?? null,
-          type: pin.card?.type ?? '',
-        },
-      }),
-    )
-  })
-  const choose = document.createElement('button')
-  choose.type = 'button'
-  choose.className = 'pl-callout-btn pl-callout-btn--primary'
-  choose.textContent = pin.card?.chooseLabel ?? 'Choose'
-  choose.addEventListener('click', (event) => {
-    event.stopPropagation()
-    onChoose()
-  })
-  actions.append(details, choose)
-  card.append(main, actions)
-  return card
+const screenOf = (map: MlMap, cover: Cover) => {
+  const { clientWidth: w, clientHeight: h } = map.getContainer()
+  const keys = getComputedStyle(map.getContainer()).direction === 'rtl' ? ('left' as const) : ('right' as const)
+  return { w, h, cover, keys }
 }
 
-function settlePins(map: MlMap, pins: Map<string, Live>, cover: Cover) {
-  const { clientWidth: w } = map.getContainer()
-  const taken: { l: number; r: number; t: number; b: number }[] = []
-  // The chosen pin is settled before anything else, so its neighbours give way instead of piling on it.
-  const rank = (one: Live) => (one.pin.active ? 100 : 0) + (one.pin.chosen ? 50 : 0) + (one.pin.soon ? 0 : 10)
-  const list = [...pins.values()].sort((a, b) => rank(b) - rank(a))
-  let dots = 0
-  for (const one of list) {
-    const at = map.project([one.pin.lon, one.pin.lat])
-    const box = (width: number, height: number) => ({ l: at.x - width / 2 - 3, r: at.x + width / 2 + 3, t: at.y - height - 12, b: at.y + 4 })
-    const free = (area: { l: number; r: number; t: number; b: number }) =>
-      area.l > cover.left && area.r < w - cover.right && !taken.some((other) => area.l < other.r && area.r > other.l && area.t < other.b && area.b > other.t)
-    const full = box(one.width, one.el.offsetHeight || 34)
-    const icon = box(34, 34)
-    const dot = box(11, 11)
-    // The place he chose is the biggest marker at every zoom: it never folds into a dot.
-    // A city or an airport reads as a pill: when its label would collide with a neighbour it steps
-    // aside instead of shrinking into a dot, so no two labels ever overlap.
-    const pill = one.pin.kind === 'city' || one.pin.kind === 'airport'
-    const size = one.pin.active || one.pin.chosen || free(full) ? 'full' : pill ? 'gone' : free(icon) ? 'icon' : dots < 90 ? 'dot' : 'gone'
-    // Small markers are allowed to sit close: a dense quarter reads as dense instead of vanishing.
-    if (size === 'dot') dots += 1
-    // The selected pin becomes a callout anchored on the coordinate: above the point, or below it
-    // when the top edge would cut the card off. The offset keeps it on the point while panning.
-    if (one.pin.active && one.pin.card) {
-      // The card is placed by its own CSS from the marker's point, and drops below the point when
-      // the top edge of the map would cut it off.
-      one.marker.setOffset([0, 0])
-      one.el.toggleAttribute('data-below', at.y - 170 < 0)
-    } else if (one.pin.kind === 'city' || one.pin.kind === 'airport') {
-      // A city is a pill with a tail: the pill sits above the point, the tail on it. The chosen one
-      // keeps its halo, so no other pill may touch it.
-      one.marker.setOffset([0, Math.round((one.el.offsetHeight || 26) / 2) + 6])
-      if (one.el.hasAttribute('data-below')) one.el.removeAttribute('data-below')
-      if (size !== 'gone') taken.push(one.pin.chosen || one.pin.active ? { l: full.l - 7, r: full.r + 7, t: full.t - 7, b: full.b + 7 } : full)
-    } else if (one.pin.active) {
-      const h = one.el.offsetHeight || 52
-      const below = at.y - h - 18 < 0
-      // The card sits above its pin, so it is lifted by the pin's height and the tip lands on the point.
-      one.marker.setOffset([0, below ? h / 2 + 51 : -h / 2 - 51])
-      one.el.toggleAttribute('data-below', below)
-    } else {
-      // The teardrop's tail is on the point: its box is 30 tall with the tip at the bottom,
-      // so the marker shifts down by half of it. The price pill stays centred.
-      one.marker.setOffset([0, size === 'full' ? 0 : size === 'dot' ? 11 : 21])
-      if (one.el.hasAttribute('data-below')) one.el.removeAttribute('data-below')
-      if (size !== 'gone') {
-        // The chosen pin keeps a halo, so no other marker is allowed to touch it.
-        const area = size === 'full' ? full : icon
-        taken.push(one.pin.chosen ? { l: area.l - 7, r: area.r + 7, t: area.t - 7, b: area.b + 7 } : area)
-      }
-    }
-    if (one.el.dataset.size !== size) one.el.dataset.size = size
-    one.el.style.zIndex = one.pin.active ? '9' : one.pin.chosen ? '7' : size === 'dot' ? '1' : size === 'icon' ? '3' : '5'
+function settleAll(map: MlMap, pins: Map<string, Live>, cover: Cover, tag: Marker | null) {
+  const screen = screenOf(map, cover)
+  const list = [...pins.values()].map(({ pin, mark }) => ({ pin, mark, ...xy(map.project([pin.lon, pin.lat])) }))
+  // The time of the drive comes first: prices keep clear of it.
+  const blocked: Box[] = []
+  if (tag) {
+    const at = map.project(tag.getLngLat())
+    const node = tag.getElement()
+    blocked.push({ l: at.x - node.offsetWidth / 2, r: at.x + node.offsetWidth / 2, t: at.y - node.offsetHeight / 2, b: at.y + node.offsetHeight / 2 })
+  }
+  settlePins(list, screen, blocked)
+  list.forEach((one) => placeCard(one.mark, one.x, one.y, screen))
+}
+
+/** Our own pins name the cities and airports; the map keeps to countries, districts and streets. */
+function hideTownNames(map: MlMap) {
+  for (const layer of map.getStyle().layers) {
+    if (layer.type !== 'symbol' || layer['source-layer'] !== 'place') continue
+    const what = JSON.stringify(layer.filter ?? '')
+    if (/"(city|town|state)"/.test(what) && !/"(country|suburb|village)"/.test(what)) map.setLayoutProperty(layer.id, 'visibility', 'none')
   }
 }
+
+const xy = ({ x, y }: { x: number; y: number }) => ({ x, y })

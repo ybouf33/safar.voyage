@@ -23,6 +23,7 @@ export declare const createPlanSchema: z.ZodObject<{
     startDate: z.ZodString;
     nights: z.ZodNumber;
     people: z.ZodNumber;
+    children: z.ZodDefault<z.ZodNumber>;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
         culture: "culture";
@@ -117,13 +118,16 @@ export declare const updatePlanSchema: z.ZodObject<{
     items: z.ZodOptional<z.ZodArray<z.ZodObject<{
         id: z.ZodString;
         serviceId: z.ZodString;
+        dayIndex: z.ZodOptional<z.ZodNumber>;
     }, z.core.$strip>>>;
     addItems: z.ZodOptional<z.ZodArray<z.ZodObject<{
         serviceId: z.ZodString;
         dayIndex: z.ZodNumber;
     }, z.core.$strip>>>;
+    startDate: z.ZodOptional<z.ZodString>;
     nights: z.ZodOptional<z.ZodNumber>;
     people: z.ZodOptional<z.ZodNumber>;
+    children: z.ZodOptional<z.ZodNumber>;
     budgetCents: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>;
 export type EstimatePlanInput = z.infer<typeof estimatePlanSchema>;

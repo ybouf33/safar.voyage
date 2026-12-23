@@ -1,124 +1,235 @@
 'use client'
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { addDaysIso, type PartnerBlockDto, type PartnerItemRow, type ServiceDto } from '@safar/shared'
-import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT, LABEL } from '@/components/admin/styles'
-import { AdminError, AdminPageHeader, AdminSkeleton } from '@/components/admin/ui'
-import { useTx } from '@/components/admin/wa-i18n'
+import Link from 'next/link'
+import { useSearchParams } from 'next/navigation'
+import { useMemo, useState, type FormEvent } from 'react'
+import { CalendarCheck, CalendarOff, ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { addDaysIso, type PartnerBlockDto } from '@safar/shared'
+import { INTL_TAG } from '@/components/landing/format'
+import { moroccoToday } from '@/components/landing/planner/model'
 import { apiFetch, apiPath } from '@/lib/api'
 import { useDash } from './i18n'
+import { Head, TYPE_ICON, TYPE_TONE, useDates } from './me/parts'
+import { useW } from './me/words'
+import { useRowSpan, useSpan } from './pro/parts'
+import { amountOf, covers, firstDay, isClosed, lastDay, nameOfRow, usePro, type Row } from './pro/store'
 
-/** /partner/calendar — confirmed bookings by date, and the days the partner is closed. */
+type Range = { from: string; to: string }
+const isDay = (text: string | null): text is string => text !== null && /^\d{4}-\d{2}-\d{2}$/.test(text)
+
+/** Weeks of a month, with the days around it that fill the first and the last one. */
+function weeksOf(month: string) {
+  const first = `${month}-01`
+  const start = addDaysIso(first, -((new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7))
+  const last = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10)
+  const cells: string[] = []
+  for (let day = start; day <= last || cells.length % 7 !== 0; day = addDaysIso(day, 1)) cells.push(day)
+  return cells
+}
+
+/** /partner/calendar — the month with its bookings and closed days. One tap picks a day, a second one a period. */
 export function PartnerCalendar() {
-  const tx = useTx()
-  const { date, money } = useDash()
-  const [bookings, setBookings] = useState<PartnerItemRow[] | null>(null)
-  const [blocks, setBlocks] = useState<PartnerBlockDto[]>([])
-  const [services, setServices] = useState<ServiceDto[]>([])
-  const [form, setForm] = useState({ serviceId: '', startDate: '', endDate: '', note: '' })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const today = new Date().toISOString().slice(0, 10)
+  const w = useW()
+  const { locale } = useDash()
+  const params = useSearchParams()
+  const { booked, blocks } = usePro()
+  const { show } = useDates()
+  const today = moroccoToday()
+  const asked = params.get('day')
+  const [range, setRange] = useState<Range | null>(() => (isDay(asked) ? { from: asked, to: asked } : null))
+  const [month, setMonth] = useState(() => (isDay(asked) ? asked : today).slice(0, 7))
+  const cells = useMemo(() => weeksOf(month), [month])
 
-  const load = useCallback(async () => {
-    try {
-      const [items, closed, own] = await Promise.all([
-        apiFetch<PartnerItemRow[]>(apiPath('/partner/items?status=accepted')),
-        apiFetch<PartnerBlockDto[]>(apiPath('/partner/blocks')),
-        apiFetch<ServiceDto[]>(apiPath('/partner/services')),
-      ])
-      setBookings(items)
-      setBlocks(closed)
-      setServices(own)
-      setError(null)
-    } catch {
-      setError(tx('Connection lost. Please try again.'))
-    }
-  }, [tx])
-  useEffect(() => void load(), [load])
-
-  async function change(path: string, init: RequestInit): Promise<boolean> {
-    setBusy(true)
-    setError(null)
-    try {
-      setBlocks(await apiFetch<PartnerBlockDto[]>(apiPath(path), init))
-      return true
-    } catch (caught) {
-      setError(caught instanceof Error ? tx(caught.message) : tx('Something went wrong.'))
-      return false
-    } finally {
-      setBusy(false)
-    }
+  const turn = (step: number) => {
+    const [year, index] = month.split('-').map(Number)
+    setMonth(new Date(Date.UTC(year!, index! - 1 + step, 1)).toISOString().slice(0, 7))
   }
-
-  async function add(event: FormEvent) {
-    event.preventDefault()
-    const body = JSON.stringify({ ...form, serviceId: form.serviceId || null })
-    if (await change('/partner/blocks', { method: 'POST', body })) setForm({ serviceId: '', startDate: '', endDate: '', note: '' })
+  const pick = (day: string) => {
+    if (range && range.from === range.to) {
+      if (day === range.from) return setRange(null)
+      if (day > range.from) return setRange({ from: range.from, to: day })
+    }
+    setRange({ from: day, to: day })
   }
-
-  const upcoming = (bookings ?? [])
-    .filter(({ plan }) => plan.status !== 'cancelled')
-    .map((row) => ({ ...row, day: row.service.type === 'stay' ? row.plan.startDate : addDaysIso(row.plan.startDate, Math.max(0, row.item.dayIndex)) }))
-    .filter((row) => (row.service.type === 'stay' ? addDaysIso(row.plan.startDate, row.plan.nights) : row.day) >= today)
-    .sort((a, b) => a.day.localeCompare(b.day))
 
   return (
-    <div>
-      <AdminPageHeader title={tx('Calendar')} subtitle={tx('Your confirmed bookings, and the days you cannot take guests.')} />
-      {error ? <AdminError message={error} className="mb-5" /> : null}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <section className={`${CARD} p-5 sm:p-6`}>
-          <h2 className="text-lg font-semibold text-sneat-ink">{tx('Upcoming bookings')}</h2>
-          {!bookings ? <div className="mt-4"><AdminSkeleton rows={3} /></div> : null}
-          {bookings && upcoming.length === 0 ? <p className="mt-3 text-sm text-sneat-muted">{tx('No upcoming bookings.')}</p> : null}
-          <ul className="mt-2 divide-y divide-sneat-line">
-            {upcoming.map(({ item, plan, service, day }) => (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
-                <div className="min-w-0">
-                  <p className="font-medium text-sneat-ink">{service.title}</p>
-                  <p className="mt-0.5 text-[13px] text-sneat-muted">{date(day)} · {plan.travellerName} · {tx('{n} people', { n: plan.people })}</p>
-                </div>
-                <span dir="ltr" className="font-semibold tabular-nums text-sneat-ink">{money(item.confirmedPriceCents ?? item.proposedTotalCents)}</span>
-              </li>
-            ))}
+    <>
+      <Head title={w('Calendar')} body={w('Your confirmed bookings, and the days you cannot take guests.')}>
+        <button type="button" className="sd-soft" onClick={() => { setMonth(today.slice(0, 7)); setRange({ from: today, to: today }) }}><CalendarCheck size={17} aria-hidden="true" />{w('Today')}</button>
+      </Head>
+      <div className="pro-cal">
+        <section className="sd-card">
+          <header>
+            <h2>
+              {new Intl.DateTimeFormat(INTL_TAG[locale], { month: 'long', timeZone: 'UTC' }).format(new Date(`${month}-01T00:00:00Z`))} <span>{month.slice(0, 4)}</span>
+            </h2>
+            <button type="button" className="sd-icon" aria-label={w('Previous month')} onClick={() => turn(-1)}><ChevronLeft size={19} className="rtl:rotate-180" aria-hidden="true" /></button>
+            <button type="button" className="sd-icon" aria-label={w('Next month')} onClick={() => turn(1)}><ChevronRight size={19} className="rtl:rotate-180" aria-hidden="true" /></button>
+          </header>
+          <div className="pro-week" aria-hidden="true">{cells.slice(0, 7).map((day) => <span key={day}>{show(day, { weekday: 'short' })}</span>)}</div>
+          <div className="pro-month" key={month}>
+            {cells.map((day) => {
+              const own = booked.filter((row) => covers(row, day))
+              const shut = blocks.filter((block) => isClosed(block, day))
+              const said = [show(day, { weekday: 'long', day: 'numeric', month: 'long' }), own.length ? `${w('Confirmed bookings')}: ${own.length}` : '', shut.length ? w('Closed') : ''].filter(Boolean).join(', ')
+              const inside = range !== null && range.from <= day && day <= range.to
+              return (
+                <button
+                  key={day}
+                  type="button"
+                  data-out={!day.startsWith(month) || undefined}
+                  data-past={day < today || undefined}
+                  data-off={shut.some((block) => block.serviceId === null) ? 'all' : shut.length ? 'some' : undefined}
+                  data-edge={inside && (day === range.from || day === range.to) || undefined}
+                  aria-pressed={inside}
+                  aria-current={day === today ? 'date' : undefined}
+                  aria-label={said}
+                  onClick={() => pick(day)}
+                >
+                  <b>{Number(day.slice(8))}</b>
+                  <span aria-hidden="true">
+                    {own.slice(0, 2).map((row) => <i key={row.item.id} data-tone={TYPE_TONE[row.service.type]}><em>{row.plan.travellerName}</em></i>)}
+                    {own.length > 2 && <small>+{own.length - 2}</small>}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          <ul className="hq-legend">
+            <li data-tone="stay"><i aria-hidden="true" />{w('Stay')}</li>
+            <li data-tone="activity"><i aria-hidden="true" />{w('Activity')}</li>
+            <li data-tone="ride"><i aria-hidden="true" />{w('Transport')}</li>
+            <li className="pro-shut"><i aria-hidden="true" />{w('Closed')}</li>
           </ul>
         </section>
-
-        <section className={`${CARD} p-5 sm:p-6`}>
-          <h2 className="text-lg font-semibold text-sneat-ink">{tx('Closed dates')}</h2>
-          <p className="mt-1 text-sm text-sneat-muted">{tx('New trips on these days will not include your services.')}</p>
-          <form onSubmit={add} className="mt-4 grid grid-cols-2 gap-3">
-            <label className="col-span-2 block"><span className={LABEL}>{tx('Service')}</span>
-              <select className={INPUT} value={form.serviceId} onChange={(event) => setForm({ ...form, serviceId: event.target.value })}>
-                <option value="">{tx('All my services')}</option>
-                {services.map((service) => <option key={service.id} value={service.id}>{service.title}</option>)}
-              </select>
-            </label>
-            <label className="block"><span className={LABEL}>{tx('First day')}</span>
-              <input type="date" required min={today} className={INPUT} value={form.startDate} onChange={(event) => setForm({ ...form, startDate: event.target.value, endDate: form.endDate < event.target.value ? event.target.value : form.endDate })} />
-            </label>
-            <label className="block"><span className={LABEL}>{tx('Last day')}</span>
-              <input type="date" required min={form.startDate || today} className={INPUT} value={form.endDate} onChange={(event) => setForm({ ...form, endDate: event.target.value })} />
-            </label>
-            <label className="col-span-2 block"><span className={LABEL}>{tx('Note (only you see it)')}</span>
-              <input maxLength={200} className={INPUT} value={form.note} onChange={(event) => setForm({ ...form, note: event.target.value })} />
-            </label>
-            <button type="submit" disabled={busy} className={`${BTN_TEAL} col-span-2`}>{tx('Close these dates')}</button>
-          </form>
-          <ul className="mt-5 divide-y divide-sneat-line border-t border-sneat-line">
-            {blocks.map((block) => (
-              <li key={block.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-sneat-ink">{date(block.startDate)} → {date(block.endDate)}</p>
-                  <p className="truncate text-[13px] text-sneat-muted">{block.serviceTitle ?? tx('All my services')}{block.note ? ` · ${block.note}` : ''}</p>
-                </div>
-                <button type="button" disabled={busy} onClick={() => void change(`/partner/blocks/${block.id}`, { method: 'DELETE' })} className={BTN_OUTLINE}>{tx('Open again')}</button>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {range ? <Period key={range.from} range={range} onClear={() => setRange(null)} /> : <Ahead onPick={(day) => { setMonth(day.slice(0, 7)); setRange({ from: day, to: day }) }} />}
       </div>
+    </>
+  )
+}
+
+function BookingLine({ row }: { row: Row }) {
+  const { unit, money } = useDash()
+  const span = useRowSpan()
+  const Icon = TYPE_ICON[row.service.type]
+  return (
+    <li>
+      <Link href={`/partner/inbox?item=${row.item.id}`} className="pro-ask">
+        <span className="sd-chip" data-tone={TYPE_TONE[row.service.type]}><Icon size={18} aria-hidden="true" /></span>
+        <span className="sd-two"><b>{row.plan.travellerName} · {unit('person', row.plan.people)}</b><span>{nameOfRow(row)}</span><small>{span(row)}{amountOf(row) > 0 ? <> · <bdi>{money(amountOf(row))}</bdi></> : null}</small></span>
+        <ChevronRight size={17} className="rtl:rotate-180" aria-hidden="true" />
+      </Link>
+    </li>
+  )
+}
+
+/** Adds and removes closed dates; the server answers with the whole list. */
+function useBlocks() {
+  const w = useW()
+  const { setBlocks, say } = usePro()
+  const [busy, setBusy] = useState(false)
+  return {
+    busy,
+    change: async (path: string, init: RequestInit, done: string) => {
+      setBusy(true)
+      try {
+        setBlocks(await apiFetch<PartnerBlockDto[]>(apiPath(path), init))
+        say(done)
+        return true
+      } catch (caught) {
+        say(caught instanceof Error && !(caught instanceof TypeError) ? w(caught.message) : w('Something went wrong.'), { bad: true })
+        return false
+      } finally {
+        setBusy(false)
+      }
+    },
+  }
+}
+
+function ClosedLine({ block }: { block: PartnerBlockDto }) {
+  const w = useW()
+  const span = useSpan()
+  const { busy, change } = useBlocks()
+  return (
+    <li className="pro-closed">
+      <span className="sd-chip" data-tone="grey"><CalendarOff size={18} aria-hidden="true" /></span>
+      <span className="sd-two"><b>{span(block.startDate, block.endDate)}</b><small>{[block.serviceTitle ?? w('All my services'), block.note].filter(Boolean).join(' · ')}</small></span>
+      <button type="button" className="sd-soft" disabled={busy} onClick={() => void change(`/partner/blocks/${block.id}`, { method: 'DELETE' }, w('These dates are open again'))}>{w('Open again')}</button>
+    </li>
+  )
+}
+
+/** Nothing chosen: what comes next, and every period he closed. */
+function Ahead({ onPick }: { onPick: (day: string) => void }) {
+  const w = useW()
+  const { ahead, blocks } = usePro()
+  const today = moroccoToday()
+  const closed = blocks.filter((block) => block.endDate >= today)
+  return (
+    <div className="sd-stack">
+      <section className="sd-card pro-pane">
+        <h2>{w('Upcoming bookings')}</h2>
+        {ahead.length === 0 ? <p className="sd-quiet">{w('No upcoming bookings.')}</p> : <ul>{ahead.slice(0, 6).map((row) => <BookingLine key={row.item.id} row={row} />)}</ul>}
+      </section>
+      <section className="sd-card pro-pane">
+        <h2>{w('Closed dates')}</h2>
+        <p>{w('Tap a day in the calendar to close it, then a second one for a whole period.')}</p>
+        {closed.length > 0 ? <ul>{closed.map((block) => <ClosedLine key={block.id} block={block} />)}</ul> : <button type="button" className="sd-soft" onClick={() => onPick(today)}><CalendarOff size={17} aria-hidden="true" />{w('Close dates')}</button>}
+      </section>
+    </div>
+  )
+}
+
+/** The chosen day or period: who comes, what is closed, and the button that closes it. */
+function Period({ range, onClear }: { range: Range; onClear: () => void }) {
+  const w = useW()
+  const span = useSpan()
+  const { booked, blocks, services } = usePro()
+  const { busy, change } = useBlocks()
+  const [service, setService] = useState('')
+  const [note, setNote] = useState('')
+  const today = moroccoToday()
+  const inside = booked.filter((row) => firstDay(row) <= range.to && lastDay(row) >= range.from)
+  const closed = blocks.filter((block) => block.startDate <= range.to && block.endDate >= range.from)
+  const from = range.from < today ? today : range.from
+  const past = range.to < today
+
+  async function close(event: FormEvent) {
+    event.preventDefault()
+    const body = JSON.stringify({ serviceId: service || null, startDate: from, endDate: range.to, note })
+    if (await change('/partner/blocks', { method: 'POST', body }, w('These dates are closed'))) setNote('')
+  }
+
+  return (
+    <div className="sd-stack">
+      <section className="sd-card pro-pane">
+        <header><h2>{span(range.from, range.to)}</h2><button type="button" className="sd-icon" aria-label={w('Close')} onClick={onClear}><X size={18} aria-hidden="true" /></button></header>
+        {inside.length === 0 && closed.length === 0 && <p className="sd-quiet">{w('Nothing planned this day')}</p>}
+        {(inside.length > 0 || closed.length > 0) && (
+          <ul>
+            {inside.map((row) => <BookingLine key={row.item.id} row={row} />)}
+            {closed.map((block) => <ClosedLine key={block.id} block={block} />)}
+          </ul>
+        )}
+      </section>
+      {!past && (
+        <form className="sd-card pro-pane" onSubmit={close}>
+          <h2>{w('Close these dates')}</h2>
+          <p>{w('New trips on these days will not include your services.')}</p>
+          <div className="pro-field">
+            <label htmlFor="pro-block-service">{w('Service')}</label>
+            <select id="pro-block-service" className="pro-input" value={service} onChange={(event) => setService(event.target.value)}>
+              <option value="">{w('All my services')}</option>
+              {(services ?? []).map((one) => <option key={one.id} value={one.id}>{one.title}</option>)}
+            </select>
+          </div>
+          <div className="pro-field">
+            <label htmlFor="pro-block-note">{w('Note (only you see it)')}</label>
+            <input id="pro-block-note" className="pro-input" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />
+          </div>
+          <button type="submit" className="sd-main" disabled={busy}><span>{w('Close')} · {span(from, range.to)}</span><i><CalendarOff size={17} aria-hidden="true" /></i></button>
+        </form>
+      )}
     </div>
   )
 }

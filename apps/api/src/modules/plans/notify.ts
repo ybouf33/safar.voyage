@@ -34,6 +34,8 @@ const TEXT: Record<
     total: string
     airport: string
     people: string
+    adults: string
+    children: string
     ownStay: string
     slots: Record<TimelineSlot, string>
   }
@@ -61,6 +63,8 @@ const TEXT: Record<
     total: 'Total (15% service fee included)',
     airport: 'Arrival airport',
     people: 'Travellers',
+    adults: 'adults',
+    children: 'children',
     ownStay: 'Your own accommodation',
     slots: { arrival: 'Arrival', checkin: 'Check-in', fullday: 'Full day', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', checkout: 'Check-out', departure: 'Departure' },
   },
@@ -87,6 +91,8 @@ const TEXT: Record<
     total: 'Total (frais de service de 15 % inclus)',
     airport: 'Aéroport d’arrivée',
     people: 'Voyageurs',
+    adults: 'adultes',
+    children: 'enfants',
     ownStay: 'Votre propre hébergement',
     slots: { arrival: 'Arrivée', checkin: 'Installation', fullday: 'Journée', morning: 'Matin', afternoon: 'Après-midi', evening: 'Soir', checkout: 'Départ de l’hôtel', departure: 'Départ' },
   },
@@ -113,6 +119,8 @@ const TEXT: Record<
     total: 'Total (comisión de servicio del 15 % incluida)',
     airport: 'Aeropuerto de llegada',
     people: 'Viajeros',
+    adults: 'adultos',
+    children: 'niños',
     ownStay: 'Tu propio alojamiento',
     slots: { arrival: 'Llegada', checkin: 'Entrada al alojamiento', fullday: 'Día completo', morning: 'Mañana', afternoon: 'Tarde', evening: 'Noche', checkout: 'Salida del alojamiento', departure: 'Salida' },
   },
@@ -139,6 +147,8 @@ const TEXT: Record<
     total: 'المجموع (شامل رسوم الخدمة 15٪)',
     airport: 'مطار الوصول',
     people: 'المسافرون',
+    adults: 'البالغون',
+    children: 'الأطفال',
     ownStay: 'مكان إقامتك المحجوز',
     slots: { arrival: 'الوصول', checkin: 'تسجيل الدخول', fullday: 'يوم كامل', morning: 'صباحًا', afternoon: 'بعد الظهر', evening: 'مساءً', checkout: 'المغادرة', departure: 'المغادرة' },
   },
@@ -196,7 +206,7 @@ function itinerary({ plan, items: all }: LoadedPlan): string {
   })
   const base = items.reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents ?? 0), 0)
   const head = [
-    `👥 ${t.people}: ${plan.people}`,
+    `👥 ${t.people}: ${party(plan, t)}`,
     plan.arrivalAirport ? `✈️ ${t.airport}: ${plan.arrivalAirport}${plan.arrivalClock ? ` · ${plan.arrivalClock}` : ''}` : null,
   ].filter(Boolean)
   return [
@@ -206,13 +216,18 @@ function itinerary({ plan, items: all }: LoadedPlan): string {
   ].join('\n\n')
 }
 
+/** "4", or "4 (adults: 2, children: 2)" when there are children among them. */
+function party(plan: LoadedPlan['plan'], t: { adults: string; children: string }): string {
+  return plan.children > 0 ? `${plan.people} (${t.adults}: ${plan.people - plan.children}, ${t.children}: ${plan.children})` : String(plan.people)
+}
+
 /** 1. Sent when the trip is created: short, with the link to review and confirm it. */
 export function createdMessage({ plan }: LoadedPlan): string {
   const t = textFor(plan)
   return [
     fill(t.hello, { name: safeName(plan.travellerName) }),
     fill(t.created, { city: plan.city }),
-    `📅 ${plan.startDate} · ${plan.nights} ${t.nights}\n👥 ${t.people}: ${plan.people}`,
+    `📅 ${plan.startDate} · ${plan.nights} ${t.nights}\n👥 ${t.people}: ${party(plan, t)}`,
     `${t.review}\n${planLink(plan)}`,
   ].join('\n\n')
 }

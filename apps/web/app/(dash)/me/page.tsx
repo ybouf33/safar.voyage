@@ -1,12 +1,10 @@
-'use client'
+import { Suspense } from 'react'
+import { MeHome } from '@/components/dash/me/home'
 
-import { DashShell } from '@/components/dash/shell'
-import { TravellerHome } from '@/components/dash/traveller-home'
-
-export default function MePage() {
+export default function Page() {
   return (
-    <DashShell allowed={['traveller']} section="sections.trips">
-      {(user) => <TravellerHome user={user} />}
-    </DashShell>
+    <Suspense>
+      <MeHome />
+    </Suspense>
   )
 }

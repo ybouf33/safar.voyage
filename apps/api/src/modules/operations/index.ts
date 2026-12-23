@@ -21,6 +21,7 @@ import {
 } from '@safar/shared'
 import { db } from '../../db/index.js'
 import {
+  events,
   invites,
   partnerBlocks,
   partners,
@@ -42,6 +43,15 @@ import { cancelPlan, getPlanRow } from '../plans/planner.js'
 import { serializeService } from '../serialize.js'
 
 const idOf = (request: FastifyRequest) => (request.params as { id: string }).id
+const NOTES_MAX = 60
+/** Trip events the traveller is told about, and what each one is called in the dashboard. */
+const STEP_KIND: Record<string, TravellerNoteDto['kind']> = {
+  plan_created: 'created',
+  plan_updated: 'updated',
+  plan_sent: 'sent',
+  plan_cancelled: 'cancelled',
+  replacement_proposed: 'replacement',
+}
 const today = () => new Date().toISOString().slice(0, 10)
 
 async function ownPlan(request: FastifyRequest) {
@@ -178,10 +188,22 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
     return addMessage((await ownPlan(request)).id, 'traveller', request.user!.name, body)
   })
 
-  // Partner answers and Safar messages about the traveller's trips, newest first.
+  // Every conversation of the account in one call: the dashboard groups them by trip.
+  app.get('/me/messages', { preHandler: guard('GET /v1/me/messages') }, async (request): Promise<TripMessageDto[]> => {
+    const rows = await db
+      .select({ message: planMessages })
+      .from(planMessages)
+      .innerJoin(plans, eq(planMessages.planId, plans.id))
+      .where(eq(plans.userId, request.user!.id))
+      .orderBy(desc(planMessages.createdAt))
+      .limit(300)
+    return rows.map(({ message }) => messageDto(message))
+  })
+
+  // What happened to the traveller's trips, newest first: partner answers, messages and the steps of each trip.
   app.get('/me/notifications', { preHandler: guard('GET /v1/me/notifications') }, async (request): Promise<TravellerNoteDto[]> => {
     const mine = eq(plans.userId, request.user!.id)
-    const [answers, messages] = await Promise.all([
+    const [answers, messages, steps] = await Promise.all([
       db
         .select({ item: planItems, title: services.title, partner: partners.name, city: plans.city })
         .from(planItems)
@@ -190,19 +212,37 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
         .innerJoin(partners, eq(planItems.partnerId, partners.id))
         .where(and(mine, ne(plans.status, 'cancelled'), inArray(planItems.status, ['accepted', 'declined', 'expired']), isNotNull(planItems.answeredAt)))
         .orderBy(desc(planItems.answeredAt))
-        .limit(30),
+        .limit(NOTES_MAX),
       db
         .select({ message: planMessages, city: plans.city })
         .from(planMessages)
         .innerJoin(plans, eq(planMessages.planId, plans.id))
         .where(and(mine, eq(planMessages.author, 'admin')))
         .orderBy(desc(planMessages.createdAt))
-        .limit(30),
+        .limit(NOTES_MAX),
+      db
+        .select({ event: events, city: plans.city })
+        .from(events)
+        .innerJoin(plans, eq(events.planId, plans.id))
+        .where(and(mine, inArray(events.type, Object.keys(STEP_KIND))))
+        .orderBy(desc(events.createdAt))
+        .limit(NOTES_MAX),
     ])
+
+    // A replacement names the service that was proposed instead.
+    const payloadOf = (payload: unknown) => (payload ?? {}) as { serviceId?: string; replacementItemId?: string }
+    const serviceIds = [...new Set(steps.filter(({ event }) => event.type === 'replacement_proposed').flatMap(({ event }) => payloadOf(event.payload).serviceId ?? []))]
+    const titles = new Map(
+      serviceIds.length > 0
+        ? (await db.select({ id: services.id, title: services.title }).from(services).where(inArray(services.id, serviceIds))).map((row) => [row.id, row.title])
+        : [],
+    )
+
     return [
       ...answers.map(({ item, title, partner, city }) => ({
         id: `item-${item.id}`,
         planId: item.planId,
+        itemId: item.id,
         city,
         kind: item.status as 'accepted' | 'declined' | 'expired',
         title: cleanServiceTitle(title),
@@ -212,15 +252,29 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
       ...messages.map(({ message, city }) => ({
         id: `message-${message.id}`,
         planId: message.planId,
+        itemId: null,
         city,
         kind: 'message' as const,
         title: '',
         detail: message.body,
         at: message.createdAt.toISOString(),
       })),
+      ...steps.map(({ event, city }) => {
+        const { serviceId, replacementItemId } = payloadOf(event.payload)
+        return {
+          id: `event-${event.id}`,
+          planId: event.planId,
+          itemId: replacementItemId ?? null,
+          city,
+          kind: STEP_KIND[event.type]!,
+          title: serviceId ? cleanServiceTitle(titles.get(serviceId)) : '',
+          detail: '',
+          at: event.createdAt.toISOString(),
+        }
+      }),
     ]
       .sort((a, b) => b.at.localeCompare(a.at))
-      .slice(0, 30)
+      .slice(0, NOTES_MAX)
   })
 
   app.get('/me/reviews', { preHandler: guard('GET /v1/me/reviews') }, async (request) =>

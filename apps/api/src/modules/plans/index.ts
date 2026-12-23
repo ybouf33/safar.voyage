@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { createPlanSchema, estimatePlanSchema, planLocaleSchema, updatePlanSchema } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { planItems, plans, services } from '../../db/schema.js'
+import { planItems, plans } from '../../db/schema.js'
 import { serializeEvent } from '../serialize.js'
 import { authenticate } from '../../plugins/session.js'
 import {
@@ -17,6 +17,7 @@ import {
   getPlanRow,
   recomputePlanStatus,
   sendPlan,
+  updatePlan,
 } from './planner.js'
 import { notifyPlanConfirmed, notifyPlanCreated } from './notify.js'
 
@@ -49,80 +50,8 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     const plan = await getPlanRow(id)
     if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
 
-    if (input.nights || input.people || input.budgetCents) {
-      await db
-        .update(plans)
-        .set({
-          nights: input.nights ?? plan.nights,
-          people: input.people ?? plan.people,
-          budgetCents: input.budgetCents ?? plan.budgetCents,
-        })
-        .where(eq(plans.id, id))
-    }
-
-    if (input.items) {
-      const current = await db.select().from(planItems).where(eq(planItems.planId, id))
-      const keepIds = new Set(input.items.map((item) => item.id))
-
-      for (const item of current) {
-        if (!keepIds.has(item.id)) {
-          await db.delete(planItems).where(eq(planItems.id, item.id))
-        }
-      }
-
-      for (const desired of input.items) {
-        const found = await db.select().from(services).where(eq(services.id, desired.serviceId)).limit(1)
-        const service = found[0]
-        if (!service || service.city !== plan.city) {
-          return reply
-            .status(400)
-            .send({ error: 'BadRequest', message: 'Service must be an active service in the plan city.' })
-        }
-        const existing = current.find((item) => item.id === desired.id)
-        if (!existing) {
-          return reply.status(400).send({ error: 'BadRequest', message: 'Unknown plan item.' })
-        }
-        const nights = input.nights ?? plan.nights
-        const people = input.people ?? plan.people
-        const quantity = service.unit === 'person' ? people : service.unit === 'night' ? nights : 1
-
-        await db
-          .update(planItems)
-          .set({
-            serviceId: service.id,
-            partnerId: service.partnerId,
-            quantity,
-            unitPriceCents: service.priceCents,
-            proposedTotalCents: service.priceCents === null ? null : service.priceCents * quantity,
-          })
-          .where(eq(planItems.id, desired.id))
-      }
-    }
-
-    if (input.addItems && input.addItems.length > 0) {
-      const nights = input.nights ?? plan.nights
-      const people = input.people ?? plan.people
-      for (const desired of input.addItems) {
-        const found = await db.select().from(services).where(eq(services.id, desired.serviceId)).limit(1)
-        const service = found[0]
-        if (!service || !service.active || service.city !== plan.city) {
-          return reply
-            .status(400)
-            .send({ error: 'BadRequest', message: 'Service must be an active service in the plan city.' })
-        }
-        const quantity = service.unit === 'person' ? people : service.unit === 'night' ? nights : 1
-        await db.insert(planItems).values({
-          planId: id,
-          serviceId: service.id,
-          partnerId: service.partnerId,
-          dayIndex: desired.dayIndex,
-          quantity,
-          unitPriceCents: service.priceCents,
-          proposedTotalCents: service.priceCents === null ? null : service.priceCents * quantity,
-          status: 'proposed',
-        })
-      }
-    }
+    const refused = await updatePlan(plan, input)
+    if (refused) return reply.status(409).send({ error: 'Conflict', message: refused })
 
     await addEvent(id, 'plan_updated', { changes: input })
     await recomputePlanStatus(id)

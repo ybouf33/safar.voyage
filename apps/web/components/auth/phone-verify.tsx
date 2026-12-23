@@ -105,12 +105,12 @@ export function CodeStep({
   }
 
   return (
-    <div className="tw-step">
+    <div className="cs tw-step">
       <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-[18px] bg-gradient-to-b from-[#34d399] to-[#16a34a] text-white shadow-[0_14px_28px_-14px_rgba(22,163,74,0.9)]">
         <MessageCircle className="h-7 w-7" aria-hidden="true" />
       </span>
-      <h2 className="mt-3 text-center font-serif text-[24px] font-bold leading-tight text-[#1e2139]">{t('Check your WhatsApp')}</h2>
-      <p className="mx-auto mt-1 max-w-xs text-center text-[13px] leading-relaxed text-[#6b7280]">
+      <h2 className="cs-title mt-3 text-center font-serif text-[24px] font-bold leading-tight text-[#1e2139]">{t('Check your WhatsApp')}</h2>
+      <p className="cs-text mx-auto mt-1 max-w-xs text-center text-[13px] leading-relaxed text-[#6b7280]">
         {t('We sent a 6-digit code to')}{' '}
         <b dir="ltr" className="whitespace-nowrap font-bold text-[#1e2139]">{phone}</b>
       </p>
@@ -133,7 +133,7 @@ export function CodeStep({
             disabled={busy}
             aria-label={t('Digit {n}', { n: index + 1 })}
             className={cn(
-              'h-14 w-11 rounded-[18px] border bg-[#fffdfb] text-center text-[22px] font-extrabold tabular-nums text-[#1e2139] outline-none transition-all focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange sm:w-12',
+              'cs-box h-14 w-11 rounded-[18px] border bg-[#fffdfb] text-center text-[22px] font-extrabold tabular-nums text-[#1e2139] outline-none transition-all focus:border-safar-orange focus:bg-white focus:ring-4 focus:ring-safar-orange sm:w-12',
               error ? 'border-red-300' : digit ? 'border-[#f7c7a4]' : 'border-[#f0e4da]',
             )}
           />
@@ -150,13 +150,13 @@ export function CodeStep({
         type="button"
         disabled={busy || digits.some((d) => !d)}
         onClick={() => onComplete(digits.join(''))}
-        className="group mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(168,67,26,0.95)] transition-all active:scale-[0.98] disabled:opacity-50 bg-safar-orange"
+        className="cs-go group mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(168,67,26,0.95)] transition-all active:scale-[0.98] disabled:opacity-50 bg-safar-orange"
       >
         {busy ? t('Checking the code…') : t('Verify and create my account')}
         <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
       </button>
 
-      <div className="mt-3 flex items-center justify-between text-[12.5px] font-bold">
+      <div className="cs-foot mt-3 flex items-center justify-between text-[12.5px] font-bold">
         <button type="button" onClick={onBack} disabled={busy} className="inline-flex items-center gap-1.5 text-[#6b7280] hover:text-[#1e2139]">
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
           {t('Change number')}

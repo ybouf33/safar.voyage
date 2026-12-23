@@ -1,0 +1,93 @@
+/* The traveller's sign-in. Colours, radii and shadows are the dashboard's own (me.css). */
+.tl { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 100dvh; background: rgb(var(--r-bg)); }
+.tl-card { position: relative; display: flex; width: 100%; flex-direction: column; }
+
+/* ---------- The photo side, on the site's night blue ---------- */
+.tl-side { position: relative; display: flex; flex-direction: column; min-height: 236px; overflow: hidden; padding: calc(12px + env(safe-area-inset-top)) 16px 52px; background: linear-gradient(160deg, #2a3570, #0b1024 78%); color: #fff; isolation: isolate; }
+.tl-side > img { z-index: -2; object-fit: cover; }
+.tl-side::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to bottom, rgb(11 16 36 / 0.56), rgb(11 16 36 / 0.16) 45%, rgb(11 16 36 / 0.86)); }
+.tl-side header { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; }
+.tl-side header img { width: auto; height: 58px; filter: brightness(0) invert(1); }
+.tl-say { margin-top: auto; }
+.tl .tl-say p { max-width: 15em; font-size: 25px; font-weight: 650; letter-spacing: -0.02em; line-height: 1.2; text-wrap: balance; }
+.tl-say ul { display: none; }
+
+/* ---------- The form ---------- */
+.tl-main { position: relative; z-index: 1; display: flex; flex: 1; flex-direction: column; margin-top: -30px; padding: 26px 20px calc(18px + env(safe-area-inset-bottom)); border-radius: 34px 34px 0 0; background: var(--card); animation: tl-rise 0.8s var(--spring); }
+@keyframes tl-rise { from { opacity: 0; translate: 0 44px; } }
+.tl h1 { font-size: 27px; font-weight: 680; }
+.tl .tl-lead { margin-top: 3px; font-size: 15px; color: var(--ink-2); }
+.tl-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; margin-top: 20px; padding: 4px; border-radius: 999px; background: var(--hover); }
+.tl-tabs::before { content: ''; position: absolute; inset-block: 4px; inset-inline-start: 4px; width: calc(50% - 4px); border-radius: 999px; background: var(--go); transition: translate 0.65s var(--spring); }
+.tl-tabs[data-at='signup']::before { translate: 100% 0; }
+[dir='rtl'] .tl-tabs[data-at='signup']::before { translate: -100% 0; }
+.tl-tabs button { position: relative; min-height: 46px; border-radius: 999px; font-size: 14.5px; font-weight: 600; color: var(--ink-2); transition: color 0.3s; }
+.tl-tabs button[aria-selected='true'] { color: var(--go-ink); }
+.tl form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 15px; margin-top: 20px; animation: tl-swap 0.4s cubic-bezier(0.32, 0.72, 0, 1); }
+@keyframes tl-swap { from { opacity: 0; translate: 0 10px; } }
+.tl-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.tl-field label { font-size: 13.5px; font-weight: 600; }
+.tl-box, .tl-phone .tl-input { height: 52px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); transition: border-color 0.2s, box-shadow 0.2s; }
+.tl-box { display: flex; align-items: center; gap: 11px; padding-inline: 15px 4px; }
+.tl-box > svg { flex: none; color: var(--ink-2); }
+/* 16px: a smaller field makes an iPhone zoom in on it */
+.tl :is(.tl-box input, .tl-phone > input) { min-width: 0; font-size: 16px; font-weight: 500; color: var(--ink); outline: none; }
+.tl-box input { flex: 1; height: 100%; border: 0; padding: 0; background: none; text-align: start; }
+.tl-box:focus-within, .tl-phone .tl-input:is(:focus, [aria-expanded='true']) { border-color: var(--go); box-shadow: 0 0 0 1px var(--go); outline: none; }
+.tl-box input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: 0 0 0 40px var(--card) inset; }
+.tl-phone button.tl-input { color: var(--ink); font-size: 15.5px; }
+.tl .tl-link { justify-self: end; margin-block: -8px -4px; padding-block: 8px; font-weight: 600; color: var(--accent); }
+.tl-go, .tl .cs-go { position: relative; display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; gap: 10px; border-radius: 999px; background: var(--go); font-size: 15.5px; font-weight: 600; color: var(--go-ink); transition: scale 0.5s var(--press), opacity 0.2s; }
+/* the orange dot of /start carries the arrow */
+.tl-go > i { position: absolute; inset-block: 7px; inset-inline-end: 7px; display: grid; width: 40px; place-items: center; border-radius: 50%; background: var(--dot); color: #fff; transition: translate 0.5s var(--spring); }
+.tl-go:hover > i { translate: calc(2px * var(--dir, 1)) 0; }
+.tl-go:active { scale: 0.98; }
+.tl-go:disabled { opacity: 0.65; }
+.tl-error { display: flex; gap: 10px; padding: 12px 14px; border-radius: 20px; background: rgb(var(--r-bad-soft)); font-weight: 550; line-height: 1.45; color: rgb(var(--r-bad)); }
+.tl-error svg { flex: none; margin-top: 1px; }
+.tl-error span { display: block; margin-top: 4px; font-weight: 450; }
+.tl .tl-note { margin-top: 18px; padding: 14px 17px; border-radius: 22px; background: rgb(var(--r-ink) / 0.045); font-size: 13px; line-height: 1.55; color: var(--ink-2); }
+.tl-main footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: auto; padding-top: 18px; font-size: 13px; color: var(--ink-2); }
+.tl-main footer span { display: inline-flex; align-items: center; gap: 7px; }
+.tl-main footer svg { color: var(--accent); }
+.tl-main footer a { min-height: 44px; align-content: center; font-weight: 600; color: var(--accent); }
+
+/* ---------- The WhatsApp code ---------- */
+.tl .cs { margin-block: 12px; }
+.tl .cs-title { font-family: inherit; font-size: 24px; font-weight: 680; color: var(--ink); }
+.tl :is(.cs-text, .cs-text b) { color: var(--ink-2); font-size: 14.5px; }
+.tl .cs-text b { color: var(--ink); }
+.tl .cs-box { border-color: var(--line); border-radius: 18px; background: var(--card); font-weight: 650; color: var(--ink); }
+.tl .cs-box:focus { border-color: var(--go); box-shadow: 0 0 0 1px var(--go); }
+.tl .cs-foot button { min-height: 44px; color: var(--accent); }
+.tl .cs-foot button:disabled { color: var(--ink-2); }
+
+/* ---------- The list of countries, also where it opens as a sheet outside the page ---------- */
+.tl-phone { --pf-card: #fff; --pf-ink: #1e2139; --pf-soft: #545a76; --pf-line: #e5e7ef; --pf-tint: #f1f2f7; }
+:root:not([data-admin-theme='light']) .tl-phone { --pf-card: #141b36; --pf-ink: #f0f2fa; --pf-soft: #b2b9d2; --pf-line: #262f52; --pf-tint: #1d2545; }
+.tl-phone .pf-list { border-color: var(--pf-line); background: var(--pf-card); color: var(--pf-ink); }
+.tl-phone .pf-list > div { border-color: var(--pf-line); background: none; }
+.tl-phone .pf-list :is(input, li span) { color: var(--pf-ink); }
+.tl-phone .pf-list li span:last-child { color: var(--pf-soft); }
+.tl-phone .pf-list button:is(:hover, [aria-selected='true']) { background: var(--pf-tint); }
+.tl-phone .pf-list div > button { background: var(--pf-tint); color: var(--pf-ink); }
+
+/* ---------- Side by side ---------- */
+@media (min-width: 640px) and (max-width: 959px) {
+  .tl-side { min-height: 300px; padding-inline: 28px; }
+  .tl-main { flex: none; width: min(560px, 100% - 48px); margin-inline: auto; margin-bottom: 28px; padding: 32px; border-radius: 34px; box-shadow: var(--lift); }
+}
+@media (min-width: 960px) {
+  .tl { place-items: center; padding: 28px; }
+  .tl-card { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); width: min(1120px, 100%); min-height: min(720px, 100dvh - 56px); padding: 12px; border-radius: 40px; background: var(--card); box-shadow: var(--lift); }
+  /* a long form scrolls past the photo, which stays whole on the screen */
+  .tl-side { position: sticky; top: 40px; align-self: start; height: min(696px, 100dvh - 80px); padding: 22px 28px 30px; border-radius: 30px; }
+  .tl-side header img { height: 58px; }
+  .tl .tl-say p { font-size: 38px; line-height: 1.12; }
+  .tl .tl-say ul { display: grid; gap: 10px; margin-top: 24px; }
+  .tl-say li { display: flex; align-items: center; gap: 13px; font-size: 15.5px; font-weight: 550; }
+  .tl-say i { display: grid; flex: none; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: rgb(255 255 255 / 0.18); }
+  .tl-main { justify-content: center; margin: 0; padding: 26px 52px 14px; border-radius: 0; background: none; animation-name: tl-swap; }
+  .tl-main footer { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .tl * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

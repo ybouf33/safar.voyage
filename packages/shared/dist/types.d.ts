@@ -102,6 +102,11 @@ export type ServiceDto = {
     minNights: number;
     season: Season;
     active: boolean;
+    sourceUrl: string | null;
+    phone: string | null;
+    website: string | null;
+    imageUrl: string | null;
+    imageSourceUrl: string | null;
 };
 export type PlanDto = {
     id: string;
@@ -115,6 +120,8 @@ export type PlanDto = {
     startDate: string;
     nights: number;
     people: number;
+    /** How many of `people` are children. */
+    children: number;
     activities: string[];
     budgetCents: number;
     arrivalAirport: string | null;
@@ -274,6 +281,42 @@ export type GeoPlaceDto = {
     lon: number;
     /** Google's price level as a short label (€ to €€€€), never a room price. */
     priceLevel: string | null;
+};
+/** The road between two points, as [lon, lat] pairs. */
+export type GeoRouteDto = {
+    line: [number, number][];
+    meters: number;
+    seconds: number;
+};
+/** What open sources (Wikipedia, Wikimedia Commons, OpenStreetMap) know about a place on the map. */
+export type GeoPlaceInfoDto = {
+    address: string | null;
+    hours: string | null;
+    phone: string | null;
+    website: string | null;
+    wheelchair: 'yes' | 'limited' | 'no' | null;
+    /** Only an article about this very place. `lang` is the language it is written in. */
+    about: {
+        title: string;
+        text: string;
+        url: string;
+        lang: string;
+    } | null;
+    /** `exact` is false for a photo of a sight nearby, called `title`. */
+    photo: {
+        url: string;
+        title: string;
+        credit: string | null;
+        licence: string | null;
+        source: string;
+        exact: boolean;
+    } | null;
+    near: {
+        title: string;
+        meters: number;
+        lat: number;
+        lon: number;
+    }[];
 };
 export type CatalogCityDto = {
     city: string;

@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, BedDouble, Check, LoaderCircle, MapPin, PencilLine, Search, X } from 'lucide-react'
-import { AIRPORTS, airportsByDistance, airportsForCity, cleanServiceTitle, type Airport } from '@safar/shared'
+import { AIRPORTS, airportsForCity, cleanServiceTitle } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { placeKey, placeName, placeTagline } from '../home/names'
 import { useLanguage } from '../language'
@@ -11,10 +11,31 @@ import { useStage } from './stage'
 import { usePlan } from './use-planner'
 import { shortAddress } from './address'
 
-/** Airports in the order that helps: the chosen city's own first, then by distance from it. */
-export function useAirports(): Airport[] {
-  const { city } = usePlan()
-  return useMemo(() => (city ? airportsByDistance(city.lat, city.lon) : AIRPORTS), [city])
+const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+/** A spring from 0 to 1 at time t (seconds): lower damping swings further past the end. */
+const spring = (t: number, damping: number, speed: number) => {
+  const swing = speed * Math.sqrt(1 - damping * damping)
+  return 1 - Math.exp(-damping * speed * t) * (Math.cos(swing * t) + ((damping * speed) / swing) * Math.sin(swing * t))
+}
+
+function stretch(node: HTMLElement, a: DOMRect, b: DOMRect, opening: boolean) {
+  const seconds = 0.85
+  // Which edge stays put when the element changes width: it differs by layout and by direction.
+  node.style.width = `${b.width + 20}px`
+  const fromRight = Math.abs(node.getBoundingClientRect().left - b.left) > 10
+  node.style.width = ''
+  const mix = (x: number, y: number, k: number) => x + (y - x) * k
+  const frames = Array.from({ length: 35 }, (_, i) => {
+    const t = (i / 34) * seconds
+    const wide = i === 34 ? 1 : spring(t, 0.72, 13)
+    const jelly = i === 34 ? 1 : spring(t, 0.42, 15)
+    const left = mix(a.left, b.left, wide)
+    const width = Math.max(40, mix(a.right, b.right, wide) - left)
+    const x = left - (fromRight ? b.right - width : b.left)
+    return { width: `${width}px`, transform: `translate(${x}px, ${mix(a.top - b.top, 0, wide)}px) scaleY(${mix(opening ? 0.78 : 1.12, 1, jelly)})` }
+  })
+  node.animate(frames, { duration: seconds * 1000, easing: 'linear' })
 }
 
 const SEARCH_ID = 'pl-place-search'
@@ -31,13 +52,12 @@ function useRows(step: SearchStep): Row[] {
   const plan = usePlan()
   const st = useSt()
   const { locale } = useLanguage()
-  const airports = useAirports()
   const wanted = placeKey(plan.query)
   const has = (...texts: string[]) => texts.some((text) => placeKey(text).includes(wanted))
 
   if (step === 'arrival') {
     if (!wanted) return []
-    const found = airports
+    const found = AIRPORTS
       .filter((one) => !wanted || has(one.code, one.city, one.name, placeName(one.city, locale)))
       .map((one) => ({
         id: one.code,
@@ -100,10 +120,10 @@ function useRows(step: SearchStep): Row[] {
       title: cleanServiceTitle(one.title),
       sub: one.location ?? plan.cityName,
       pick: () =>
-        plan.set({
-          stayName: cleanServiceTitle(one.title),
-          stayPlace: one.lat !== null && one.lon !== null ? { id: one.id, name: cleanServiceTitle(one.title), address: one.location ?? '', lat: one.lat, lon: one.lon } : null,
-        }),
+        plan.pickPlace(
+          cleanServiceTitle(one.title),
+          one.lat !== null && one.lon !== null ? { id: one.id, name: cleanServiceTitle(one.title), address: one.location ?? '', lat: one.lat, lon: one.lon } : null,
+        ),
     }))
   const known = new Set(own.map((row) => placeKey(row.title)))
   const found = plan.places
@@ -117,7 +137,7 @@ function useRows(step: SearchStep): Row[] {
         title: one.name,
         sub: shortAddress(one.address, one.name) || one.address,
         end: rate ? `${new Intl.NumberFormat(locale, { style: 'currency', currency: rate.currency, maximumFractionDigits: 0 }).format(rate.amount)} ${st('per night')}` : undefined,
-        pick: () => plan.set({ stayName: one.name, stayPlace: { id: one.id, name: one.name, address: one.address, lat: one.lat, lon: one.lon } }),
+        pick: () => plan.pickPlace(one.name, { id: one.id, name: one.name, address: one.address, lat: one.lat, lon: one.lon }),
       }
     })
   const typed = plan.query.trim()
@@ -130,7 +150,7 @@ function useRows(step: SearchStep): Row[] {
       mark: <PencilLine size={18} aria-hidden="true" />,
       title: st('Use “{text}”', { text: typed }),
       sub: st('We confirm the address with you on WhatsApp.'),
-      pick: () => plan.set({ stayName: typed, stayPlace: null }),
+      pick: () => plan.pickPlace(typed, null),
     },
   ]
 }
@@ -158,21 +178,37 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
     return () => window.clearTimeout(off)
   }, [step, open])
 
-  // The bar travels from above the sheet to the top of the screen instead of jumping there.
+  // The round button and the field are one drop of glass: it stretches open from the button and
+  // pulls itself back into it, a little past its size each way before it settles.
   const bar = useRef<HTMLDivElement>(null)
-  const last = useRef<{ open: boolean; top: number } | null>(null)
-  useEffect(() => {
-    const node = bar.current
-    if (!floating || !node) return
-    const top = node.getBoundingClientRect().top
-    const before = last.current
-    last.current = { open, top }
-    if (!before || before.open === open || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    node.animate([{ transform: `translateY(${before.top - top}px)` }, { transform: 'none' }], { duration: 460, easing: 'cubic-bezier(0.16, 1, 0.3, 1)' })
+  const fab = useRef<HTMLButtonElement>(null)
+  const from = useRef<{ open: boolean; box: DOMRect } | null>(null)
+  useIsoLayout(() => {
+    const node = floating ? (open ? bar.current : fab.current) : null
+    if (!node) return
+    const before = from.current
+    const box = node.getBoundingClientRect()
+    if (before && before.open !== open && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) stretch(node, before.box, box, open)
+    const keep = () => {
+      from.current = { open, box: node.getBoundingClientRect() }
+    }
+    from.current = { open, box }
+    // The place it leaves from is where it stands when it is pressed, not where it was drawn first.
+    node.addEventListener('pointerdown', keep)
+    return () => node.removeEventListener('pointerdown', keep)
   }, [open, floating])
   useEffect(() => {
     if (floating && !open) input.current?.blur()
   }, [floating, open])
+
+  // Something was picked in the sheet or on the map meanwhile: its card takes the search's place.
+  const { focus } = plan
+  useEffect(() => {
+    if (!floating || !open || !focus) return
+    plan.setQuery('')
+    plan.closeLayer()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus])
 
   const done = (row: Row) => {
     row.pick()
@@ -210,10 +246,13 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
   if (floating && !open) {
     return (
       <button
+        ref={fab}
         type="button"
-        className="pl-search-fab"
+        className="pl-search-fab pl-liquid"
         aria-label={st('Search')}
         onClick={() => {
+          // An open card would sit under the results.
+          plan.setFocus(null)
           plan.openLayer('search')
           window.setTimeout(() => input.current?.focus(), 30)
         }}
@@ -224,7 +263,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
   }
   return (
     <div ref={root} className={cn('pl-search', floating && 'pl-search--float')} data-open={open || undefined} data-mode={mode} onKeyDown={onKeyDown}>
-      <div ref={bar} className="pl-search-bar" data-attn={attention || undefined}>
+      <div ref={bar} className={cn('pl-search-bar', floating && 'pl-liquid')} data-attn={attention || undefined}>
         {floating && open ? (
           <button type="button" className="pl-search-key" aria-label={st('Close')} onClick={() => plan.closeLayer()}>
             <ArrowLeft size={20} className="pl-flip" aria-hidden="true" />
@@ -264,9 +303,9 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         )}
       </div>
       {showRows ? (
-        <ul className="pl-found">
-          {rows.map((row) => (
-            <li key={row.id}>
+        <ul className={cn('pl-found', floating && 'pl-liquid')}>
+          {rows.map((row, i) => (
+            <li key={row.id} style={{ '--i': Math.min(i, 8) } as CSSProperties}>
               <button type="button" aria-pressed={Boolean(row.on)} data-soon={row.soon || undefined} onClick={() => done(row)}>
                 <span className="pl-found-mark">{row.mark}</span>
                 <span className="pl-found-text">
@@ -281,7 +320,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
           {rows.length === 0 && <li className="pl-empty">{step === 'city' ? st('No destinations found') : st('No airport found. Try a city or a code such as RAK.')}</li>}
         </ul>
       ) : floating && open ? (
-        <p className="pl-search-hint">
+        <p className="pl-search-hint pl-liquid">
           {step === 'arrival'
             ? st('Type a city or an airport code.')
             : step === 'city'

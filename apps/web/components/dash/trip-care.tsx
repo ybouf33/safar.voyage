@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Star } from 'lucide-react'
-import type { PlanItemDto, ReviewDto, TripMessageDto } from '@safar/shared'
+import { cleanServiceTitle, type PlanItemDto, type ReviewDto, type TripMessageDto } from '@safar/shared'
 import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT } from '@/components/admin/styles'
 import { AdminError } from '@/components/admin/ui'
 import { useTx } from '@/components/admin/wa-i18n'
@@ -31,7 +31,7 @@ export function Stars({ value, onChange }: { value: number; onChange?: (value: n
 }
 
 /** Conversation about one trip between the traveller and the Safar team. */
-export function TripChat({ planId, as }: { planId: string; as: 'traveller' | 'admin' }) {
+export function TripChat({ planId, as, onSent }: { planId: string; as: 'traveller' | 'admin'; onSent?: () => void }) {
   const tx = useTx()
   const { dateTime } = useDash()
   const path = apiPath(as === 'admin' ? `/admin/plans/${planId}/messages` : `/me/plans/${planId}/messages`)
@@ -56,6 +56,7 @@ export function TripChat({ planId, as }: { planId: string; as: 'traveller' | 'ad
     try {
       setMessages(await apiFetch<TripMessageDto[]>(path, { method: 'POST', body: JSON.stringify({ body }) }))
       setBody('')
+      onSent?.()
     } catch {
       setError(tx('The message was not sent. Please try again.'))
     } finally {
@@ -87,7 +88,7 @@ export function TripChat({ planId, as }: { planId: string; as: 'traveller' | 'ad
   )
 }
 
-function ReviewRow({ item, review, onSaved }: { item: PlanItemDto; review?: ReviewDto; onSaved: (rows: ReviewDto[]) => void }) {
+export function ReviewRow({ item, review, onSaved }: { item: PlanItemDto; review?: ReviewDto; onSaved: (rows: ReviewDto[]) => void }) {
   const tx = useTx()
   const [editing, setEditing] = useState(!review)
   const [rating, setRating] = useState(review?.rating ?? 0)
@@ -110,7 +111,7 @@ function ReviewRow({ item, review, onSaved }: { item: PlanItemDto; review?: Revi
 
   return (
     <li className="py-4">
-      <p className="font-medium text-sneat-ink">{item.service?.title}</p>
+      <p className="font-medium text-sneat-ink">{cleanServiceTitle(item.service?.title)}</p>
       {editing ? (
         <div className="mt-1 space-y-2">
           <Stars value={rating} onChange={setRating} />

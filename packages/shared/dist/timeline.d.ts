@@ -13,6 +13,7 @@ export type TimelineDay<T> = {
 /** Activities that take the whole day (nothing else should be planned next to them). */
 export declare function isFullDayTitle(title: string): boolean;
 export declare const isEveningTitle: (title: string) => boolean;
+export declare const isMorningTitle: (title: string) => boolean;
 export declare function addDaysIso(iso: string, days: number): string;
 /** Drops the "DEMO " label from seeded titles for traveller-facing text. */
 export declare function cleanServiceTitle(title: string | null | undefined): string;

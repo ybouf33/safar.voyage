@@ -37,10 +37,10 @@ export async function resolveMapStyle(settings: MapSettings, except?: MapProvide
 }
 
 /**
- * The planner draws one fixed style: the owner's own, served from this site, with its
- * tiles, sprite and fonts on OpenFreeMap. Used exactly as delivered, not restyled.
+ * The planner draws one fixed style in Waze's colours, served from this site, with its
+ * tiles, sprite and fonts on OpenFreeMap.
  */
-export const PLANNER_STYLE_URL = '/map/glovo-light.json'
+export const PLANNER_STYLE_URL = '/map/waze-light.json'
 /** His dark counterpart, used when the device is in dark mode or the reader picks it. */
 export const PLANNER_DARK_STYLE_URL = '/map/dark-waze.json'
 

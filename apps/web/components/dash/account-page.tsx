@@ -73,7 +73,7 @@ export function AccountPage() {
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <div>
       <AdminPageHeader title={tx('My account')} subtitle={tx('Your details, password and signed-in devices.')} />
       {error ? <AdminError message={error} className="mb-5" /> : null}
       {notice ? <AdminNotice className="mb-5">{notice}</AdminNotice> : null}

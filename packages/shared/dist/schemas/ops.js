@@ -7,6 +7,8 @@ export const PREF_KEYS = [
     'safar-admin-notif-dismissed',
     'safar-wa-read',
     'safar-me-notif-seen',
+    /** JSON map of trip id to the time its conversation was last read. */
+    'safar-me-msg-seen',
 ];
 export const prefsSchema = z.partialRecord(z.enum(PREF_KEYS), z.string().max(120_000));
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');

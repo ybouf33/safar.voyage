@@ -9,6 +9,8 @@ export const PREF_KEYS = [
   'safar-admin-notif-dismissed',
   'safar-wa-read',
   'safar-me-notif-seen',
+  /** JSON map of trip id to the time its conversation was last read. */
+  'safar-me-msg-seen',
 ] as const
 export type PrefKey = (typeof PREF_KEYS)[number]
 export type Prefs = Partial<Record<PrefKey, string>>
@@ -47,12 +49,14 @@ export type TripMessageDto = {
 }
 export type AdminTripMessageDto = TripMessageDto & { city: string }
 
-/** Something new about a traveller's trip: a partner answer or a message from Safar. */
+/** Something that happened to a traveller's trip: a partner answer, a message from Safar, or a step of the trip itself. */
 export type TravellerNoteDto = {
   id: string
   planId: string
   city: string
-  kind: 'accepted' | 'declined' | 'expired' | 'message'
+  kind: 'accepted' | 'declined' | 'expired' | 'message' | 'replacement' | 'created' | 'updated' | 'sent' | 'cancelled'
+  /** The booking it is about, or null when it is about the whole trip. */
+  itemId: string | null
   title: string
   detail: string
   at: string

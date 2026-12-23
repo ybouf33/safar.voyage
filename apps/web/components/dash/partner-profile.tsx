@@ -16,7 +16,6 @@ import {
   PNotice,
   PSkeleton,
   PT_CARD,
-  PT_SCOPE,
   P_INPUT,
   PartnerTitle,
   Pill,
@@ -51,10 +50,10 @@ function valuesFrom(profile: PartnerProfileDto): FormValues {
 /** Settings group: title and hint on the start side, fields on the end side. */
 function Section({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
   return (
-    <div className="grid gap-4 px-5 py-6 sm:px-6 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8">
+    <div className="grid gap-4 px-2 py-6 md:grid-cols-[260px_minmax(0,1fr)] md:gap-8">
       <div>
-        <h2 className="text-sm font-semibold tracking-tight text-partner-ink">{title}</h2>
-        <p className="mt-1 text-xs leading-relaxed text-partner-muted">{hint}</p>
+        <h2>{title}</h2>
+        <p className="mt-1 text-[13.5px] leading-relaxed text-sneat-muted">{hint}</p>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">{children}</div>
     </div>
@@ -142,7 +141,7 @@ export function PartnerProfile() {
     : ''
 
   return (
-    <div className={PT_SCOPE}>
+    <div>
       <PartnerTitle title={t('profile.title')} subtitle={t('profile.subtitle')} />
 
       {error ? (
@@ -152,7 +151,7 @@ export function PartnerProfile() {
             hint={error}
             action={
               form ? null : (
-                <PButton variant="secondary" size="sm" onClick={() => setAttempt((value) => value + 1)}>
+                <PButton variant="secondary" onClick={() => setAttempt((value) => value + 1)}>
                   {t('common.retry')}
                 </PButton>
               )
@@ -164,40 +163,40 @@ export function PartnerProfile() {
       {!form ? (
         !error ? (
           <div className="space-y-5">
-            <PSkeleton className="h-28 w-full rounded-xl" />
-            <PSkeleton className="h-[520px] w-full rounded-xl" />
+            <PSkeleton className="h-28 w-full" />
+            <PSkeleton className="h-[520px] w-full" />
           </div>
         ) : null
       ) : (
         <form onSubmit={submit} noValidate className="space-y-5">
           {/* Identity summary */}
-          <section className={cn(PT_CARD, 'overflow-hidden')}>
-            <div className="h-16 border-b border-partner-line bg-partner-brand" />
-            <div className="flex flex-wrap items-end justify-between gap-4 px-5 pb-5 sm:px-6">
+          <section className={cn(PT_CARD, 'pro-id')}>
+            <div className="pro-band" />
+            <div className="pro-who">
               <div className="-mt-7 flex min-w-0 items-end gap-4">
-                <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-partner-brand text-xl font-bold text-white ring-4 ring-partner-surface">
+                <span className="pro-badge">
                   {initials || 'S'}
                 </span>
                 <div className="min-w-0 pb-0.5">
-                  <p className="truncate text-base font-semibold tracking-tight text-partner-ink">{form.name || '—'}</p>
-                  <p className="mt-0.5 flex items-center gap-1 text-xs text-partner-muted">
+                  <p className="truncate text-base font-semibold tracking-tight text-sneat-ink">{form.name || '—'}</p>
+                  <p className="mt-0.5 flex items-center gap-1 text-xs text-sneat-muted">
                     <MapPin className="h-3 w-3" />
                     {form.city || '—'}
                   </p>
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-partner-muted">
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-sneat-muted">
                 <Pill tone={TYPE_TONE[form.type]}>{t(`types.${form.type}` as DashKey)}</Pill>
                 <span className="inline-flex items-center gap-1.5">
-                  <Phone className="h-3.5 w-3.5 text-partner-faint" />
+                  <Phone className="h-3.5 w-3.5 text-sneat-muted" />
                   {form.phone || '—'}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <MessageCircle className="h-3.5 w-3.5 text-partner-faint" />
+                  <MessageCircle className="h-3.5 w-3.5 text-sneat-muted" />
                   {form.whatsapp || '—'}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Clock3 className="h-3.5 w-3.5 text-partner-faint" />
+                  <Clock3 className="h-3.5 w-3.5 text-sneat-muted" />
                   {form.responseTargetHours ? t('partner.heroTarget', { hours: form.responseTargetHours }) : '—'}
                 </span>
               </div>
@@ -205,7 +204,7 @@ export function PartnerProfile() {
           </section>
 
           {/* Settings */}
-          <section className={cn(PT_CARD, 'divide-y divide-partner-line')}>
+          <section className={cn(PT_CARD, 'pro-groups divide-y divide-sneat-line')}>
             <Section title={t('profile.sectionBusiness')} hint={t('profile.sectionBusinessHint')}>
               <div className="sm:col-span-2">
                 <PField label={t('profile.name')} htmlFor="profile-name">
@@ -213,29 +212,14 @@ export function PartnerProfile() {
                 </PField>
               </div>
               <div className="sm:col-span-2">
-                <p className="mb-1.5 text-[13px] font-medium text-partner-ink">{t('profile.type')}</p>
-                <div className="grid grid-cols-3 gap-2">
-                  {SERVICE_TYPES.map((type) => {
-                    const Glyph = TYPE_ICON[type]
-                    const active = form.type === type
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => update('type', type)}
-                        className={cn(
-                          'flex items-center justify-center gap-2 rounded-lg border px-2 py-2.5 text-xs font-semibold transition-colors',
-                          active
-                            ? 'border-partner-brand bg-partner-brandSoft/60 text-partner-brandDeep ring-1 ring-partner-brand'
-                            : 'border-partner-line text-partner-muted hover:border-partner-lineStrong hover:text-partner-ink',
-                        )}
-                      >
-                        <Glyph className="h-4 w-4" strokeWidth={1.8} />
-                        {t(`types.${type}` as DashKey)}
-                      </button>
-                    )
-                  })}
+                <div className="pro-field">
+                  <p>{t('profile.type')}</p>
+                  <div className="pro-kinds" role="group" aria-label={t('profile.type')}>
+                    {SERVICE_TYPES.map((type) => {
+                      const Glyph = TYPE_ICON[type]
+                      return <button key={type} type="button" data-tone={TYPE_TONE[type]} aria-pressed={form.type === type} onClick={() => update('type', type)}><i><Glyph size={19} aria-hidden="true" /></i>{t(`types.${type}` as DashKey)}</button>
+                    })}
+                  </div>
                 </div>
               </div>
               <PField label={t('profile.city')} htmlFor="profile-city">
@@ -275,7 +259,7 @@ export function PartnerProfile() {
                   max="168"
                   step="1"
                   inputMode="numeric"
-                  className={cn(P_INPUT, 'tabular-nums')}
+                  className={P_INPUT}
                   value={form.responseTargetHours}
                   onChange={(event) => update('responseTargetHours', event.target.value)}
                 />
@@ -285,7 +269,7 @@ export function PartnerProfile() {
                   <textarea
                     id="profile-notes"
                     rows={3}
-                    className={cn(P_INPUT, 'h-auto resize-none py-2')}
+                    className={P_INPUT}
                     value={form.notes}
                     onChange={(event) => update('notes', event.target.value)}
                   />
@@ -298,16 +282,15 @@ export function PartnerProfile() {
           <div
             className={cn(
               PT_CARD,
-              'sticky bottom-4 z-10 flex flex-wrap items-center justify-between gap-3 px-5 py-3 transition-shadow',
-              dirty && 'border-partner-lineStrong shadow-[var(--p-shadow-pop)]',
+              'pro-save',
             )}
           >
             <div className="min-w-0 flex-1 text-sm">
               {notice ? (
                 <PNotice>{notice}</PNotice>
               ) : (
-                <span className={cn('flex items-center gap-2', dirty ? 'text-partner-ink' : 'text-partner-faint')}>
-                  <span className={cn('h-2 w-2 rounded-full', dirty ? 'bg-partner-accent' : 'bg-partner-lineStrong')} />
+                <span className={cn('flex items-center gap-2', dirty ? 'text-sneat-ink' : 'text-sneat-muted')}>
+                  <span className={cn('h-2 w-2 rounded-full', dirty ? 'bg-sneat-teal' : 'bg-sneat-line')} />
                   {dirty ? t('profile.save') : t('profile.subtitle')}
                 </span>
               )}

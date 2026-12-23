@@ -1,31 +1,18 @@
 'use client'
 
-import { usePathname, useRouter } from 'next/navigation'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Layers, Pencil, Plus, Trash2, X } from 'lucide-react'
-import type { Interest, Level, StayKind, PartnerProfileDto, Season, ServiceDto, ServiceType, Unit } from '@safar/shared'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { CalendarCheck, ExternalLink, Layers, MapPin, MapPinOff, Moon, Pencil, Plus, Power, Trash2, Users, X } from 'lucide-react'
+import type { Interest, Level, StayKind, Season, ServiceDto, ServiceType, Unit } from '@safar/shared'
 import { INTERESTS, LEVELS, SEASONS, SERVICE_TYPES, STAY_KINDS, UNITS } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
-import { cn } from '@/lib/utils'
 import type { DashKey } from './dict'
 import { useDash } from './i18n'
-import {
-  EmptyBlock,
-  IconTile,
-  PButton,
-  PError,
-  PField,
-  PNotice,
-  PSkeleton,
-  PT_CARD,
-  PT_SCOPE,
-  P_INPUT,
-  PartnerTitle,
-  Pill,
-  TYPE_ICON,
-  TYPE_TONE,
-  TypeBadge,
-} from './partner-kit'
+import { Dots, Empty, Head, Pill } from './me/parts'
+import { useW } from './me/words'
+import { IconTile, P_INPUT, PButton, PError, PField, refreshPartnerChrome, TYPE_ICON, TYPE_TONE } from './partner-kit'
+import { ServicePhoto, Sheet, Switch, Tabs } from './pro/parts'
+import { usePro } from './pro/store'
 import { cityOptions, useCities } from './use-cities'
 
 type FormValues = {
@@ -85,112 +72,43 @@ function formFrom(service: ServiceDto): FormValues {
   }
 }
 
-/** On/off switch used for the "bookable" state. */
-function Switch({
-  checked,
-  onChange,
-  disabled,
-  label,
-}: {
-  checked: boolean
-  onChange: () => void
-  disabled?: boolean
-  label: string
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onChange}
-      className={cn(
-        'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-partner-brand/30 disabled:opacity-55',
-        checked ? 'bg-partner-brand' : 'bg-partner-lineStrong',
-      )}
-    >
-      <span
-        className={cn(
-          'inline-block h-4 w-4 rounded-full bg-white shadow transition-transform',
-          checked ? 'translate-x-[18px] rtl:-translate-x-[18px]' : 'translate-x-0.5 rtl:-translate-x-0.5',
-        )}
-      />
-    </button>
-  )
-}
-
-/** /partner/services — the partner's catalogue as a table, with add / edit in a side drawer. */
+/** /partner/services — what he offers, as the cards of /start, with the form in a sheet beside them. */
 export function PartnerServices() {
+  const w = useW()
   const { t, money } = useDash()
   const { cities } = useCities()
   const router = useRouter()
-  const pathname = usePathname()
-  const [services, setServices] = useState<ServiceDto[] | null>(null)
-  const [defaultCity, setDefaultCity] = useState('')
-  const [error, setError] = useState<string | null>(null)
+  const params = useSearchParams()
+  const { services, profile, ahead, cityName, say } = usePro()
+  const defaultCity = profile?.city || services?.[0]?.city || ''
   const [formError, setFormError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [attempt, setAttempt] = useState(0)
-  const [typeFilter, setTypeFilter] = useState<ServiceType | ''>('')
-  // null = drawer closed, 'new' = creating, otherwise the id of the service being edited.
+  const [filter, setFilter] = useState<ServiceType | 'all'>('all')
+  // null = sheet closed, 'new' = creating, otherwise the id of the service being edited.
   const [editing, setEditing] = useState<string | null>(null)
   const [form, setForm] = useState<FormValues>(EMPTY_FORM)
 
-  const load = useCallback(async () => {
-    try {
-      const [rows, profile] = await Promise.all([
-        apiFetch<ServiceDto[]>(apiPath('/partner/services')),
-        apiFetch<PartnerProfileDto>(apiPath('/partners/me')).catch(() => null),
-      ])
-      setServices(rows)
-      setError(null)
-      // The partner's own city is the natural default for a new service.
-      const fallback = profile?.city || rows[0]?.city || ''
-      setDefaultCity(fallback)
-      setForm((current) => (current.city ? current : { ...current, city: fallback }))
-    } catch {
-      setError(t('common.connectionError'))
-    }
-  }, [t])
-
+  // Other pages lead here with ?new=1 or ?edit=<id>.
+  const done = useRef('')
   useEffect(() => {
-    void load()
-  }, [load, attempt])
-
-  // "Add a service" shortcuts elsewhere link here with ?new=1.
-  useEffect(() => {
-    if (new URLSearchParams(window.location.search).get('new') === '1') {
-      setEditing('new')
-      router.replace(pathname)
-    }
-  }, [pathname, router])
-
-  // When the drawer was opened before the default city was known, fill it in.
-  useEffect(() => {
-    if (editing === 'new' && defaultCity) setForm((current) => (current.city ? current : { ...current, city: defaultCity }))
-  }, [defaultCity, editing])
-
-  useEffect(() => {
-    if (editing === null) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) setEditing(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [editing, busy])
+    const query = params.toString()
+    if (!query) done.current = ''
+    if (!services || !query || done.current === query) return
+    done.current = query
+    const wanted = services.find((one) => one.id === params.get('edit'))
+    if (params.get('new') === '1') openNew()
+    else if (wanted) openEdit(wanted)
+    router.replace('/partner/services', { scroll: false })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- answers to the address, not to every refresh of the list
+  }, [params, services === null])
 
   function openNew() {
-    setNotice(null)
     setFormError(null)
     setForm({ ...EMPTY_FORM, city: defaultCity || cities[0]?.city || '' })
     setEditing('new')
   }
 
   function openEdit(service: ServiceDto) {
-    setNotice(null)
     setFormError(null)
     setForm(formFrom(service))
     setEditing(service.id)
@@ -203,7 +121,6 @@ export function PartnerServices() {
   async function submit(event: FormEvent) {
     event.preventDefault()
     setFormError(null)
-    setNotice(null)
 
     const price = Number(form.price)
     const capacity = Number(form.capacity)
@@ -247,13 +164,13 @@ export function PartnerServices() {
     try {
       if (editing === 'new') {
         await apiFetch(apiPath('/partner/services'), { method: 'POST', body: JSON.stringify(body) })
-        setNotice(t('services.created'))
+        say(t('services.created'))
       } else {
         await apiFetch(apiPath(`/partner/services/${editing}`), { method: 'PATCH', body: JSON.stringify(body) })
-        setNotice(t('services.saved'))
+        say(t('services.saved'))
       }
       setEditing(null)
-      await load()
+      refreshPartnerChrome()
     } catch (caught) {
       setFormError(caught instanceof Error ? caught.message : t('common.errorTitle'))
     } finally {
@@ -261,331 +178,110 @@ export function PartnerServices() {
     }
   }
 
-  async function toggleActive(service: ServiceDto) {
+  /** One change to a service, with its message at the bottom of the screen. */
+  async function change(action: () => Promise<string>) {
     setBusy(true)
-    setError(null)
-    setNotice(null)
     try {
-      await apiFetch(apiPath(`/partner/services/${service.id}`), {
-        method: 'PATCH',
-        body: JSON.stringify({ active: !service.active }),
-      })
-      await load()
+      say(await action())
+      refreshPartnerChrome()
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('common.errorTitle'))
+      say(caught instanceof Error && !(caught instanceof TypeError) ? w(caught.message) : t('common.connectionError'), { bad: true })
     } finally {
       setBusy(false)
     }
   }
-
-  async function remove(service: ServiceDto) {
-    if (!window.confirm(t('services.deleteHint'))) return
-    setBusy(true)
-    setError(null)
-    setNotice(null)
-    try {
-      const result = await apiFetch<{ ok: boolean; deactivated?: boolean }>(apiPath(`/partner/services/${service.id}`), {
-        method: 'DELETE',
-      })
-      setNotice(result.deactivated ? t('services.deactivated') : t('services.deleted'))
-      await load()
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t('common.errorTitle'))
-    } finally {
-      setBusy(false)
-    }
+  const toggle = (service: ServiceDto) =>
+    void change(async () => {
+      await apiFetch(apiPath(`/partner/services/${service.id}`), { method: 'PATCH', body: JSON.stringify({ active: !service.active }) })
+      return w(service.active ? '{title} is paused' : '{title} can be booked', { title: service.title })
+    })
+  const remove = (service: ServiceDto) => {
+    if (!window.confirm(`${t('services.delete')} – ${service.title}?\n${t('services.deleteHint')}`)) return
+    void change(async () => {
+      const result = await apiFetch<{ ok: boolean; deactivated?: boolean }>(apiPath(`/partner/services/${service.id}`), { method: 'DELETE' })
+      return t(result.deactivated ? 'services.deactivated' : 'services.deleted')
+    })
   }
 
-  const activeCount = services?.filter((service) => service.active).length ?? 0
-  const visible = (services ?? []).filter((service) => !typeFilter || service.type === typeFilter)
-  const countFor = (type: ServiceType | '') => (services ?? []).filter((service) => !type || service.type === type).length
+  const count = (type: ServiceType | 'all') => (services ?? []).filter((one) => type === 'all' || one.type === type).length
+  const shown = (services ?? []).filter((one) => filter === 'all' || one.type === filter)
 
   return (
-    <div className={PT_SCOPE}>
-      <PartnerTitle
-        title={t('services.title')}
-        subtitle={t('services.subtitle')}
-        action={
-          <PButton onClick={openNew} disabled={busy}>
-            <Plus className="h-4 w-4" />
-            {t('services.add')}
-          </PButton>
-        }
-      />
-
-      {error || notice ? (
-        <div className="mb-4 space-y-2">
-          {error ? (
-            <PError
-              message={t('common.errorTitle')}
-              hint={error}
-              action={
-                services ? null : (
-                  <PButton variant="secondary" size="sm" onClick={() => setAttempt((value) => value + 1)}>
-                    {t('common.retry')}
-                  </PButton>
-                )
-              }
-            />
-          ) : null}
-          {notice ? <PNotice>{notice}</PNotice> : null}
-        </div>
-      ) : null}
-
-      {!services && !error ? (
-        <div className={cn(PT_CARD, 'divide-y divide-partner-line')}>
-          {[0, 1, 2, 3].map((key) => (
-            <div key={key} className="flex items-center gap-4 px-5 py-4">
-              <PSkeleton className="h-9 w-9 rounded-lg" />
-              <div className="flex-1 space-y-2">
-                <PSkeleton className="h-3.5 w-1/3" />
-                <PSkeleton className="h-3 w-1/4" />
-              </div>
-              <PSkeleton className="h-4 w-20" />
-              <PSkeleton className="h-5 w-9 rounded-full" />
-            </div>
-          ))}
-        </div>
-      ) : null}
-
-      {services && services.length === 0 ? (
-        <div className={PT_CARD}>
-          <EmptyBlock
-            Icon={Layers}
-            tone="brand"
-            className="py-16"
-            title={t('services.empty')}
-            body={t('services.emptyBody')}
-            action={
-              <PButton onClick={openNew}>
-                <Plus className="h-4 w-4" />
-                {t('services.add')}
-              </PButton>
-            }
+    <>
+      <Head title={t('services.title')} body={t('services.subtitle')}>
+        <button type="button" className="sd-main" onClick={openNew}><span>{t('services.add')}</span><i><Plus size={18} aria-hidden="true" /></i></button>
+      </Head>
+      {services === null ? (
+        <div className="sd-wait" aria-hidden="true"><span /><span /><span /></div>
+      ) : services.length === 0 ? (
+        <Empty Icon={Layers} title={t('services.empty')} body={t('services.emptyBody')} action={<button type="button" className="sd-main" onClick={openNew}>{t('services.add')}</button>} />
+      ) : (
+        <>
+          <Tabs
+            label={t('services.title')}
+            value={filter}
+            onPick={setFilter}
+            options={[{ id: 'all' as const, label: t('inbox.filter.all'), count: count('all') }, ...SERVICE_TYPES.map((type) => ({ id: type, label: t(`types.${type}` as DashKey), count: count(type) }))]}
           />
-        </div>
-      ) : null}
-
-      {services && services.length > 0 ? (
-        <section className={cn(PT_CARD, 'overflow-hidden')}>
-          {/* Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-partner-line px-4 py-3">
-            <div className="inline-flex rounded-lg bg-partner-sunken p-0.5" role="group">
-              {(['', ...SERVICE_TYPES] as const).map((type) => {
-                const active = typeFilter === type
-                return (
-                  <button
-                    key={type || 'all'}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setTypeFilter(type)}
-                    className={cn(
-                      'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors',
-                      active ? 'bg-partner-surface text-partner-ink shadow-sm' : 'text-partner-muted hover:text-partner-ink',
-                    )}
-                  >
-                    {type ? t(`partner.type.${type}` as DashKey) : t('inbox.filter.all')}
-                    <span className="tabular-nums text-partner-faint">{countFor(type)}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="flex items-center gap-2">
-              <Pill tone="ok">
-                {t('services.statusActive')} · {activeCount}
-              </Pill>
-              <Pill tone="neutral">
-                {t('services.statusInactive')} · {services.length - activeCount}
-              </Pill>
-            </div>
-          </div>
-
-          {/* Table (md and up) */}
-          <table className="hidden w-full text-sm md:table">
-            <thead>
-              <tr className="border-b border-partner-line bg-partner-canvas/60 text-start text-[11px] font-semibold text-partner-faint">
-                <th className="px-5 py-2.5 text-start font-semibold">{t('services.field.title')}</th>
-                <th className="px-3 py-2.5 text-start font-semibold">{t('services.field.city')}</th>
-                <th className="hidden px-3 py-2.5 text-start font-semibold lg:table-cell">{t('services.field.season')}</th>
-                <th className="hidden px-3 py-2.5 text-end font-semibold lg:table-cell">{t('services.field.capacity')}</th>
-                <th className="px-3 py-2.5 text-end font-semibold">{t('services.field.price')}</th>
-                <th className="px-3 py-2.5 text-center font-semibold">{t('services.field.active')}</th>
-                <th className="w-24 px-5 py-2.5" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-partner-line">
-              {visible.map((service) => (
-                <tr key={service.id} className={cn('group transition-colors hover:bg-partner-canvas/70', !service.active && 'text-partner-muted')}>
-                  <td className="w-full max-w-0 px-5 py-3">
-                    <div className="flex items-center gap-3">
-                      <span className={cn(!service.active && 'opacity-50')}>
-                        <IconTile Icon={TYPE_ICON[service.type]} tone={TYPE_TONE[service.type]} />
+          <ul className="sd-trips">
+            {shown.map((service) => {
+              const coming = ahead.filter((row) => row.service.id === service.id).length
+              const placed = service.lat !== null && service.lon !== null
+              return (
+                <li key={service.id} data-paused={!service.active || undefined}>
+                  <button type="button" className="sd-trip pro-service" onClick={() => openEdit(service)}>
+                    <ServicePhoto service={service} sizes="(max-width: 720px) 100vw, 420px" />
+                    <span className="sd-trip-text">
+                      <b>{service.title}</b>
+                      <small>{[cityName(service.city), service.location].filter(Boolean).join(' · ')}</small>
+                      <span className="pro-tags">
+                        <span><Users size={14} aria-hidden="true" />{service.capacity}</span>
+                        {service.type === 'stay' && service.minNights > 1 && <span><Moon size={14} aria-hidden="true" />{w('from {n}', { n: service.minNights })}</span>}
+                        {coming > 0 && <span><CalendarCheck size={14} aria-hidden="true" />{w('coming up: {n}', { n: coming })}</span>}
+                        {!placed && service.type !== 'transport' && <span data-warn><MapPinOff size={14} aria-hidden="true" />{w('Not on the map')}</span>}
                       </span>
-                      <div className="min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => openEdit(service)}
-                          className="block max-w-full truncate text-start font-semibold text-partner-ink hover:text-partner-brand"
-                        >
-                          {service.title}
-                        </button>
-                        <div className="mt-0.5 flex items-center gap-2">
-                          <TypeBadge type={service.type} />
-                          {service.description ? (
-                            <span className="truncate text-xs text-partner-faint">{service.description}</span>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">{service.city}</td>
-                  <td className="hidden whitespace-nowrap px-3 py-3 lg:table-cell">{t(`seasons.${service.season}` as DashKey)}</td>
-                  <td className="hidden px-3 py-3 text-end tabular-nums lg:table-cell">{service.capacity}</td>
-                  <td className="whitespace-nowrap px-3 py-3 text-end">
-                    <span className="font-semibold tabular-nums text-partner-ink">{money(service.priceCents)}</span>
-                    <span className="text-xs text-partner-faint"> / {t(`unit.${service.unit}.one` as DashKey)}</span>
-                  </td>
-                  <td className="px-3 py-3 text-center">
-                    <Switch
-                      checked={service.active}
-                      disabled={busy}
-                      onChange={() => void toggleActive(service)}
-                      label={service.active ? t('services.deactivate') : t('services.activate')}
+                      <span className="pro-cost"><b>{service.priceCents > 0 ? <bdi>{money(service.priceCents)}</bdi> : w('On request')}</b>{service.priceCents > 0 && <small>/ {t(`unit.${service.unit}.one` as DashKey)}</small>}</span>
+                    </span>
+                  </button>
+                  <div className="sd-trip-top">
+                    <Pill tone={service.active ? 'mint' : 'grey'}>{service.active ? t('services.statusActive') : w('Paused')}</Pill>
+                    <Dots
+                      label={w('Actions for {title}', { title: service.title })}
+                      actions={[
+                        { label: t('services.edit'), Icon: Pencil, run: () => openEdit(service) },
+                        { label: service.active ? w('Pause') : t('services.activate'), Icon: Power, run: () => toggle(service) },
+                        placed && { label: w('Open in Maps'), Icon: MapPin, href: `https://www.google.com/maps/search/?api=1&query=${service.lat},${service.lon}`, out: true },
+                        service.website !== null && { label: w('Website'), Icon: ExternalLink, href: service.website, out: true },
+                        { label: t('services.delete'), Icon: Trash2, run: () => remove(service), bad: true },
+                      ]}
                     />
-                  </td>
-                  <td className="px-5 py-3">
-                    <div className="flex justify-end gap-1">
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => openEdit(service)}
-                        title={t('services.edit')}
-                        aria-label={t('services.edit')}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-partner-muted transition-colors hover:bg-partner-sunken hover:text-partner-ink disabled:opacity-55"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void remove(service)}
-                        title={t('services.delete')}
-                        aria-label={t('services.delete')}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-partner-faint transition-colors hover:bg-partner-badSoft hover:text-partner-bad disabled:opacity-55"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-
-          {/* Cards (small screens) */}
-          <ul className="divide-y divide-partner-line md:hidden">
-            {visible.map((service) => (
-              <li key={service.id} className="flex items-start gap-3 px-4 py-3.5">
-                <span className={cn(!service.active && 'opacity-50')}>
-                  <IconTile Icon={TYPE_ICON[service.type]} tone={TYPE_TONE[service.type]} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <button type="button" onClick={() => openEdit(service)} className="block max-w-full truncate text-start text-sm font-semibold text-partner-ink">
-                    {service.title}
-                  </button>
-                  <p className="mt-0.5 truncate text-xs text-partner-muted">
-                    {service.city} · {t(`seasons.${service.season}` as DashKey)} · {t('services.field.capacity')} {service.capacity}
-                  </p>
-                  <p className="mt-1.5 text-sm font-semibold tabular-nums text-partner-ink">
-                    {t('services.priceUnit', { price: money(service.priceCents), unit: t(`unit.${service.unit}.one` as DashKey) })}
-                  </p>
-                </div>
-                <div className="flex flex-col items-end gap-3">
-                  <Switch
-                    checked={service.active}
-                    disabled={busy}
-                    onChange={() => void toggleActive(service)}
-                    label={service.active ? t('services.deactivate') : t('services.activate')}
-                  />
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void remove(service)}
-                    aria-label={t('services.delete')}
-                    className="flex h-8 w-8 items-center justify-center rounded-md text-partner-faint hover:bg-partner-badSoft hover:text-partner-bad"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </li>
-            ))}
+                  </div>
+                  <div className="pro-service-switch"><Switch on={service.active} disabled={busy} label={service.active ? t('services.deactivate') : t('services.activate')} onChange={() => toggle(service)} /></div>
+                </li>
+              )
+            })}
           </ul>
+        </>
+      )}
 
-          <p className="border-t border-partner-line bg-partner-canvas/60 px-5 py-2.5 text-xs text-partner-faint">
-            {t('services.deleteHint')}
-          </p>
-        </section>
-      ) : null}
-
-      {/* Drawer */}
       {editing !== null ? (
-        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="svc-drawer-title">
-          <button
-            type="button"
-            aria-label={t('common.close')}
-            className="absolute inset-0 bg-partner-ink/25 backdrop-blur-[1px]"
-            onClick={() => (busy ? null : setEditing(null))}
-          />
-          <form
-            onSubmit={submit}
-            noValidate
-            className="partner-drawer relative flex h-full w-full max-w-[480px] flex-col border-s border-partner-line bg-partner-surface shadow-[var(--p-shadow-pop)]"
-          >
-            <header className="flex items-center justify-between gap-3 border-b border-partner-line px-5 py-4">
-              <div className="flex items-center gap-3">
-                <IconTile Icon={TYPE_ICON[form.type]} tone={TYPE_TONE[form.type]} />
-                <h2 id="svc-drawer-title" className="text-lg font-semibold tracking-tight text-partner-ink">
-                  {editing === 'new' ? t('services.newTitle') : t('services.editTitle')}
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEditing(null)}
-                disabled={busy}
-                aria-label={t('common.close')}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-partner-muted hover:bg-partner-sunken hover:text-partner-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
+        <Sheet label={editing === 'new' ? t('services.newTitle') : t('services.editTitle')} locked={busy} onClose={() => setEditing(null)}>
+          <form onSubmit={submit} noValidate>
+            <header>
+              <IconTile Icon={TYPE_ICON[form.type]} tone={TYPE_TONE[form.type]} />
+              <h2>{editing === 'new' ? t('services.newTitle') : t('services.editTitle')}</h2>
+              <button type="button" className="sd-icon" onClick={() => setEditing(null)} disabled={busy} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></button>
             </header>
 
-            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+            <div className="pro-form">
               {formError ? <PError message={t('common.errorTitle')} hint={formError} /> : null}
 
-              {/* Type picker */}
-              <div>
-                <p className="mb-1.5 text-[13px] font-medium text-partner-ink">{t('services.field.type')}</p>
-                <div className="grid grid-cols-3 gap-2">
+              <div className="pro-field">
+                <p>{t('services.field.type')}</p>
+                <div className="pro-kinds" role="group" aria-label={t('services.field.type')}>
                   {SERVICE_TYPES.map((type) => {
                     const Glyph = TYPE_ICON[type]
-                    const active = form.type === type
-                    return (
-                      <button
-                        key={type}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => update('type', type)}
-                        className={cn(
-                          'flex flex-col items-center gap-1.5 rounded-lg border px-2 py-3 text-xs font-semibold transition-colors',
-                          active
-                            ? 'border-partner-brand bg-partner-brandSoft/60 text-partner-brandDeep ring-1 ring-partner-brand'
-                            : 'border-partner-line text-partner-muted hover:border-partner-lineStrong hover:text-partner-ink',
-                        )}
-                      >
-                        <Glyph className="h-5 w-5" strokeWidth={1.8} />
-                        {t(`types.${type}` as DashKey)}
-                      </button>
-                    )
+                    return <button key={type} type="button" data-tone={TYPE_TONE[type]} aria-pressed={form.type === type} onClick={() => update('type', type)}><i><Glyph size={19} aria-hidden="true" /></i>{t(`types.${type}` as DashKey)}</button>
                   })}
                 </div>
               </div>
@@ -598,7 +294,7 @@ export function PartnerServices() {
                 <textarea
                   id="svc-description"
                   rows={3}
-                  className={cn(P_INPUT, 'h-auto resize-none py-2')}
+                  className={P_INPUT}
                   value={form.description}
                   onChange={(event) => update('description', event.target.value)}
                 />
@@ -628,25 +324,12 @@ export function PartnerServices() {
                   </PField>
                 </div>
                 {form.type === 'activity' ? (
-                  <div className="col-span-2">
-                    <p className="mb-1.5 text-[13px] font-medium text-partner-ink">{t('services.field.interests')}</p>
-                    <div className="flex flex-wrap gap-2">
+                  <div className="col-span-2 pro-field">
+                    <p>{t('services.field.interests')}</p>
+                    <div className="pro-reasons">
                       {INTERESTS.map((interest) => {
                         const on = form.interests.includes(interest)
-                        return (
-                          <button
-                            key={interest}
-                            type="button"
-                            aria-pressed={on}
-                            onClick={() => update('interests', on ? form.interests.filter((i) => i !== interest) : [...form.interests, interest])}
-                            className={cn(
-                              'h-8 rounded-full border px-3 text-xs font-semibold transition-colors',
-                              on ? 'border-partner-brand bg-partner-brandSoft/60 text-partner-brandDeep' : 'border-partner-line text-partner-muted hover:text-partner-ink',
-                            )}
-                          >
-                            {t(`interest.${interest}` as DashKey)}
-                          </button>
-                        )
+                        return <button key={interest} type="button" aria-pressed={on} onClick={() => update('interests', on ? form.interests.filter((one) => one !== interest) : [...form.interests, interest])}>{t(`interest.${interest}` as DashKey)}</button>
                       })}
                     </div>
                   </div>
@@ -670,15 +353,15 @@ export function PartnerServices() {
                   </PField>
                 </div>
                 <PField label={t('services.field.price')} htmlFor="svc-price">
-                  <div className="relative">
-                    <span className="pointer-events-none absolute inset-y-0 start-3 flex items-center text-sm text-partner-faint">€</span>
+                  <div className="pro-money">
+                    <span aria-hidden="true">€</span>
                     <input
                       id="svc-price"
                       type="number"
                       min="0.01"
                       step="0.01"
                       inputMode="decimal"
-                      className={cn(P_INPUT, 'ps-7 tabular-nums')}
+                      className={P_INPUT}
                       value={form.price}
                       onChange={(event) => update('price', event.target.value)}
                     />
@@ -730,23 +413,16 @@ export function PartnerServices() {
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 rounded-lg border border-partner-line px-4 py-3">
-                <span className="text-sm font-medium text-partner-ink">{t('services.field.active')}</span>
-                <Switch checked={form.active} onChange={() => update('active', !form.active)} label={t('services.field.active')} />
-              </div>
+              <div className="pro-line"><span>{t('services.field.active')}</span><Switch on={form.active} label={t('services.field.active')} onChange={() => update('active', !form.active)} /></div>
             </div>
 
-            <footer className="flex items-center justify-end gap-2 border-t border-partner-line bg-partner-canvas/60 px-5 py-3.5">
-              <PButton variant="ghost" onClick={() => setEditing(null)} disabled={busy}>
-                {t('services.cancel')}
-              </PButton>
-              <PButton type="submit" disabled={busy}>
-                {busy ? t('services.saving') : editing === 'new' ? t('services.create') : t('services.save')}
-              </PButton>
+            <footer>
+              <PButton variant="ghost" onClick={() => setEditing(null)} disabled={busy}>{t('services.cancel')}</PButton>
+              <PButton type="submit" disabled={busy}>{busy ? t('services.saving') : editing === 'new' ? t('services.create') : t('services.save')}</PButton>
             </footer>
           </form>
-        </div>
+        </Sheet>
       ) : null}
-    </div>
+    </>
   )
 }

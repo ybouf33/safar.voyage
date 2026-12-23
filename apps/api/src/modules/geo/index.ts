@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify'
+import { distanceKm, type GeoPlaceInfoDto, type GeoRouteDto } from '@safar/shared'
 import { getGeocoderKey } from '../../lib/geocoder-settings.js'
+import { findPlace, LANGS, type Lang } from './place.js'
 
 /**
  * Free-text place search for the stay step.
@@ -128,7 +130,81 @@ async function lookup(query: string, bias: Bias | null, near: string | null): Pr
   return []
 }
 
+/* ---------- The road between two points ---------- */
+
+type Point = [lat: number, lon: number]
+const ROUTE_TTL_MS = 24 * 60 * 60_000
+const routes = new Map<string, { at: number; route: GeoRouteDto | null }>()
+const routesInFlight = new Map<string, Promise<GeoRouteDto | null>>()
+let lastOsrmAt = 0
+
+/** "31.6069,-8.0363", inside Morocco only: this endpoint is not a router for the whole world. */
+function readPoint(value: unknown): Point | null {
+  if (typeof value !== 'string') return null
+  const [lat, lon, ...rest] = value.split(',').map(Number)
+  if (rest.length > 0 || !Number.isFinite(lat) || !Number.isFinite(lon)) return null
+  if (lat! < 20.5 || lat! > 36.3 || lon! < -17.6 || lon! > -0.8) return null
+  return [Number(lat!.toFixed(4)), Number(lon!.toFixed(4))]
+}
+
+/** LocationIQ and OSRM answer in the same shape. */
+function toRoute(body: unknown): GeoRouteDto | null {
+  const best = (body as { routes?: Array<{ distance?: number; duration?: number; geometry?: { coordinates?: [number, number][] } }> } | null)?.routes?.[0]
+  const line = best?.geometry?.coordinates
+  if (!best || !Array.isArray(line) || line.length < 2 || !Number.isFinite(best.distance) || !Number.isFinite(best.duration)) return null
+  return { line, meters: Math.round(best.distance!), seconds: Math.round(best.duration!) }
+}
+
+/** The key's own router first; without one, the public OSRM server, never more than once a second. */
+async function findRoute(from: Point, to: Point): Promise<GeoRouteDto | null> {
+  // Across the country a simplified line looks the same and is a fraction of the size.
+  const detail = distanceKm(from[0], from[1], to[0], to[1]) > 60 ? 'simplified' : 'full'
+  const path = `${from[1]},${from[0]};${to[1]},${to[0]}?overview=${detail}&geometries=geojson&steps=false`
+  const key = await getGeocoderKey()
+  if (key) {
+    const found = toRoute(await fetchJson(`https://us1.locationiq.com/v1/directions/driving/${path}&key=${encodeURIComponent(key)}`, { headers: { Accept: 'application/json' } }))
+    if (found) return found
+  }
+  const wait = Math.max(0, lastOsrmAt + 1_000 - Date.now())
+  lastOsrmAt = Date.now() + wait
+  if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+  return toRoute(await fetchJson(`https://router.project-osrm.org/route/v1/driving/${path}`, { headers: { 'User-Agent': 'trip-planner/1.0', Accept: 'application/json' } }))
+}
+
+const placesKnown = new Map<string, { at: number; place: GeoPlaceInfoDto }>()
+const placesInFlight = new Map<string, ReturnType<typeof findPlace>>()
+
 export async function geoModule(app: FastifyInstance): Promise<void> {
+  app.get('/geo/place', async (request, reply) => {
+    const params = (request.query ?? {}) as { name?: unknown; at?: unknown; kind?: unknown; lang?: unknown }
+    const at = readPoint(params.at)
+    const name = typeof params.name === 'string' ? params.name.trim().slice(0, 120) : ''
+    if (!at || !name) return reply.status(400).send({ error: 'BadRequest', message: 'A name and a point in Morocco are needed.' })
+    const lang: Lang = LANGS.find((one) => one === params.lang) ?? 'en'
+    const kind = typeof params.kind === 'string' ? params.kind.slice(0, 12) : ''
+
+    const key = `${lang}|${kind}|${at.join()}|${name.toLowerCase()}`
+    const cached = placesKnown.get(key)
+    if (cached && Date.now() - cached.at < ROUTE_TTL_MS) return { place: cached.place }
+    let pending = placesInFlight.get(key)
+    if (!pending) {
+      if (placesInFlight.size >= 8) return { place: null }
+      pending = findPlace({ name, lat: at[0], lon: at[1], kind, lang }, async (url) => {
+        await respectNominatimRate()
+        return fetchJson(url, { headers: { 'User-Agent': 'trip-planner/1.0', Accept: 'application/json' } })
+      }).finally(() => placesInFlight.delete(key))
+      placesInFlight.set(key, pending)
+    }
+    const { place, complete } = await pending
+    // A source that did not answer is asked again next time.
+    if (complete) placesKnown.set(key, { at: Date.now(), place })
+    if (placesKnown.size > CACHE_MAX) {
+      const oldest = placesKnown.keys().next().value
+      if (oldest) placesKnown.delete(oldest)
+    }
+    return { place }
+  })
+
   app.get('/geo/search', async (request) => {
     const params = (request.query ?? {}) as { q?: unknown; lat?: unknown; lon?: unknown; near?: unknown }
     const query = typeof params.q === 'string' ? params.q.trim().slice(0, 120) : ''
@@ -154,5 +230,32 @@ export async function geoModule(app: FastifyInstance): Promise<void> {
       if (oldest) cache.delete(oldest)
     }
     return { places }
+  })
+
+  app.get('/geo/route', async (request, reply) => {
+    const params = (request.query ?? {}) as { from?: unknown; to?: unknown }
+    const from = readPoint(params.from)
+    const to = readPoint(params.to)
+    if (!from || !to) return reply.status(400).send({ error: 'BadRequest', message: 'Two points in Morocco are needed.' })
+    if (distanceKm(from[0], from[1], to[0], to[1]) < 0.05) return { route: null }
+
+    const key = `${from.join()}|${to.join()}`
+    const cached = routes.get(key)
+    if (cached && Date.now() - cached.at < ROUTE_TTL_MS) return { route: cached.route }
+    let pending = routesInFlight.get(key)
+    if (!pending) {
+      // A burst of different trips must not pile up behind the once-a-second limit.
+      if (routesInFlight.size >= 6) return { route: null }
+      pending = findRoute(from, to).finally(() => routesInFlight.delete(key))
+      routesInFlight.set(key, pending)
+    }
+    const route = await pending
+    // A failure is not remembered: the next visitor may get the road.
+    if (route) routes.set(key, { at: Date.now(), route })
+    if (routes.size > CACHE_MAX) {
+      const oldest = routes.keys().next().value
+      if (oldest) routes.delete(oldest)
+    }
+    return { route }
   })
 }

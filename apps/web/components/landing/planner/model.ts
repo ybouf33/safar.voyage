@@ -1,5 +1,6 @@
-import { BedDouble, CalendarDays, ClipboardCheck, Compass, Gem, MapPin, PlaneLanding, UserRound, type LucideIcon } from 'lucide-react'
+import { BedDouble, ClipboardCheck, Compass, Gem, MapPin, PlaneLanding, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import {
+  addDaysIso,
   AIRPORTS,
   airportsForCity,
   INTERESTS,
@@ -26,19 +27,21 @@ export type TripPrefill = {
   interests?: Interest[]
 }
 
-export const STEP_IDS = ['arrival', 'city', 'dates', 'stay', 'interests', 'level', 'details', 'review'] as const
+export const STEP_IDS = ['arrival', 'city', 'guests', 'stay', 'interests', 'level', 'details', 'review'] as const
 export type StepId = (typeof STEP_IDS)[number]
 
-export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon; scene: 'map' | 'photo' }> = {
-  arrival: { label: 'Arrival', title: 'Where do you land?', hint: 'Choose an airport from the list or on the map.', Icon: PlaneLanding, scene: 'map' },
-  city: { label: 'City', title: 'Which city do you want to visit?', hint: 'We open each city once local partners can deliver it.', Icon: MapPin, scene: 'map' },
-  dates: { label: 'Dates', title: 'When are you coming?', hint: 'Your landing time decides what fits on the first day.', Icon: CalendarDays, scene: 'photo' },
-  stay: { label: 'Your stay', title: 'Where will you sleep?', hint: 'Leave it to us, pick one, or tell us what you booked.', Icon: BedDouble, scene: 'map' },
-  interests: { label: 'Interests', title: 'What do you love?', hint: 'Choose one or more. We fill every day around them.', Icon: Compass, scene: 'map' },
-  level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Real prices for this trip, service fee included.', Icon: Gem, scene: 'photo' },
-  details: { label: 'Your details', title: 'Where do we send your plan?', hint: 'One message with your trip link. No account needed.', Icon: UserRound, scene: 'photo' },
-  review: { label: 'Review', title: 'Check your trip', hint: 'You can change anything before we build it.', Icon: ClipboardCheck, scene: 'photo' },
+export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon }> = {
+  arrival: { label: 'Arrival', title: 'Where and when do you land?', hint: 'Choose your airport, then your day and time.', Icon: PlaneLanding },
+  city: { label: 'City', title: 'Which city do you want to visit?', hint: 'We open each city once local partners can deliver it.', Icon: MapPin },
+  guests: { label: 'Nights & guests', title: 'How long, and who is coming?', hint: 'We only show places that fit your whole group.', Icon: UsersRound },
+  stay: { label: 'Your stay', title: 'Where will you sleep?', hint: 'Leave it to us, pick one, or tell us what you booked.', Icon: BedDouble },
+  interests: { label: 'Interests', title: 'What do you love?', hint: 'Choose one or more. We fill every day around them.', Icon: Compass },
+  level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Real prices for this trip, service fee included.', Icon: Gem },
+  details: { label: 'Your details', title: 'Where do we send your plan?', hint: 'One message with your trip link. No account needed.', Icon: UserRound },
+  review: { label: 'Review', title: 'Check your trip', hint: 'You can change anything before we build it.', Icon: ClipboardCheck },
 }
+/** Position of a step in the whole trip, whether or not the account hides one of them. */
+export const order = (step: StepId) => STEP_IDS.indexOf(step)
 
 export type Place = { id: string; name: string; address: string; lat: number; lon: number }
 
@@ -50,13 +53,14 @@ export type Draft = {
   startDate: string
   clock: string
   nights: number
-  people: number
+  adults: number
+  /** 12 and under. They count as travellers in every price. */
+  children: number
   stayMode: StayMode
   stayKind: StayKind | null
   /** A stay picked from the catalogue; null leaves the choice to us. */
   stayId: string | null
   /** The place he chose, kept after the card closes so its pin keeps its colour. */
-  stayChosen: string | null
   stayName: string
   stayPlace: Place | null
   interests: Interest[]
@@ -85,10 +89,11 @@ export function withPrefill(draft: Draft, destinations: Destination[], prefill: 
   const wanted = prefill.city ? openCities(destinations).find((dest) => placeKey(dest.name) === placeKey(prefill.city!)) : undefined
   return {
     ...draft,
-    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, stayId: null, stayChosen: null, stayName: '', stayPlace: null } : {}),
+    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, stayId: null, stayName: '', stayPlace: null } : {}),
     ...(prefill.start ? { startDate: prefill.start } : {}),
     ...(prefill.nights ? { nights: prefill.nights } : {}),
-    ...(prefill.people ? { people: prefill.people } : {}),
+    // A link only knows how many travel, not their ages.
+    ...(prefill.people ? { adults: prefill.people, children: 0 } : {}),
     ...(prefill.budget ? { budget: String(prefill.budget), budgetMode: 'set' as const } : {}),
     ...(prefill.interests ? { interests: prefill.interests } : {}),
   }
@@ -109,11 +114,11 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
       startDate: '',
       clock: '14:00',
       nights: 3,
-      people: 2,
+      adults: 2,
+      children: 0,
       stayMode: 'recommend',
       stayKind: null,
       stayId: null,
-      stayChosen: null,
       stayName: '',
       stayPlace: null,
       interests: [],
@@ -143,6 +148,7 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
   // A draft that never got as far as a city has no choices worth keeping: it opens on the fresh
   // default, the way a first visit does.
   const unstarted = saved.city === undefined || saved.city === null
+  const group = whole(saved.adults, 1, MAX_PEOPLE) && whole(saved.children, 0, MAX_PEOPLE - 1) && (saved.adults as number) + (saved.children as number) <= MAX_PEOPLE
   return {
     airport: city && AIRPORTS.some((airport) => airport.code === saved.airport) ? (saved.airport as string) : fresh.airport,
     // A city that has closed since is asked again, never swapped for another one.
@@ -150,11 +156,11 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     startDate: isText(saved.startDate) && isDay(saved.startDate) ? saved.startDate : fresh.startDate,
     clock: isText(saved.clock) && isClock(saved.clock) ? saved.clock : fresh.clock,
     nights: whole(saved.nights, 1, MAX_NIGHTS) ? (saved.nights as number) : fresh.nights,
-    people: whole(saved.people, 1, MAX_PEOPLE) ? (saved.people as number) : fresh.people,
+    adults: group ? (saved.adults as number) : fresh.adults,
+    children: group ? (saved.children as number) : fresh.children,
     stayMode: oneOf(['recommend', 'booked'] as const, saved.stayMode) ? saved.stayMode : fresh.stayMode,
     stayKind: oneOf(['riad', 'hotel', 'villa'] as const, saved.stayKind) ? saved.stayKind : null,
     stayId: isText(saved.stayId) ? saved.stayId : null,
-    stayChosen: isText(saved.stayChosen) ? saved.stayChosen : null,
     stayName: isText(saved.stayName) ? saved.stayName : '',
     stayPlace: place && isText(place.name) && typeof place.lat === 'number' && typeof place.lon === 'number' ? (place as Place) : null,
     interests: Array.isArray(saved.interests) ? INTERESTS.filter((interest) => (saved.interests as unknown[]).includes(interest)) : [],
@@ -171,8 +177,6 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
 /* ---------- Dates and times ---------- */
 
 const pad = (value: number) => String(value).padStart(2, '0')
-/** Today on the traveller's own calendar. In UTC it can still be yesterday, or already tomorrow. */
-export const localDay = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 export const isClock = (text: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(text)
 export function isDay(text: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
@@ -182,9 +186,29 @@ export function isDay(text: string): boolean {
 export const clockMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 export const minutesClock = (minutes: number) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(Math.round(minutes) % 60)}`
 
+/** The last landing time a day offers. */
+export const LAST_MINUTE = 1425
+/** The day and minute it is in Morocco: a landing happens on its clock, wherever the trip is planned from. */
+export function moroccoNow(date = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Casablanca', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(date)
+  const of = (type: string) => parts.find((part) => part.type === type)!.value
+  return { day: `${of('year')}-${of('month')}-${of('day')}`, minutes: Number(of('hour')) * 60 + Number(of('minute')) }
+}
+export const moroccoToday = (date = new Date()) => moroccoNow(date).day
+/** The earliest landing still possible on a day: the next quarter of an hour today, midnight on any other. */
+export function earliestMinute(day: string, date = new Date()): number {
+  const now = moroccoNow(date)
+  return day === now.day ? (Math.floor(now.minutes / 15) + 1) * 15 : 0
+}
+/** Today, or tomorrow when today has no landing time left. */
+export const firstArrivalDay = (date = new Date()) => {
+  const today = moroccoToday(date)
+  return earliestMinute(today, date) > LAST_MINUTE ? addDaysIso(today, 1) : today
+}
+
 /* ---------- What is still missing ---------- */
 
-export type Field = 'airport' | 'city' | 'date' | 'clock' | 'stay' | 'interests' | 'budget' | 'name' | 'whatsapp' | 'email'
+export type Field = 'airport' | 'city' | 'date' | 'stay' | 'interests' | 'budget' | 'name' | 'whatsapp' | 'email'
 export type Problem = { field: Field; step: StepId; message: string }
 
 export const phoneDigits = (value: string) => value.replace(/\D/g, '').replace(/^00/, '')
@@ -200,13 +224,8 @@ export function problemsIn(
   const problems: Problem[] = []
   const add = (field: Field, message: string) => problems.push({ field, step, message })
   if (step === 'arrival' && !draft.airport) add('airport', 'Choose your arrival airport.')
+  if (step === 'arrival' && (!isDay(draft.startDate) || draft.startDate < firstArrivalDay(known.now))) add('date', 'Choose the day you land.')
   if (step === 'city' && !known.city) add('city', 'Choose a city to visit.')
-  if (step === 'dates') {
-    const today = localDay(known.now)
-    if (!isDay(draft.startDate) || draft.startDate < today) add('date', 'Choose a start date for your trip.')
-    else if (draft.startDate === today && clockMinutes(draft.clock) <= known.now.getHours() * 60 + known.now.getMinutes())
-      add('clock', 'This time has already passed today. Choose a later time or another day.')
-  }
   if (step === 'stay' && draft.stayMode === 'booked' && draft.stayName.trim().length < 2) add('stay', 'Enter the name or address of your riad or hotel.')
   if (step === 'interests' && !known.interestsOptional && draft.interests.length === 0) add('interests', 'Choose at least one interest.')
   if (step === 'level' && draft.budgetMode === 'set' && !(Number(draft.budget) >= MIN_BUDGET)) add('budget', 'Budget must be at least 10 EUR.')
@@ -227,10 +246,11 @@ export const STEP_OF_INPUT: Record<string, StepId> = {
   whatsapp: 'details',
   city: 'city',
   cities: 'city',
-  startDate: 'dates',
-  nights: 'dates',
-  people: 'dates',
-  arrivalClock: 'dates',
+  startDate: 'arrival',
+  arrivalClock: 'arrival',
+  nights: 'guests',
+  people: 'guests',
+  children: 'guests',
   arrivalAirport: 'arrival',
   stayName: 'stay',
   stayKind: 'stay',

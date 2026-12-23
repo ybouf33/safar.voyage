@@ -94,6 +94,8 @@ export const plans = mysqlTable('plans', {
   startDate: date('start_date', { mode: 'string' }).notNull(),
   nights: int('nights').notNull(),
   people: int('people').notNull(),
+  // Part of `people`, told to the partners.
+  children: int('children').default(0).notNull(),
   activities: json('activities').$type<string[]>().notNull().$defaultFn(() => []),
   budgetCents: int('budget_cents').notNull(),
   arrivalAirport: varchar('arrival_airport', { length: 3 }),

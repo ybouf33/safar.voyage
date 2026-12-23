@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import type { Interest, PlanDto, PlanResponse, ServiceType, TotalsDto } from '@safar/shared'
-import { ANSWER_TARGET_DISCLAIMER, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto } from '@safar/shared'
+import { ANSWER_TARGET_DISCLAIMER, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto, type UpdatePlanInput } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { bookable } from '../../lib/availability.js'
 import { cities, events, partners, planItems, plans, services } from '../../db/schema.js'
@@ -327,6 +327,7 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       startDate: input.startDate,
       nights: generated.nights,
       people: input.people,
+      children: input.children,
       activities: input.activities,
       budgetCents: generated.totals.budgetCents,
       budgetMode: input.budgetMode,
@@ -411,6 +412,110 @@ export async function recomputePlanStatus(planId: string): Promise<void> {
           ? 'sent'
           : 'planned'
   await db.update(plans).set({ status: nextStatus }).where(eq(plans.id, planId))
+}
+
+/** Today on Morocco's calendar, where the trip happens. */
+const moroccoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
+
+/**
+ * Applies the traveller's edits: swap, move, remove, add, and new dates or group size.
+ * All or nothing. Returns why it was refused, or null when it is saved.
+ * What a partner is answering or has accepted is never changed behind their back.
+ */
+export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise<string | null> {
+  if (plan.status === 'cancelled') return 'This trip is cancelled.'
+  const nights = input.nights ?? plan.nights
+  const people = input.people ?? plan.people
+  // Fewer people than before: the children among them can never be everyone.
+  const children = Math.min(input.children ?? plan.children, people - 1)
+  const startDate = input.startDate ?? plan.startDate
+  const reshaped = nights !== plan.nights || people !== plan.people || children !== plan.children || startDate !== plan.startDate
+  if (startDate !== plan.startDate && startDate < moroccoToday()) return 'Choose a start date for your trip.'
+
+  const current = await db.select().from(planItems).where(eq(planItems.planId, plan.id))
+  const locked = (item: PlanItemRow) => item.status === 'sent' || item.status === 'accepted'
+  if (reshaped && current.some(locked)) return 'Partners already have these dates, so they cannot change here.'
+
+  const wanted = input.items ? new Map(input.items.map((item) => [item.id, item])) : null
+  if (input.items?.some((item) => !current.some((row) => row.id === item.id))) return 'This trip has changed. Reload the page and try again.'
+
+  const ids = [...new Set([...current.map((row) => row.serviceId), ...(input.items ?? []).map((row) => row.serviceId), ...(input.addItems ?? []).map((row) => row.serviceId)])]
+  const rows = ids.length > 0 ? await db.select().from(services).where(inArray(services.id, ids)) : []
+  const byId = new Map(rows.map((row) => [row.id, row]))
+  const quantityOf = (service: ServiceRow) => (service.unit === 'person' ? people : service.unit === 'night' ? Math.max(nights, service.minNights) : 1)
+  const line = (service: ServiceRow) => ({
+    serviceId: service.id,
+    partnerId: service.partnerId,
+    quantity: quantityOf(service),
+    unitPriceCents: service.priceCents,
+    proposedTotalCents: service.priceCents === null ? null : service.priceCents * quantityOf(service),
+  })
+  const tooSmall = (service: ServiceRow) => service.capacity !== null && service.capacity < people
+  const bookableHere = (service: ServiceRow | undefined): service is ServiceRow => Boolean(service?.active && service.city === plan.city)
+  const GONE = 'This is no longer available. Choose something else.'
+  const FULL = 'Something in this trip is too small for your group. Swap it first.'
+
+  const drop: string[] = []
+  const change: { id: string; set: Partial<typeof planItems.$inferInsert> }[] = []
+  for (const item of current) {
+    const ask = wanted?.get(item.id)
+    const before = byId.get(item.serviceId)
+    if (wanted && !ask) {
+      if (locked(item)) return 'A partner already has this booking, so it cannot change here.'
+      drop.push(item.id)
+      continue
+    }
+    const service = ask ? byId.get(ask.serviceId) : before
+    if (!service) return GONE
+    const swapped = service.id !== item.serviceId
+    let dayIndex = ask?.dayIndex ?? item.dayIndex
+    if (ask?.dayIndex === undefined && nights !== plan.nights) {
+      // The ride home follows the last day; activities on days that no longer exist come off.
+      if (service.type === 'transport' && item.dayIndex === plan.nights) dayIndex = nights
+      else if (service.type !== 'stay' && nights < plan.nights && item.dayIndex >= nights) {
+        drop.push(item.id)
+        continue
+      }
+    }
+    if (dayIndex > nights) return 'This trip has changed. Reload the page and try again.'
+    const moved = dayIndex !== item.dayIndex
+    if (locked(item)) {
+      if (swapped || moved) return 'A partner already has this booking, so it cannot change here.'
+      continue
+    }
+    if (swapped && !bookableHere(service)) return GONE
+    if ((swapped || people !== plan.people) && tooSmall(service)) return FULL
+    if (!swapped && !moved && !reshaped) continue
+    const resized = quantityOf(service) !== item.quantity
+    change.push({
+      id: item.id,
+      set: {
+        dayIndex,
+        ...(swapped || resized ? line(service) : {}),
+        // A new choice is a new question for its partner.
+        ...(swapped ? { status: 'proposed' as const, confirmedPriceCents: null, declineReason: null, sentAt: null, answeredAt: null } : {}),
+      },
+    })
+  }
+
+  const extra: (typeof planItems.$inferInsert)[] = []
+  for (const ask of input.addItems ?? []) {
+    const service = byId.get(ask.serviceId)
+    if (!bookableHere(service)) return GONE
+    if (tooSmall(service)) return FULL
+    if (ask.dayIndex > nights) return 'This trip has changed. Reload the page and try again.'
+    extra.push({ planId: plan.id, dayIndex: ask.dayIndex, status: 'proposed', ...line(service) })
+  }
+
+  await db.transaction(async (tx) => {
+    if (reshaped || input.budgetCents) {
+      await tx.update(plans).set({ startDate, nights, people, children, budgetCents: input.budgetCents ?? plan.budgetCents }).where(eq(plans.id, plan.id))
+    }
+    if (drop.length > 0) await tx.delete(planItems).where(inArray(planItems.id, drop))
+    for (const one of change) await tx.update(planItems).set(one.set).where(eq(planItems.id, one.id))
+    if (extra.length > 0) await tx.insert(planItems).values(extra)
+  })
+  return null
 }
 
 /** Cancels a plan and closes every item that is not answered yet. */
@@ -582,7 +687,7 @@ async function queuePartnerRequests(planId: string, items: PlanItemRow[]): Promi
         `Nom : ${plan.travellerName}`,
         ...(plan.whatsapp ? [`Téléphone : ${plan.whatsapp}`] : []),
         ...(contactLine ? [`Contact : ${contactLine}`] : []),
-        `Personnes : ${plan.people}`,
+        `Personnes : ${plan.people}${plan.children > 0 ? ` (${plan.people - plan.children} adulte${plan.people - plan.children > 1 ? 's' : ''}, ${plan.children} enfant${plan.children > 1 ? 's' : ''})` : ''}`,
         ``,
         `🗓️ *Séjour*`,
         `Arrivée : ${dayDate(plan.startDate, 0)}${plan.arrivalClock ? ` à ${plan.arrivalClock}` : ''}${plan.arrivalAirport ? ` (aéroport ${plan.arrivalAirport})` : ''}`,

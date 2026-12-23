@@ -97,13 +97,15 @@ export function LanguageMenu() {
         className={cn(TOP_ICON, open && 'bg-sneat-hover text-sneat-ink')}
       >
         <IconGlobe className="h-[19px] w-[19px]" />
-        <span
-          dir="ltr"
-          className="absolute -bottom-0.5 -end-0.5 rounded-full bg-sneat-teal px-1 text-[9px] font-bold leading-[14px] text-white ring-2 ring-sneat-card"
-        >
-          {LOCALE_SHORT[locale]}
-        </span>
       </button>
+      {/* Beside the button, which cuts off whatever leaves its circle */}
+      <span
+        dir="ltr"
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0.5 end-0 rounded-full bg-sneat-teal px-1 text-[9px] font-bold leading-[14px] text-white ring-2 ring-sneat-card"
+      >
+        {LOCALE_SHORT[locale]}
+      </span>
 
       {open ? (
         <div

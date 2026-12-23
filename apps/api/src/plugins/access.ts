@@ -27,6 +27,7 @@ export const ROUTE_ROLES = {
   'POST /v1/me/plans/:id/claim': TRAVELLER,
   'GET /v1/me/plans/:id/messages': TRAVELLER,
   'POST /v1/me/plans/:id/messages': TRAVELLER,
+  'GET /v1/me/messages': TRAVELLER,
   'GET /v1/me/reviews': TRAVELLER,
   'GET /v1/me/notifications': TRAVELLER,
   'POST /v1/me/items/:id/review': TRAVELLER,

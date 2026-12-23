@@ -21,6 +21,17 @@ const NAMES: Record<string, Words> = {
   sahara: { es: 'Sáhara', ar: 'الصحراء' },
   zagora: { ar: 'زاكورة' },
   rabat: { ar: 'الرباط' },
+  tetouan: { es: 'Tetuán', ar: 'تطوان' },
+  errachidia: { ar: 'الرشيدية' },
+  nador: { ar: 'الناظور' },
+  oujda: { es: 'Uchda', ar: 'وجدة' },
+  laayoune: { es: 'El Aaiún', ar: 'العيون' },
+  'al hoceima': { es: 'Alhucemas', ar: 'الحسيمة' },
+  'beni mellal': { ar: 'بني ملال' },
+  guelmim: { ar: 'كلميم' },
+  'tan-tan': { ar: 'طانطان' },
+  bouarfa: { ar: 'بوعرفة' },
+  smara: { ar: 'السمارة' },
 }
 
 const TAGLINES: Record<string, Words> = {

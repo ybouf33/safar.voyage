@@ -3,236 +3,337 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Building2, CalendarDays, ChevronRight, Globe2, Inbox, LayoutDashboard, Layers, LogOut, Menu, PlusCircle, Star, UserRound, X, type LucideIcon } from 'lucide-react'
-import type { PartnerProfileDto, PartnerSummaryDto, Role, UserDto } from '@safar/shared'
-import { BackToTop, useAdminReveal, useAdminRipple, useScrollChrome } from '@/components/admin/motion'
-import { BTN_OUTLINE, CARD, TOP_ICON } from '@/components/admin/styles'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowRight, Building2, CalendarDays, Globe2, Home, Inbox, Layers, LogOut, Menu, Moon, PanelLeft, Search, Settings, Star, X, type LucideIcon } from 'lucide-react'
+import type { Role, UserDto } from '@safar/shared'
 import { ADMIN_THEME_KEY, AdminThemeProvider, useAdminTheme } from '@/components/admin/theme'
 import { LanguageMenu, ThemeToggle } from '@/components/admin/topbar-tools'
-import { useTx } from '@/components/admin/wa-i18n'
+import { LOCALE_NAME, LOCALE_SHORT } from '@/components/landing/dictionary'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { loadPrefs, USER_CHANGED_EVENT } from '@/lib/prefs'
-import { cn } from '@/lib/utils'
 import type { DashKey } from './dict'
 import { DashLanguageProvider, useDash } from './i18n'
-import { PARTNER_REFRESH_EVENT } from './partner-kit'
+import { TYPE_ICON, TYPE_TONE, usePop } from './me/parts'
+import { useW } from './me/words'
+import { useClock, useLeft, useRowSpan } from './pro/parts'
+import { nameOfRow, ProProvider, usePro } from './pro/store'
 import { homeFor, loginFor } from './roles'
-import { TravellerNotifications } from './traveller-notifications'
+import './me/me.css'
+import './pro/pro.css'
 
-type PanelRole = Exclude<Role, 'admin'>
-type NavItem = { href: string; key: DashKey; Icon: LucideIcon; exact?: boolean }
+const NAV: { href: string; key: DashKey; Icon: LucideIcon }[] = [
+  { href: '/partner', key: 'nav.overview', Icon: Home },
+  { href: '/partner/inbox', key: 'nav.inbox', Icon: Inbox },
+  { href: '/partner/calendar', key: 'nav.calendar', Icon: CalendarDays },
+  { href: '/partner/services', key: 'nav.services', Icon: Layers },
+  { href: '/partner/reviews', key: 'nav.reviews', Icon: Star },
+  { href: '/partner/profile', key: 'nav.profile', Icon: Building2 },
+  { href: '/partner/account', key: 'nav.account', Icon: Settings },
+]
+const activeFor = (path: string) => NAV.find((one) => one.href !== '/partner' && path.startsWith(one.href))?.href ?? (path === '/partner' ? '/partner' : null)
+const NARROW_KEY = 'safar-pro-narrow'
 
-const NAV: Record<PanelRole, NavItem[]> = {
-  traveller: [
-    { href: '/me', key: 'sections.trips', Icon: LayoutDashboard },
-    { href: '/me/new', key: 'nav.newTrip', Icon: PlusCircle },
-    { href: '/me/account', key: 'nav.account', Icon: UserRound },
-  ],
-  partner: [
-    { href: '/partner', key: 'nav.overview', Icon: LayoutDashboard, exact: true },
-    { href: '/partner/inbox', key: 'nav.inbox', Icon: Inbox },
-    { href: '/partner/calendar', key: 'nav.calendar', Icon: CalendarDays },
-    { href: '/partner/services', key: 'nav.services', Icon: Layers },
-    { href: '/partner/reviews', key: 'nav.reviews', Icon: Star },
-    { href: '/partner/profile', key: 'nav.profile', Icon: Building2 },
-    { href: '/partner/account', key: 'nav.account', Icon: UserRound },
-  ],
+async function leave(router: ReturnType<typeof useRouter>) {
+  // The visitor still leaves the panel when the request fails.
+  await apiFetch(apiPath('/auth/logout'), { method: 'POST' }).catch(() => undefined)
+  router.replace(loginFor('partner'))
+  router.refresh()
 }
 
-/** Height of the utility bar that slides away on scroll (h-16), as in the admin. */
-const TOP_BAR_PX = 64
-
-const isActive = (pathname: string, item: NavItem) =>
-  pathname === item.href || (!item.exact && pathname.startsWith(`${item.href}/`))
-
-/** Business name and the live "awaiting answer" count; only partners have them. */
-function usePartnerMeta(enabled: boolean, pathname: string) {
-  const [meta, setMeta] = useState<{ business: string | null; awaiting: number; pending: boolean }>({ business: null, awaiting: 0, pending: false })
-  const [tick, setTick] = useState(0)
-
-  useEffect(() => {
-    const onRefresh = () => setTick((value) => value + 1)
-    window.addEventListener(PARTNER_REFRESH_EVENT, onRefresh)
-    return () => window.removeEventListener(PARTNER_REFRESH_EVENT, onRefresh)
-  }, [])
-
-  useEffect(() => {
-    if (!enabled) return
-    let cancelled = false
-    Promise.all([
-      apiFetch<PartnerProfileDto>(apiPath('/partners/me')).catch(() => null),
-      apiFetch<PartnerSummaryDto>(apiPath('/partner/summary')).catch(() => null),
-    ]).then(([profile, summary]) => {
-      if (!cancelled) setMeta({ business: profile?.name ?? null, awaiting: summary?.awaitingAnswer ?? 0, pending: profile?.active === false })
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [enabled, pathname, tick])
-
-  return meta
-}
-
-function CountBadge({ count, className }: { count: number; className?: string }) {
-  if (count <= 0) return null
+function Logo() {
   return (
-    <span className={cn('flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-sneat-red px-1 text-[10px] font-semibold leading-none text-white', className)}>
-      {count > 99 ? '99+' : count}
-    </span>
+    <Link href="/partner" className="sd-logo" aria-label="Safar">
+      <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+    </Link>
   )
 }
 
-/** Avatar that opens the account menu (same look as the admin's). */
-/** Phone: the section links live behind one menu button that drops a list down from the bar. */
-function MobileNav({ items, activeHref, awaiting }: { items: NavItem[]; activeHref: string | undefined; awaiting: number }) {
+function SideMenu({ onGo }: { onGo?: () => void }) {
+  const w = useW()
   const { t } = useDash()
-  const [open, setOpen] = useState(false)
-  const rootRef = useRef<HTMLDivElement>(null)
-  const pathname = usePathname()
-
-  useEffect(() => setOpen(false), [pathname])
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('pointerdown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const current = items.find((item) => item.href === activeHref)
-
+  const active = activeFor(usePathname() || '')
+  const { waiting, reviews } = usePro()
+  const counts: Record<string, number> = { '/partner/inbox': waiting.length, '/partner/reviews': (reviews ?? []).filter((one) => !one.reply).length }
   return (
-    <div ref={rootRef} className="sm:hidden">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-label={t('common.menu')}
-        className={cn(TOP_ICON, 'relative')}
-      >
-        {open ? <X className="h-[20px] w-[20px]" strokeWidth={1.9} aria-hidden="true" /> : <Menu className="h-[20px] w-[20px]" strokeWidth={1.9} aria-hidden="true" />}
-        {!open && awaiting > 0 ? <span className="absolute end-1 top-1 h-2 w-2 rounded-full bg-sneat-teal" aria-hidden="true" /> : null}
-      </button>
-      <div
-        className={cn(
-          'absolute inset-x-3 top-[calc(100%+8px)] z-50 origin-top rounded-[22px] border border-sneat-lineSoft bg-sneat-card p-2 shadow-[0_28px_60px_-24px_rgba(0,0,0,0.55)] transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]',
-          open ? 'pointer-events-auto translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-2 scale-[0.97] opacity-0',
-        )}
-      >
-        <nav aria-label={t('common.menu')} className="grid gap-1">
-          {items.map((item, index) => {
-            const active = item.href === current?.href
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                tabIndex={open ? 0 : -1}
-                aria-current={active ? 'page' : undefined}
-                style={{ transitionDelay: open ? `${60 + index * 40}ms` : '0ms' }}
-                className={cn(
-                  'flex items-center gap-3 rounded-[16px] px-3 py-2.5 text-[15px] font-semibold transition-all duration-300',
-                  open ? 'translate-y-0 opacity-100' : '-translate-y-1 opacity-0',
-                  active ? 'bg-sneat-teal text-white shadow-[0_10px_22px_-12px_rgb(var(--admin-teal-rgb)/0.9)]' : 'text-sneat-ink hover:bg-sneat-hover',
-                )}
-              >
-                <span className={cn('flex h-9 w-9 items-center justify-center rounded-[12px]', active ? 'bg-white/20' : 'bg-[rgb(var(--admin-teal-rgb)/0.14)] text-sneat-teal')}>
-                  <item.Icon className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
-                </span>
-                <span className="flex-1">{t(item.key)}</span>
-                {item.href === '/partner/inbox' ? <CountBadge count={awaiting} /> : null}
-                <ChevronRight className={cn('h-4 w-4 rtl:rotate-180', active ? 'text-white/80' : 'text-sneat-muted')} aria-hidden="true" />
-              </Link>
-            )
-          })}
-        </nav>
+    <>
+      <nav aria-label={t('partner.workspace')} className="sd-nav">
+        {active && <span className="sd-lens" aria-hidden="true" style={{ '--at': NAV.findIndex((one) => one.href === active) } as CSSProperties} />}
+        {NAV.map(({ href, key, Icon }) => (
+          <Link key={href} href={href} onClick={onGo} aria-current={active === href ? 'page' : undefined} title={t(key)}>
+            <Icon size={19} strokeWidth={1.7} aria-hidden="true" />
+            <span>{t(key)}</span>
+            {counts[href] ? <i>{counts[href]! > 99 ? '99+' : counts[href]}</i> : null}
+          </Link>
+        ))}
+      </nav>
+      <div className="sd-promo">
+        <Layers size={24} strokeWidth={1.6} aria-hidden="true" />
+        <b>{w('Be part of more trips')}</b>
+        <p>{w('Every service you add can join a traveller’s plan.')}</p>
+        <Link href="/partner/services?new=1" onClick={onGo} aria-label={t('partner.addService')}>
+          <span>{t('partner.addService')}</span>
+          <ArrowRight size={16} className="rtl:rotate-180" aria-hidden="true" />
+        </Link>
       </div>
+    </>
+  )
+}
+
+const plain = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+/** Searches what the page already holds: requests, services and the menu itself. */
+function SearchBox({ onDone }: { onDone?: () => void }) {
+  const w = useW()
+  const { t } = useDash()
+  const router = useRouter()
+  const { rows, services, cityName } = usePro()
+  const span = useRowSpan()
+  const { open, setOpen, root } = usePop<HTMLDivElement>()
+  const [text, setText] = useState('')
+  const [at, setAt] = useState(0)
+  const query = plain(text.trim())
+  const found = useMemo(() => {
+    if (query.length < 2) return []
+    const has = (...parts: (string | null | undefined)[]) => plain(parts.filter(Boolean).join(' ')).includes(query)
+    return [
+      ...NAV.filter((one) => has(t(one.key))).map((one) => ({ key: one.href, href: one.href, Icon: one.Icon, title: t(one.key), note: '' })),
+      ...(rows ?? [])
+        .filter((row) => has(row.plan.travellerName, nameOfRow(row), row.plan.city, cityName(row.plan.city)))
+        .slice(0, 6)
+        .map((row) => ({ key: row.item.id, href: `/partner/inbox?item=${row.item.id}`, Icon: TYPE_ICON[row.service.type], title: `${row.plan.travellerName} · ${nameOfRow(row)}`, note: span(row) })),
+      ...(services ?? [])
+        .filter((one) => has(one.title, one.city, cityName(one.city), one.location))
+        .slice(0, 6)
+        .map((one) => ({ key: one.id, href: `/partner/services?edit=${one.id}`, Icon: Layers, title: one.title, note: cityName(one.city) })),
+    ]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `span` only changes with the language, as `t` does
+  }, [query, rows, services, cityName, t])
+  const shown = open && query.length >= 2
+
+  const go = (href: string) => {
+    setOpen(false)
+    setText('')
+    onDone?.()
+    router.push(href)
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      setAt((now) => (found.length ? (now + (event.key === 'ArrowDown' ? 1 : -1) + found.length) % found.length : 0))
+    } else if (event.key === 'Enter' && shown && found[at]) {
+      event.preventDefault()
+      go(found[at].href)
+    } else if (event.key === 'Escape') onDone?.()
+  }
+  return (
+    <div ref={root} className="sd-search">
+      <Search size={19} strokeWidth={1.8} aria-hidden="true" />
+      <input
+        type="search"
+        role="combobox"
+        aria-label={w('Search')}
+        aria-expanded={shown}
+        aria-controls="sd-found"
+        aria-activedescendant={shown && found[at] ? `sd-found-${at}` : undefined}
+        autoComplete="off"
+        autoFocus={onDone !== undefined}
+        placeholder={w('Search requests, travellers, services…')}
+        value={text}
+        onFocus={() => setOpen(true)}
+        onChange={(event) => {
+          setText(event.target.value)
+          setAt(0)
+          setOpen(true)
+        }}
+        onKeyDown={onKeyDown}
+      />
+      {shown && (
+        <ul id="sd-found" role="listbox" aria-label={w('Search')} className="sd-layer sd-found">
+          {found.length === 0 && <li className="sd-quiet">{w('Nothing found for “{q}”.', { q: text.trim() })}</li>}
+          {found.map(({ key, href, Icon, title, note }, index) => (
+            <li key={key} id={`sd-found-${index}`} role="option" aria-selected={index === at} onPointerEnter={() => setAt(index)} onClick={() => go(href)}>
+              <Icon size={18} aria-hidden="true" />
+              <span className="sd-two"><b>{title}</b>{note && <small>{note}</small>}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   )
 }
 
-function AccountMenu({ user, items, awaiting, signingOut, onSignOut }: { user: UserDto; items: NavItem[]; awaiting: number; signingOut: boolean; onSignOut: () => void }) {
+/** What still needs his answer, one tap away on every page. */
+function WaitingMenu() {
+  const w = useW()
   const { t } = useDash()
-  const tx = useTx()
-  const [open, setOpen] = useState(false)
-  const root = useRef<HTMLDivElement | null>(null)
-  const initial = (user.name.trim()[0] || 'S').toUpperCase()
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => !root.current?.contains(event.target as Node) && setOpen(false)
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && setOpen(false)
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-    }
-  }, [open])
-
-  const row = 'group/item mx-1.5 flex w-[calc(100%-0.75rem)] items-center gap-3 rounded-md px-3 py-2 text-[15px] text-sneat-ink transition-colors duration-150'
+  const { waiting } = usePro()
+  const { open, setOpen, root } = usePop<HTMLDivElement>()
+  const left = useLeft()
+  const now = useClock()
   return (
-    <div ref={root} className="relative ms-1">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={user.name}
-        onClick={() => setOpen((value) => !value)}
-        className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[rgb(var(--admin-teal-rgb)/0.16)] text-sm font-semibold text-sneat-teal ring-2 ring-transparent transition-all duration-200 hover:ring-[rgb(var(--admin-teal-rgb)/0.35)]"
-      >
-        {initial}
-        <span className="absolute bottom-0 end-0 h-3 w-3 rounded-full border-2 border-sneat-card bg-sneat-green" />
+    <div ref={root} className="sd-pop">
+      <button type="button" className="sd-icon" aria-label={`${w('Requests to answer')} (${waiting.length})`} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Inbox size={21} strokeWidth={1.7} aria-hidden="true" />
+        {waiting.length > 0 && <i className="sd-dot">{waiting.length > 9 ? '9+' : waiting.length}</i>}
       </button>
-      {open ? (
-        <div role="menu" className="admin-pop absolute end-0 top-full z-50 mt-3 w-60 overflow-hidden rounded-lg border border-sneat-line bg-sneat-card py-1.5 shadow-[0_0.5rem_1.75rem_0_var(--admin-top-shadow)]">
-          <div className="px-4 py-2.5">
-            <p className="truncate text-[15px] font-semibold text-sneat-ink">{user.name}</p>
-            <p className="truncate text-xs text-sneat-muted">{user.email}</p>
-          </div>
-          <div className="mt-1.5 border-t border-sneat-line pt-1.5">
-            {items.map((item) => (
-              <Link key={item.href} href={item.href} role="menuitem" onClick={() => setOpen(false)} className={cn(row, 'hover:bg-sneat-hover')}>
-                <item.Icon className="h-[19px] w-[19px] shrink-0 text-sneat-muted transition-colors group-hover/item:text-sneat-teal" strokeWidth={1.8} aria-hidden="true" />
-                <span className="flex-1 truncate">{t(item.key)}</span>
-                {item.href === '/partner/inbox' ? <CountBadge count={awaiting} /> : null}
-              </Link>
-            ))}
-            <Link href="/" role="menuitem" onClick={() => setOpen(false)} className={cn(row, 'hover:bg-sneat-hover')}>
-              <Globe2 className="h-[19px] w-[19px] shrink-0 text-sneat-muted transition-colors group-hover/item:text-sneat-teal" strokeWidth={1.8} aria-hidden="true" />
-              {tx('View website')}
-            </Link>
-          </div>
-          <div className="mt-1.5 border-t border-sneat-line pt-1.5">
-            <button type="button" role="menuitem" disabled={signingOut} onClick={onSignOut} className={cn(row, 'hover:bg-sneat-red/10 hover:text-sneat-red disabled:opacity-60')}>
-              <LogOut className="h-[19px] w-[19px] shrink-0 text-sneat-muted transition-colors group-hover/item:text-sneat-red rtl:rotate-180" strokeWidth={1.8} aria-hidden="true" />
-              {t('common.signOut')}
-            </button>
-          </div>
+      {open && (
+        <div className="sd-layer sd-layer--wide">
+          <header><b>{w('Requests to answer')}</b></header>
+          {waiting.length === 0 ? (
+            <p className="sd-quiet">{w('Every request has its answer.')}</p>
+          ) : (
+            <ul className="sd-notes">
+              {waiting.slice(0, 6).map((row) => {
+                const Icon = TYPE_ICON[row.service.type]
+                return (
+                  <li key={row.item.id}>
+                    <Link href={`/partner/inbox?status=sent&item=${row.item.id}`} className="sd-note" onClick={() => setOpen(false)}>
+                      <span className="sd-chip" data-tone={TYPE_TONE[row.service.type]}><Icon size={17} aria-hidden="true" /></span>
+                      <span className="sd-two"><b>{nameOfRow(row)}</b><span>{row.plan.travellerName}</span><small>{left(row, now)?.text}</small></span>
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <Link href="/partner/inbox" className="sd-layer-foot" onClick={() => setOpen(false)}>{t('partner.openInbox')}</Link>
         </div>
-      ) : null}
+      )}
     </div>
   )
 }
 
-function ShellSkeleton() {
+function AccountMenu() {
+  const w = useW()
+  const { t } = useDash()
+  const router = useRouter()
+  const { user, profile } = usePro()
+  const { open, setOpen, root } = usePop<HTMLDivElement>()
   return (
-    <div aria-hidden>
-      <div className="admin-shimmer h-16 bg-sneat-card" />
-      <div className="admin-shimmer flex h-[52px] items-center gap-2 border-t border-sneat-lineSoft bg-sneat-card px-6">
-        {[0, 1, 2, 3].map((index) => <div key={index} className="h-6 w-24 rounded-md bg-sneat-tint" />)}
+    <div ref={root} className="sd-pop">
+      <button type="button" className="sd-me" aria-haspopup="menu" aria-expanded={open} aria-label={user.name} onClick={() => setOpen(!open)}>
+        <span className="sd-face">{((profile?.name ?? user.name).trim()[0] || 'S').toUpperCase()}</span>
+        <span className="sd-two"><b>{profile?.name ?? user.name}</b><small>{profile ? user.name : user.email}</small></span>
+      </button>
+      {open && (
+        <div role="menu" className="sd-layer sd-menu">
+          <Link role="menuitem" href="/partner/profile" onClick={() => setOpen(false)}><Building2 size={17} aria-hidden="true" />{t('nav.profile')}</Link>
+          <Link role="menuitem" href="/partner/account" onClick={() => setOpen(false)}><Settings size={17} aria-hidden="true" />{t('nav.account')}</Link>
+          <Link role="menuitem" href="/"><Globe2 size={17} aria-hidden="true" />{w('Safar website')}</Link>
+          <button role="menuitem" type="button" data-bad onClick={() => void leave(router)}><LogOut size={17} className="rtl:rotate-180" aria-hidden="true" />{t('common.signOut')}</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Phone and tablet: the menu slides in from the side. The browser keeps the focus inside it. */
+function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const w = useW()
+  const router = useRouter()
+  const { t, locale, locales, setLocale } = useDash()
+  const { theme, toggleTheme } = useAdminTheme()
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const node = ref.current
+    if (!node) return
+    if (open && !node.open) node.showModal()
+    if (!open && node.open) node.close()
+  }, [open])
+  return (
+    <dialog ref={ref} className="sd-drawer" aria-label={t('partner.workspace')} onClose={onClose} onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div>
+        <header>
+          <Logo />
+          <button type="button" className="sd-icon" aria-label={w('Close')} onClick={onClose}><X size={21} aria-hidden="true" /></button>
+        </header>
+        <SideMenu onGo={onClose} />
+        <div className="sd-prefs">
+          <div role="group" aria-label={w('Language')} className="sd-langs">
+            {locales.map((code) => <button key={code} type="button" lang={code} aria-label={LOCALE_NAME[code]} aria-pressed={code === locale} onClick={() => setLocale(code)}>{LOCALE_SHORT[code]}</button>)}
+          </div>
+          <button type="button" role="switch" aria-checked={theme === 'dark'} className="sd-switch" onClick={toggleTheme}><Moon size={18} aria-hidden="true" /><span>{w('Dark mode')}</span><i aria-hidden="true" /></button>
+          <button type="button" className="sd-switch" onClick={() => void leave(router)}><LogOut size={18} className="rtl:rotate-180" aria-hidden="true" /><span>{t('common.signOut')}</span></button>
+        </div>
       </div>
-      <div className="mx-auto grid w-full max-w-[1600px] grid-cols-2 gap-6 px-4 pt-6 sm:px-6 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((index) => <div key={index} className="admin-shimmer h-28 rounded-lg bg-sneat-card" />)}
-        <div className="admin-shimmer col-span-full h-72 rounded-lg bg-sneat-card" />
+    </dialog>
+  )
+}
+
+function Screen({ children }: { children: ReactNode }) {
+  const w = useW()
+  const { t } = useDash()
+  const path = usePathname() || ''
+  const { failed, missing, profile, reload, toast, hush } = usePro()
+  const [narrow, setNarrow] = useState(false)
+  const [drawer, setDrawer] = useState(false)
+  const [searching, setSearching] = useState(false)
+  useLayoutEffect(() => {
+    try {
+      setNarrow(window.localStorage.getItem(NARROW_KEY) === '1')
+    } catch {
+      // Storage can be blocked: the menu starts wide.
+    }
+  }, [])
+  useEffect(() => setSearching(false), [path])
+  // A page further down the menu pushes in from the end, one above it from the start.
+  const place = NAV.findIndex((one) => one.href === activeFor(path))
+  const before = useRef(place)
+  const way = place >= before.current ? 1 : -1
+  useEffect(() => {
+    before.current = place
+  }, [place])
+  const resize = () => {
+    setNarrow(!narrow)
+    try {
+      window.localStorage.setItem(NARROW_KEY, narrow ? '0' : '1')
+    } catch {
+      // The width still changes for this visit.
+    }
+  }
+  return (
+    <div className="sd sd--pro" data-narrow={narrow || undefined}>
+      <aside className="sd-bar">
+        <header>
+          <Logo />
+          <button type="button" className="sd-icon" aria-label={w(narrow ? 'Make the menu wide' : 'Make the menu narrow')} aria-expanded={!narrow} onClick={resize}><PanelLeft size={18} strokeWidth={1.7} className="rtl:-scale-x-100" aria-hidden="true" /></button>
+        </header>
+        <SideMenu />
+      </aside>
+      <header className="sd-top">
+        <button type="button" className="sd-icon sd-burger" aria-label={w('Open the menu')} aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={22} aria-hidden="true" /></button>
+        <span className="sd-top-logo"><Logo /></span>
+        <SearchBox />
+        <div className="sd-tools">
+          <button type="button" className="sd-icon sd-find" aria-label={w('Search')} aria-expanded={searching} onClick={() => setSearching(!searching)}><Search size={21} strokeWidth={1.7} aria-hidden="true" /></button>
+          <span className="sd-wide"><LanguageMenu /><ThemeToggle /></span>
+          <WaitingMenu />
+          <AccountMenu />
+        </div>
+        {searching && <div className="sd-drop"><SearchBox onDone={() => setSearching(false)} /></div>}
+      </header>
+      <main className="sd-body">
+        {failed && (
+          <div role="alert" className="sd-problem">
+            <p><b>{t('common.errorTitle')}</b><span>{t('common.connectionError')}</span></p>
+            <button type="button" className="sd-soft" onClick={() => void reload()}>{t('common.retry')}</button>
+          </div>
+        )}
+        {(missing || profile?.active === false) && (
+          <p role="status" className="pro-note pro-note--page" data-tone="peach">
+            {missing ? w('Fill in your business details to start receiving requests.') : w('Safar is checking your business. Your services appear in trips once it is approved.')}
+          </p>
+        )}
+        <div key={path} className="sd-page" style={{ '--way': way } as CSSProperties}>{children}</div>
+      </main>
+      <Drawer open={drawer} onClose={() => setDrawer(false)} />
+      <div className="sd-toasts" aria-live="polite">
+        {toast && (
+          <div key={toast.id} className="sd-toast" data-bad={toast.bad || undefined}>
+            {toast.href ? <Link href={toast.href} onClick={hush}>{toast.text}</Link> : <span>{toast.text}</span>}
+            <button type="button" aria-label={w('Close')} onClick={hush}><X size={16} aria-hidden="true" /></button>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -240,30 +341,16 @@ function ShellSkeleton() {
 
 const PanelUserContext = createContext<UserDto | null>(null)
 
-function PanelInner({ role, children }: { role: PanelRole; children: ReactNode }) {
+/** Signs the partner in before anything shows, then hands the account to every page. */
+function Gate({ children }: { children: ReactNode }) {
   const { t, dir } = useDash()
-  const { theme } = useAdminTheme()
   const router = useRouter()
-  const pathname = usePathname() || ''
-  const items = NAV[role]
+  const path = usePathname() || ''
   const [user, setUser] = useState<UserDto | null>(null)
   const [failed, setFailed] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
-  const mainRef = useRef<HTMLElement | null>(null)
-  const { business, awaiting, pending } = usePartnerMeta(role === 'partner' && Boolean(user?.partnerId), pathname)
-  const tx = useTx()
-  // A new partner has no company yet: the profile form comes before everything else.
-  const needsProfile = role === 'partner' && user !== null && !user.partnerId && !['/partner/profile', '/partner/account'].includes(pathname)
-  useEffect(() => {
-    if (needsProfile) router.replace('/partner/profile')
-  }, [needsProfile, router])
+  const [attempt, setAttempt] = useState(0)
 
-  const { hidden, scrolled, progress } = useScrollChrome(TOP_BAR_PX)
-  useAdminRipple()
-  useAdminReveal(mainRef, `${pathname}:${user ? 'ready' : 'loading'}`)
-
-  // These panels start light. Runs before the theme provider reads the attribute; a saved choice wins.
+  // The dashboard starts light; a saved choice wins.
   useLayoutEffect(() => {
     try {
       if (!window.localStorage.getItem(ADMIN_THEME_KEY)) document.documentElement.dataset.adminTheme = 'light'
@@ -271,204 +358,81 @@ function PanelInner({ role, children }: { role: PanelRole; children: ReactNode }
       document.documentElement.dataset.adminTheme = 'light'
     }
   }, [])
-
-  // The active pill slides to the clicked item before the route finishes loading.
-  const itemRefs = useRef(new Map<string, HTMLElement>())
-  const [pill, setPill] = useState<{ x: number; w: number } | null>(null)
-  const [pendingHref, setPendingHref] = useState<string | null>(null)
-  useEffect(() => setPendingHref(null), [pathname])
-  const activeHref = pendingHref ?? items.filter((item) => isActive(pathname, item)).sort((a, b) => b.href.length - a.href.length)[0]?.href ?? null
-  const measurePill = useCallback(() => {
-    const el = activeHref ? itemRefs.current.get(activeHref) : null
-    setPill(el ? { x: el.offsetLeft, w: el.offsetWidth } : null)
-  }, [activeHref])
-  useLayoutEffect(() => measurePill(), [measurePill, user, t, awaiting])
   useEffect(() => {
-    window.addEventListener('resize', measurePill)
-    void document.fonts?.ready.then(measurePill)
-    return () => window.removeEventListener('resize', measurePill)
-  }, [measurePill])
-
-  useEffect(() => {
-    let cancelled = false
+    let gone = false
     setFailed(false)
     apiFetch<UserDto>(apiPath('/auth/me'))
       .then(async (me) => {
-        if (cancelled) return
-        // A signed-in user on another role's panel goes to their own dashboard, never an error page.
-        if (me.role !== role) {
-          router.replace(homeFor(me.role))
-          return
-        }
+        if (gone) return
+        // Another role goes to its own dashboard, never to an error page.
+        if (me.role !== 'partner') return router.replace(homeFor(me.role))
         await loadPrefs(me.id)
-        if (!cancelled) setUser(me)
+        if (!gone) setUser(me)
       })
-      .catch((error) => {
-        if (cancelled) return
-        if (error instanceof ApiError && error.status === 401) {
-          router.replace(`${loginFor(role)}?next=${encodeURIComponent((pathname || homeFor(role)) + window.location.search)}`)
-          return
-        }
-        setFailed(true)
+      .catch((caught) => {
+        if (gone) return
+        if (caught instanceof ApiError && caught.status === 401) router.replace(`${loginFor('partner')}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+        else setFailed(true)
       })
     return () => {
-      cancelled = true
+      gone = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- verified once, not on every navigation
-  }, [role, reloadKey, router])
-
+  }, [attempt, router])
   useEffect(() => {
-    const onChanged = () => setReloadKey((value) => value + 1)
-    window.addEventListener(USER_CHANGED_EVENT, onChanged)
-    return () => window.removeEventListener(USER_CHANGED_EVENT, onChanged)
+    const again = () => setAttempt((now) => now + 1)
+    window.addEventListener(USER_CHANGED_EVENT, again)
+    return () => window.removeEventListener(USER_CHANGED_EVENT, again)
   }, [])
 
-  async function signOut() {
-    setSigningOut(true)
-    try {
-      await apiFetch(apiPath('/auth/logout'), { method: 'POST' })
-    } catch {
-      // The visitor still leaves the panel when the request fails.
-    }
-    router.replace(loginFor(role))
-    router.refresh()
-  }
-
-  const scope = `role-scope role-${role} min-h-screen bg-sneat-bg font-sans text-sneat-ink antialiased`
-
-  if (!user) {
-    return (
-      <div dir={dir} className={scope}>
-        {failed ? (
-          <div className="flex min-h-screen items-center justify-center px-4">
-            <div role="alert" className={`${CARD} w-full max-w-md p-6 text-center`}>
-              <p className="text-base font-semibold text-sneat-ink">{t('common.errorTitle')}</p>
-              <p className="mt-1 text-sm text-sneat-muted">{t('common.connectionError')}</p>
-              <button type="button" onClick={() => setReloadKey((value) => value + 1)} className={`${BTN_OUTLINE} mt-4`}>{t('common.retry')}</button>
-            </div>
-          </div>
-        ) : (
-          <ShellSkeleton />
-        )}
-      </div>
-    )
-  }
+  // A new partner has no business yet: that form comes before everything else.
+  const needsProfile = user !== null && !user.partnerId && !['/partner/profile', '/partner/account'].includes(path)
+  useEffect(() => {
+    if (needsProfile) router.replace('/partner/profile')
+  }, [needsProfile, router])
 
   return (
-    <div dir={dir} className={scope} style={{ ['--admin-chrome-h' as string]: hidden ? '53px' : '117px' }}>
-      <header className="sticky z-40 transition-[top] duration-300 ease-[cubic-bezier(0.22,0.8,0.24,1)]" style={{ top: hidden ? -TOP_BAR_PX : 0 }}>
-        <div className={cn('relative border-b border-sneat-lineSoft bg-sneat-card transition-opacity duration-300', hidden ? 'opacity-0' : 'opacity-100')}>
-          <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
-            <Link href="/" className="group flex min-w-0 items-center gap-2.5" aria-label="Safar">
-              <Image
-                src="/logo-safar.png"
-                alt="Safar"
-                width={180}
-                height={60}
-                priority
-                className={cn('h-11 w-auto shrink-0 object-contain transition-transform duration-300 group-hover:scale-[1.04] sm:h-[52px]', theme === 'dark' ? 'brightness-0 invert' : 'brightness-0')}
-              />
-              <span className="hidden max-w-[16rem] truncate rounded bg-[rgb(var(--admin-teal-rgb)/0.16)] px-2 py-1 text-xs font-semibold text-sneat-teal sm:inline">
-                {role === 'partner' ? (business ?? t('partner.workspace')) : t('traveller.badge')}
-              </span>
-            </Link>
-            <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-              <LanguageMenu />
-              <ThemeToggle />
-              {role === 'traveller' ? <TravellerNotifications /> : null}
-              {role === 'partner' ? (
-                <Link href="/partner/inbox" aria-label={`${t('nav.inbox')} (${awaiting})`} className={cn(TOP_ICON, 'relative')}>
-                  <Inbox className="h-[19px] w-[19px]" strokeWidth={1.8} aria-hidden="true" />
-                  <CountBadge count={awaiting} className="absolute -end-0.5 -top-0.5" />
-                </Link>
-              ) : null}
-              <AccountMenu user={user} items={items} awaiting={awaiting} signingOut={signingOut} onSignOut={() => void signOut()} />
-              <MobileNav items={items} activeHref={activeHref} awaiting={awaiting} />
+    <div dir={dir} className="role-scope role-partner min-h-screen bg-sneat-bg text-sneat-ink antialiased">
+      {user ? (
+        <ProProvider key={user.id} user={user}>
+          <Screen>{needsProfile ? null : <PanelUserContext.Provider value={user}>{children}</PanelUserContext.Provider>}</Screen>
+        </ProProvider>
+      ) : (
+        <div className="sd sd--pro sd-start" aria-busy={!failed}>
+          {failed ? (
+            <div className="sd-empty" role="alert">
+              <b>{t('common.errorTitle')}</b>
+              <p>{t('common.connectionError')}</p>
+              <button type="button" className="sd-main" onClick={() => setAttempt(attempt + 1)}>{t('common.retry')}</button>
             </div>
-          </div>
-        </div>
-
-        <nav
-          aria-label={t('common.menu')}
-          className={cn(
-            'relative border-b transition-[background-color,box-shadow,border-color] duration-300 max-sm:hidden',
-            scrolled
-              ? 'border-transparent bg-[var(--admin-glass)] shadow-[0_6px_18px_-6px_var(--admin-top-shadow)] backdrop-blur-md'
-              : 'border-sneat-lineSoft bg-sneat-card shadow-[0_2px_6px_0_var(--admin-top-shadow)]',
+          ) : (
+            <div className="sd-wait"><span /><span /><span /></div>
           )}
-        >
-          <div className="mx-auto max-w-[1600px] overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-            <div className="relative flex w-max items-center gap-1">
-              <span
-                aria-hidden
-                className="admin-nav-indicator pointer-events-none absolute left-0 top-0 h-9 rounded-md bg-sneat-teal shadow-[0_0.125rem_0.375rem_0_rgb(var(--admin-teal-rgb)/0.45)]"
-                style={{ width: pill?.w ?? 0, transform: `translateX(${pill?.x ?? 0}px)`, opacity: pill ? 1 : 0 }}
-              />
-              {items.map((item) => {
-                const active = item.href === activeHref
-                return (
-                  <Link
-                    key={item.href}
-                    ref={(el) => {
-                      if (el) itemRefs.current.set(item.href, el)
-                      else itemRefs.current.delete(item.href)
-                    }}
-                    href={item.href}
-                    onClick={() => setPendingHref(item.href)}
-                    aria-current={active ? 'page' : undefined}
-                    className={cn(
-                      'admin-ripple relative z-[1] inline-flex h-9 shrink-0 items-center gap-2 rounded-md px-3.5 text-[15px] transition-colors duration-200',
-                      active ? 'text-white' : 'text-sneat-muted hover:bg-sneat-hover hover:text-sneat-ink',
-                    )}
-                  >
-                    <item.Icon className="h-[18px] w-[18px]" strokeWidth={1.8} aria-hidden="true" />
-                    {t(item.key)}
-                    {item.href === '/partner/inbox' ? <CountBadge count={awaiting} /> : null}
-                  </Link>
-                )
-              })}
-            </div>
-          </div>
-          <span aria-hidden className={cn('absolute bottom-0 start-0 h-0.5 rounded-e-full bg-sneat-teal transition-opacity duration-300', scrolled ? 'opacity-100' : 'opacity-0')} style={{ width: `${progress * 100}%` }} />
-        </nav>
-      </header>
-
-      {/* "backwards" (not "both") so the finished animation leaves no layer that would trap side drawers under the header. */}
-      <main ref={mainRef} key={pathname} style={{ animationFillMode: 'backwards' }} className="admin-page-enter mx-auto w-full max-w-[1600px] px-4 pb-16 pt-6 sm:px-6">
-        {pending || needsProfile || (role === 'partner' && !user.partnerId) ? (
-          <p role="status" className="mb-6 rounded-md bg-sneat-gold/15 px-4 py-3 text-sm text-sneat-ink">
-            {pending ? tx('Safar is checking your business. Your services appear in trips once it is approved.') : tx('Fill in your business details to start receiving requests.')}
-          </p>
-        ) : null}
-        {needsProfile ? null : <PanelUserContext.Provider value={user}>{children}</PanelUserContext.Provider>}
-        <p className="mt-8 text-center text-xs text-sneat-muted">{t('plan.disclaimer')}</p>
-      </main>
-      <BackToTop visible={progress > 0.15} label={t('admin.backToTop')} />
+        </div>
+      )}
     </div>
   )
 }
 
 /**
- * Partner and traveller panels: the admin's structure (app bar, sliding menu, dark/light) in the
- * role's own colours (.role-partner / .role-traveller in globals.css). Mounted once per role by the
- * route layouts, so the bars stay in place while pages change.
+ * The partner's dashboard: the frame and parts of the traveller's one (me/me.css) in Majorelle blue
+ * (pro/pro.css, .role-partner in globals.css). The menu and the bars stay mounted while pages change.
  */
-export function PanelFrame({ role, children }: { role: PanelRole; children: ReactNode }) {
+export function PanelFrame({ children }: { role: 'partner'; children: ReactNode }) {
   return (
     <AdminThemeProvider>
       <DashLanguageProvider>
-        <PanelInner role={role}>{children}</PanelInner>
+        <Gate>{children}</Gate>
       </DashLanguageProvider>
     </AdminThemeProvider>
   )
 }
 
 /** Hands the signed-in user to a page inside PanelFrame; adds the frame when a page is used without it. */
-export function DashShell({ allowed, children }: { allowed: Role[]; section: DashKey; children: (user: UserDto) => ReactNode }) {
+export function DashShell({ children }: { allowed: Role[]; section: DashKey; children: (user: UserDto) => ReactNode }) {
   const user = useContext(PanelUserContext)
   if (user) return <>{children(user)}</>
   return (
-    <PanelFrame role={allowed.includes('partner') ? 'partner' : 'traveller'}>
+    <PanelFrame role="partner">
       <PanelUserContext.Consumer>{(value) => (value ? children(value) : null)}</PanelUserContext.Consumer>
     </PanelFrame>
   )

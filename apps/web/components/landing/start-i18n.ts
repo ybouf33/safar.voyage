@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { useLanguage } from './language'
 import { START_ES } from './locales/start-es'
 import { START_AR_POLISH, START_EN_POLISH, START_ES_POLISH, START_FR_POLISH } from './locales/start-polish'
+import { TRIP_AR, TRIP_ES, TRIP_FR } from './locales/trip-page'
 
 /**
  * Translations for the trip planner (/start), keyed by the English text.
@@ -556,15 +557,15 @@ const DROPPED = /^Declined or unanswered catalogue items: (.+)\. Replacement pro
 export function planNote(translate: (text: string, vars?: Record<string, string>) => string, message: string) {
   const dropped = DROPPED.exec(message)
   return dropped
-    ? translate('Declined or unanswered: {list}. Replacements are shown where available.', { list: dropped[1]! })
+    ? translate('Declined or unanswered: {list}. Replacements are shown where available.', { list: dropped[1]!.replace(/\bDEMO\s+/g, '') })
     : translate(message)
 }
 
 const TABLES: Record<string, Table> = {
   en: START_EN_POLISH,
-  fr: { ...FR, ...START_FR_POLISH },
-  ar: { ...AR, ...START_AR_POLISH },
-  es: { ...START_ES, ...START_ES_POLISH },
+  fr: { ...FR, ...START_FR_POLISH, ...TRIP_FR },
+  ar: { ...AR, ...START_AR_POLISH, ...TRIP_AR },
+  es: { ...START_ES, ...START_ES_POLISH, ...TRIP_ES },
 }
 
 export function translateSt(locale: string, text: string, vars?: Record<string, string | number>): string {

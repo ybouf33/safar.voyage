@@ -68,6 +68,7 @@ export function PhoneField({
   searchLabel,
   noResults,
   inputClassName,
+  look,
 }: {
   id: string
   value: string
@@ -77,6 +78,8 @@ export function PhoneField({
   searchLabel: string
   noResults: string
   inputClassName?: string
+  /** A class for the field and its list, which on phones is drawn outside the page. */
+  look?: string
 }) {
   const countries = useMemo(() => buildCountries(locale), [locale])
   const parsed = useMemo(() => splitPhone(value, countries), [value, countries])
@@ -142,7 +145,7 @@ export function PhoneField({
   }
 
   return (
-    <div ref={boxRef} dir="ltr" className="relative flex gap-2">
+    <div ref={boxRef} dir="ltr" className={cn('relative flex gap-2', look)}>
       {/* Country code: pick from the list or type a code / name to filter it. */}
       <button
         type="button"
@@ -185,7 +188,7 @@ export function PhoneField({
       />
 
       {open && !phone && (
-        <div ref={panelRef} dir="ltr" className={cn('flex flex-col overflow-hidden bg-white', phone ? 'pp-sheet max-h-[82dvh] w-full rounded-t-[28px] pb-[env(safe-area-inset-bottom)] shadow-[0_-24px_60px_-20px_rgba(30,33,57,0.5)]' : 'tw-pop absolute inset-x-0 top-[calc(100%+6px)] z-50 rounded-[18px] border border-[#f0e4da] shadow-[0_24px_48px_-24px_rgba(30,33,57,0.55)]')}>
+        <div ref={panelRef} dir="ltr" className={cn('pf-list flex flex-col overflow-hidden bg-white', phone ? 'pp-sheet max-h-[82dvh] w-full rounded-t-[28px] pb-[env(safe-area-inset-bottom)] shadow-[0_-24px_60px_-20px_rgba(30,33,57,0.5)]' : 'tw-pop absolute inset-x-0 top-[calc(100%+6px)] z-50 rounded-[18px] border border-[#f0e4da] shadow-[0_24px_48px_-24px_rgba(30,33,57,0.55)]')}>
             {phone && (
               <div className="flex items-center justify-between px-5 pb-1 pt-3">
                 <span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-[#e7dcd3]" />
@@ -237,12 +240,12 @@ export function PhoneField({
       {open && phone &&
         createPortal(
           <div
-            className="pp-backdrop fixed inset-0 z-[100] flex items-end bg-[#1e2139]/45"
+            className={cn('pp-backdrop fixed inset-0 z-[100] flex items-end bg-[#1e2139]/45', look)}
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) setOpen(false)
             }}
           >
-        <div ref={panelRef} dir="ltr" className={cn('flex flex-col overflow-hidden bg-white', phone ? 'pp-sheet max-h-[82dvh] w-full rounded-t-[28px] pb-[env(safe-area-inset-bottom)] shadow-[0_-24px_60px_-20px_rgba(30,33,57,0.5)]' : 'tw-pop absolute inset-x-0 top-[calc(100%+6px)] z-50 rounded-[18px] border border-[#f0e4da] shadow-[0_24px_48px_-24px_rgba(30,33,57,0.55)]')}>
+        <div ref={panelRef} dir="ltr" className={cn('pf-list flex flex-col overflow-hidden bg-white', phone ? 'pp-sheet max-h-[82dvh] w-full rounded-t-[28px] pb-[env(safe-area-inset-bottom)] shadow-[0_-24px_60px_-20px_rgba(30,33,57,0.5)]' : 'tw-pop absolute inset-x-0 top-[calc(100%+6px)] z-50 rounded-[18px] border border-[#f0e4da] shadow-[0_24px_48px_-24px_rgba(30,33,57,0.55)]')}>
             {phone && (
               <div className="flex items-center justify-between px-5 pb-1 pt-3">
                 <span aria-hidden="true" className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-[#e7dcd3]" />

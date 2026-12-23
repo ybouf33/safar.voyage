@@ -77,6 +77,7 @@ export function serializePlan(row: PlanRow): PlanDto {
     startDate: row.startDate,
     nights: row.nights,
     people: row.people,
+    children: row.children,
     activities: row.activities,
     budgetCents: row.budgetCents,
     arrivalAirport: row.arrivalAirport ?? null,

@@ -54,7 +54,7 @@ const PRE_PAINT_INTRO =
   "try{if(!sessionStorage.getItem('safar-intro-seen'))document.documentElement.dataset.intro='on'}catch(e){document.documentElement.dataset.intro='on'}"
 
 const PRE_PAINT_THEME =
-  "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
+  "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner|login\\/traveller)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

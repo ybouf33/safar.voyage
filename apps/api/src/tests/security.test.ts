@@ -1011,3 +1011,96 @@ test('coming soon lives on the cities table and hero slides inherit it from the 
   await admin.req('DELETE', `/v1/admin/hero-slides/${slide.id}`)
   await admin.req('DELETE', `/v1/admin/hero-slides/${custom.json().id}`)
 })
+
+test('the traveller dashboard hears about answers, messages and trip steps, and only about its own trips', async () => {
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const partner = await createPartnerRow(owner.id, 'Riad Test')
+  const service = await createServiceRow(partner.id, 'DEMO Riad room')
+  const other = await createServiceRow(partner.id, 'Garden room')
+  const alice = await createUser('alice@test.local', 'traveller', 'Alice')
+  const bob = await createUser('bob@test.local', 'traveller', 'Bob')
+  await createUser('admin@test.local', 'admin', 'Admin')
+  const plan = await createPlanRow(alice.id, 'Alice')
+  const bobPlan = await createPlanRow(bob.id, 'Bob')
+  const yes = await createItemRow(plan.id, service.id, partner.id, 'sent')
+  const no = await createItemRow(plan.id, other.id, partner.id, 'sent')
+  await db.insert(events).values({ planId: bobPlan.id, type: 'plan_sent', payload: {} })
+
+  const aliceClient = await loginAs('alice@test.local')
+  const partnerClient = await loginAs('owner@test.local')
+  const adminClient = await loginAs('admin@test.local')
+
+  assert.equal((await partnerClient.req('POST', `/v1/partner/items/${yes.id}/accept`, { confirmedPriceCents: 20000 })).statusCode, 200)
+  assert.equal((await partnerClient.req('POST', `/v1/partner/items/${no.id}/decline`, { reason: 'Full that week' })).statusCode, 200)
+  assert.equal((await aliceClient.req('POST', `/v1/me/plans/${plan.id}/messages`, { body: 'Is breakfast included?' })).statusCode, 200)
+  assert.equal((await adminClient.req('POST', `/v1/admin/plans/${plan.id}/messages`, { body: 'Yes, every day.' })).statusCode, 200)
+  assert.equal((await aliceClient.req('POST', `/v1/plans/${plan.id}/cancel`)).statusCode, 200)
+
+  type Note = { kind: string; planId: string; itemId: string | null; title: string; detail: string }
+  const cancelled = (await aliceClient.req('GET', '/v1/me/notifications')).json() as Note[]
+  assert.ok(cancelled.every((note) => note.planId === plan.id), 'another traveller’s trip leaked')
+  assert.ok(cancelled.some((note) => note.kind === 'cancelled'))
+  assert.equal(cancelled.find((note) => note.kind === 'message')?.detail, 'Yes, every day.')
+
+  // The answers of the partners show while the trip stands.
+  await db.update(plans).set({ status: 'partially_confirmed' }).where(eq(plans.id, plan.id))
+  const notes = (await aliceClient.req('GET', '/v1/me/notifications')).json() as Note[]
+  const accepted = notes.find((note) => note.kind === 'accepted')
+  assert.equal(accepted?.itemId, yes.id)
+  assert.equal(accepted?.title, 'Riad room')
+  assert.match(notes.find((note) => note.kind === 'declined')?.detail ?? '', /Full that week/)
+
+  const chat = (await aliceClient.req('GET', '/v1/me/messages')).json() as { author: string }[]
+  assert.deepEqual(chat.map((one) => one.author).sort(), ['admin', 'traveller'])
+  const bobClient = await loginAs('bob@test.local')
+  assert.deepEqual((await bobClient.req('GET', '/v1/me/messages')).json(), [])
+  assert.equal((await partnerClient.req('GET', '/v1/me/messages')).statusCode, 403)
+
+  // Which conversations were read follows the account.
+  const seen = JSON.stringify({ [plan.id]: new Date().toISOString() })
+  assert.equal((await aliceClient.req('PATCH', '/v1/me/preferences', { 'safar-me-msg-seen': seen })).statusCode, 200)
+  assert.equal((await aliceClient.req('GET', '/v1/me/preferences')).json()['safar-me-msg-seen'], seen)
+})
+
+test('a traveller edits, rates and manages a trip from the dashboard', async () => {
+  const partner = await createPartnerRow(null, 'Riad Test')
+  const first = await createServiceRow(partner.id, 'First room')
+  const second = await createServiceRow(partner.id, 'Second room', 9000)
+  const alice = await createUser('alice@test.local', 'traveller', 'Alice')
+  await createUser('bob@test.local', 'traveller', 'Bob')
+  const plan = await createPlanRow(alice.id, 'Alice')
+  const item = await createItemRow(plan.id, first.id, partner.id, 'proposed')
+  const client = await loginAs('alice@test.local')
+  const bob = await loginAs('bob@test.local')
+  const live = (res: LightMyRequestResponse) => (res.json().items as { id: string; serviceId: string }[])
+
+  const swap = { items: [{ id: item.id, serviceId: second.id }] }
+  // The trip's own link is enough to change it (no account needed); the dashboard copy is the owner's alone.
+  assert.equal((await bob.req('GET', `/v1/me/plans/${plan.id}`)).statusCode, 404)
+  const swapped = await client.req('PATCH', `/v1/plans/${plan.id}`, swap)
+  assert.equal(swapped.statusCode, 200, swapped.body)
+  assert.deepEqual(live(swapped).map((one) => one.serviceId), [second.id])
+
+  const moved = await client.req('PATCH', `/v1/plans/${plan.id}`, { startDate: '2027-05-02', nights: 4, people: 3 })
+  assert.equal(moved.statusCode, 200, moved.body)
+  assert.deepEqual([moved.json().plan.startDate, moved.json().plan.nights, moved.json().plan.people], ['2027-05-02', 4, 3])
+
+  const removed = await client.req('PATCH', `/v1/plans/${plan.id}`, { items: [] })
+  assert.equal(removed.statusCode, 200, removed.body)
+  assert.equal(live(removed).length, 0)
+  const notes = (await client.req('GET', '/v1/me/notifications')).json() as { kind: string }[]
+  assert.ok(notes.some((note) => note.kind === 'updated'))
+
+  // A confirmed booking of a trip that has started can be rated.
+  const past = await createPlanRow(alice.id, 'Alice')
+  await db.update(plans).set({ startDate: '2026-01-10', status: 'confirmed' }).where(eq(plans.id, past.id))
+  const stay = await createItemRow(past.id, first.id, partner.id, 'accepted')
+  const rated = await client.req('POST', `/v1/me/items/${stay.id}/review`, { rating: 5, comment: 'Lovely' })
+  assert.equal(rated.statusCode, 200, rated.body)
+  assert.equal((await client.req('GET', '/v1/me/reviews')).json().length, 1)
+  assert.notEqual((await bob.req('POST', `/v1/me/items/${stay.id}/review`, { rating: 1, comment: '' })).statusCode, 200)
+
+  const profile = await client.req('PATCH', '/v1/me/profile', { name: 'Alice B', phone: '+212600000002' })
+  assert.equal(profile.statusCode, 200, profile.body)
+  assert.equal(profile.json().name, 'Alice B')
+})

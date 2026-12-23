@@ -13,7 +13,7 @@ export function isFullDayTitle(title) {
     return /day trip|full[- ]day|excursion/i.test(title);
 }
 export const isEveningTitle = (title) => /dinner|sunset|evening|night|stargaz/i.test(title);
-const isMorning = (title) => /balloon|sunrise|morning|breakfast/i.test(title);
+export const isMorningTitle = (title) => /balloon|sunrise|morning|breakfast/i.test(title);
 export function addDaysIso(iso, days) {
     const date = new Date(`${iso}T00:00:00Z`);
     if (Number.isNaN(date.getTime()))
@@ -29,9 +29,14 @@ export function cleanServiceTitle(title) {
 export function buildTimeline(items, startDate, nights) {
     return Array.from({ length: nights + 1 }, (_, dayIndex) => {
         const kind = dayIndex === 0 ? 'arrival' : dayIndex === nights ? 'return' : 'day';
-        let daytime = 0;
-        const entries = items
-            .filter((item) => item.dayIndex === dayIndex)
+        const today = items.filter((item) => item.dayIndex === dayIndex);
+        // A sunrise balloon already takes the morning, so the next activity goes to the afternoon.
+        const early = today.some((item) => {
+            const title = item.service?.title ?? '';
+            return item.service?.type === 'activity' && isMorningTitle(title) && !isEveningTitle(title) && !isFullDayTitle(title);
+        });
+        let daytime = early ? 1 : 0;
+        const entries = today
             .map((item) => {
             const title = item.service?.title ?? '';
             if (item.service?.type === 'stay')
@@ -43,7 +48,7 @@ export function buildTimeline(items, startDate, nights) {
                 return { item, slot: 'fullday' };
             if (isEveningTitle(title))
                 return { item, slot: 'evening' };
-            if (isMorning(title))
+            if (isMorningTitle(title))
                 return { item, slot: 'morning' };
             daytime += 1;
             return { item, slot: kind !== 'arrival' && daytime === 1 ? 'morning' : 'afternoon' };

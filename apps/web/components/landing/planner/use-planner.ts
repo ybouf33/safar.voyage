@@ -10,6 +10,7 @@ import {
   createPlanSchema,
   distanceKm,
   type GeoPlaceDto,
+  type GeoRouteDto,
   type PlanEstimateDto,
   type ServiceDto,
   type StayKind,
@@ -25,9 +26,14 @@ import { translateSt, useSt } from '../start-i18n'
 import {
   STEP_IDS,
   STEP_OF_INPUT,
+  LAST_MINUTE,
+  clockMinutes,
+  earliestMinute,
   isDay,
   isWhatsapp,
+  minutesClock,
   newDraft,
+  order,
   problemsIn,
   readDraft,
   toInternational,
@@ -39,11 +45,11 @@ import {
   type TripPrefill,
 } from './model'
 
-const STORE = 'safar.wizard.v2'
+const STORE = 'safar.wizard.v3'
 type Saved = { trip: string; asked: string; step: StepId; draft: unknown }
 
 /** Something open over the step. It has its own history entry, so the phone's Back key closes it. */
-export type Layer = 'search' | 'calendar' | 'countries' | 'city'
+export type Layer = 'search' | 'calendar' | 'countries' | 'place'
 type Entry = { trip: string; step: StepId; depth: number; prev: StepId | null; layer?: Layer }
 export type Rate = { provider: string; amount: number; currency: string }
 
@@ -51,7 +57,6 @@ const entry = () => ((window.history.state as { safarPlanner?: Entry } | null)?.
 // The router keeps its own keys in the same state, so they are always carried along.
 const write = (how: 'pushState' | 'replaceState', next: Entry) => window.history[how]({ ...window.history.state, safarPlanner: next }, '')
 const newTrip = () => Math.random().toString(36).slice(2, 10)
-const order = (step: StepId) => STEP_IDS.indexOf(step)
 
 export function usePlanner({ destinations, prefill, embedded }: { destinations: Destination[]; prefill: TripPrefill; embedded: boolean }) {
   const st = useSt()
@@ -70,6 +75,10 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
   const [editing, setEditing] = useState(false)
   const [low, setLow] = useState(false)
   const [query, setQuery] = useState('')
+  /** The place whose card is open on the map. Looking at a card is not choosing it. */
+  const [focus, setFocus] = useState<string | null>(null)
+  /** The card he has swiped to: the map turns to it, nothing is chosen. */
+  const [peek, setPeek] = useState<string | null>(null)
   const trip = useRef('')
   const asked = useMemo(() => JSON.stringify(prefill), [prefill])
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
@@ -128,7 +137,8 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     }
   }, [cityKey])
 
-  const fitting = useMemo(() => (services ?? []).filter((one) => { const fit = capOf(one.capacity); return fit === null || fit >= draft.people }), [services, draft.people])
+  const people = draft.adults + draft.children
+  const fitting = useMemo(() => (services ?? []).filter((one) => { const fit = capOf(one.capacity); return fit === null || fit >= people }), [services, people])
   const activities = useMemo(() => fitting.filter((one) => one.type === 'activity'), [fitting])
   const matching = useMemo(
     () => (draft.interests.length === 0 ? activities : activities.filter((one) => one.interests.some((interest) => draft.interests.includes(interest)))),
@@ -162,7 +172,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
           city: city.name,
           startDate: draft.startDate,
           nights: draft.nights,
-          people: draft.people,
+          people,
           interests: draft.interests,
           pace: draft.pace,
           arrivalTime: arrivalTimeOf(draft.clock),
@@ -197,15 +207,40 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
   const budgetCents = Math.round(Number(draft.budget) * 100) || 0
   /** What the trip is expected to cost: never more than a budget the traveller has set. */
   const total = draft.budgetMode === 'set' && estimate > budgetCents ? budgetCents : estimate
+  /** A total only means something once he has picked something that has a price. */
+  const chosePriced =
+    (draft.stayMode === 'recommend' && stay !== null && priceOf(stay.priceCents) !== null) || (order(step) >= order('interests') && draft.interests.some((interest) => covered.has(interest)))
+  const showTotal = total > 0 && (order(step) >= order('level') || (order(step) >= order('stay') && chosePriced))
   const money = (cents: number) =>
     new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
+
+  /* ---------- The road from the airport to the stay ---------- */
+
+  const booked = draft.stayMode === 'booked'
+  const bed = booked ? draft.stayPlace : stay && stay.lat !== null && stay.lon !== null ? { lat: stay.lat, lon: stay.lon } : null
+  const roadKey = airport && bed ? `from=${airport.lat},${airport.lon}&to=${bed.lat.toFixed(4)},${bed.lon.toFixed(4)}` : ''
+  const [roads, setRoads] = useState<Record<string, GeoRouteDto | null>>({})
+  useEffect(() => {
+    if (!roadKey || roads[roadKey] !== undefined) return
+    let gone = false
+    apiFetch<{ route: GeoRouteDto | null }>(apiPath(`/geo/route?${roadKey}`))
+      .then(({ route }) => !gone && setRoads((now) => ({ ...now, [roadKey]: route })))
+      .catch(() => !gone && setRoads((now) => ({ ...now, [roadKey]: null })))
+    return () => {
+      gone = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roadKey])
+  /** undefined while it is being looked up, null when no road could be found. */
+  const road = roadKey ? roads[roadKey] : null
+  const bedKm = airport && bed ? distanceKm(airport.lat, airport.lon, bed.lat, bed.lon) : null
 
   /* ---------- Address search ("I already booked") ---------- */
 
   const [places, setPlaces] = useState<GeoPlaceDto[]>([])
   const [rates, setRates] = useState<Record<string, Rate>>({})
   const [searching, setSearching] = useState(false)
-  const wanted = step === 'stay' && draft.stayMode === 'booked' ? query.trim() : ''
+  const wanted = step === 'stay' && booked ? query.trim() : ''
   const lat = city?.lat
   const lon = city?.lon
   useEffect(() => {
@@ -241,7 +276,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
         name: place.name,
         checkIn: draft.startDate,
         checkOut: addDaysIso(draft.startDate, draft.nights),
-        adults: String(draft.people),
+        adults: String(people),
         rooms: '1',
       })
       const answer = await apiFetch<{ rate: Rate | null }>(apiPath(`/geo/rate?${params.toString()}`)).catch(() => null)
@@ -252,7 +287,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
       gone = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placesKey, cityKey, draft.startDate, draft.nights, draft.people])
+  }, [placesKey, cityKey, draft.startDate, draft.nights, people])
 
   /* ---------- Moving between the steps ---------- */
 
@@ -272,6 +307,8 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setStep(target)
     setLayer(null)
     setQuery('')
+    setFocus(null)
+    setPeek(null)
     setError(null)
     setLow(false)
     const here = entry()
@@ -285,6 +322,8 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setTried((now) => [...new Set([...now, ...problems.map((one) => one.field)])])
     if (first.step !== step) move(first.step)
     setLow(false)
+    // The day is the one thing nobody can guess for him: the calendar opens instead of only asking.
+    if (first.field === 'date') return openLayer('calendar', first.step)
     focusField(first.field)
   }
 
@@ -330,15 +369,20 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     move(target)
   }
 
-  function openLayer(name: Layer) {
+  function openLayer(name: Layer, over: StepId = step) {
     const here = entry()
     if (here?.layer) write('replaceState', { ...here, layer: name })
-    else write('pushState', { trip: trip.current, step, depth: (here?.depth ?? 0) + 1, prev: step, layer: name })
+    else write('pushState', { trip: trip.current, step: over, depth: (here?.depth ?? 0) + 1, prev: over, layer: name })
     setLayer(name)
   }
 
+  const closing = useRef(false)
   function closeLayer() {
-    if (entry()?.layer) window.history.back()
+    // Going back takes a moment: a second close before it lands must not leave the step as well.
+    if (entry()?.layer && !closing.current) {
+      closing.current = true
+      window.history.back()
+    }
     setLayer(null)
   }
 
@@ -353,9 +397,10 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
       const saved = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as Saved | null
       if (saved?.trip) {
         trip.current = saved.trip
-        // The opening step always opens on the default city: a draft that never left it holds no
-        // choice worth keeping, and restoring it would reopen on whatever was tapped last time.
-        const past = STEP_IDS.includes(saved.step) && saved.step !== 'arrival'
+        // A draft that never left the opening step holds no choice worth keeping. One that came
+        // back to it, to change the airport, still holds the dates and the rest.
+        const started = Boolean((saved.draft as Partial<Draft> | null)?.startDate)
+        const past = STEP_IDS.includes(saved.step) && (saved.step !== 'arrival' || started)
         nextDraft = past ? readDraft(saved.draft, destinations, fresh) : fresh
         if (past) nextStep = saved.step
         // The link asks for something this draft was not started from: the newer choice wins.
@@ -381,6 +426,18 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Landing today: the time moves on with the clock, so it is never one that has gone by.
+  useEffect(() => {
+    if (!ready) return
+    const keepUp = () => {
+      const least = earliestMinute(draft.startDate)
+      if (least <= LAST_MINUTE && clockMinutes(draft.clock) < least) set({ clock: minutesClock(least) })
+    }
+    keepUp()
+    const timer = window.setInterval(keepUp, 20_000)
+    return () => window.clearInterval(timer)
+  }, [ready, draft.startDate, draft.clock])
+
   const sent = useRef(false)
   useEffect(() => {
     if (!ready || sent.current) return
@@ -399,6 +456,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
 
   const onPop = useRef(() => undefined as void)
   onPop.current = () => {
+    closing.current = false
     const here = entry()
     if (!here) return
     // Steps of a trip that has already been sent: pass over them.
@@ -413,6 +471,8 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setError(null)
     setLow(false)
     if (target !== step) {
+      setFocus(null)
+      setPeek(null)
       setTried([])
       setEditing(false)
     }
@@ -447,6 +507,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     const phone = toInternational(draft.whatsapp)
     const parsed = createPlanSchema.safeParse({
       ...tripInput,
+      children: draft.children,
       cities: [tripInput.city],
       travellerName: draft.name,
       travellerContact: draft.email.trim() || phone,
@@ -492,6 +553,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
 
   function pickAirport(code: string) {
     set({ airport: code })
+    setFocus(code)
     setTried([])
   }
 
@@ -499,18 +561,32 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     const dest = destinations.find((one) => one.key === key)
     if (!dest) return
     if (dest.comingSoon) {
+      setFocus(dest.key)
       setNotice(st('{city} is not open yet. We open each city as soon as we can deliver a trip there.', { city: placeName(dest.name, locale) }))
       return
     }
     setNotice(null)
     setTried([])
+    setFocus(dest.key)
+    setPeek(null)
     if (dest.key === draft.city) return
-    set({ city: dest.key, stayId: null, stayChosen: null, stayName: '', stayPlace: null })
+    set({ city: dest.key, stayId: null, stayName: '', stayPlace: null })
   }
 
   function pickStay(id: string | null) {
-    // Closing the card clears stayId but not the choice, so the chosen pin keeps its colour.
-    set({ stayId: id === draft.stayId ? null : id, stayChosen: id ?? draft.stayChosen, stayMode: 'recommend' })
+    // The same row again gives the choice back to us.
+    const next = id === draft.stayId ? null : id
+    set({ stayId: next, stayMode: 'recommend' })
+    // Chosen: its card makes way for the road that leads to it.
+    setFocus(null)
+    setPeek(null)
+  }
+
+  /** The stay he has already booked, found on the map or typed. */
+  function pickPlace(name: string, place: Draft['stayPlace']) {
+    set({ stayName: name, stayPlace: place })
+    setTried([])
+    setFocus(null)
   }
 
   function pickKind(kind: StayKind | null) {
@@ -555,6 +631,12 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     estimates,
     estimate,
     total,
+    showTotal,
+    people,
+    bed,
+    roadKey,
+    road,
+    bedKm,
     pricing,
     budgetCents,
     money,
@@ -571,6 +653,11 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     pickAirport,
     pickCity,
     pickStay,
+    pickPlace,
+    focus,
+    setFocus,
+    peek,
+    setPeek,
     pickKind,
   }
 }

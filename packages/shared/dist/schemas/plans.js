@@ -23,6 +23,8 @@ const planFields = z.object({
     startDate: dateString,
     nights: z.number().int().min(1).max(60),
     people: z.number().int().min(1).max(20),
+    // How many of `people` are children (12 and under). They count as travellers in every price.
+    children: z.number().int().min(0).max(19).default(0),
     activities: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
     interests: z.array(z.enum(INTERESTS)).max(INTERESTS.length).default([]),
     pace: z.enum(PACES).default('balanced'),
@@ -43,10 +45,12 @@ const planFields = z.object({
     // Language of the WhatsApp updates.
     locale: tripLocaleSchema.default('en'),
 });
-export const createPlanSchema = planFields.refine((value) => value.budgetMode === 'auto' || value.budgetCents !== undefined, {
+export const createPlanSchema = planFields
+    .refine((value) => value.budgetMode === 'auto' || value.budgetCents !== undefined, {
     message: 'Enter a budget or let us calculate it.',
     path: ['budgetCents'],
-});
+})
+    .refine((value) => value.children < value.people, { message: 'At least one traveller must be an adult.', path: ['children'] });
 /** Trip choices only, used to show a price per level before any contact details are given. */
 export const estimatePlanSchema = planFields.pick({
     city: true,
@@ -66,7 +70,12 @@ export const updatePlanSchema = z
     .object({
     // When supplied, this is the full ordered list of items to keep; omitted items are removed.
     items: z
-        .array(z.object({ id: z.string().uuid(), serviceId: z.string().uuid() }))
+        .array(z.object({
+        id: z.string().uuid(),
+        serviceId: z.string().uuid(),
+        /** Moves the item to another day. Left out, it stays where it is. */
+        dayIndex: z.number().int().min(0).max(60).optional(),
+    }))
         .max(50)
         .optional(),
     // New items appended to the plan (for example the chosen return transport on the last day).
@@ -77,8 +86,10 @@ export const updatePlanSchema = z
     }))
         .max(10)
         .optional(),
+    startDate: dateString.optional(),
     nights: z.number().int().min(1).max(60).optional(),
     people: z.number().int().min(1).max(20).optional(),
+    children: z.number().int().min(0).max(19).optional(),
     budgetCents: z.number().int().min(1000).optional(),
 })
     .refine((value) => Object.values(value).some((item) => item !== undefined), {
