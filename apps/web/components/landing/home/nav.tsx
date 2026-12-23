@@ -30,7 +30,6 @@ export function Nav() {
   const copy = useCopy()
   const [tone, setTone] = useState<Tone>('photo')
   const [top, setTop] = useState(true)
-  const [cta, setCta] = useState(false)
   const [moving, setMoving] = useState(false)
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
@@ -44,7 +43,6 @@ export function Nav() {
       const now = readTone()
       setTone(now.tone)
       setTop(now.top)
-      setCta(now.cta)
     }
     const onScroll = () => {
       setMoving(true)
@@ -171,7 +169,7 @@ export function Nav() {
         </div>
       </div>
 
-      <Link href="/start" className={cn('hm-dock')} data-show={(cta && !moving && !open) || undefined} tabIndex={cta && !moving && !open ? undefined : -1} aria-hidden={!(cta && !moving && !open)}>
+      <Link href="/start" className={cn('hm-dock')} data-show={(!moving && !open) || undefined} tabIndex={!moving && !open ? undefined : -1} aria-hidden={moving || open}>
         {copy.hero.start}
         <span className="hm-btn-dot" aria-hidden="true">
           <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />
