@@ -464,7 +464,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setBusy(true)
     setError(null)
     try {
-      const created = await apiFetch<{ plan: { id: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(parsed.data) })
+      const created = await apiFetch<{ plan: { id: string; publicToken: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(parsed.data) })
       // First number given by a signed-in traveller: keep it for the next trip.
       if (account && phone && !isWhatsapp(account.phone)) {
         await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
@@ -477,7 +477,8 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
       } catch {
         // Nothing was stored then.
       }
-      router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.id}`)
+      // The traveller page reads the plan by its public token, not by its id.
+      router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)
     } catch (caught) {
       setError(explain(caught))
       setBusy(false)
