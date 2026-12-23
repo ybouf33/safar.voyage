@@ -31,6 +31,8 @@ export function Nav() {
   const [tone, setTone] = useState<Tone>('photo')
   const [top, setTop] = useState(true)
   const [moving, setMoving] = useState(false)
+  // The pill belongs to the page, not the hero: it waits until the hero is out of sight.
+  const [past, setPast] = useState(false)
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -55,9 +57,16 @@ export function Nav() {
     update()
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
+    // Watched by what is on screen, not by a scroll distance: the hero can be any height.
+    const hero = document.querySelector<HTMLElement>('.hm-hero')
+    const watch = hero
+      ? new IntersectionObserver(([entry]) => setPast(!entry.isIntersecting), { threshold: 0 })
+      : null
+    if (hero && watch) watch.observe(hero)
     return () => {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
+      watch?.disconnect()
       if (idle.current) window.clearTimeout(idle.current)
     }
   }, [])
@@ -169,7 +178,7 @@ export function Nav() {
         </div>
       </div>
 
-      <Link href="/start" className={cn('hm-dock')} data-show={(!moving && !open) || undefined} tabIndex={!moving && !open ? undefined : -1} aria-hidden={moving || open}>
+      <Link href="/start" className={cn('hm-dock')} data-show={(past && !moving && !open) || undefined} tabIndex={past && !moving && !open ? undefined : -1} aria-hidden={!(past && !moving && !open)}>
         {copy.hero.start}
         <span className="hm-btn-dot" aria-hidden="true">
           <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />

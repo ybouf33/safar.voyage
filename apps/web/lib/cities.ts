@@ -9,7 +9,7 @@ const API_BASE = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'htt
 
 export async function getCities(): Promise<CityRow[]> {
   try {
-    const response = await fetch(`${API_BASE}/v1/catalog/cities`, { cache: 'no-store' })
+    const response = await fetch(`${API_BASE}/v1/catalog/cities`, { cache: 'no-store', signal: AbortSignal.timeout(2500) })
     if (!response.ok) return []
     const data = (await response.json()) as unknown
     if (!Array.isArray(data)) return []
