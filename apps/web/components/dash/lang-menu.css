@@ -1,0 +1,75 @@
+/* The language list, built from the page's own tokens: its surface, ink, hairline, well and the
+   colour of its primary button are read from the theme the switch stands in (see readSkin), so the
+   list is white where the page is white and blue where the page's action is blue. The fallbacks
+   below are the project's own values. */
+.lang-menu {
+  --lm-surface: #fff;
+  --lm-ink: #1e2139;
+  --lm-line: rgba(30, 33, 57, 0.1);
+  --lm-well: #f3f4f7;
+  --lm-accent: #2546d0;
+  --lm-accent-ink: #fff;
+  position: fixed;
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border-radius: 20px;
+  background: var(--lm-surface);
+  color: var(--lm-ink);
+  box-shadow: 0 0 0 1px var(--lm-line), 0 18px 40px -22px rgba(11, 16, 36, 0.45), 0 2px 6px -3px rgba(11, 16, 36, 0.18);
+  animation: lm-in 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-origin: top;
+}
+@keyframes lm-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.985); }
+}
+.lang-menu__row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: none;
+  color: var(--lm-ink);
+  text-align: start;
+  transition: background-color 0.2s, color 0.2s, scale 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lang-menu__row:hover { background: var(--lm-well); }
+.lang-menu__row:active { scale: 0.985; }
+.lang-menu__row:focus-visible { outline: 2.5px solid var(--lm-accent); outline-offset: 2px; }
+.lang-menu__code {
+  display: grid;
+  flex: none;
+  height: 32px;
+  width: 32px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--lm-well);
+  color: color-mix(in srgb, var(--lm-ink) 70%, transparent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  transition: background-color 0.2s, color 0.2s;
+}
+.lang-menu__name {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+.lang-menu__tick { flex: none; height: 16px; width: 16px; color: var(--lm-accent); }
+.lang-menu__row[data-active] { background: color-mix(in srgb, var(--lm-accent) 9%, var(--lm-surface)); }
+.lang-menu__row[data-active] .lang-menu__code { background: var(--lm-accent); color: var(--lm-accent-ink); }
+.lang-menu__row[data-active] .lang-menu__name { color: color-mix(in srgb, var(--lm-accent) 85%, var(--lm-ink)); font-weight: 650; }
+
+/* The dark chrome, if a page hands nothing over. */
+.lang-menu[data-tone='dark'] {
+  --lm-surface: #1b2036;
+  --lm-ink: #eef1f8;
+  --lm-line: rgba(255, 255, 255, 0.12);
+  --lm-well: rgba(255, 255, 255, 0.08);
+  --lm-accent: #a9b8ff;
+  --lm-accent-ink: #10163a;
+}

@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, ChevronDown, Globe } from 'lucide-react'
 import { usePathname } from 'next/navigation'
 import type { Unit } from '@safar/shared'
@@ -10,6 +11,7 @@ import { keepLocale, useStartLocale } from '@/lib/locale'
 import { savePref, syncTripLocale } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { dashDictionaries, type DashDictionary, type DashKey } from './dict'
+import './lang-menu.css'
 
 // Same key as the landing page so the language choice is shared across the whole site.
 const STORAGE_KEY = 'safar-locale'
@@ -98,6 +100,29 @@ export function useDash(): DashContextValue {
   return value
 }
 
+/** The colours the list wears: the page's own tokens, resolved where the button stands. The list is
+ *  drawn in the page's layer, outside the themed box, so it cannot inherit them; a throwaway probe
+ *  inside that box resolves the chain for it. */
+function readSkin(button: HTMLElement): Record<string, string> {
+  const host = button.parentElement ?? button
+  const read = (token: string, fallback: string) => {
+    const probe = document.createElement('span')
+    probe.style.cssText = `position:absolute;left:-9999px;top:0;width:0;height:0;background:var(${token})`
+    host.appendChild(probe)
+    const value = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return value && value !== 'rgba(0, 0, 0, 0)' && value !== 'transparent' ? value : fallback
+  }
+  return {
+    '--lm-surface': read('--card', '#fff'),
+    '--lm-ink': read('--ink', '#1e2139'),
+    '--lm-line': read('--hair', read('--line', 'rgba(30, 33, 57, 0.1)')),
+    '--lm-well': read('--mist', read('--well', '#f3f4f7')),
+    '--lm-accent': read('--go', '#2546d0'),
+    '--lm-accent-ink': read('--go-ink', '#fff'),
+  }
+}
+
 /** Language switch. `tone="dark"` is used on the dark admin chrome, `tone="partner"` on the partner workspace. */
 export function DashLanguageSwitch({
   tone = 'light',
@@ -109,23 +134,51 @@ export function DashLanguageSwitch({
   const { locale, locales, setLocale, t } = useDash()
   const [open, setOpen] = useState(false)
   const rootRef = useRef<HTMLDivElement>(null)
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [at, setAt] = useState<{ top: number; left: number; width: number; skin: Record<string, string> } | null>(null)
 
-  // Close on a click outside or on Escape.
+  // The list is drawn in the page's own layer, not inside the header. A header sits in a box that
+  // clips what leaves it and that the sheet is painted over, so a list opened there goes behind the
+  // sheet and its edge cuts it. Placed from the button's own box, it opens over what is under it.
+  const place = useCallback(() => {
+    const button = rootRef.current?.querySelector('button')
+    if (!button) return
+    const box = button.getBoundingClientRect()
+    const width = Math.min(220, window.innerWidth - 16)
+    const rtl = getComputedStyle(button).direction === 'rtl'
+    const left = rtl ? box.left : box.right - width
+    setAt({
+      top: Math.round(box.bottom + 8),
+      left: Math.round(Math.max(8, Math.min(left, window.innerWidth - width - 8))),
+      width: Math.round(width),
+      skin: readSkin(button),
+    })
+  }, [])
+
+  // Close on a click outside or on Escape, and follow the button if the page moves under it.
   useEffect(() => {
     if (!open) return
+    place()
     const onDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      const target = event.target as Node
+      if (rootRef.current?.contains(target) || panelRef.current?.contains(target)) return
+      setOpen(false)
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
+    const onMove = () => place()
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onMove)
+    window.addEventListener('scroll', onMove, true)
     return () => {
       document.removeEventListener('pointerdown', onDown)
       document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onMove)
+      window.removeEventListener('scroll', onMove, true)
     }
-  }, [open])
+  }, [open, place])
 
   const trigger =
     tone === 'glass'
@@ -162,14 +215,16 @@ export function DashLanguageSwitch({
         <ChevronDown className={cn('h-3.5 w-3.5 opacity-70 transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
       </button>
 
-      <div
-        role="listbox"
-        aria-label={t('common.language')}
-        className={cn(
-          'absolute end-0 top-[calc(100%+8px)] z-50 w-[200px] origin-top-right overflow-hidden rounded-[18px] border border-[#f3e7de] bg-white/95 p-1.5 shadow-[0_24px_50px_-22px_rgba(30,33,57,0.55)] backdrop-blur-xl transition-all duration-200 rtl:origin-top-left',
-          open ? 'pointer-events-auto translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-1 scale-95 opacity-0',
-        )}
-      >
+      {open && at
+        ? createPortal(
+            <div
+              ref={panelRef}
+              role="listbox"
+              aria-label={t('common.language')}
+              data-tone={tone}
+              style={{ ...at.skin, top: at.top, left: at.left, width: at.width, zIndex: 2147483000 }}
+              className="lang-menu"
+            >
         {locales.map((code) => {
           const active = locale === code
           return (
@@ -179,29 +234,23 @@ export function DashLanguageSwitch({
               role="option"
               aria-selected={active}
               tabIndex={open ? 0 : -1}
+              data-active={active || undefined}
               onClick={() => {
                 setLocale(code)
                 setOpen(false)
               }}
-              className={cn(
-                'flex w-full items-center gap-3 rounded-[12px] px-2.5 py-2 text-start transition-colors',
-                active ? 'bg-[#fff1e6]' : 'hover:bg-[#fdf6f0]',
-              )}
+              className="lang-menu__row"
             >
-              <span
-                className={cn(
-                  'flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] text-[11px] font-extrabold tracking-wide',
-                  active ? 'text-white bg-safar-orange' : 'bg-[#f6efe8] text-[#5f6673]',
-                )}
-              >
-                {LOCALE_SHORT[code]}
-              </span>
-              <span className={cn('flex-1 text-[13.5px] font-semibold', active ? 'text-safar-orangeInk' : 'text-[#1e2139]')}>{LOCALE_NAME[code]}</span>
-              {active && <Check className="h-4 w-4 text-safar-orangeInk" aria-hidden="true" />}
+              <span className="lang-menu__code">{LOCALE_SHORT[code]}</span>
+              <span className="lang-menu__name">{LOCALE_NAME[code]}</span>
+              {active && <Check className="lang-menu__tick" aria-hidden="true" />}
             </button>
           )
         })}
-      </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }
