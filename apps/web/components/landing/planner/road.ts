@@ -14,10 +14,10 @@ const width = (small: number, large: number): ExpressionSpecification => ['inter
 const upTo = (color: string, share: number): ExpressionSpecification => ['step', ['line-progress'], color, Math.max(0.001, share), 'rgba(0,0,0,0)']
 
 /** Where the label stands: half way by distance, not by number of points. */
-export function middleOf({ from, to, line }: Road): LonLat {
+export function middleOf({ from, to, line }: Road, share = 0.5): LonLat {
   const points = line ?? [from, to]
   const steps = points.slice(1).map((point, i) => Math.hypot((point[0] - points[i]![0]) * 0.85, point[1] - points[i]![1]))
-  let left = steps.reduce((sum, step) => sum + step, 0) / 2
+  let left = steps.reduce((sum, step) => sum + step, 0) * share
   for (const [i, step] of steps.entries()) {
     if (left <= step) {
       const [a, b] = [points[i]!, points[i + 1]!]

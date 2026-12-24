@@ -430,7 +430,13 @@ export function PlannerMap({
       const text = document.createElement('b')
       text.textContent = now.label
       tag.append(text)
-      roadTag.current = new maplibregl.Marker({ element: tag, anchor: 'center' }).setLngLat(middleOf(now)).addTo(on)
+      // A short phone has no room to spare: the chip rides the first stretch of the road, clear of
+      // the cluster of labels at the end of it, and floats a little above the line.
+      const narrow = on.getContainer().clientWidth < 640
+      tag.toggleAttribute('data-narrow', narrow)
+      roadTag.current = new maplibregl.Marker({ element: tag, anchor: 'center', offset: narrow ? [0, -10] : [0, 0] })
+        .setLngLat(middleOf(now, narrow ? 0.22 : 0.5))
+        .addTo(on)
       settle.current()
       return stop
     } catch {
@@ -449,14 +455,17 @@ export function PlannerMap({
     const { clientWidth: w, clientHeight: h } = on.getContainer()
     if (!w || !h) return
     // Room for the pins themselves: they stand up to 46px above their point and spread sideways.
-    const free = { w: w - cover.left - cover.right, h: h - cover.top - cover.bottom }
+    // The sheet can measure taller than the map while it grows: never let the free band collapse,
+    // because a fit with no room left zooms the country off the screen.
+    const free = { w: Math.max(160, w - cover.left - cover.right), h: Math.max(180, h - cover.top - cover.bottom) }
+    const bottomRoom = Math.max(0, Math.min(cover.bottom, h - cover.top - 180))
     const side = Math.min(52, free.w * 0.16)
     // On the whole country the pins also stay clear of the map's own buttons.
     const keys = shot.kind === 'all' ? Math.min(28, free.w * 0.08) : 0
     const mirrored = getComputedStyle(on.getContainer()).direction === 'rtl'
     const padding = {
       top: cover.top + Math.min(54, free.h * 0.24),
-      bottom: cover.bottom + Math.min(24, free.h * 0.1),
+      bottom: bottomRoom + Math.min(24, free.h * 0.1),
       left: cover.left + side + (mirrored ? keys : 0),
       right: cover.right + side + (mirrored ? 0 : keys),
     }
@@ -473,8 +482,13 @@ export function PlannerMap({
     const bounds = new maplibregl.LngLatBounds()
     if (shot.kind === 'way') {
       shot.points.forEach((point) => bounds.extend(point))
-      // The drop at its end stands 52px above its point.
-      on.fitBounds(bounds, { padding: { ...padding, top: cover.top + Math.min(72, free.h * 0.3) }, maxZoom: 15.2, pitch: 0, bearing: 0, duration, essential: true })
+      // On a phone the route takes the strip the sheet leaves, so a long way there zooms out to
+      // fit above the panel instead of running behind it.
+      const edge = w < 640
+        ? { top: cover.top + 10, bottom: bottomRoom + 10, left: 16, right: 16 }
+        // The drop at its end stands 52px above its point.
+        : { ...padding, top: cover.top + Math.min(72, free.h * 0.3) }
+      on.fitBounds(bounds, { padding: edge, maxZoom: 15.2, pitch: 0, bearing: 0, duration, essential: true })
       return
     }
     // Around a city, far day trips stay off screen so the pins in town can be read.
@@ -486,7 +500,14 @@ export function PlannerMap({
     }
     if (bounds.isEmpty()) return
     if (shot.kind === 'all') {
-      on.fitBounds(bounds, { padding, maxZoom: 7, pitch: 0, bearing: 0, duration, essential: true })
+      // On a phone the sheet leaves a short strip of map: frame the country itself there, so the
+      // whole of Morocco sits above the sheet instead of a fit around pins that reach the Sahara.
+      const narrow = w < 640
+      const box = narrow ? new maplibregl.LngLatBounds([-13.35, 27.4], [-0.85, 36.0]) : bounds
+      // The country should fill the strip the sheet leaves, so it takes the strip's own edges
+      // instead of the pin padding, which reserves room for markers that do not need it here.
+      const edge = narrow ? { top: cover.top + 10, bottom: bottomRoom + 10, left: 10, right: 10 } : padding
+      on.fitBounds(box, { padding: edge, maxZoom: 7, pitch: 0, bearing: 0, duration, essential: true })
       return
     }
     // The tilt is part of the fit: with pitch the visible area shifts, so a camera solved

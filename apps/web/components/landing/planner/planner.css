@@ -798,6 +798,44 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 [dir='rtl'] .pl-panel :is(h1, h2, h3, p) { unicode-bidi: plaintext; }
 [dir='rtl'] .pl-panel :is(h2, .pl-head-hint, .pl-hint) { text-align: right; }
 
+/* ---------- A short phone: the map keeps its strip ---------- */
+@media (max-width: 999px) and (max-height: 760px) {
+  .pl-stage { --bars: 62px; }
+  .pl-top { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 0; }
+  .pl-top .pl-logo img { height: 22px; }
+  .pl-rail ol { padding: 2px 5px; }
+  .pl-rail button { padding: 2px 0; }
+  .pl-handle { height: 15px; }
+  .pl-head { padding: 0 18px 8px; }
+  .pl-head h2 { margin: 1px 0 2px; font-size: 20px; }
+  .pl-head-hint { display: none; }
+  .pl-deck .pl-cards { padding: 2px 12px 10px; scroll-padding-inline: 12px; }
+  .pl-deck .pl-city { width: 142px; }
+  .pl-deck .pl-city-pick { gap: 5px; padding: 5px 5px 6px; border-radius: 20px; }
+  .pl-deck .pl-city-pick img { height: 50px; border-radius: 15px; }
+  .pl-deck .pl-city-text { padding-inline: 4px; }
+  .pl-deck .pl-city-text > b { font-size: 14px; }
+  .pl-deck .pl-city-text small { -webkit-line-clamp: 1; font-size: 11px; }
+  .pl-deck .pl-city-text em { margin-top: 2px; padding-top: 3px; font-size: 11px; }
+  .pl-deck .pl-city-go { height: 28px; font-size: 12px; }
+  .pl-deck .pl-stay { width: 152px; gap: 2px; padding: 8px; border-radius: 20px; }
+  .pl-deck .pl-stay-top { margin-bottom: 2px; }
+  .pl-deck .pl-stay-top i { height: 30px; width: 30px; border-radius: 11px; }
+  .pl-deck .pl-stay-top b { font-size: 14px; }
+  .pl-deck .pl-stay strong { -webkit-line-clamp: 1; font-size: 13px; }
+  .pl-deck .pl-stay .pl-city-go { height: 28px; margin-top: 4px; font-size: 12px; }
+  .pl-actions { padding: 4px 12px 8px; }
+  /* a shorter window scrolls more often: a deeper fade says there is more below */
+  .pl-body { -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }
+}
+
+@media (max-width: 639px) {
+  /* the drive time keeps to itself: a little smaller, and clear of the line it sits on */
+  .pl-road b { padding: 4px 9px; font-size: 11.5px; }
+  /* a phone names what is on the sheet, not what is around it: the cards and the head do that,
+     and a name on a pin at the edge of a short strip only ends up cut in half */
+  .pl-map .pl-g-name { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .pl *, .pl *::before, .pl *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

@@ -349,6 +349,9 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
       setEditContact(false)
       return
     }
+    // Continue with no arrival date answers in the calendar itself: it opens on the missing
+    // date, and the step does not move until one is chosen.
+    if (!draft.startDate && step === 'arrival') return openLayer('calendar')
     go(steps[index + 1]!)
   }
 

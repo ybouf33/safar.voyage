@@ -299,7 +299,11 @@ function Panel({
     // gives all of it to a step that needs it.
     const float = px('--float')
     const tight = all.height < 560
-    const underRail = Math.max(120, all.height - railTop - base - float - cards - px('--under') - (tight ? 0 : Math.round(all.height * 0.1)))
+    // A short phone keeps a strip of map: a step that no longer fits scrolls inside the sheet
+    // instead of taking the map away from the traveller.
+    const short = all.height < 760
+    const keep = Math.max(tight ? 0 : Math.round(all.height * 0.1), short ? Math.min(230, Math.max(150, Math.round(all.height * 0.3))) : 0)
+    const underRail = Math.max(short ? 96 : 120, all.height - railTop - base - float - cards - px('--under') - keep)
     const needsFull = tight && natural > underRail
     if (needsFull !== isFull.current) {
       isFull.current = needsFull
@@ -333,7 +337,8 @@ function Panel({
     title.current?.focus({ preventScroll: true })
   }, [plan.step])
 
-  const drag = useSheetDrag({ body, low, setLow: plan.setLow, room, enabled: mode === 'sheet', height })
+  const bar = useRef<HTMLButtonElement | null>(null)
+  const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, room, enabled: mode === 'sheet', height })
 
   const last = plan.step === 'review'
   const action = plan.busy ? st('Building your plan…') : last ? st('Create my plan') : plan.editing ? st('Done') : st('Continue')
@@ -347,7 +352,7 @@ function Panel({
 
   return (
     <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-full={full || undefined} data-review={last || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
-      <button type="button" className="pl-handle" aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
+      <button type="button" className="pl-handle" ref={bar} aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>
       {!plan.embedded && (
@@ -369,7 +374,7 @@ function Panel({
         <p className="pl-head-hint">{st(hint)}</p>
       </div>
       </div>
-      <div ref={body} className="pl-body" style={mode === 'sheet' && (height !== null || low) ? { height: low ? 0 : (drag.height ?? height ?? undefined) } : undefined} inert={low} {...drag.body}>
+      <div ref={body} className="pl-body" style={mode === 'sheet' && (height !== null || low || drag.height !== null) ? { height: drag.height ?? (low ? 0 : (height ?? undefined)) } : undefined} inert={low} {...drag.body}>
         <div ref={inner}>
           <div className="pl-step" key={plan.step} data-step={plan.step}>
             <StepView step={plan.step} />
@@ -418,7 +423,7 @@ function Actions({ action }: { action: string }) {
  * The sheet follows a finger on its handle, or one pulling down a list that is already at its
  * top. It never changes the step: only the buttons do that.
  */
-function useSheetDrag({ body, low, setLow, room, enabled, height }: { body: React.RefObject<HTMLDivElement | null>; low: boolean; setLow: (low: boolean) => void; room: React.RefObject<number>; enabled: boolean; height: number | null }) {
+function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body: React.RefObject<HTMLDivElement | null>; bar: React.RefObject<HTMLButtonElement | null>; low: boolean; setLow: (low: boolean) => void; room: React.RefObject<number>; enabled: boolean; height: number | null }) {
   const [live, setLive] = useState<number | null>(null)
   const from = useRef<{ y: number; x: number; h: number; t: number; on: boolean } | null>(null)
   const full = Math.min(height ?? 0, room.current || Infinity)
@@ -468,11 +473,23 @@ function useSheetDrag({ body, low, setLow, room, enabled, height }: { body: Reac
   }
 
   // Touch events rather than pointer events here: the list must keep its own scrolling.
+  const lowNow = useRef(low)
+  lowNow.current = low
+  const barNow = useRef(false)
   const latest = useRef({ start, follow, release })
   latest.current = { start, follow, release }
   useEffect(() => {
     const node = body.current
     if (!node || !enabled) return
+    // The bar takes the gesture in either direction, in either state: a collapsed sheet comes
+    // back up from it, and an open one goes down.
+    const onBarStart = (event: TouchEvent) => {
+      const touch = event.touches[0]!
+      if (event.touches.length > 1) return
+      from.current = null
+      latest.current.start(touch.clientX, touch.clientY, false)
+      barNow.current = true
+    }
     const onStart = (event: TouchEvent) => {
       const touch = event.touches[0]!
       const target = event.target as HTMLElement
@@ -487,8 +504,12 @@ function useSheetDrag({ body, low, setLow, room, enabled, height }: { body: Reac
       const down = touch.clientY - begin.y
       if (!begin.on) {
         const side = Math.abs(touch.clientX - begin.x)
-        if (down < -4 || side > Math.max(8, down)) return void (from.current = null)
-        if (down < 10) return
+        // Down pulls the sheet away; up brings a collapsed sheet back. While the sheet is up an
+        // upward swipe on the list belongs to the list, so it is left to scroll; on the bar it
+        // is always the sheet.
+        if (down < 0 && !lowNow.current && !barNow.current) return void (from.current = null)
+        if (side > Math.max(8, Math.abs(down))) return void (from.current = null)
+        if (Math.abs(down) < 10) return
         begin.on = true
         begin.y = touch.clientY
         begin.t = performance.now()
@@ -496,16 +517,29 @@ function useSheetDrag({ body, low, setLow, room, enabled, height }: { body: Reac
       event.preventDefault()
       latest.current.follow(touch.clientY)
     }
-    const onEnd = (event: TouchEvent) => from.current && latest.current.release(event.changedTouches[0]!.clientY)
+    const onEnd = (event: TouchEvent) => {
+      if (!from.current) return
+      latest.current.release(event.changedTouches[0]!.clientY)
+      barNow.current = false
+    }
+    const rail = bar.current
     node.addEventListener('touchstart', onStart, { passive: true })
     node.addEventListener('touchmove', onMove, { passive: false })
     node.addEventListener('touchend', onEnd)
     node.addEventListener('touchcancel', onEnd)
+    rail?.addEventListener('touchstart', onBarStart, { passive: true })
+    rail?.addEventListener('touchmove', onMove, { passive: false })
+    rail?.addEventListener('touchend', onEnd)
+    rail?.addEventListener('touchcancel', onEnd)
     return () => {
       node.removeEventListener('touchstart', onStart)
       node.removeEventListener('touchmove', onMove)
       node.removeEventListener('touchend', onEnd)
       node.removeEventListener('touchcancel', onEnd)
+      rail?.removeEventListener('touchstart', onBarStart)
+      rail?.removeEventListener('touchmove', onMove)
+      rail?.removeEventListener('touchend', onEnd)
+      rail?.removeEventListener('touchcancel', onEnd)
     }
   }, [body, enabled])
 
