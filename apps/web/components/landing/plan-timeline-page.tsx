@@ -61,7 +61,7 @@ import { PlacePage, usePlace } from './planner/place-page'
 import { CalendarGrid, useDay, useNights, useParty, usePeople, useRange } from './planner/when'
 import { planNote, useSt } from './start-i18n'
 import { download, tripCalendar } from './trip/calendar'
-import { canMoveTo, cleanText, costOf, fits, ideasFor, isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
+import { canMoveTo, cleanText, costOf, fits, ideasFor, isChange, isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
 import { Sheet } from './trip/sheet'
 import { serviceSubject, TripMap, useWide } from './trip/trip-map'
 import './planner/planner.css'
@@ -74,6 +74,7 @@ const FREE: Record<FreePart, { label: string; Icon: typeof Sun }> = {
   evening: { label: 'Free evening', Icon: Moon },
 }
 const NEW_PRICE = { label: 'New price: accept or refuse', tone: 'ask' }
+const CHANGE = { label: 'Change proposed: accept or refuse', tone: 'ask' }
 const ITEM_STATUS: Record<ItemStatus, { label: string; tone: string } | null> = {
   proposed: null,
   sent: { label: 'Waiting for the partner', tone: 'wait' },
@@ -108,6 +109,8 @@ const shapeOf = ({ startDate, nights, people, children }: PlanResponse['plan']) 
 export type OpenAt = { view: 'item' | 'swap' | 'move' | 'add' | 'trip' | 'send' | 'cancel'; item: string | null; day: number }
 
 /** The trip page. `embedded` is the same trip inside the traveller's dashboard, addressed by its own id. */
+const IS_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+
 export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onChange }: { id: string; embedded?: boolean; openAt?: OpenAt; onOpened?: () => void; onChange?: (next: PlanResponse) => void }) {
   const st = useSt()
   const { locale } = useLanguage()
@@ -145,9 +148,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     [st],
   )
 
-  // The traveller opens the link by its public token; every change addresses the plan by its own id.
+  // The links on WhatsApp carry the plan's own id, a shared link its public token; every change addresses the plan by its id.
   const planId = data?.plan.id ?? id
-  const load = useCallback(() => withRetry(() => apiFetch<PlanResponse>(apiPath(embedded ? `/me/plans/${id}` : `/public/status/${id}`))).then(setData), [id, embedded])
+  const load = useCallback(() => withRetry(() => apiFetch<PlanResponse>(apiPath(embedded ? `/me/plans/${id}` : IS_ID.test(id) ? `/plans/${id}` : `/public/status/${id}`))).then(setData), [id, embedded])
   useEffect(() => {
     load().catch((caught) => setError(say(caught)))
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -273,15 +276,15 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     setPanel(null)
     setToast({ text: done, undo: undoable ? undoOf(before, after) : undefined })
   }
-  /** His yes or no to the price a partner asked for. */
+  /** His yes or no to what a partner proposes instead. */
   async function answerPrice(item: PlanItemDto, accept: boolean) {
     const priceCents = item.offeredPriceCents
     if (priceCents === null) return
-    const next = await run(accept ? 'price-yes' : 'price-no', () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}/items/${item.id}/price`), { method: 'POST', body: JSON.stringify({ accept, priceCents }) }))
-    // The price may have moved in the meantime: he sees the one that counts now.
+    const next = await run(accept ? 'price-yes' : 'price-no', () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}/items/${item.id}/price`), { method: 'POST', body: JSON.stringify({ accept, priceCents, offeredAt: item.offeredAt ?? undefined }) }))
+    // The proposal may have moved in the meantime: he sees the one that counts now.
     if (!next) return void load().catch(() => undefined)
     if (accept) close()
-    setToast({ text: st(accept ? '{title} is confirmed' : 'You refused the new price. Choose something else if you like.', { title: nameOf(item) }) })
+    setToast({ text: st(accept ? '{title} is confirmed' : isChange(item) ? 'You refused the change. Choose something else if you like.' : 'You refused the new price. Choose something else if you like.', { title: cleanServiceTitle(item.offeredService?.title) || nameOf(item) }) })
   }
   const post = (key: string, path: string) => run(key, () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), { method: 'POST' })))
 
@@ -413,7 +416,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     const item = target
     const service = target.service
     const offer = isOffer(item) ? item.offeredPriceCents : null
-    const status = offer !== null ? NEW_PRICE : ITEM_STATUS[item.status]
+    const status = offer !== null ? (isChange(item) ? CHANGE : NEW_PRICE) : ITEM_STATUS[item.status]
     const own = editable && !isLocked(item)
     const about = serviceSubject(service, wordsOf(item))
     const place = service.lat !== null && service.lon !== null ? `${service.lat},${service.lon}` : service.location ? `${service.location}, ${plan.city}` : null
@@ -422,7 +425,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
       body: (
         <>
           <p className="tp-price">
-            {offer !== null && paidFor(item) !== null && <s><bdi>{money(paidFor(item))}</bdi></s>}
+            {offer !== null && paidFor(item) !== null && paidFor(item) !== offer && <s><bdi>{money(paidFor(item))}</bdi></s>}
             <bdi>{money(offer ?? paidFor(item))}</bdi>
             {offer === null && item.quantity > 1 && item.unitPriceCents ? (
               <small>
@@ -439,7 +442,27 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           )}
           {offer !== null && (
             <div className="tp-offer">
-              <p>{st('The partner can take this booking at this price. It is only booked if you accept.')}</p>
+              <p>{st(isChange(item) ? 'The partner can take this booking with this change. It is only booked if you accept.' : 'The partner can take this booking at this price. It is only booked if you accept.')}</p>
+              {isChange(item) && (
+                <dl>
+                  {item.offeredService && (
+                    <div>
+                      <dt>{st('Instead of {title}', { title: nameOf(item) })}</dt>
+                      <dd>
+                        {/* eslint-disable-next-line @next/next/no-img-element -- may come from the partner's own site */}
+                        {item.offeredService.imageUrl && <img src={item.offeredService.imageUrl} alt="" loading="lazy" />}
+                        {cleanServiceTitle(item.offeredService.title)}
+                      </dd>
+                    </div>
+                  )}
+                  {item.offeredDayIndex !== null && (
+                    <div>
+                      <dt>{st('Instead of {title}', { title: dayText(addDaysIso(plan.startDate, item.dayIndex)) })}</dt>
+                      <dd>{dayText(addDaysIso(plan.startDate, item.offeredDayIndex))}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
               {item.offerNote && <blockquote dir="auto">{item.offerNote}</blockquote>}
               {editable && (
                 <div>
@@ -852,7 +875,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
       const type = item.service?.type ?? 'activity'
       const Icon = TYPE_ICON[type]
       const offer = isOffer(item) ? item.offeredPriceCents : null
-      const status = offer !== null ? NEW_PRICE : ITEM_STATUS[item.status]
+      const status = offer !== null ? (isChange(item) ? CHANGE : NEW_PRICE) : ITEM_STATUS[item.status]
       return (
         <li key={item.id} className="tp-row" data-off={isOff(item) || undefined} data-lit={focus === item.id || undefined} onPointerEnter={(event) => event.pointerType === 'mouse' && setLit(item.id)} onPointerLeave={() => setLit(null)}>
           <button type="button" className="tp-open" onClick={() => open({ view: 'item', id: item.id })}>
@@ -863,7 +886,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               <small>{st(SLOT_LABEL[slot])}</small>
               <b>{nameOf(item)}</b>
               <small>
-                {offer !== null && paidFor(item) !== null && <><s><bdi>{money(paidFor(item))}</bdi></s> </>}
+                {offer !== null && paidFor(item) !== null && paidFor(item) !== offer && <><s><bdi>{money(paidFor(item))}</bdi></s> </>}
                 <bdi>{money(offer ?? paidFor(item))}</bdi>
                 {type !== 'transport' && item.service?.location && ` · ${item.service.location}`}
               </small>

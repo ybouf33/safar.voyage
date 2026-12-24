@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
-import { ArrowRight, MessageCircle, Pencil, RotateCcw } from 'lucide-react'
+import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowRight, ClipboardPaste, MessageCircle, Pencil, RotateCcw } from 'lucide-react'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -31,12 +31,19 @@ export const isIntlPhone = (value: string) => /^\+[1-9]\d{7,14}$/.test(value.rep
 
 const LENGTH = 6
 
+/** The code in what was copied, also when that is the whole WhatsApp message. */
+const codeIn = (text: string) => /(?<!\d)\d{6}(?!\d)/.exec(text)?.[0] ?? text.replace(/\D/g, '').slice(0, LENGTH)
+
 /**
- * Sign-up step 2: six boxes for the WhatsApp code, a resend timer and a way back to change
- * the number. Calls onComplete with the code once all six digits are in.
+ * Six boxes for the WhatsApp code, a button to paste it, a resend timer and a way back. Calls
+ * onComplete with the code once all six digits are in. Used at the sign-up and for a new password.
  */
 export function CodeStep({
   phone,
+  said,
+  go = 'Verify and create my account',
+  back = 'Change number',
+  help,
   busy,
   error,
   onComplete,
@@ -44,7 +51,13 @@ export function CodeStep({
   onBack,
   t = same,
 }: {
-  phone: string
+  phone?: string
+  /** Where the code went, when the number is not to be shown. */
+  said?: string
+  /** The words of the two buttons, before translation. */
+  go?: string
+  back?: string
+  help?: ReactNode
   busy: boolean
   error: string | null
   onComplete: (code: string) => void
@@ -56,6 +69,9 @@ export function CodeStep({
   const [left, setLeft] = useState(60)
   const [resending, setResending] = useState(false)
   const boxes = useRef<(HTMLInputElement | null)[]>([])
+  // Browsers only let a page read the clipboard over https, or on this computer itself.
+  const [canPaste, setCanPaste] = useState(false)
+  useEffect(() => setCanPaste(typeof navigator.clipboard?.readText === 'function'), [])
 
   useEffect(() => {
     boxes.current[0]?.focus()
@@ -77,7 +93,7 @@ export function CodeStep({
     if (next.every(Boolean)) onComplete(next.join(''))
   }
   const type = (index: number, raw: string) => {
-    const value = raw.replace(/\D/g, '')
+    const value = raw.length > LENGTH ? codeIn(raw) : raw.replace(/\D/g, '')
     if (!value) return
     const next = [...digits]
     for (let i = 0; i < value.length && index + i < LENGTH; i++) next[index + i] = value[i]!
@@ -98,10 +114,19 @@ export function CodeStep({
     else if (event.key === 'ArrowRight' && index < LENGTH - 1) boxes.current[index + 1]?.focus()
   }
   const paste = (event: ClipboardEvent<HTMLInputElement>) => {
-    const value = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, LENGTH)
+    const value = codeIn(event.clipboardData.getData('text'))
     if (!value) return
     event.preventDefault()
     type(0, value)
+  }
+  const pasteCopied = async () => {
+    try {
+      const value = codeIn(await navigator.clipboard.readText())
+      if (value) return type(0, value)
+    } catch {
+      // He said no to the browser: the boxes take the code by hand.
+    }
+    boxes.current[0]?.focus()
   }
 
   return (
@@ -111,8 +136,12 @@ export function CodeStep({
       </span>
       <h2 className="cs-title mt-3 text-center font-serif text-[24px] font-bold leading-tight text-[#1e2139]">{t('Check your WhatsApp')}</h2>
       <p className="cs-text mx-auto mt-1 max-w-xs text-center text-[13px] leading-relaxed text-[#6b7280]">
-        {t('We sent a 6-digit code to')}{' '}
-        <b dir="ltr" className="whitespace-nowrap font-bold text-[#1e2139]">{phone}</b>
+        {said ?? (
+          <>
+            {t('We sent a 6-digit code to')}{' '}
+            <b dir="ltr" className="whitespace-nowrap font-bold text-[#1e2139]">{phone}</b>
+          </>
+        )}
       </p>
 
       <div dir="ltr" className="mt-5 flex justify-center gap-2" role="group" aria-label={t('Verification code')}>
@@ -129,7 +158,6 @@ export function CodeStep({
             onFocus={(event) => event.target.select()}
             inputMode="numeric"
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
-            maxLength={LENGTH}
             disabled={busy}
             aria-label={t('Digit {n}', { n: index + 1 })}
             className={cn(
@@ -139,6 +167,13 @@ export function CodeStep({
           />
         ))}
       </div>
+
+      {canPaste && (
+        <button type="button" className="cs-paste" disabled={busy} onClick={() => void pasteCopied()}>
+          <ClipboardPaste size={17} aria-hidden="true" />
+          {t('Paste the code')}
+        </button>
+      )}
 
       {error ? (
         <p role="alert" className="mt-3 text-center text-[12.5px] font-semibold text-red-600">{error}</p>
@@ -152,14 +187,14 @@ export function CodeStep({
         onClick={() => onComplete(digits.join(''))}
         className="cs-go group mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[14px] font-bold text-white shadow-[0_14px_28px_-12px_rgba(168,67,26,0.95)] transition-all active:scale-[0.98] disabled:opacity-50 bg-safar-orange"
       >
-        {busy ? t('Checking the code…') : t('Verify and create my account')}
+        {busy ? t('Checking the code…') : t(go)}
         <ArrowRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
       </button>
 
       <div className="cs-foot mt-3 flex items-center justify-between text-[12.5px] font-bold">
         <button type="button" onClick={onBack} disabled={busy} className="inline-flex items-center gap-1.5 text-[#6b7280] hover:text-[#1e2139]">
           <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-          {t('Change number')}
+          {t(back)}
         </button>
         <button
           type="button"
@@ -181,6 +216,7 @@ export function CodeStep({
           {left > 0 ? t('Resend in {s}s', { s: left }) : resending ? t('Sending…') : t('Resend code')}
         </button>
       </div>
+      {help}
     </div>
   )
 }

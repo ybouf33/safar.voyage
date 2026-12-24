@@ -14,6 +14,7 @@ import {
   type GeoPlaceDto,
   type GeoRouteDto,
   type PlanEstimateDto,
+  type PlanPreviewDto,
   type ServiceDto,
   type StayKind,
   type UserDto,
@@ -247,8 +248,38 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
   }, [tripKey])
   const estimate = estimates?.[draft.level] ?? 0
   const budgetCents = Math.round(Number(draft.budget) * 100) || 0
-  /** What the trip is expected to cost: never more than a budget the traveller has set. */
-  const total = draft.budgetMode === 'set' && estimate > budgetCents ? budgetCents : estimate
+
+  /* ---------- The plan itself, before he says who he is ---------- */
+
+  const reading = step === 'review' || step === 'details'
+  const planKey =
+    reading && tripInput && (draft.budgetMode === 'auto' || budgetCents > 0)
+      ? JSON.stringify({ ...tripInput, level: draft.level, budgetMode: draft.budgetMode, budgetCents: draft.budgetMode === 'set' ? budgetCents : undefined })
+      : ''
+  const [drawn, setDrawn] = useState<{ key: string; plan: PlanPreviewDto | null; why?: string } | null>(null)
+  const [round, setRound] = useState(0)
+  useEffect(() => {
+    if (!planKey) return
+    let gone = false
+    setDrawn((now) => (now?.key === planKey && now.plan ? now : null))
+    apiFetch<PlanPreviewDto>(apiPath('/plans/preview'), { method: 'POST', body: planKey })
+      .then((plan) => !gone && setDrawn({ key: planKey, plan }))
+      .catch((caught) => !gone && setDrawn({ key: planKey, plan: null, why: explain(caught) }))
+    return () => {
+      gone = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planKey, round])
+  /** The same plan that is created when he sends it. Null while it is drawn, or when it failed (`previewError`). */
+  const preview = drawn?.key === planKey ? drawn.plan : null
+  const previewError = drawn?.key === planKey && !drawn.plan ? (drawn.why ?? '') : null
+  const drawAgain = () => {
+    setDrawn(null)
+    setRound((now) => now + 1)
+  }
+
+  /** What the trip costs: the plan's own total once it is drawn, before that an estimate, never above a budget he has set. */
+  const total = preview ? preview.totals.totalCents : draft.budgetMode === 'set' && estimate > budgetCents ? budgetCents : estimate
   /** A total only means something once he has picked something that has a price. */
   const chosePriced =
     car !== null ||
@@ -263,7 +294,9 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
   /* ---------- The road from the airport to the stay ---------- */
 
   const booked = draft.stayMode === 'booked'
-  const bed = booked ? draft.stayPlace : stay && stay.lat !== null && stay.lon !== null ? { lat: stay.lat, lon: stay.lon } : null
+  /** The stay he picked; once the plan is drawn, the one we found for him. */
+  const home = stay ?? preview?.items.find((one) => one.service?.type === 'stay')?.service ?? null
+  const bed = booked ? draft.stayPlace : home && home.lat !== null && home.lon !== null ? { lat: home.lat, lon: home.lon } : null
   const roadKey = airport && bed ? `from=${airport.lat},${airport.lon}&to=${bed.lat.toFixed(4)},${bed.lon.toFixed(4)}` : ''
   const [roads, setRoads] = useState<Record<string, GeoRouteDto | null>>({})
   useEffect(() => {
@@ -388,13 +421,16 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
 
   function next() {
     if (busy) return
-    if (step === 'review') return void submit()
     if (editing) {
+      // His details come after the plan, so going back to it does not look at them by itself.
+      const wrong = check(step)
+      if (wrong.length > 0) return halt(wrong)
       if (!go('review')) return
       setEditing(false)
       setEditContact(false)
       return
     }
+    if (index === steps.length - 1) return void submit()
     // Continue with no arrival date answers in the calendar itself: it opens on the missing
     // date, and the step does not move until one is chosen.
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
@@ -550,7 +586,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
   }
 
   async function submit() {
-    const stop = stopBefore('review')
+    const stop = steps.map(check).find((found) => found.length > 0)
     if (stop) return halt(stop)
     if (!tripInput) return
     const phone = toInternational(draft.whatsapp)
@@ -570,7 +606,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     })
     if (!parsed.success) {
       const at = STEP_OF_INPUT[String(parsed.error.issues[0]?.path[0])]
-      if (at) edit(at)
+      if (at && at !== step) edit(at)
       setError(st('Something here is not accepted. Please check it and try again.'))
       return
     }
@@ -686,6 +722,10 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     estimate,
     total,
     showTotal,
+    preview,
+    previewError,
+    drawAgain,
+    home,
     people,
     bed,
     roadKey,

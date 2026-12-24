@@ -320,7 +320,7 @@ export function HeroCropPicker({
               />
             ) : null}
           </div>
-          <p className="mt-1.5 text-center text-[10px] font-medium uppercase tracking-wide text-sneat-faint">
+          <p className="mt-1.5 text-center text-[11.5px] font-medium text-sneat-faint">
             {t('admin.hero.focusPreview')}
           </p>
         </div>

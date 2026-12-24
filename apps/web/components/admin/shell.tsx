@@ -2,456 +2,338 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import type { UserDto } from '@safar/shared'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChevronDown, Globe2, LogOut, Menu, Moon, Settings, X } from 'lucide-react'
+import type { AdminDeskDto, UserDto } from '@safar/shared'
 import { Logo } from '@/components/brand/logo'
-import type { DashKey } from '@/components/dash/dict'
 import { DashLanguageProvider, useDash } from '@/components/dash/i18n'
+import { usePop } from '@/components/dash/me/parts'
 import { loginFor } from '@/components/dash/roles'
+import { LOCALE_NAME, LOCALE_SHORT } from '@/components/landing/dictionary'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { loadPrefs, USER_CHANGED_EVENT } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
-import {
-  IconBell,
-  IconChevronDown,
-  IconFile,
-  IconGrid,
-  IconImage,
-  IconLayers,
-  IconLogout,
-  IconMap,
-  IconMapPin,
-  IconMessageCircle,
-  IconSparkle,
-  IconTag,
-  IconUserPlus,
-  IconUsers,
-} from './icons'
+import { Dialog, Failed, HubContext, useLoad, Wait, type Question } from './kit'
 import { BackToTop, useAdminReveal, useAdminRipple, useScrollChrome } from './motion'
-import { BTN_OUTLINE, CARD, TOP_ICON } from './styles'
-import { useWhatsappUnread, WhatsappNotifier } from './whatsapp-live'
-import { AdminThemeProvider, useAdminTheme } from './theme'
-import { AdminTopTools } from './topbar-tools'
+import { NAV, pageOf, type NavCount, type NavPage } from './nav'
 import { NotificationsMenu } from './notifications-menu'
-import { useWaitingPartners } from './waiting-partners'
-import { translateWa } from './wa-i18n'
-import { UserMenu } from './user-menu'
+import { ADMIN_THEME_KEY, AdminThemeProvider, useAdminTheme } from './theme'
+import { AdminTopTools } from './topbar-tools'
+import { useWhatsappUnread, WhatsappNotifier } from './whatsapp-live'
+import { useA } from './words'
+import '../dash/me/me.css'
+import '../dash/me/hq.css'
+import '../dash/pro/pro.css'
+import './admin.css'
 
-type NavIcon = (props: { className?: string }) => ReactNode
+const SCOPE = 'role-scope role-admin sd sd--pro sd--hq'
+type Counts = Record<NavCount, number>
 
-const NAV_ITEMS: { href: string; key: DashKey; Icon: NavIcon; exact?: boolean }[] = [
-  { href: '/admin', key: 'admin.nav.dashboard', Icon: IconGrid, exact: true },
-  { href: '/admin/plans', key: 'admin.nav.plans', Icon: IconFile },
-  { href: '/admin/partners', key: 'admin.nav.partners', Icon: IconUsers },
-  { href: '/admin/users', key: 'admin.nav.users', Icon: IconUserPlus },
-  { href: '/admin/reviews', key: 'admin.nav.reviews', Icon: IconSparkle },
-  { href: '/admin/catalogue', key: 'admin.nav.catalogue', Icon: IconLayers },
-  { href: '/admin/cities', key: 'admin.nav.cities', Icon: IconMapPin },
-  { href: '/admin/map', key: 'admin.nav.map', Icon: IconMap },
-  { href: '/admin/keys', key: 'admin.nav.keys', Icon: IconTag },
-  { href: '/admin/categories', key: 'admin.nav.categories', Icon: IconTag },
-  { href: '/admin/hero', key: 'admin.nav.hero', Icon: IconImage },
-  { href: '/admin/whatsapp', key: 'admin.nav.whatsapp', Icon: IconMessageCircle },
-]
+const Count = ({ value }: { value: number }) => (value > 0 ? <i className="ad-n">{value > 99 ? '99+' : value}</i> : null)
 
-const WA_LINKS = [
-  { href: '/admin/whatsapp/inbox', label: 'Received messages', dot: true, icon: 'M22 12h-6l-2 3h-4l-2-3H2M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z' },
-  { href: '/admin/whatsapp', label: 'Settings & send test', icon: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z' },
-  { href: '/admin/whatsapp/link', label: 'Link WhatsApp (QR)', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3' },
-]
-
-/** Height of the utility bar that slides away on scroll (h-16). */
-const TOP_BAR_PX = 64
-
-function isActive(pathname: string, item: (typeof NAV_ITEMS)[number]): boolean {
-  if (item.exact) return pathname === item.href
-  return pathname === item.href || pathname.startsWith(`${item.href}/`)
+function PageLink({ page, on, counts, menu, onGo }: { page: NavPage; on: boolean; counts: Counts; menu?: boolean; onGo: () => void }) {
+  const a = useA()
+  return (
+    <Link href={page.href} role={menu ? 'menuitem' : undefined} className="ad-link" aria-current={on ? 'page' : undefined} onClick={onGo}>
+      <span className="sd-chip" data-tone={page.tone}><page.Icon size={18} aria-hidden="true" /></span>
+      <span className="sd-two"><b>{a(page.label)}</b><small>{a(page.note)}</small></span>
+      {page.count && <Count value={counts[page.count]} />}
+    </Link>
+  )
 }
 
-/** First paint while /auth/me resolves: the real chrome's silhouette with a shimmer sweep. */
-function ShellSkeleton() {
+/** A name of the navbar with its pages under it. Opens on a tap, on Enter, or under the mouse. */
+function Drop({ group, active, counts }: { group: (typeof NAV)[number]; active: NavPage | null; counts: Counts }) {
+  const a = useA()
+  const { open, setOpen, root } = usePop<HTMLDivElement>()
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const hover = (next: boolean) => (event: { pointerType: string }) => {
+    if (event.pointerType !== 'mouse') return
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setOpen(next), next ? 60 : 200)
+  }
+  const waiting = group.pages.reduce((sum, page) => sum + (page.count ? counts[page.count] : 0), 0)
   return (
-    <div aria-hidden>
-      <div className="admin-shimmer h-16 bg-sneat-card" />
-      <div className="admin-shimmer flex h-[52px] items-center gap-2 border-t border-sneat-lineSoft bg-sneat-card px-6">
-        {Array.from({ length: 7 }).map((_, index) => (
-          <div key={index} className="h-6 w-24 rounded-md bg-sneat-tint" />
-        ))}
-      </div>
-      <div className="mx-auto w-full max-w-[1600px] px-4 pt-6 sm:px-6">
-        <div className="grid grid-cols-2 gap-6 xl:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="admin-shimmer h-28 rounded-lg bg-sneat-card p-5 shadow-[0_2px_6px_0_var(--admin-shadow)]">
-              <div className="h-9 w-9 rounded-md bg-sneat-tint" />
-              <div className="mt-4 h-3 w-1/2 rounded bg-sneat-tint" />
-              <div className="mt-2 h-5 w-1/3 rounded bg-sneat-tint" />
-            </div>
-          ))}
+    <div ref={root} className="ad-drop" onPointerEnter={hover(true)} onPointerLeave={hover(false)}>
+      <button type="button" className="ad-tab" data-on={active && group.pages.includes(active) ? '' : undefined} aria-haspopup="menu" aria-expanded={open} onClick={() => { window.clearTimeout(timer.current); setOpen(!open) }}>
+        {a(group.label)}
+        <Count value={waiting} />
+        <ChevronDown size={15} aria-hidden="true" />
+      </button>
+      {open && (
+        <div role="menu" aria-label={a(group.label)} className="ad-menu">
+          {group.pages.map((page) => <PageLink key={page.href} page={page} on={page === active} counts={counts} menu onGo={() => setOpen(false)} />)}
         </div>
-        <div className="admin-shimmer mt-6 h-72 rounded-lg bg-sneat-card shadow-[0_2px_6px_0_var(--admin-shadow)]" />
-      </div>
+      )}
     </div>
   )
 }
 
-/** The signed-in admin, provided by the persistent frame to the routes inside it. */
+/** The lens under the open page. It runs to the next one. */
+function NavLens({ at }: { at: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const lens = ref.current
+    const row = lens?.parentElement
+    if (!lens || !row) return
+    const place = () => {
+      const on = row.querySelector<HTMLElement>('[data-on]')
+      lens.style.opacity = on ? '1' : '0'
+      if (!on) return
+      const box = on.getBoundingClientRect()
+      lens.style.width = `${on.offsetWidth}px`
+      lens.style.translate = `${box.left - row.getBoundingClientRect().left}px 0`
+    }
+    place()
+    const watch = new ResizeObserver(place)
+    for (const child of row.children) if (child !== lens) watch.observe(child)
+    const frame = requestAnimationFrame(() => (lens.dataset.ready = ''))
+    return () => {
+      cancelAnimationFrame(frame)
+      watch.disconnect()
+    }
+  }, [at])
+  return <span ref={ref} className="sd-lens-run" aria-hidden="true" />
+}
+
+function AccountMenu({ user, onLeave }: { user: UserDto; onLeave: () => void }) {
+  const a = useA()
+  const { t } = useDash()
+  const { open, setOpen, root } = usePop<HTMLDivElement>()
+  return (
+    <div ref={root} className="sd-pop ad-wide">
+      <button type="button" className="sd-icon" aria-haspopup="menu" aria-expanded={open} aria-label={user.name} onClick={() => setOpen(!open)}>
+        <span className="sd-face">{(user.name.trim()[0] || 'A').toUpperCase()}</span>
+      </button>
+      {open && (
+        <div role="menu" className="sd-layer sd-menu">
+          <Link role="menuitem" href="/admin/account" onClick={() => setOpen(false)}><Settings size={17} aria-hidden="true" />{t('nav.account')}</Link>
+          <a role="menuitem" href="/" target="_blank" rel="noreferrer" onClick={() => setOpen(false)}><Globe2 size={17} aria-hidden="true" />{a('View website')}</a>
+          <button role="menuitem" type="button" data-bad onClick={onLeave}><LogOut size={17} className="rtl:rotate-180" aria-hidden="true" />{t('common.signOut')}</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Phone and tablet: every page of the menu, sliding in from the side. */
+function Drawer({ open, active, counts, onClose, onLeave }: { open: boolean; active: NavPage | null; counts: Counts; onClose: () => void; onLeave: () => void }) {
+  const a = useA()
+  const { t, locale, locales, setLocale } = useDash()
+  const { theme, toggleTheme } = useAdminTheme()
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const node = ref.current
+    if (open && !node?.open) node?.showModal()
+    if (!open && node?.open) node.close()
+  }, [open])
+  return (
+    <dialog ref={ref} className="sd-drawer" aria-label={t('admin.navLabel')} onClose={onClose} onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div>
+        <header>
+          <Link href="/admin" className="ad-logo" aria-label="Safar" onClick={onClose}><Logo label="" /></Link>
+          <button type="button" className="sd-icon" aria-label={t('common.close')} onClick={onClose}><X size={21} aria-hidden="true" /></button>
+        </header>
+        <nav aria-label={t('admin.navLabel')}>
+          {NAV.map((group) => (
+            <div key={group.label} className="ad-group">
+              {group.pages.length > 1 && <p>{a(group.label)}</p>}
+              {group.pages.map((page) => <PageLink key={page.href} page={page} on={page === active} counts={counts} onGo={onClose} />)}
+            </div>
+          ))}
+        </nav>
+        <div className="sd-prefs">
+          <div role="group" aria-label={t('common.language')} className="sd-langs">
+            {locales.map((code) => <button key={code} type="button" lang={code} aria-label={LOCALE_NAME[code]} aria-pressed={code === locale} onClick={() => setLocale(code)}>{LOCALE_SHORT[code]}</button>)}
+          </div>
+          <button type="button" role="switch" aria-checked={theme === 'dark'} className="sd-switch" onClick={toggleTheme}><Moon size={18} aria-hidden="true" /><span>{a('Dark mode')}</span><i aria-hidden="true" /></button>
+          <Link href="/admin/account" className="sd-switch" onClick={onClose}><Settings size={18} aria-hidden="true" /><span>{t('nav.account')}</span></Link>
+          <button type="button" className="sd-switch" onClick={onLeave}><LogOut size={18} className="rtl:rotate-180" aria-hidden="true" /><span>{t('common.signOut')}</span></button>
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+/** The signed-in admin, given by the frame to the pages inside it. */
 const AdminUserContext = createContext<UserDto | null>(null)
 
-function ShellInner({ children }: { children: ReactNode }) {
-  const partnersWaiting = useWaitingPartners()
-  const { t, dir, locale } = useDash()
-  const { theme } = useAdminTheme()
+/** The navbar, what every page shares, and the page itself. */
+function Desk({ user, children }: { user: UserDto; children: ReactNode }) {
+  const { t, dir } = useDash()
   const router = useRouter()
-  const pathname = usePathname() || ''
-  const [user, setUser] = useState<UserDto | null>(null)
-  const [failed, setFailed] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
-  const [reloadKey, setReloadKey] = useState(0)
-  const [waMenuPos, setWaMenuPos] = useState<{ top: number; left: number } | null>(null)
-  const waBtnRef = useRef<HTMLButtonElement | null>(null)
-  const waMenuRef = useRef<HTMLDivElement | null>(null)
-  const waCloseTimer = useRef(0)
-  const waUnread = useWhatsappUnread()
-  const openWaMenu = useCallback(() => {
-    window.clearTimeout(waCloseTimer.current)
-    const rect = waBtnRef.current?.getBoundingClientRect()
-    if (!rect) return
-    setWaMenuPos({ top: rect.bottom + 8, left: dir === 'rtl' ? rect.right - 240 : rect.left })
-  }, [dir])
-  const closeWaMenuSoon = useCallback(() => {
-    window.clearTimeout(waCloseTimer.current)
-    waCloseTimer.current = window.setTimeout(() => setWaMenuPos(null), 180)
-  }, [])
+  const path = usePathname() || ''
   const mainRef = useRef<HTMLElement | null>(null)
-
-  // Menu bar: refs per item so the active pill can slide to the current one.
-  const navScrollRef = useRef<HTMLDivElement | null>(null)
-  const navItemRefs = useRef(new Map<string, HTMLElement>())
-  const [pill, setPill] = useState<{ x: number; w: number } | null>(null)
-
-  const { hidden, scrolled, progress } = useScrollChrome(TOP_BAR_PX)
+  const [drawer, setDrawer] = useState(false)
+  const [toast, setToast] = useState<{ id: number; text: string; bad: boolean } | null>(null)
+  const [asked, setAsked] = useState<(Question & { answer: (yes: boolean) => void }) | null>(null)
+  const { data: desk, load } = useLoad<AdminDeskDto>('/admin/desk', 30_000)
+  const inbox = useWhatsappUnread()
   useAdminRipple()
-  useAdminReveal(mainRef, `${pathname}:${user ? 'ready' : 'loading'}`)
+  useAdminReveal(mainRef, path)
 
-  // Clicked item becomes active at once (pill moves before the route finishes loading).
-  const [pendingHref, setPendingHref] = useState<string | null>(null)
-  useEffect(() => setPendingHref(null), [pathname])
-  const activeHref = pendingHref ?? NAV_ITEMS.find((item) => isActive(pathname, item))?.href ?? null
-
-  const measurePill = useCallback(() => {
-    const el = activeHref ? navItemRefs.current.get(activeHref) : null
-    if (!el) {
-      setPill(null)
-      return
-    }
-    setPill({ x: el.offsetLeft, w: el.offsetWidth })
-  }, [activeHref])
-
-  useLayoutEffect(() => {
-    measurePill()
-  }, [measurePill, user, t, waUnread])
-
+  const active = pageOf(path)
+  const counts: Counts = {
+    trips: desk?.todo.toSend ?? 0,
+    messages: desk?.todo.unanswered ?? 0,
+    partners: desk?.todo.partners ?? 0,
+    queue: desk?.todo.failed ?? 0,
+    inbox,
+  }
+  const say = useCallback((text: string, bad = false) => setToast({ id: Date.now(), text, bad }), [])
   useEffect(() => {
-    window.addEventListener('resize', measurePill)
-    // Fonts change item widths once Public Sans arrives.
-    void document.fonts?.ready.then(measurePill)
-    return () => window.removeEventListener('resize', measurePill)
-  }, [measurePill])
+    if (!toast) return
+    const timer = window.setTimeout(() => setToast(null), toast.bad ? 9000 : 4500)
+    return () => window.clearTimeout(timer)
+  }, [toast])
+  const ask = useCallback((question: Question) => new Promise<boolean>((resolve) => setAsked({ ...question, answer: resolve })), [])
+  const answer = (yes: boolean) => {
+    asked?.answer(yes)
+    setAsked(null)
+  }
+  const hub = useMemo(() => ({ desk, refresh: () => void load(true), say, ask }), [desk, load, say, ask])
 
-  // Keep the active item visible in the horizontally scrolling menu on small screens.
-  useEffect(() => {
-    const el = activeHref ? navItemRefs.current.get(activeHref) : null
-    el?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
-  }, [activeHref])
-
-  useEffect(() => {
-    if (!waMenuPos) return
-    const onDocClick = (event: MouseEvent) => {
-      const target = event.target as Node | null
-      if (waBtnRef.current?.contains(target) || waMenuRef.current?.contains(target)) return
-      setWaMenuPos(null)
-    }
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setWaMenuPos(null)
-    }
-    const onScroll = () => setWaMenuPos(null)
-    document.addEventListener('mousedown', onDocClick)
-    document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onScroll, true)
-    return () => {
-      document.removeEventListener('mousedown', onDocClick)
-      document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll, true)
-    }
-  }, [waMenuPos])
-
-  useEffect(() => {
-    setWaMenuPos(null)
-  }, [pathname])
-
-  useEffect(() => {
-    let cancelled = false
-    setFailed(false)
-    apiFetch<UserDto>(apiPath('/auth/me'))
-      .then(async (me) => {
-        if (cancelled) return
-        // Signed in as a partner or a traveller: /admin asks for the admin account, it never opens their dashboard.
-        if (me.role !== 'admin') {
-          router.replace(`${loginFor('admin')}?next=${encodeURIComponent(pathname || '/admin')}`)
-          return
-        }
-        await loadPrefs(me.id)
-        if (!cancelled) setUser(me)
-      })
-      .catch((error) => {
-        if (cancelled) return
-        if (error instanceof ApiError && error.status === 401) {
-          router.replace(`${loginFor('admin')}?next=${encodeURIComponent(pathname || '/admin')}`)
-          return
-        }
-        setFailed(true)
-      })
-    return () => {
-      cancelled = true
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- verified once, not on every navigation
-  }, [reloadKey, router])
-
-  useEffect(() => {
-    const onChanged = () => setReloadKey((value) => value + 1)
-    window.addEventListener(USER_CHANGED_EVENT, onChanged)
-    return () => window.removeEventListener(USER_CHANGED_EVENT, onChanged)
-  }, [])
-
-  async function signOut() {
-    setSigningOut(true)
-    try {
-      await apiFetch(apiPath('/auth/logout'), { method: 'POST' })
-    } catch {
-      // The local session is cleared below even when the request fails.
-    }
-    router.replace('/login/admin')
+  async function leave() {
+    // The visitor still leaves the panel when the request fails.
+    await apiFetch(apiPath('/auth/logout'), { method: 'POST' }).catch(() => undefined)
+    router.replace(loginFor('admin'))
     router.refresh()
   }
 
-  if (!user) {
-    return (
-      <div dir={dir} className="min-h-screen bg-sneat-bg">
-        {failed ? (
-          <div className="flex min-h-screen items-center justify-center px-4">
-            <div className={`${CARD} admin-page-enter w-full max-w-md p-6 text-center`}>
-              <p className="text-base font-semibold text-sneat-ink">{t('admin.loadError')}</p>
-              <p className="mt-1 text-sm text-sneat-muted">{t('common.connectionError')}</p>
-              <button type="button" onClick={() => setReloadKey((value) => value + 1)} className={`${BTN_OUTLINE} mt-4`}>
-                {t('common.retry')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <ShellSkeleton />
-        )}
-      </div>
-    )
-  }
-
-  const initial = (user.name.trim()[0] || 'A').toUpperCase()
-  const navItemClass = (active: boolean) =>
-    cn(
-      'admin-ripple relative z-[1] inline-flex h-9 shrink-0 items-center gap-2 rounded-md px-3.5 text-[15px] transition-colors duration-200',
-      active ? 'text-white' : 'text-sneat-muted hover:bg-sneat-hover hover:text-sneat-ink',
-    )
-
   return (
-    <div dir={dir} className="min-h-screen bg-sneat-bg" style={{ ['--admin-chrome-h' as string]: hidden ? '53px' : '117px' }}>
-      {/* App bar: the utility row slides out of view on scroll down (sticky top goes
-          negative by its height) and returns on scroll up; the menu row stays pinned. */}
-      <header
-        className="sticky z-40 transition-[top] duration-300 ease-[cubic-bezier(0.22,0.8,0.24,1)]"
-        style={{ top: hidden ? -TOP_BAR_PX : 0 }}
-      >
-        <div
-          className={cn(
-            'border-b border-sneat-lineSoft bg-sneat-card transition-opacity duration-300',
-            hidden ? 'opacity-0' : 'opacity-100',
-          )}
-        >
-          <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
-            <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Safar">
-              <Logo className={cn('h-8 w-auto shrink-0 transition-transform duration-300 group-hover:scale-[1.04] sm:h-9', theme === 'dark' ? 'text-white' : 'text-[#1e2139]')} label="" />
-              <span className="hidden rounded bg-[rgb(var(--admin-teal-rgb)/0.16)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-sneat-teal sm:inline">
-                {t('admin.badge')}
-              </span>
-            </Link>
-
-            <div className="flex min-w-0 items-center gap-0.5 sm:gap-1">
-              {/* Search, language, colour mode (Sneat order), then shortcuts, notifications, account. */}
+    <HubContext.Provider value={hub}>
+      <div dir={dir} className={cn(SCOPE, 'bg-sneat-bg antialiased')}>
+        <header className="ad-top">
+          <div className="ad-bar">
+            <button type="button" className="sd-icon ad-burger" aria-label={t('common.menu')} aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={22} aria-hidden="true" /></button>
+            <Link href="/admin" className="ad-logo" aria-label="Safar"><Logo label="" /><em>Admin</em></Link>
+            <nav className="ad-nav" aria-label={t('admin.navLabel')}>
+              <NavLens at={`${path}${dir}`} />
+              {NAV.map((group) => (group.pages.length > 1 ? <Drop key={group.label} group={group} active={active} counts={counts} /> : <Tab key={group.label} page={group.pages[0]!} on={group.pages[0] === active} />))}
+            </nav>
+            <div className="ad-tools">
               <AdminTopTools />
-              <Link href="/admin" aria-label={t('admin.nav.dashboard')} className={cn(TOP_ICON, 'hidden sm:inline-flex')}>
-                <IconGrid className="h-[19px] w-[19px]" />
-              </Link>
               <NotificationsMenu />
-              <UserMenu user={user} waUnread={waUnread} signingOut={signingOut} onSignOut={() => void signOut()} />
+              <AccountMenu user={user} onLeave={() => void leave()} />
             </div>
           </div>
-        </div>
+        </header>
+        <Drawer open={drawer} active={active} counts={counts} onClose={() => setDrawer(false)} onLeave={() => void leave()} />
 
-        {/* Menu bar: pinned; turns into frosted glass with a deeper shadow once content scrolls under it. */}
-        <nav
-          aria-label={t('admin.navLabel')}
-          className={cn(
-            'relative border-b transition-[background-color,box-shadow,border-color] duration-300',
-            scrolled
-              ? 'border-transparent bg-[var(--admin-glass)] shadow-[0_6px_18px_-6px_var(--admin-top-shadow)] backdrop-blur-md'
-              : 'border-sneat-lineSoft bg-sneat-card shadow-[0_2px_6px_0_var(--admin-top-shadow)]',
-          )}
-        >
-          <div ref={navScrollRef} className="mx-auto max-w-[1600px] overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden">
-            <div className="relative flex w-max items-center gap-1">
-              {/* Sliding active pill (Sneat horizontal menu: solid primary with a glow). */}
-              <span
-                aria-hidden
-                className="admin-nav-indicator pointer-events-none absolute left-0 top-0 h-9 rounded-md bg-sneat-teal shadow-[0_0.125rem_0.375rem_0_rgb(var(--admin-teal-rgb)/0.45)]"
-                style={{ width: pill?.w ?? 0, transform: `translateX(${pill?.x ?? 0}px)`, opacity: pill ? 1 : 0 }}
-              />
-              {NAV_ITEMS.map((item) => {
-                const active = item.href === activeHref
-                const setRef = (el: HTMLElement | null) => {
-                  if (el) navItemRefs.current.set(item.href, el)
-                  else navItemRefs.current.delete(item.href)
-                }
-                if (item.href === '/admin/whatsapp') {
-                  return (
-                    <button
-                      key={item.href}
-                      ref={(el) => {
-                        waBtnRef.current = el
-                        setRef(el)
-                      }}
-                      type="button"
-                      aria-haspopup="menu"
-                      aria-expanded={Boolean(waMenuPos)}
-                      onClick={() => (waMenuPos ? setWaMenuPos(null) : openWaMenu())}
-                      onMouseEnter={openWaMenu}
-                      onMouseLeave={closeWaMenuSoon}
-                      className={navItemClass(active)}
-                    >
-                      <item.Icon className="h-[18px] w-[18px]" />
-                      {t(item.key)}
-                      {waUnread > 0 ? (
-                        <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-sneat-red px-1 text-[10px] font-semibold leading-none text-white">
-                          {waUnread > 99 ? '99+' : waUnread}
-                        </span>
-                      ) : null}
-                      <IconChevronDown
-                        className={cn('h-3.5 w-3.5 transition-transform duration-300', active ? 'opacity-90' : 'opacity-50', waMenuPos && 'rotate-180')}
-                      />
-                    </button>
-                  )
-                }
-                return (
-                  <Link key={item.href} ref={setRef} href={item.href} onClick={() => setPendingHref(item.href)} aria-current={active ? 'page' : undefined} className={navItemClass(active)}>
-                    <item.Icon className="h-[18px] w-[18px]" />
-                    {t(item.key)}
-                    {item.href === '/admin/partners' && partnersWaiting > 0 ? (
-                      <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-sneat-red px-1 text-[10px] font-semibold leading-none text-white">
-                        {partnersWaiting > 99 ? '99+' : partnersWaiting}
-                      </span>
-                    ) : null}
-                  </Link>
-                )
-              })}
+        <main ref={mainRef} className="ad-body">
+          <div key={path} className="sd-page">
+            <AdminUserContext.Provider value={user}>{children}</AdminUserContext.Provider>
+          </div>
+        </main>
+
+        <ToTop />
+        <WhatsappNotifier />
+        {asked && (
+          <Dialog small title={asked.title} body={asked.body} onClose={() => answer(false)}>
+            <div className="ad-form">
+              <footer>
+                <button type="button" className="sd-soft" onClick={() => answer(false)}>{t('common.cancel')}</button>
+                <button type="button" className={cn('sd-main', asked.bad && 'pro-bad')} onClick={() => answer(true)}>{asked.yes}</button>
+              </footer>
             </div>
-          </div>
-
-          {/* Scroll progress line along the bottom of the pinned bar. */}
-          <span
-            aria-hidden
-            className={cn(
-              'absolute bottom-0 start-0 h-0.5 rounded-e-full bg-sneat-teal transition-opacity duration-300',
-              scrolled ? 'opacity-100' : 'opacity-0',
-            )}
-            style={{ width: `${progress * 100}%` }}
-          />
-        </nav>
-
-        {waMenuPos && (
-          <div
-            ref={waMenuRef}
-            role="menu"
-            onMouseEnter={openWaMenu}
-            onMouseLeave={closeWaMenuSoon}
-            style={{
-              top: waMenuPos.top,
-              left: Math.max(12, Math.min(waMenuPos.left, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 252)),
-            }}
-            className="admin-pop fixed z-50 w-60 origin-top rounded-lg border border-sneat-line bg-sneat-card py-2 shadow-[0_0.25rem_1rem_0_var(--admin-top-shadow)] before:absolute before:-top-3 before:left-0 before:h-3 before:w-full"
-          >
-            {WA_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                role="menuitem"
-                onClick={() => setWaMenuPos(null)}
-                className={cn(
-                  'admin-ripple group/item mx-2 flex items-center gap-3 rounded-md px-3 py-2.5 text-[15px] transition-all duration-200',
-                  pathname === link.href ? 'bg-[rgb(var(--admin-teal-rgb)/0.16)] text-sneat-teal' : 'text-sneat-muted hover:bg-sneat-hover hover:text-sneat-ink',
-                )}
-              >
-                <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 transition-transform duration-200 group-hover/item:scale-110" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                  <path d={link.icon} />
-                </svg>
-                <span className="flex-1 transition-transform duration-200 group-hover/item:translate-x-0.5">{translateWa(locale, link.label)}</span>
-                {link.dot && waUnread > 0 ? (
-                  <span className="admin-pop flex h-5 min-w-5 items-center justify-center rounded-full bg-sneat-red px-1.5 text-[11px] font-semibold leading-none text-white shadow-[0_2px_6px_0_rgba(255,62,29,0.4)]">
-                    {waUnread > 99 ? '99+' : waUnread}
-                  </span>
-                ) : null}
-              </Link>
-            ))}
-          </div>
+          </Dialog>
         )}
-      </header>
+        <div className="sd-toasts" aria-live="polite">
+          {toast && (
+            <div key={toast.id} className="sd-toast" data-bad={toast.bad || undefined}>
+              <span>{toast.text}</span>
+              <button type="button" aria-label={t('common.close')} onClick={() => setToast(null)}><X size={16} aria-hidden="true" /></button>
+            </div>
+          )}
+        </div>
+      </div>
+    </HubContext.Provider>
+  )
+}
 
-      <main ref={mainRef} key={pathname} className="admin-page-enter mx-auto w-full max-w-[1600px] px-4 pb-16 pt-6 sm:px-6">
-        <AdminUserContext.Provider value={user}>{children}</AdminUserContext.Provider>
-        <p className="mt-8 text-center text-xs text-sneat-faint">
-          {t('plan.disclaimer')} · {t('admin.footerDemo')}
-        </p>
-      </main>
+/** On its own, so scrolling redraws nothing else. */
+function ToTop() {
+  const { t } = useDash()
+  const { progress } = useScrollChrome()
+  return <BackToTop visible={progress > 0.15} label={t('admin.backToTop')} />
+}
 
-      <BackToTop visible={progress > 0.15} label={t('admin.backToTop')} />
+function Tab({ page, on }: { page: NavPage; on: boolean }) {
+  const a = useA()
+  return <Link href={page.href} className="ad-tab" data-on={on ? '' : undefined} aria-current={on ? 'page' : undefined}>{a(page.label)}</Link>
+}
 
-      {/* Live WhatsApp toasts + desktop notifications on every admin page. */}
-      <WhatsappNotifier />
+/** Signs the admin in before anything shows. Partners and travellers are asked for an admin account. */
+function Gate({ children }: { children: ReactNode }) {
+  const { dir } = useDash()
+  const router = useRouter()
+  const path = usePathname() || ''
+  const [user, setUser] = useState<UserDto | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    let gone = false
+    setFailed(false)
+    const login = () => router.replace(`${loginFor('admin')}?next=${encodeURIComponent(path || '/admin')}`)
+    apiFetch<UserDto>(apiPath('/auth/me'))
+      .then(async (me) => {
+        if (gone) return
+        if (me.role !== 'admin') return login()
+        await loadPrefs(me.id)
+        if (!gone) setUser(me)
+      })
+      .catch((error) => {
+        if (gone) return
+        if (error instanceof ApiError && error.status === 401) login()
+        else setFailed(true)
+      })
+    return () => {
+      gone = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- checked once, not on every page
+  }, [attempt, router])
+  useEffect(() => {
+    const again = () => setAttempt((value) => value + 1)
+    window.addEventListener(USER_CHANGED_EVENT, again)
+    return () => window.removeEventListener(USER_CHANGED_EVENT, again)
+  }, [])
+
+  if (user) return <Desk user={user}>{children}</Desk>
+  return (
+    <div dir={dir} className={cn(SCOPE, 'sd-start bg-sneat-bg')}>
+      {failed ? <Failed onRetry={() => setAttempt((value) => value + 1)} /> : <Wait rows={3} />}
     </div>
   )
 }
 
-/**
- * Admin shell shared by every /admin page: same top bar and nav bar, only the content changes.
- * Admin-only: signed-out visitors go to the admin login page, other roles go to their own dashboard.
- * Dark is the default look; the moon/sun button switches the whole admin to light and back.
- */
+/** The panel starts light, like the other dashboards; a saved choice wins. */
+function LightFirst({ children }: { children: ReactNode }) {
+  useLayoutEffect(() => {
+    try {
+      if (!window.localStorage.getItem(ADMIN_THEME_KEY)) document.documentElement.dataset.adminTheme = 'light'
+    } catch {
+      document.documentElement.dataset.adminTheme = 'light'
+    }
+  }, [])
+  return children
+}
+
 export function AdminFrame({ children }: { children: ReactNode }) {
   return (
-    <AdminThemeProvider>
-      <DashLanguageProvider>
-        <ShellInner>{children}</ShellInner>
-      </DashLanguageProvider>
-    </AdminThemeProvider>
+    <LightFirst>
+      <AdminThemeProvider>
+        <DashLanguageProvider>
+          <Gate>{children}</Gate>
+        </DashLanguageProvider>
+      </AdminThemeProvider>
+    </LightFirst>
   )
 }
 
-/**
- * Used by each admin route. Inside the persistent AdminFrame (admin layout) it only renders the page
- * with the signed-in user, so the app bar is not rebuilt on navigation.
- */
+/** Gives a page the signed-in admin. The frame around it comes from the layout. */
 export function AdminShell({ children }: { children: (user: UserDto) => ReactNode }) {
   const user = useContext(AdminUserContext)
-  if (user) return <>{children(user)}</>
-  return (
-    <AdminFrame>
-      <AdminUserContext.Consumer>{(value) => (value ? children(value) : null)}</AdminUserContext.Consumer>
-    </AdminFrame>
-  )
+  return user ? <>{children(user)}</> : null
 }

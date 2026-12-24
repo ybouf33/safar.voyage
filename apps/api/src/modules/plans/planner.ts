@@ -1,24 +1,24 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
-import type { Interest, PlanDto, PlanResponse, ServiceType, TotalsDto } from '@safar/shared'
+import type { Interest, PlanDto, PlanPreviewDto, PlanResponse, PreviewPlanInput, ServiceType, TotalsDto } from '@safar/shared'
 import { AIRPORTS, ANSWER_TARGET_DISCLAIMER, addDaysIso, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto, type UpdatePlanInput, weekdayOf } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { bookable } from '../../lib/availability.js'
 import { priceLine, ROAD_FACTOR, type PriceLine, type TripFacts } from '../../lib/offer-price.js'
-import { events, partners, planItems, plans, services } from '../../db/schema.js'
+import { events, partners, planItems, plans, services, whatsappOutbox } from '../../db/schema.js'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
 import { httpError } from '../../lib/http-error.js'
+import { offeredServices } from '../../lib/offered-services.js'
 import { cityPoint } from '../../lib/places.js'
 import { isHighSeason } from '../catalog/index.js'
-import { notifyPartnerAnswer, notifyPriceOffer } from './notify.js'
-import { publicLink } from '../../lib/public-link.js'
-import { enqueueWhatsapp } from '../whatsapp/outbox.js'
+import { notifyPartnerAnswer, notifyPlanCancelled } from './notify.js'
+import { askedPartners, askPartners, tellPartners, type Proposal } from '../partner/notify.js'
 import { serializeEvent, serializeItem, serializeOffer, serializePlan, toPublicPlan } from '../serialize.js'
 
-const SERVICE_FEE_RATE = 0.15
+export const SERVICE_FEE_RATE = 0.15
 /** A stay above this share of the budget is only taken when nothing cheaper exists. */
 const STAY_BUDGET_SHARE = 0.6
-const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000
+export const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000
 
 type DraftItem = {
   serviceId: string
@@ -115,7 +115,7 @@ async function roadFromAirport(airport: string | null | undefined, city: string,
 }
 
 /** What every price of a saved trip depends on. */
-async function factsOf(plan: Pick<PlanRow, 'startDate' | 'nights' | 'people' | 'city' | 'arrivalAirport' | 'arrivalClock'>, rows: ServiceRow[], bed?: ServiceRow | null): Promise<TripFacts> {
+export async function factsOf(plan: Pick<PlanRow, 'startDate' | 'nights' | 'people' | 'city' | 'arrivalAirport' | 'arrivalClock'>, rows: ServiceRow[], bed?: ServiceRow | null): Promise<TripFacts> {
   const [tariffs, km] = await Promise.all([tariffsOf(rows), roadFromAirport(plan.arrivalAirport, plan.city, bed)])
   return { startDate: plan.startDate, nights: plan.nights, people: plan.people, clock: plan.arrivalClock, km, tariffs }
 }
@@ -352,6 +352,26 @@ export async function generatePlan(input: PlannerInput) {
   return { drafts, nights, totals, messages, publicToken: randomBytes(16).toString('hex') }
 }
 
+/** The whole plan as it would be built, without saving anything: he reads it before he says who he is. */
+export async function previewPlan(input: PreviewPlanInput): Promise<PlanPreviewDto> {
+  const { drafts, nights, totals } = await generatePlan(input)
+  const ids = [...new Set(drafts.map((item) => item.serviceId))]
+  const rows = ids.length > 0 ? await db.select({ service: services, partner: partners }).from(services).innerJoin(partners, eq(services.partnerId, partners.id)).where(inArray(services.id, ids)) : []
+  const byId = new Map(rows.map(({ service, partner }) => [service.id, serializeOffer(service, partner)]))
+  return {
+    nights,
+    totals,
+    items: drafts.map((item, index) => ({
+      id: `${index}`,
+      dayIndex: item.dayIndex,
+      quantity: item.quantity,
+      unitPriceCents: item.unitPriceCents,
+      proposedTotalCents: item.proposedTotalCents,
+      service: byId.get(item.serviceId) ?? null,
+    })),
+  }
+}
+
 /** Price of the same trip at each level, without saving anything. */
 export async function estimatePlan(input: EstimatePlanInput): Promise<PlanEstimateDto> {
   const totals = await Promise.all(
@@ -467,7 +487,7 @@ export async function recomputePlanStatus(planId: string): Promise<void> {
 }
 
 /** Today on Morocco's calendar, where the trip happens. */
-const moroccoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
+export const moroccoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
 
 /**
  * Applies the traveller's edits: swap, move, remove, add, and new dates or group size.
@@ -571,14 +591,22 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
   return null
 }
 
-/** Cancels a plan and closes every item that is not answered yet. */
-export async function cancelPlan(id: string, reason: string): Promise<void> {
-  await db.update(plans).set({ status: 'cancelled' }).where(eq(plans.id, id))
+/** Cancels a plan, closes every item that is not answered yet, and tells everyone who counted on it. */
+export async function cancelPlan(id: string, by: 'traveller' | 'Safar'): Promise<void> {
+  const [cancelled] = await db.update(plans).set({ status: 'cancelled' }).where(and(eq(plans.id, id), ne(plans.status, 'cancelled')))
+  if (!cancelled.affectedRows) return
+  const asked = await askedPartners(id)
+  const open = await db.select().from(planItems).where(and(eq(planItems.planId, id), inArray(planItems.status, ['sent', 'accepted'])))
+  // What still waits in line about this trip is out of date: a request that never left is not made.
+  await db.delete(whatsappOutbox).where(and(eq(whatsappOutbox.planId, id), eq(whatsappOutbox.status, 'pending')))
   await db
     .update(planItems)
-    .set({ status: 'declined', declineReason: reason, answeredAt: new Date() })
+    .set({ status: 'declined', declineReason: `Plan cancelled by ${by}`, answeredAt: new Date() })
     .where(and(eq(planItems.planId, id), inArray(planItems.status, ['proposed', 'sent'])))
   await addEvent(id, 'plan_cancelled', {})
+  const counted = open.filter((item) => item.status === 'accepted' || asked.has(item.partnerId)).map((item) => item.id)
+  void tellPartners(counted, 'cancelled')
+  void notifyPlanCancelled(id, by === 'Safar', counted.length > 0)
 }
 
 export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow | null> {
@@ -644,42 +672,72 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
   return inserted[0]!
 }
 
-const NO_OFFER = { offeredPriceCents: null, offerNote: null, offeredAt: null }
+/** What a booking no longer has once a proposal is answered. */
+export const NO_OFFER = { offeredPriceCents: null, offeredDayIndex: null, offeredServiceId: null, offerNote: null, offeredAt: null }
 
-export async function expireStaleItems(planId?: string): Promise<void> {
+let sweep: Promise<unknown> = Promise.resolve()
+
+/**
+ * Closes what nobody answered in time. It runs on every read as well as on a timer, one after the
+ * other: two at once would each close half of a partner's bookings, and write to him twice.
+ */
+export function expireStaleItems(planId?: string): Promise<void> {
+  const mine = sweep.then(() => closeStaleItems(planId))
+  sweep = mine.catch(() => undefined)
+  return mine
+}
+
+async function closeStaleItems(planId?: string): Promise<void> {
   const cutoff = new Date(Date.now() - ANSWER_WINDOW_MS)
-  // A new price gives the traveller his own 24 hours to answer.
+  // A proposal gives the traveller his own 24 hours to answer.
   const conditions = [eq(planItems.status, 'sent'), or(and(isNull(planItems.offeredAt), lt(planItems.sentAt, cutoff)), lt(planItems.offeredAt, cutoff))!]
   const stale = await db
     .select()
     .from(planItems)
     .where(planId ? and(...conditions, eq(planItems.planId, planId)) : and(...conditions))
 
+  /** One message for all the bookings of a partner on a trip; a proposal of his is news of its own. */
+  const news = new Map<string, { planId: string; partnerId: string; ids: string[]; proposal: Proposal | null; replaced: boolean }>()
   for (const item of stale) {
-    await db
+    const proposal = item.offeredPriceCents === null ? null : { priceCents: item.offeredPriceCents, dayIndex: item.offeredDayIndex, serviceId: item.offeredServiceId }
+    const more = item.offeredDayIndex !== null || item.offeredServiceId !== null
+    // A partner may answer at this very moment: only what is really closed here goes on.
+    const [closed] = await db
       .update(planItems)
       .set({
         status: 'expired',
         answeredAt: new Date(),
-        declineReason: item.offeredPriceCents === null ? 'No answer within the 24 hour target.' : 'The new price was not answered in time.',
+        declineReason: !proposal ? 'No answer within the 24 hour target.' : more ? 'The change was not answered in time.' : 'The new price was not answered in time.',
         ...NO_OFFER,
       })
-      .where(eq(planItems.id, item.id))
+      .where(and(eq(planItems.id, item.id), ...conditions))
+    if (!closed.affectedRows) continue
     await addEvent(item.planId, 'item_expired', {
       itemId: item.id,
       note: ANSWER_TARGET_DISCLAIMER,
     })
-    await proposeReplacement(item)
+    const replacement = await proposeReplacement(item)
     await recomputePlanStatus(item.planId)
+    const key = proposal ? item.id : `${item.planId}:${item.partnerId}`
+    const one = news.get(key) ?? { planId: item.planId, partnerId: item.partnerId, ids: [], proposal, replaced: false }
+    one.ids.push(item.id)
+    one.replaced ||= replacement !== null
+    news.set(key, one)
+  }
+  for (const { planId: trip, partnerId, ids, proposal, replaced } of news.values()) {
+    const answer = proposal ? 'offerExpired' : 'expired'
+    void notifyPartnerAnswer(trip, ids, answer, null, replaced)
+    if (proposal || (await askedPartners(trip)).has(partnerId)) void tellPartners(ids, answer, proposal ?? undefined)
   }
 }
 
-export async function sendPlan(planId: string, onlyPartnerIds?: string[]): Promise<void> {
+/** Asks the partners of everything that is new on the trip. Returns how many bookings that were. */
+export async function sendPlan(planId: string, onlyPartnerIds?: string[]): Promise<number> {
   const items = await db.select().from(planItems).where(eq(planItems.planId, planId))
   const targets = items.filter(
     (item) => item.status === 'proposed' && (!onlyPartnerIds || onlyPartnerIds.includes(item.partnerId)),
   )
-  if (targets.length === 0) return
+  if (targets.length === 0) return 0
 
   for (const item of targets) {
     await db
@@ -693,179 +751,98 @@ export async function sendPlan(planId: string, onlyPartnerIds?: string[]): Promi
     note: 'Partners are asked to answer within 24 hours. ' + ANSWER_TARGET_DISCLAIMER,
   })
   await recomputePlanStatus(planId)
-  await queuePartnerRequests(planId, targets)
-}
-
-const euros = (cents: number) => `${(cents / 100).toLocaleString('fr-FR', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} €`
-
-function dayDate(startDate: string, dayIndex: number): string {
-  const date = new Date(`${startDate}T12:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + dayIndex)
-  return date.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  await askPartners(targets)
+  return targets.length
 }
 
 /**
- * One WhatsApp per partner with every line of this trip that is theirs. The messages go
- * into the outbox, which sends them one at a time with a pause between each, so several
- * trips sent at once never fire a burst.
+ * The same request once more, to a partner who has not answered. Not while the first is still in
+ * line and not twice within the hour: a number that writes too often gets banned by WhatsApp.
  */
-async function queuePartnerRequests(planId: string, items: PlanItemRow[]): Promise<void> {
-  try {
-    const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1)
-    if (!plan) return
-    const partnerIds = [...new Set(items.map((item) => item.partnerId))]
-    const serviceIds = [...new Set(items.map((item) => item.serviceId))]
-    const partnerRows = await db.select().from(partners).where(inArray(partners.id, partnerIds))
-    const serviceRows = serviceIds.length ? await db.select().from(services).where(inArray(services.id, serviceIds)) : []
-    const byId = new Map(serviceRows.map((row) => [row.id, row]))
-    /** "3 nuits", "3 jours", "x2": what is asked for, in the words of that business. */
-    const amount = (item: PlanItemRow) => {
-      const service = byId.get(item.serviceId)
-      const many = item.quantity > 1 ? 's' : ''
-      return service?.unit === 'night' ? `${item.quantity} nuit${many}` : service?.details?.car ? `${item.quantity} jour${many} de location` : `x${item.quantity}`
-    }
-
-    for (const partner of partnerRows) {
-      const number = partner.whatsapp || partner.phone
-      if (!number) continue
-      const mine = items
-        .filter((item) => item.partnerId === partner.id)
-        .sort((a, b) => a.dayIndex - b.dayIndex)
-      const lines = mine.map(
-        (item) =>
-          `• ${dayDate(plan.startDate, item.dayIndex)} — ${byId.get(item.serviceId)?.title ?? 'Service'} — ${amount(item)} — ${item.proposedTotalCents === null ? 'prix sur demande' : euros(item.proposedTotalCents)}`,
-      )
-      const total = mine.reduce((sum, item) => sum + (item.proposedTotalCents ?? 0), 0)
-      const contactLine = plan.travellerContact && plan.travellerContact !== plan.whatsapp ? plan.travellerContact : null
-      const message = [
-        `🧭 *Safar — Nouvelle demande de réservation*`,
-        `Réf. ${plan.id.slice(0, 8).toUpperCase()}`,
-        ``,
-        `Bonjour ${partner.name},`,
-        `Un voyageur souhaite réserver chez vous.`,
-        ``,
-        `👤 *Voyageur*`,
-        `Nom : ${plan.travellerName}`,
-        ...(plan.whatsapp ? [`Téléphone : ${plan.whatsapp}`] : []),
-        ...(contactLine ? [`Contact : ${contactLine}`] : []),
-        `Personnes : ${plan.people}${plan.children > 0 ? ` (${plan.people - plan.children} adulte${plan.people - plan.children > 1 ? 's' : ''}, ${plan.children} enfant${plan.children > 1 ? 's' : ''})` : ''}`,
-        ``,
-        `🗓️ *Séjour*`,
-        `Arrivée : ${dayDate(plan.startDate, 0)}${plan.arrivalClock ? ` à ${plan.arrivalClock}` : ''}${plan.arrivalAirport ? ` (aéroport ${plan.arrivalAirport})` : ''}`,
-        `Départ : ${dayDate(plan.startDate, plan.nights)} · ${plan.nights} nuit${plan.nights > 1 ? 's' : ''}`,
-        `Ville : ${plan.city}`,
-        ``,
-        `📋 *Votre réservation*`,
-        ...lines,
-        `Total : *${euros(total)}*`,
-        ``,
-        `👉 Merci de répondre au sondage ci-dessous : *✅ Confirm* pour accepter, *❌ Decline* pour refuser (sous 24 h).`,
-        `Vous pouvez aussi répondre depuis votre espace partenaire :`,
-        publicLink('/partner/inbox'),
-      ].join('\n')
-      await enqueueWhatsapp({ toNumber: number, message, kind: 'partner', mode: 'confirm', planId, partnerId: partner.id })
-    }
-  } catch (error) {
-    // A message that could not be queued must never undo sending the trip to partners.
-    console.error('partner WhatsApp queue failed', error)
-  }
+export async function remindPartner(item: PlanItemRow): Promise<void> {
+  const mine = and(eq(whatsappOutbox.planId, item.planId), eq(whatsappOutbox.partnerId, item.partnerId))
+  const [recent] = await db
+    .select({ id: whatsappOutbox.id })
+    .from(whatsappOutbox)
+    .where(and(mine, or(inArray(whatsappOutbox.status, ['pending', 'sending']), gte(whatsappOutbox.createdAt, new Date(Date.now() - 3_600_000)))))
+    .limit(1)
+  if (recent) throw httpError(409, 'Conflict', 'This partner was written to less than an hour ago.')
+  const lines = await db
+    .select()
+    .from(planItems)
+    .where(and(eq(planItems.planId, item.planId), eq(planItems.partnerId, item.partnerId), eq(planItems.status, 'sent')))
+  await addEvent(item.planId, 'partner_reminded', { partnerId: item.partnerId })
+  await askPartners(lines, true)
 }
 
-export async function acceptItem(itemId: string, confirmedPriceCents: number | null, message?: string | null) {
+/**
+ * `tell: false` when the caller writes to the traveller himself, once for several lines. `change` is
+ * what a proposal of the partner makes different, saved together with the yes.
+ */
+export async function acceptItem(itemId: string, confirmedPriceCents: number | null, message?: string | null, tell = true, change: Partial<Pick<PlanItemRow, 'dayIndex' | 'serviceId' | 'quantity' | 'unitPriceCents'>> = {}) {
   const found = await db.select().from(planItems).where(eq(planItems.id, itemId)).limit(1)
   const item = found[0]
   if (!item) return undefined
-  if (item.status !== 'sent') return undefined
 
-  await db
+  const [accepted] = await db
     .update(planItems)
-    .set({ status: 'accepted', confirmedPriceCents, answeredAt: new Date(), declineReason: null, ...NO_OFFER })
-    .where(eq(planItems.id, itemId))
+    .set({ ...change, status: 'accepted', confirmedPriceCents, answeredAt: new Date(), declineReason: null, ...NO_OFFER })
+    .where(and(eq(planItems.id, itemId), eq(planItems.status, 'sent')))
+  if (!accepted.affectedRows) return undefined
   await addEvent(item.planId, 'item_accepted', {
     itemId,
     confirmedPriceCents,
     message: message ?? null,
+    ...change,
   })
   await recomputePlanStatus(item.planId)
-  void notifyPartnerAnswer(item.planId, itemId, 'accepted', message)
+  if (tell) void notifyPartnerAnswer(item.planId, [itemId], 'accepted', message)
   return item
 }
 
-export async function declineItem(itemId: string, reason: string) {
+export async function declineItem(itemId: string, reason: string, tell = true) {
   const found = await db.select().from(planItems).where(eq(planItems.id, itemId)).limit(1)
   const item = found[0]
   if (!item) return undefined
-  if (item.status !== 'sent') return undefined
 
-  await db
+  const [declined] = await db
     .update(planItems)
     .set({ status: 'declined', answeredAt: new Date(), declineReason: reason, ...NO_OFFER })
-    .where(eq(planItems.id, itemId))
+    .where(and(eq(planItems.id, itemId), eq(planItems.status, 'sent')))
+  if (!declined.affectedRows) return undefined
   await addEvent(item.planId, 'item_declined', { itemId, reason })
   const replacement = await proposeReplacement(item)
   await recomputePlanStatus(item.planId)
-  void notifyPartnerAnswer(item.planId, itemId, 'declined', reason, replacement !== null)
-  return item
+  if (tell) void notifyPartnerAnswer(item.planId, [itemId], 'declined', reason, replacement !== null)
+  return { ...item, replaced: replacement !== null }
 }
 
 /**
- * The partner's yes. At the price the traveller already read it confirms the booking; any other
- * price is only an offer, and the booking waits until the traveller has said yes or no to it.
+ * The partner's yes or no to everything he was asked about one trip, from WhatsApp: at the prices
+ * the traveller read. Returns how many bookings it really changed; the traveller gets one message.
  */
-export async function answerWithPrice(item: PlanItemRow, priceCents: number, message?: string | null): Promise<'accepted' | 'offered' | null> {
-  if (priceCents === item.proposedTotalCents) return (await acceptItem(item.id, priceCents, message)) ? 'accepted' : null
-  if (item.status !== 'sent') return null
-  const [result] = await db
-    .update(planItems)
-    .set({ offeredPriceCents: priceCents, offerNote: message?.trim() || null, offeredAt: new Date() })
-    .where(and(eq(planItems.id, item.id), eq(planItems.status, 'sent')))
-  if (!result.affectedRows) return null
-  await addEvent(item.planId, 'price_offered', { itemId: item.id, serviceId: item.serviceId, priceCents, insteadOf: item.proposedTotalCents, message: message ?? null })
-  void notifyPriceOffer(item.planId, item.id)
-  return 'offered'
-}
-
-/** The traveller's answer to that offer. A no looks for another service, like a refusal of the partner. */
-export async function answerPriceOffer(planId: string, itemId: string, accept: boolean, priceCents: number): Promise<void> {
-  const [item] = await db.select().from(planItems).where(and(eq(planItems.id, itemId), eq(planItems.planId, planId))).limit(1)
-  if (!item) throw httpError(404, 'NotFound', 'Item not found.')
-  if (item.status !== 'sent' || item.offeredPriceCents === null) throw httpError(409, 'Conflict', 'This price is no longer waiting for an answer.')
-  if (item.offeredPriceCents !== priceCents) throw httpError(409, 'Conflict', 'The partner has just changed the price. Check it again.')
-  if (accept) {
-    if (!(await acceptItem(itemId, priceCents, item.offerNote))) throw httpError(409, 'Conflict', 'This price is no longer waiting for an answer.')
-  } else {
-    await db
-      .update(planItems)
-      .set({ status: 'declined', answeredAt: new Date(), declineReason: 'You did not accept the new price.', ...NO_OFFER })
-      .where(and(eq(planItems.id, itemId), eq(planItems.status, 'sent')))
-    await addEvent(planId, 'offer_refused', { itemId, priceCents })
-    await proposeReplacement(item)
-    await recomputePlanStatus(planId)
+export async function answerAsPartner(planId: string, partnerId: string, answer: 'confirmed' | 'declined'): Promise<number> {
+  await expireStaleItems(planId)
+  const open = await db
+    .select()
+    .from(planItems)
+    .where(and(eq(planItems.planId, planId), eq(planItems.partnerId, partnerId), eq(planItems.status, 'sent')))
+  const done: string[] = []
+  let replaced = false
+  for (const item of open) {
+    if (answer === 'confirmed') {
+      // His proposal is with the traveller: a yes to the first request no longer decides.
+      if (item.offeredPriceCents !== null) continue
+      if (await acceptItem(item.id, item.proposedTotalCents, 'Confirmed by the partner on WhatsApp', false)) done.push(item.id)
+    } else {
+      const declined = await declineItem(item.id, 'Declined by the partner on WhatsApp', false)
+      if (!declined) continue
+      done.push(item.id)
+      replaced ||= declined.replaced
+    }
   }
-  await tellPartner(item, accept, priceCents)
-}
-
-/** The partner reads the traveller's answer on WhatsApp, in line behind the other messages. */
-async function tellPartner(item: PlanItemRow, accepted: boolean, priceCents: number): Promise<void> {
-  try {
-    const [row] = await db
-      .select({ title: services.title, start: plans.startDate, phone: partners.phone, whatsapp: partners.whatsapp })
-      .from(planItems)
-      .innerJoin(services, eq(planItems.serviceId, services.id))
-      .innerJoin(partners, eq(planItems.partnerId, partners.id))
-      .innerJoin(plans, eq(planItems.planId, plans.id))
-      .where(eq(planItems.id, item.id))
-      .limit(1)
-    const toNumber = row?.whatsapp || row?.phone
-    if (!row || !toNumber) return
-    const about = `*${row.title}* · ${dayDate(row.start, item.dayIndex)}`
-    const message = accepted
-      ? `✅ Le voyageur a accepté votre prix de *${euros(priceCents)}*.\n${about}\n\nLa réservation est confirmée :\n${publicLink('/partner/inbox')}`
-      : `❌ Le voyageur n’a pas accepté votre prix de *${euros(priceCents)}*.\n${about}\n\nLa demande est fermée.`
-    await enqueueWhatsapp({ toNumber, message, kind: 'partner', planId: item.planId, partnerId: item.partnerId })
-  } catch (error) {
-    console.error('partner price answer could not be queued', error)
-  }
+  if (done.length > 0) void notifyPartnerAnswer(planId, done, answer === 'confirmed' ? 'accepted' : 'declined', null, replaced)
+  return done.length
 }
 
 export function totalsFromJoined(
@@ -902,6 +879,7 @@ export async function buildPlanResponse(planId: string, isPublic = false): Promi
   const partnerIds = [...new Set(rows.map((row) => row.item.partnerId))]
   const hosts = new Map((partnerIds.length > 0 ? await db.select().from(partners).where(inArray(partners.id, partnerIds)) : []).map((row) => [row.id, row]))
   const totals = totalsFromJoined(rows, plan)
+  const offered = await offeredServices(rows.map((row) => row.item))
 
   const creation = eventRows.find((event) => event.type === 'plan_created')
   const creationMessages = (creation?.payload as { messages?: string[] } | null)?.messages ?? []
@@ -909,7 +887,7 @@ export async function buildPlanResponse(planId: string, isPublic = false): Promi
 
   return {
     plan: isPublic ? (toPublicPlan(serializedPlan) as PlanDto) : serializedPlan,
-    items: rows.map((row) => ({ ...serializeItem(row.item, row.service), service: serializeOffer(row.service, hosts.get(row.item.partnerId)) })),
+    items: rows.map((row) => ({ ...serializeItem(row.item, row.service, offered), service: serializeOffer(row.service, hosts.get(row.item.partnerId)) })),
     totals,
     events: eventRows.map(serializeEvent),
   }

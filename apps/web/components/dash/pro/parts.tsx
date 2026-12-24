@@ -12,7 +12,7 @@ import { covers, firstDay, isClosed, lastDay, stateOf, usePro, type Row } from '
 export const ANSWER: Record<string, [string, Tone]> = {
   sent: ['To answer', 'peach'],
   offered: ['The traveller decides', 'sky'],
-  accepted: ['Accepted', 'mint'],
+  accepted: ['Confirmed', 'mint'],
   declined: ['Declined', 'rose'],
   expired: ['No answer', 'grey'],
   proposed: ['Not sent yet', 'grey'],

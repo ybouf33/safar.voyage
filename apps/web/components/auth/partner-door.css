@@ -29,6 +29,7 @@
 
 /* ---------- The form ---------- */
 .pd .tl-go > i { background: var(--go-ink); color: var(--go); }
+.pd .tl-lead + .tl-go { margin-top: 22px; }
 .pd .tl-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 7px; margin-top: 16px; font-size: 14.5px; color: var(--ink-2); }
 .pd .tl-row a { min-height: 44px; align-content: center; font-weight: 650; color: var(--accent); }
 .pd :is(.cs-title + p b) { color: var(--ink); }

@@ -28,7 +28,7 @@ export type TripPrefill = {
   interests?: Interest[]
 }
 
-export const STEP_IDS = ['arrival', 'city', 'guests', 'stay', 'transport', 'interests', 'level', 'details', 'review'] as const
+export const STEP_IDS = ['arrival', 'city', 'guests', 'stay', 'transport', 'interests', 'level', 'review', 'details'] as const
 export type StepId = (typeof STEP_IDS)[number]
 
 export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon }> = {
@@ -39,8 +39,8 @@ export const STEP_INFO: Record<StepId, { label: string; title: string; hint: str
   transport: { label: 'Transport', title: 'How will you get around?', hint: 'With a driver, in a car you drive yourself, or on your own.', Icon: Car },
   interests: { label: 'Interests', title: 'What do you love?', hint: 'Choose one or more. We fill every day around them.', Icon: Compass },
   level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Real prices for this trip, service fee included.', Icon: Gem },
+  review: { label: 'Your plan', title: 'Your trip, day by day', hint: 'Nothing is booked yet. Change anything you like.', Icon: ClipboardCheck },
   details: { label: 'Your details', title: 'Where do we send your plan?', hint: 'One message with your trip link. No account needed.', Icon: UserRound },
-  review: { label: 'Review', title: 'Check your trip', hint: 'You can change anything before we build it.', Icon: ClipboardCheck },
 }
 /** Position of a step in the whole trip, whether or not the account hides one of them. */
 export const order = (step: StepId) => STEP_IDS.indexOf(step)

@@ -59,6 +59,7 @@ export function CityField({ id, value, onChange, locale, inputClass, placeholder
       const place = rows[at]
       if (place) pick(place)
     } else if (event.key === 'Escape' && open) {
+      event.preventDefault()
       event.stopPropagation()
       close()
     }

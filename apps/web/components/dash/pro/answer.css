@@ -1,0 +1,49 @@
+/* The page behind the link of a WhatsApp request: the partner's blue on top, one card for each booking,
+   three large answers in it, and one button to send them that stays under the thumb. */
+.an { display: flex; min-height: 100dvh; flex-direction: column; background: rgb(var(--r-bg)); }
+.an-top { position: relative; isolation: isolate; overflow: hidden; padding: 14px 20px 62px; background: radial-gradient(90% 90% at 82% 0%, rgb(92 122 255 / 0.75), transparent 70%), linear-gradient(165deg, #2546d0, #14227a 62%, #0c1444); color: #fff; }
+.an-top > div { max-width: 680px; margin-inline: auto; }
+.an-tiles { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; color: rgb(255 255 255 / 0.07); }
+.an-bar { display: flex; align-items: center; justify-content: space-between; }
+.an-bar a { display: grid; min-height: 44px; place-items: center; }
+.an-bar svg[viewBox] { height: 34px; width: auto; }
+.an-bar button svg[viewBox] { height: auto; }
+.an-who { padding-top: 20px; }
+.an-who p { font-size: 14.5px; line-height: 1.5; color: rgb(255 255 255 / 0.88); }
+.an-who h1 { margin-block: 2px 4px; font-size: 29px; overflow-wrap: anywhere; }
+.an-who .an-until { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 7px 14px; border-radius: 999px; background: rgb(255 255 255 / 0.16); font-weight: 600; color: #fff; }
+
+.an-main { display: grid; flex: 1; align-content: start; gap: 12px; width: 100%; max-width: 720px; margin: -40px auto 0; padding: 0 12px 28px; }
+.an-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 18px; border-radius: 30px; background: var(--card); box-shadow: var(--shade); animation: sd-push 0.5s var(--rise) backwards; }
+.an-card + .an-card { animation-delay: 0.06s; }
+.an-card > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 4px 13px; }
+.an-card h2 { font-size: 17.5px; font-weight: 650; line-height: 1.3; overflow-wrap: anywhere; }
+.an-card header p { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin-top: 3px; font-size: 14px; color: var(--ink-2); }
+.an-card header > b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.an-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.an-three button { display: grid; min-height: 78px; place-content: center; justify-items: center; gap: 7px; border-radius: 22px; background: rgb(var(--r-ink) / 0.055); font-size: 14.5px; font-weight: 600; color: var(--ink); transition: background-color 0.25s, color 0.25s, scale 0.5s var(--press); }
+.an-three button:hover { background: rgb(var(--r-ink) / 0.09); }
+.an-three button:active { scale: 0.95; }
+.an-three button:disabled { opacity: 0.4; pointer-events: none; }
+.an-three [data-kind='accept'] svg { color: #14804f; }
+.an-three [data-kind='decline'] svg { color: rgb(var(--r-bad)); }
+.an-three [data-kind='change'] svg { color: var(--accent); }
+.an-three button[aria-pressed='true'] svg { color: inherit; }
+.an-three [data-kind='accept'][aria-pressed='true'] { background: #14804f; color: #fff; }
+.an-three [data-kind='decline'][aria-pressed='true'] { background: #b3261e; color: #fff; }
+.an-three [data-kind='change'][aria-pressed='true'] { background: var(--go); color: var(--go-ink); }
+
+.an-over { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; color: var(--ink-2); }
+.sd .an-over p { display: flex; align-items: center; gap: 4px; margin-inline-start: auto; font-weight: 600; color: var(--ink); }
+.sd .an-sent { position: relative; display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-radius: 26px; background: #14804f; font-size: 15px; font-weight: 600; line-height: 1.4; color: #fff; animation: sd-push 0.5s var(--rise); }
+.an-sent svg { flex: none; }
+.an-end { justify-items: center; padding-block: 34px; text-align: center; }
+.an-end > svg { color: var(--accent); }
+.an-end p { max-width: 34ch; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.an-home { justify-self: center; }
+
+.an-foot { position: sticky; bottom: 0; z-index: 5; display: grid; gap: 8px; width: 100%; max-width: 720px; margin-inline: auto; padding: 12px 12px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(to top, rgb(var(--r-bg)) 72%, transparent); animation: sd-rise 0.45s var(--spring); }
+.an-foot p { text-align: center; font-size: 13.5px; color: var(--ink-2); }
+.an-foot .sd-main { width: 100%; min-height: 56px; justify-content: space-between; font-size: 16px; }
+@media (max-width: 380px) { .an-three button { font-size: 13.5px; } }

@@ -110,12 +110,14 @@ export const partnerDetailsSchema = z
     papers: papersSchema,
     /** Where the invitation of an approved application goes. */
     email: z.union([z.literal(''), z.email().max(255)]),
+    /** The language he applied in: Safar writes to him in it until he chooses one in his account. */
+    locale: z.enum(['en', 'fr', 'ar', 'es']),
     /** How far he is with the first sign-in. Missing for a business from before it. */
     setup: setupSchema,
 })
     .partial();
 export function termsOf(partner) {
-    const { licence: _licence, fromCents: _from, roomCount: _rooms, fleetCount: _fleet, papers: _papers, email: _email, setup: _setup, vehicle, ...open } = (partner.details ?? {});
+    const { licence: _licence, fromCents: _from, roomCount: _rooms, fleetCount: _fleet, papers: _papers, email: _email, locale: _locale, setup: _setup, vehicle, ...open } = (partner.details ?? {});
     const { plate: _plate, ...car } = vehicle ?? {};
     return { ...open, ...(vehicle ? { vehicle: car } : {}), name: partner.name, kind: partner.kind };
 }

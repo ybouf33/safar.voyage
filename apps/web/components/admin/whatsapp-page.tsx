@@ -7,7 +7,9 @@ import { cn } from '@/lib/utils'
 import { AdminShell } from './shell'
 import { ConfirmationsPanel, MessagesPanel } from './whatsapp-history'
 import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT } from './styles'
+import { useHub } from './kit'
 import { useAgo, useTx } from './wa-i18n'
+import { useA } from './words'
 import {
   useWhatsappLive,
   type WhatsappConfirmationDto,
@@ -41,14 +43,14 @@ const STATUS_BADGE: Record<WhatsappSessionStatus, { label: string; className: st
   disconnected: { label: 'Disconnected', className: 'bg-sneat-tint text-sneat-muted' },
   connecting: { label: 'Connecting…', className: 'bg-amber-500/15 text-amber-400' },
   qr_ready: { label: 'Scan QR Code', className: 'bg-sky-500/15 text-sky-400' },
-  connected: { label: 'Connected', className: 'bg-emerald-500/15 text-emerald-400' },
-  error: { label: 'Error', className: 'bg-red-500/15 text-red-400' },
+  connected: { label: 'Connected', className: 'bg-sneat-green/10 text-sneat-green' },
+  error: { label: 'Error', className: 'bg-red-500/15 text-sneat-red' },
 }
 
 const CONFIRM_BADGE: Record<WhatsappConfirmationDto['status'], { label: string; className: string }> = {
   pending: { label: 'Waiting for reply', className: 'bg-amber-500/15 text-amber-400' },
-  confirmed: { label: 'Confirmed ✅', className: 'bg-emerald-500/15 text-emerald-400' },
-  declined: { label: 'Declined ❌', className: 'bg-red-500/15 text-red-400' },
+  confirmed: { label: 'Confirmed', className: 'bg-sneat-green/10 text-sneat-green' },
+  declined: { label: 'Declined', className: 'bg-red-500/15 text-sneat-red' },
   expired: { label: 'Expired', className: 'bg-sneat-tint text-sneat-muted' },
 }
 
@@ -59,6 +61,8 @@ export function AdminWhatsappPage() {
 
 function WhatsappContent() {
   const tx = useTx()
+  const a = useA()
+  const { ask } = useHub()
   const [state, setState] = useState<WhatsappStateDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [actionBusy, setActionBusy] = useState(false)
@@ -121,7 +125,7 @@ function WhatsappContent() {
   }, [status, live, load])
 
   async function handleDisconnect() {
-    if (!window.confirm('Unlink this WhatsApp number? You will need to scan a new QR code to link it again.')) return
+    if (!(await ask({ title: a('Unlink this WhatsApp number?'), body: a('No message leaves or arrives until you scan a new QR code.'), yes: a('Unlink'), bad: true }))) return
     setActionBusy(true)
     setFeedback(null)
     try {
@@ -147,7 +151,7 @@ function WhatsappContent() {
         })
         setFeedback({
           tone: 'ok',
-          text: `Confirmation request sent to ${res.confirmation.toNumber}. Their reply will appear below as soon as they answer.`,
+          text: a('Confirmation request sent to {number}. The answer appears below as soon as it arrives.', { number: res.confirmation.toNumber }),
         })
       } else {
         const endpoint = kind === 'test' ? '/admin/whatsapp/test' : '/admin/whatsapp/send'
@@ -155,7 +159,7 @@ function WhatsappContent() {
           method: 'POST',
           body: JSON.stringify({ toNumber, message, kind }),
         })
-        setFeedback({ tone: 'ok', text: `Message sent to ${res.message.toNumber} and saved to the database.` })
+        setFeedback({ tone: 'ok', text: a('Message sent to {number}.', { number: res.message.toNumber }) })
       }
       await load()
     } catch (caught) {
@@ -179,7 +183,7 @@ function WhatsappContent() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-sneat-ink">{tx('WhatsApp Integration (OpenWA)')}</h1>
+          <h1 className="text-sneat-ink">{a('Settings and test')}</h1>
           <p className="mt-1 text-sm text-sneat-muted">
             {tx('Link your WhatsApp once — it stays connected on the server, receives messages in real time and collects confirmations.')}
           </p>
@@ -188,10 +192,10 @@ function WhatsappContent() {
           <span
             className={cn(
               'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold',
-              live ? 'bg-emerald-500/15 text-emerald-400' : 'bg-sneat-tint text-sneat-muted',
+              live ? 'bg-sneat-green/10 text-sneat-green' : 'bg-sneat-tint text-sneat-muted',
             )}
           >
-            <span className={cn('h-2 w-2 rounded-full', live ? 'animate-pulse bg-emerald-400' : 'bg-sneat-faint')} />
+            <span className={cn('h-2 w-2 rounded-full', live ? 'animate-pulse bg-sneat-green' : 'bg-sneat-faint')} />
             {live ? tx('Live') : tx('Syncing')}
           </span>
           <button type="button" onClick={() => void load()} className={BTN_OUTLINE} disabled={loading}>
@@ -205,8 +209,8 @@ function WhatsappContent() {
           className={cn(
             'rounded-lg border px-4 py-3 text-sm font-medium',
             feedback.tone === 'ok'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-              : 'border-red-500/30 bg-red-500/10 text-red-400',
+              ? 'border-transparent bg-sneat-green/10 text-sneat-green'
+              : 'border-transparent bg-sneat-red/10 text-sneat-red',
           )}
         >
           {feedback.text}
@@ -217,24 +221,23 @@ function WhatsappContent() {
         {/* Link WhatsApp Card */}
         <section className={`${CARD} p-6`}>
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-sneat-ink">1. Link Your WhatsApp</h2>
-            <span className={cn('rounded-full px-3 py-1 text-xs font-semibold', badge.className)}>{tx(badge.label)}</span>
+            <h2 className="text-base font-semibold text-sneat-ink">{a('Linked phone')}</h2>
+            <span className={cn('rounded-full px-3 py-1 text-xs font-semibold', badge.className)}>{a(badge.label)}</span>
           </div>
 
           <p className="mt-2 text-xs leading-relaxed text-sneat-muted">
-            The link is kept on the server and resumes by itself after restarts or network drops — you don&apos;t need to keep this
-            page or your phone open. Only &ldquo;Disconnect&rdquo; or unlinking from your phone ends it.
+            {a('The link stays on the server and comes back by itself after a restart, so this page and your phone can be closed. It ends when you disconnect here or unlink the device on your phone.')}
           </p>
 
           {session?.status === 'connected' && (
-            <div className="mt-5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4">
-              <p className="text-sm font-semibold text-emerald-400">{tx('WhatsApp is linked and ready')}</p>
+            <div className="mt-5 rounded-xl border border-emerald-500/25 bg-sneat-green/10 p-4">
+              <p className="text-sm font-semibold text-sneat-green">{tx('WhatsApp is linked and ready')}</p>
               <p className="mt-1 text-xs text-sneat-ink">
                 {tx('Number:')} <strong dir="ltr">{session.phoneNumber ?? tx('Connected')}</strong>
                 {session.pushName ? ` (${session.pushName})` : ''}
               </p>
               {session.connectedAt && (
-                <p className="mt-1 text-[11px] text-sneat-muted">Connected since {new Date(session.connectedAt).toLocaleString()}</p>
+                <p className="mt-1 text-xs text-sneat-muted">{a('Connected since {when}', { when: new Date(session.connectedAt).toLocaleString() })}</p>
               )}
             </div>
           )}
@@ -254,7 +257,7 @@ function WhatsappContent() {
           )}
 
           {session?.lastError && (
-            <div className="mt-4 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">
+            <div className="mt-4 rounded-lg border border-transparent bg-sneat-red/10 px-3.5 py-2.5 text-xs text-sneat-red">
               {session.lastError}
             </div>
           )}
@@ -279,7 +282,7 @@ function WhatsappContent() {
         {/* Send Test / Confirmation Card */}
         <section className={`${CARD} p-6`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-base font-semibold text-sneat-ink">2. Send Test</h2>
+            <h2 className="text-base font-semibold text-sneat-ink">{a('Send a test')}</h2>
             <div className="flex items-center gap-1 rounded-lg bg-sneat-tint p-1 text-xs" role="group" aria-label={tx('Send mode')}>
               {(
                 [
@@ -382,12 +385,12 @@ function WhatsappContent() {
                       <p className="whitespace-pre-wrap break-words text-[13px] font-semibold leading-snug">
                         {question.trim().length > 250 ? 'Do you confirm?' : question.trim() || '…'}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-[#e9edef]/60">{tx('Select one')}</p>
+                      <p className="mt-0.5 text-xs text-[#e9edef]/60">{tx('Select one')}</p>
                       {['✅ Confirm', '❌ Decline'].map((option) => (
                         <div key={option} className="mt-2 flex items-center gap-2.5">
                           <span className="h-[18px] w-[18px] shrink-0 rounded-full border-2 border-[#e9edef]/60" />
                           <span className="flex-1 text-[13px]">{option}</span>
-                          <span className="text-[11px] text-[#e9edef]/60">0</span>
+                          <span className="text-xs text-[#e9edef]/60">0</span>
                         </div>
                       ))}
                       <div className="mt-2.5 border-t border-white/10 pt-2 text-center text-[12px] font-medium text-[#53bdeb]">
@@ -395,7 +398,7 @@ function WhatsappContent() {
                       </div>
                     </div>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-sneat-faint">
+                  <p className="mt-1.5 text-xs text-sneat-faint">
                     {tx('They tap Confirm or Decline in the chat. Typed answers still work: 1 / 2, yes / no, oui / non, نعم / لا.')}
                   </p>
                 </div>

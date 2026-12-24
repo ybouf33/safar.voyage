@@ -41,6 +41,7 @@ import { INTEREST_INFO } from '../interests'
 import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
 import { BUDGET_RANGE, MAX_NIGHTS, MAX_PEOPLE, type StepId } from './model'
+import { PlanDays } from './plan-days'
 import { CardRow, Deck, Opt, Problem, Segmented, Stepper, Tick } from './parts'
 import { PhoneInput } from './phone'
 import type { PlaceSubject } from './place-page'
@@ -790,6 +791,11 @@ function ReviewStep() {
             <PencilLine size={17} aria-hidden="true" />
           </button>
         </div>
+      </div>
+      <PlanDays />
+      <p className="pl-hint">{st('Service fee 15%, charged only if you approve the plan.')}</p>
+      <h3 className="pl-slip-head">{st('Change your choices')}</h3>
+      <div className="pl-slip">
         <ul className="pl-slip-rows">
           {plan.destinations.filter((one) => !one.comingSoon).length > 1 && row('city', MapPin, 'City', 'Change city', plan.cityName)}
           {row('guests', UsersRound, 'Nights & guests', 'Change nights and guests', party(draft.adults, draft.children), draft.startDate && `${nights(draft.nights)} · ${st('Departure')}: ${day(leave)}`)}
@@ -815,10 +821,8 @@ function ReviewStep() {
             `${st(PACE_INFO[draft.pace].label)} · ${st(PACE_INFO[draft.pace].hint)}`,
           )}
           {row('level', LEVEL_INFO[draft.level].Icon, 'Comfort & budget', 'Change budget', st(LEVEL_LABEL[draft.level]), draft.budgetMode === 'set' ? st('Budget of {amount}', { amount: plan.money(plan.budgetCents) }) : st('Calculated from your level'))}
-          {(contact || plan.account) && row('details', UserRound, 'We send it to', 'Change contact', draft.name, contact)}
+          {plan.account && row('details', UserRound, 'We send it to', 'Change contact', draft.name, contact)}
         </ul>
-        {/* The total itself stays in view beside the button. */}
-        <p className="pl-slip-fee">{st('Service fee 15%, charged only if you approve the plan.')}</p>
       </div>
       <FarNote />
       <p className="pl-hint pl-hint--check">

@@ -13,13 +13,12 @@ import { safeNextFor } from '@/components/dash/roles'
 import { AdminThemeProvider, useAdminTheme } from '@/components/admin/theme'
 import { LanguageMenu, ThemeToggle } from '@/components/admin/topbar-tools'
 import { useTx } from '@/components/admin/wa-i18n'
+import '@/components/admin/admin.css'
 
 /** Admin sign-in: a centered popup card over an animated backdrop, in the admin panel's look. */
 export function AdminLogin() {
   return (
     <AdminThemeProvider>
-      <link rel="preconnect" href="https://fonts.googleapis.com" />
-      <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
       <LoginInner />
     </AdminThemeProvider>
   )
@@ -108,7 +107,7 @@ function LoginInner() {
       ref={sceneRef}
       dir={dir}
       onPointerMove={onPointerMove}
-      className="al-scene relative flex min-h-screen flex-col overflow-hidden bg-sneat-bg font-sneat text-sneat-ink antialiased"
+      className="al-scene role-scope role-admin relative flex min-h-screen flex-col overflow-hidden bg-sneat-bg font-sneat text-sneat-ink antialiased"
     >
       {/* Animated backdrop */}
       <div className="al-grid pointer-events-none absolute inset-0" aria-hidden />
@@ -134,24 +133,24 @@ function LoginInner() {
           <div
             ref={cardRef}
             key={shake}
-            className={cn('al-card relative rounded-2xl border border-sneat-line bg-sneat-card p-7 sm:p-9', shake ? 'al-shake' : 'al-pop', done && 'al-card--done')}
+            className={cn('al-card relative rounded-[36px] bg-sneat-card p-7 sm:p-9', shake ? 'al-shake' : 'al-pop', done && 'al-card--done')}
             role="dialog"
             aria-labelledby="admin-login-title"
           >
-            <span className="al-card-glow pointer-events-none absolute inset-0 rounded-2xl" aria-hidden />
+            <span className="al-card-glow pointer-events-none absolute inset-0 rounded-[36px]" aria-hidden />
 
             <div className="al-stagger relative">
               <div className="flex items-center gap-3">
-                <span className="al-badge flex h-12 w-12 items-center justify-center rounded-xl bg-[rgb(var(--admin-teal-rgb)/0.16)] text-sneat-teal">
+                <span className="al-badge flex h-12 w-12 items-center justify-center rounded-full bg-[rgb(var(--admin-teal-rgb)/0.16)] text-sneat-teal">
                   {done ? <Check className="al-check h-6 w-6" /> : <ShieldCheck className="h-6 w-6" />}
                 </span>
-                <span className="inline-flex w-fit items-center rounded bg-[rgb(var(--admin-teal-rgb)/0.16)] px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-sneat-teal">
+                <span className="inline-flex w-fit items-center rounded-full bg-[rgb(var(--admin-teal-rgb)/0.16)] px-3 py-1 text-xs font-semibold text-sneat-teal">
                   {tx('Staff only')}
                 </span>
               </div>
 
               <h1 id="admin-login-title" className="mt-5 text-2xl font-semibold text-sneat-ink">
-                {done ? tx('Signed in') : tx('Welcome back! 👋')}
+                {done ? tx('Signed in') : tx('Welcome back')}
               </h1>
               <p className="mt-1.5 text-sm text-sneat-muted">
                 {tx('Sign in to the Safar admin console to manage trips, partners and WhatsApp.')}
@@ -240,7 +239,7 @@ function LoginInner() {
                         <span key={i} className={cn('al-meter h-1 flex-1 rounded-full', i < strength && 'is-on')} style={{ transitionDelay: `${i * 40}ms` }} />
                       ))}
                     </div>
-                    <Link href="/forgot" className="inline-flex min-h-[2.75rem] shrink-0 items-center text-xs font-medium text-sneat-teal hover:underline">
+                    <Link href="/forgot?for=admin" className="inline-flex min-h-[2.75rem] shrink-0 items-center text-xs font-medium text-sneat-teal hover:underline">
                       {tx('Forgot password?')}
                     </Link>
                   </div>

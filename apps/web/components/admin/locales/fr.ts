@@ -165,7 +165,7 @@ export const FR: Record<string, string> = {
   'Search [CTRL + K]': 'Rechercher [CTRL + K]',
   'Popular searches': 'Recherches populaires',
   'Content': 'Contenu',
-  'Shortcuts': 'Raccourcis',  'Welcome back! 👋': 'Bon retour ! 👋',
+  'Shortcuts': 'Raccourcis',  'Welcome back': 'Bon retour',
   'Sign in to the Safar admin console to manage trips, partners and WhatsApp.': 'Connectez-vous à la console Safar pour gérer les voyages, les partenaires et WhatsApp.',
   'Email': 'E-mail',
   'Password': 'Mot de passe',

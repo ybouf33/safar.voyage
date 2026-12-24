@@ -28,7 +28,10 @@ import { clearGeocoderKey, getGeocoderKeyState, saveGeocoderKey } from '../../li
 import { getMapSettings, saveMapSettings } from '../../lib/map-settings.js'
 import { httpError } from '../../lib/http-error.js'
 import { hashPassword } from '../../lib/password.js'
+import { tellApproval } from '../partner/invite.js'
+import { tellPartnerState } from '../partner/notify.js'
 import { assertKind, syncDriver, syncPlace } from '../partner/own.js'
+import { notifyPlanConfirmed } from '../plans/notify.js'
 import { guard } from '../../plugins/auth-guard.js'
 import { createInvite } from '../auth/index.js'
 import {
@@ -222,7 +225,8 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
     const input = dispatchSchema.parse(request.body)
     const found = await db.select().from(plans).where(eq(plans.id, id)).limit(1)
     if (!found[0]) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
-    await sendPlan(id, input.partnerIds)
+    const asked = await sendPlan(id, input.partnerIds)
+    if (asked > 0) void notifyPlanConfirmed(id, request.ip, asked)
     return fullPlan(id)
   })
 
@@ -267,6 +271,8 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
       })
       return (await tx.select().from(partners).where(eq(partners.id, partnerId)).limit(1))[0]!
     })
+    // With an account he can sign in at once; without one he hears when he is invited.
+    if (created.userId) void tellPartnerState(created, 'approved')
     return reply.status(201).send(serializePartner(created))
   })
 
@@ -292,6 +298,7 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
     // An approved driver can be booked with the tariff he sent in his application.
     await syncDriver(updated[0])
     if (before && before.city !== updated[0].city) await syncPlace(updated[0])
+    if (before && before.active !== updated[0].active) await tellApproval(updated[0])
     return serializePartner(updated[0])
   })
 

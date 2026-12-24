@@ -1,405 +1,183 @@
-import { asc, eq } from 'drizzle-orm'
-import { buildTimeline, cleanServiceTitle, type ItemStatus, type TimelineSlot } from '@safar/shared'
+import { asc, eq, inArray } from 'drizzle-orm'
+import { cleanServiceTitle } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { events, partners, planItems, plans, services, users, type PlanRow } from '../../db/schema.js'
-import { env } from '../../env.js'
+import { events, partners, planItems, plans, services, users, type PlanItemRow, type PlanRow } from '../../db/schema.js'
+import { offeredServices } from '../../lib/offered-services.js'
 import { publicLink } from '../../lib/public-link.js'
-import { serializeItem } from '../serialize.js'
-import { sendWhatsappMessage } from '../whatsapp/openwa.js'
+import { allowPerHour } from '../../plugins/rate-limit.js'
+import { enqueueWhatsapp } from '../whatsapp/outbox.js'
+import { asLocale, blocks, day, days, fill, lines, money, oneLine, type WaLocale } from '../whatsapp/words.js'
 
-type Locale = 'en' | 'fr' | 'ar' | 'es'
-
-const TEXT: Record<
-  Locale,
-  {
-    hello: string
-    created: string
-    review: string
-    confirmed: string
-    progress: string
-    groups: { accepted: string; declined: string; waiting: string; proposed: string }
-    follow: string
-    nights: string
-    accepted: string
-    declined: string
-    allConfirmed: string
-    /** Another price, the first price of a service without one, and what to do with it. */
-    offer: string
-    offerNew: string
-    offerAsk: string
-    price: string
-    reason: string
-    note: string
-    replaced: string
-    day: string
-    arrival: string
-    home: string
-    free: string
-    total: string
-    airport: string
-    people: string
-    adults: string
-    children: string
-    ownStay: string
-    slots: Record<TimelineSlot, string>
-  }
-> = {
-  en: {
-    hello: 'Hello {name} 👋',
-    created: '🧳 Your trip to *{city}* has been created.',
-    review: 'Open it to check it, change it and confirm it:',
-    confirmed: '✅ You confirmed your trip to *{city}*. Here is your timeline:',
-    progress: '📋 Progress of your trip to *{city}*: {done} of {all} bookings confirmed',
-    groups: { accepted: '✅ Confirmed', declined: '❌ Rejected', waiting: '⏳ Waiting for an answer', proposed: '🆕 New, to confirm' },
-    follow: 'View your trip and follow its progress:',
-    nights: 'nights',
-    accepted: '✅ *{title}* is confirmed by {partner}.',
-    declined: '❌ *{title}* was rejected by {partner}.',
-    offer: '💬 {partner} asks another price for *{title}*: *{new}* instead of {old}.',
-    offerNew: '💬 {partner} gives a price for *{title}*: *{new}*.',
-    offerAsk: 'Accept it or refuse it here, within 24 hours:',
-    price: 'Confirmed price',
-    reason: 'Reason',
-    note: 'Message',
-    replaced: '🔁 We suggest another service instead. Open your trip to confirm it.',
-    allConfirmed: '🎉 Great news, every service of your trip to *{city}* is confirmed!',
-    day: 'Day {n}',
-    arrival: 'Arrival',
-    home: 'Back home',
-    free: 'Free time',
-    total: 'Total (15% service fee included)',
-    airport: 'Arrival airport',
-    people: 'Travellers',
-    adults: 'adults',
-    children: 'children',
-    ownStay: 'Your own accommodation',
-    slots: { arrival: 'Arrival', checkin: 'Check-in', fullday: 'Full day', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', checkout: 'Check-out', departure: 'Departure' },
-  },
-  fr: {
-    hello: 'Bonjour {name} 👋',
-    created: '🧳 Votre voyage à *{city}* a été créé.',
-    review: 'Ouvrez-le pour le vérifier, le modifier et le confirmer :',
-    confirmed: '✅ Vous avez confirmé votre voyage à *{city}*. Voici votre programme :',
-    progress: '📋 Suivi de votre voyage à *{city}* : {done} réservations confirmées sur {all}',
-    groups: { accepted: '✅ Confirmé', declined: '❌ Refusé', waiting: '⏳ En attente de réponse', proposed: '🆕 Nouveau, à confirmer' },
-    follow: 'Voir votre voyage et suivre son avancement :',
-    nights: 'nuits',
-    accepted: '✅ *{title}* est confirmé par {partner}.',
-    declined: '❌ *{title}* a été refusé par {partner}.',
-    offer: '💬 {partner} propose un autre prix pour *{title}* : *{new}* au lieu de {old}.',
-    offerNew: '💬 {partner} propose un prix pour *{title}* : *{new}*.',
-    offerAsk: 'Acceptez-le ou refusez-le ici, sous 24 heures :',
-    price: 'Prix confirmé',
-    reason: 'Raison',
-    note: 'Message',
-    replaced: '🔁 Nous vous proposons un autre service. Ouvrez votre voyage pour le confirmer.',
-    allConfirmed: '🎉 Bonne nouvelle, tous les services de votre voyage à *{city}* sont confirmés !',
-    day: 'Jour {n}',
-    arrival: 'Arrivée',
-    home: 'Retour',
-    free: 'Temps libre',
-    total: 'Total (frais de service de 15 % inclus)',
-    airport: 'Aéroport d’arrivée',
-    people: 'Voyageurs',
-    adults: 'adultes',
-    children: 'enfants',
-    ownStay: 'Votre propre hébergement',
-    slots: { arrival: 'Arrivée', checkin: 'Installation', fullday: 'Journée', morning: 'Matin', afternoon: 'Après-midi', evening: 'Soir', checkout: 'Départ de l’hôtel', departure: 'Départ' },
-  },
-  es: {
-    hello: 'Hola {name} 👋',
-    created: '🧳 Tu viaje a *{city}* se ha creado.',
-    review: 'Ábrelo para revisarlo, cambiarlo y confirmarlo:',
-    confirmed: '✅ Has confirmado tu viaje a *{city}*. Este es tu programa:',
-    progress: '📋 Progreso de tu viaje a *{city}*: {done} de {all} reservas confirmadas',
-    groups: { accepted: '✅ Confirmado', declined: '❌ Rechazado', waiting: '⏳ Esperando respuesta', proposed: '🆕 Nuevo, por confirmar' },
-    follow: 'Mira tu viaje y sigue su progreso:',
-    nights: 'noches',
-    accepted: '✅ *{title}* ha sido confirmado por {partner}.',
-    declined: '❌ *{title}* ha sido rechazado por {partner}.',
-    offer: '💬 {partner} propone otro precio para *{title}*: *{new}* en lugar de {old}.',
-    offerNew: '💬 {partner} propone un precio para *{title}*: *{new}*.',
-    offerAsk: 'Acéptalo o recházalo aquí, en 24 horas:',
-    price: 'Precio confirmado',
-    reason: 'Motivo',
-    note: 'Mensaje',
-    replaced: '🔁 Te sugerimos otro servicio en su lugar. Abre tu viaje para confirmarlo.',
-    allConfirmed: '🎉 ¡Buenas noticias! Todos los servicios de tu viaje a *{city}* están confirmados.',
-    day: 'Día {n}',
-    arrival: 'Llegada',
-    home: 'Vuelta a casa',
-    free: 'Tiempo libre',
-    total: 'Total (comisión de servicio del 15 % incluida)',
-    airport: 'Aeropuerto de llegada',
-    people: 'Viajeros',
-    adults: 'adultos',
-    children: 'niños',
-    ownStay: 'Tu propio alojamiento',
-    slots: { arrival: 'Llegada', checkin: 'Entrada al alojamiento', fullday: 'Día completo', morning: 'Mañana', afternoon: 'Tarde', evening: 'Noche', checkout: 'Salida del alojamiento', departure: 'Salida' },
-  },
-  ar: {
-    hello: 'مرحبًا {name} 👋',
-    created: '🧳 تم إنشاء رحلتك إلى *{city}*.',
-    review: 'افتحها لمراجعتها وتعديلها وتأكيدها:',
-    confirmed: '✅ لقد أكّدت رحلتك إلى *{city}*. هذا برنامجك:',
-    progress: '📋 تقدّم رحلتك إلى *{city}*: تم تأكيد {done} من {all} حجوزات',
-    groups: { accepted: '✅ مؤكد', declined: '❌ مرفوض', waiting: '⏳ في انتظار الرد', proposed: '🆕 جديد، بانتظار تأكيدك' },
-    follow: 'اعرض رحلتك وتابع تقدّمها:',
-    nights: 'ليالٍ',
-    accepted: '✅ تم تأكيد *{title}* من طرف {partner}.',
-    declined: '❌ تم رفض *{title}* من طرف {partner}.',
-    offer: '💬 يقترح {partner} سعرًا آخر لـ *{title}*: *{new}* بدلًا من {old}.',
-    offerNew: '💬 يقترح {partner} سعرًا لـ *{title}*: *{new}*.',
-    offerAsk: 'اقبله أو ارفضه من هنا خلال 24 ساعة:',
-    price: 'السعر المؤكد',
-    reason: 'السبب',
-    note: 'رسالة',
-    replaced: '🔁 نقترح عليك خدمة أخرى بدلًا منها. افتح رحلتك لتأكيدها.',
-    allConfirmed: '🎉 خبر رائع، تم تأكيد كل خدمات رحلتك إلى *{city}*!',
-    day: 'اليوم {n}',
-    arrival: 'الوصول',
-    home: 'العودة',
-    free: 'وقت حر',
-    total: 'المجموع (شامل رسوم الخدمة 15٪)',
-    airport: 'مطار الوصول',
-    people: 'المسافرون',
-    adults: 'البالغون',
-    children: 'الأطفال',
-    ownStay: 'مكان إقامتك المحجوز',
-    slots: { arrival: 'الوصول', checkin: 'تسجيل الدخول', fullday: 'يوم كامل', morning: 'صباحًا', afternoon: 'بعد الظهر', evening: 'مساءً', checkout: 'المغادرة', departure: 'المغادرة' },
-  },
+type Words = {
+  /** Under the head line of the trip. */
+  created: string
+  asked: (n: number) => string
+  total: string
+  follow: string
+  accepted: string
+  declined: string
+  expired: string
+  /** He let the 24 hours of a proposal go by. */
+  offerExpired: string
+  progress: string
+  allConfirmed: string
+  replaced: string
+  offer: string
+  /** Another day or another of his offers, with or without another price. */
+  change: string
+  insteadOf: string
+  offerAsk: string
+  cancelled: string
+  cancelledBySafar: string
+  partnersTold: string
+  team: string
+  teamAnswer: string
 }
 
-const ICON: Record<ItemStatus, string> = { proposed: '•', sent: '⏳', accepted: '✅', declined: '❌', expired: '⌛' }
+const TEXT: Record<WaLocale, Words> = {
+  en: {
+    created: 'Your trip is ready. Check it and confirm it:',
+    asked: (n) => (n > 1 ? `📨 ${n} requests sent to the partners` : '📨 1 request sent to the partner'),
+    total: 'Total {total}, fees included',
+    follow: 'Every answer comes to you here. Follow your trip:',
+    accepted: '✅ *{partner}* confirmed',
+    declined: '❌ *{partner}* declined',
+    expired: '⌛ *{partner}* did not answer in time',
+    offerExpired: '⌛ The proposal of *{partner}* has expired',
+    progress: '{done} of {all} bookings confirmed',
+    allConfirmed: '🎉 Everything is confirmed. Have a great trip!',
+    replaced: '🔁 We found another option. Confirm it here:',
+    offer: '💬 *{partner}* asks another price',
+    change: '✏️ *{partner}* proposes a change',
+    insteadOf: 'instead of {old}',
+    offerAsk: 'Accept or refuse within 24 h:',
+    cancelled: '🚫 *Trip cancelled*',
+    cancelledBySafar: '🚫 *Safar cancelled your trip*',
+    partnersTold: 'The partners are told.',
+    team: '💬 *The Safar team*',
+    teamAnswer: 'Answer:',
+  },
+  fr: {
+    created: 'Votre voyage est prêt. Vérifiez-le et confirmez-le :',
+    asked: (n) => (n > 1 ? `📨 ${n} demandes envoyées aux partenaires` : '📨 1 demande envoyée au partenaire'),
+    total: 'Total {total}, frais inclus',
+    follow: 'Vous recevez chaque réponse ici. Suivre votre voyage :',
+    accepted: '✅ *{partner}* a confirmé',
+    declined: '❌ *{partner}* a refusé',
+    expired: '⌛ *{partner}* n’a pas répondu à temps',
+    offerExpired: '⌛ La proposition de *{partner}* a expiré',
+    progress: '{done} réservations confirmées sur {all}',
+    allConfirmed: '🎉 Tout est confirmé. Bon voyage !',
+    replaced: '🔁 Nous avons trouvé une autre option. À confirmer ici :',
+    offer: '💬 *{partner}* propose un autre prix',
+    change: '✏️ *{partner}* propose un changement',
+    insteadOf: 'au lieu de {old}',
+    offerAsk: 'Acceptez ou refusez sous 24 h :',
+    cancelled: '🚫 *Voyage annulé*',
+    cancelledBySafar: '🚫 *Safar a annulé votre voyage*',
+    partnersTold: 'Les partenaires sont prévenus.',
+    team: '💬 *L’équipe Safar*',
+    teamAnswer: 'Répondre :',
+  },
+  es: {
+    created: 'Tu viaje está listo. Revísalo y confírmalo:',
+    asked: (n) => (n > 1 ? `📨 ${n} solicitudes enviadas a los socios` : '📨 1 solicitud enviada al socio'),
+    total: 'Total {total}, comisión incluida',
+    follow: 'Recibirás aquí cada respuesta. Sigue tu viaje:',
+    accepted: '✅ *{partner}* ha confirmado',
+    declined: '❌ *{partner}* ha rechazado',
+    expired: '⌛ *{partner}* no respondió a tiempo',
+    offerExpired: '⌛ La propuesta de *{partner}* ha caducado',
+    progress: '{done} de {all} reservas confirmadas',
+    allConfirmed: '🎉 Todo está confirmado. ¡Buen viaje!',
+    replaced: '🔁 Hemos encontrado otra opción. Confírmala aquí:',
+    offer: '💬 *{partner}* propone otro precio',
+    change: '✏️ *{partner}* propone un cambio',
+    insteadOf: 'en lugar de {old}',
+    offerAsk: 'Acéptalo o recházalo en 24 h:',
+    cancelled: '🚫 *Viaje cancelado*',
+    cancelledBySafar: '🚫 *Safar ha cancelado tu viaje*',
+    partnersTold: 'Hemos avisado a los socios.',
+    team: '💬 *El equipo de Safar*',
+    teamAnswer: 'Responder:',
+  },
+  ar: {
+    created: 'رحلتك جاهزة. راجعها وأكّدها:',
+    asked: (n) => `📨 الطلبات المرسلة إلى الشركاء: ${n}`,
+    total: 'المجموع {total} شامل الرسوم',
+    follow: 'يصلك كل رد هنا. تابع رحلتك:',
+    accepted: '✅ أكّد *{partner}* الحجز',
+    declined: '❌ رفض *{partner}* الحجز',
+    expired: '⌛ لم يرد *{partner}* في الوقت المحدد',
+    offerExpired: '⌛ انتهت مهلة اقتراح *{partner}*',
+    progress: 'الحجوزات المؤكدة: {done} من {all}',
+    allConfirmed: '🎉 تم تأكيد كل شيء. رحلة سعيدة!',
+    replaced: '🔁 وجدنا خيارًا آخر. أكّده هنا:',
+    offer: '💬 يقترح *{partner}* سعرًا آخر',
+    change: '✏️ يقترح *{partner}* تعديلًا',
+    insteadOf: 'بدلًا من {old}',
+    offerAsk: 'اقبله أو ارفضه خلال 24 ساعة:',
+    cancelled: '🚫 *أُلغيت الرحلة*',
+    cancelledBySafar: '🚫 *ألغت سفر رحلتك*',
+    partnersTold: 'أبلغنا الشركاء.',
+    team: '💬 *فريق سفر*',
+    teamAnswer: 'للرد:',
+  },
+}
 
 /** Placeholder number used by the demo plan and form hints: never message it. */
 const PLACEHOLDER_NUMBER = '212612345678'
+/** What the platform writes itself when an answer comes from WhatsApp. No news for the traveller. */
+const OWN_NOTE = /^(Accepted|Confirmed|Declined) by /
 
-const fill = (text: string, vars: Record<string, string | number>) =>
-  text.replace(/\{(\w+)\}/g, (_, key: string) => String(vars[key] ?? ''))
-const textFor = (plan: PlanRow) => TEXT[(plan.locale as Locale) in TEXT ? (plan.locale as Locale) : 'en']
-const euros = (cents: number) => `€${(cents / 100).toFixed(2)}`
+const localeOfPlan = (plan: PlanRow): WaLocale => asLocale(plan.locale)
+const planLink = (plan: PlanRow) => publicLink(`/plan/${plan.id}`)
+/** "*Marrakech* · 12–15 janv. · 👥 2": says which trip a message is about. */
+const head = (plan: PlanRow) => `*${plan.city}* · ${days(plan.startDate, plan.nights, localeOfPlan(plan))} · 👥 ${plan.people}`
 
-/** The name is typed by an anonymous visitor: keep one plain word so it cannot carry links or text. */
-const safeName = (name: string) => (name.trim().split(/\s+/)[0] ?? '').replace(/[^\p{L}\p{M}'’-]/gu, '').slice(0, 30)
+const inPlan = (item: PlanItemRow) => item.status !== 'declined' && item.status !== 'expired'
+/** Same total as on the site: the services, then the 15% fee. */
+const totalOf = (items: PlanItemRow[]) => Math.round(items.filter(inPlan).reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents ?? 0), 0) * 1.15)
 
 async function loadPlan(planId: string) {
-  const plan = (await db.select().from(plans).where(eq(plans.id, planId)).limit(1))[0]
+  const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1)
   if (!plan) return null
-  const rows = await db
-    .select({ item: planItems, service: services })
+  return { plan, items: await db.select().from(planItems).where(eq(planItems.planId, planId)) }
+}
+
+async function bookingsOf(itemIds: string[]) {
+  if (itemIds.length === 0) return []
+  return db
+    .select({ item: planItems, title: services.title, partner: partners.name })
     .from(planItems)
     .innerJoin(services, eq(planItems.serviceId, services.id))
-    .where(eq(planItems.planId, planId))
-    .orderBy(asc(planItems.dayIndex), asc(services.priceCents))
-  return { plan, items: rows.map((row) => serializeItem(row.item, row.service)) }
+    .innerJoin(partners, eq(planItems.partnerId, partners.id))
+    .where(inArray(planItems.id, itemIds))
+    .orderBy(asc(planItems.dayIndex))
 }
-
-type LoadedPlan = NonNullable<Awaited<ReturnType<typeof loadPlan>>>
-
-const planLink = (plan: PlanRow) => publicLink(`/plan/${plan.id}`)
-
-function itinerary({ plan, items: all }: LoadedPlan): string {
-  const items = all.filter((item) => item.status !== 'declined' && item.status !== 'expired')
-  const t = textFor(plan)
-  const dateFormat = new Intl.DateTimeFormat(plan.locale === 'ar' ? 'ar-MA' : plan.locale, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  })
-  const days = buildTimeline(items, plan.startDate, plan.nights).map((day) => {
-    const label = day.kind === 'arrival' ? t.arrival : day.kind === 'return' ? t.home : fill(t.day, { n: day.dayIndex })
-    const lines = day.entries.map(
-      ({ item, slot }) => `${ICON[item.status]} ${t.slots[slot]}: ${cleanServiceTitle(item.service?.title)} · ${moneyOrRequest(item.confirmedPriceCents ?? item.proposedTotalCents)}${item.service?.location ? `\n   📍 ${item.service.location}` : ''}`,
-    )
-    if (day.kind === 'arrival' && plan.stayMode === 'booked') {
-      const afterTransfer = day.entries.filter((entry) => entry.slot === 'arrival').length
-      lines.splice(afterTransfer, 0, `🏨 ${t.slots.checkin}: ${t.ownStay}`)
-    }
-    const date = dateFormat.format(new Date(`${day.date}T00:00:00Z`))
-    return `*${label}* · ${date}\n${lines.length > 0 ? lines.join('\n') : `– ${t.free}`}`
-  })
-  const base = items.reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents ?? 0), 0)
-  const head = [
-    `👥 ${t.people}: ${party(plan, t)}`,
-    plan.arrivalAirport ? `✈️ ${t.airport}: ${plan.arrivalAirport}${plan.arrivalClock ? ` · ${plan.arrivalClock}` : ''}` : null,
-  ].filter(Boolean)
-  return [
-    head.join('\n'),
-    days.join('\n\n'),
-    `💶 ${t.total}: *${euros(Math.round(base * 1.15))}*`,
-  ].join('\n\n')
-}
-
-/** "4", or "4 (adults: 2, children: 2)" when there are children among them. */
-function party(plan: LoadedPlan['plan'], t: { adults: string; children: string }): string {
-  return plan.children > 0 ? `${plan.people} (${t.adults}: ${plan.people - plan.children}, ${t.children}: ${plan.children})` : String(plan.people)
-}
-
-/** 1. Sent when the trip is created: short, with the link to review and confirm it. */
-export function createdMessage({ plan }: LoadedPlan): string {
-  const t = textFor(plan)
-  return [
-    fill(t.hello, { name: safeName(plan.travellerName) }),
-    fill(t.created, { city: plan.city }),
-    `📅 ${plan.startDate} · ${plan.nights} ${t.nights}\n👥 ${t.people}: ${party(plan, t)}`,
-    `${t.review}\n${planLink(plan)}`,
-  ].join('\n\n')
-}
-
-/** 2. Sent when the traveller confirms: the full timeline. */
-export function confirmedMessage(loaded: LoadedPlan): string {
-  return [fill(textFor(loaded.plan).confirmed, { city: loaded.plan.city }), itinerary(loaded)].join('\n\n')
-}
-
-/** 3. Where every booking stands, with the link to follow the trip. */
-export function progressMessage({ plan, items }: LoadedPlan): string {
-  const t = textFor(plan)
-  const group = (label: string, statuses: ItemStatus[]) => {
-    const rows = items.filter((item) => statuses.includes(item.status))
-    return rows.length === 0 ? null : `*${label}* (${rows.length})\n${rows.map((item) => `• ${cleanServiceTitle(item.service?.title)}`).join('\n')}`
-  }
-  const active = items.filter((item) => item.status !== 'declined' && item.status !== 'expired')
-  return [
-    fill(t.progress, { city: plan.city, done: active.filter((item) => item.status === 'accepted').length, all: active.length }),
-    group(t.groups.accepted, ['accepted']),
-    group(t.groups.declined, ['declined', 'expired']),
-    group(t.groups.waiting, ['sent']),
-    group(t.groups.proposed, ['proposed']),
-    `${t.follow}\n${planLink(plan)}`,
-  ].filter(Boolean).join('\n\n')
-}
-
-/** Sent on each partner answer: what changed, then the progress. */
-export type PartnerAnswer = {
-  title: string
-  partner: string
-  answer: 'accepted' | 'declined'
-  priceCents?: number | null
-  /** The partner's message, or the reason of a rejection. */
-  note?: string | null
-  replaced?: boolean
-}
-
-export function answerMessage(loaded: LoadedPlan, { title, partner, answer, priceCents, note, replaced }: PartnerAnswer): string {
-  const { plan, items } = loaded
-  const t = textFor(plan)
-  const details = [
-    fill(t[answer], { title: cleanServiceTitle(title), partner }),
-    answer === 'accepted' && priceCents ? `💶 ${t.price}: ${euros(priceCents)}` : null,
-    note?.trim() ? `💬 ${answer === 'accepted' ? t.note : t.reason}: ${note.trim().slice(0, 300)}` : null,
-  ].filter(Boolean)
-  const lines = [details.join('\n')]
-  if (answer === 'declined' && replaced) lines.push(t.replaced)
-  const active = items.filter((item) => item.status !== 'declined' && item.status !== 'expired')
-  if (active.length > 0 && active.every((item) => item.status === 'accepted')) lines.push(fill(t.allConfirmed, { city: plan.city }))
-  return [...lines, progressMessage(loaded)].join('\n\n')
-}
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms).unref?.())
-
-/** What really happened to one WhatsApp message, written to the trip's event trail. */
-type DeliveryOutcome = 'sent' | 'queued' | 'failed' | 'skipped'
 
 const digitsOf = (number: string | null | undefined) => (number ?? '').replace(/\D/g, '')
 
 /**
- * Sends one message and records one event saying what actually happened.
- *
- * `whatsapp_sent` is written only when WhatsApp returned the id of the message it
- * sent. A client that accepted the message without an id is `whatsapp_queued`, a
- * send that failed every attempt is `whatsapp_failed`, and nothing that never left
- * the server (no number, the demo number, a rate limit) is ever called sent: it is
- * `whatsapp_skipped` with the reason. `retries` holds the pauses before each new
- * attempt, for messages that must survive a short WhatsApp disconnection.
+ * Puts one message to the traveller in the WhatsApp queue and records what became of it: queued, or
+ * skipped with the reason (no number, the demo number, a rate limit). The queue itself records
+ * `whatsapp_sent` when it has left. It waits there while no phone is linked, so nothing is lost.
  */
-async function deliver(
-  plan: PlanRow,
-  message: string,
-  about: string,
-  options: { retries?: number[]; skipReason?: string } = {},
-): Promise<DeliveryOutcome> {
-  const record = (type: string, payload: Record<string, unknown> = {}) =>
-    db.insert(events).values({ planId: plan.id, type, payload: { about, ...payload } })
-
+async function deliver(plan: PlanRow, message: string, about: string, skipReason?: string): Promise<void> {
+  const record = (type: string, payload: Record<string, unknown>) => db.insert(events).values({ planId: plan.id, type, payload: { about, ...payload } })
   const digits = digitsOf(plan.whatsapp)
-  if (!digits) {
-    await record('whatsapp_skipped', { reason: 'no_number' })
-    return 'skipped'
-  }
-  if (digits === PLACEHOLDER_NUMBER) {
-    await record('whatsapp_skipped', { reason: 'demo_number' })
-    return 'skipped'
-  }
-  if (options.skipReason) {
-    await record('whatsapp_skipped', { reason: options.skipReason })
-    return 'skipped'
-  }
-
-  let lastError = 'WhatsApp send failed.'
-  for (const pause of [0, ...(options.retries ?? [])]) {
-    if (pause) await wait(pause)
-    try {
-      const sent = await sendWhatsappMessage({ toNumber: digits, message, kind: 'client' })
-      if (sent.status === 'sent' && sent.externalId) {
-        await record('whatsapp_sent', { messageId: sent.externalId })
-        return 'sent'
-      }
-      // Accepted by the WhatsApp client but not confirmed with a message id.
-      await record('whatsapp_queued', { reason: 'no_message_id' })
-      return 'queued'
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : lastError
-      // Tried again below; the last failure is written to the trip's events.
-    }
-  }
-  await record('whatsapp_failed', { error: lastError })
-  return 'failed'
+  const reason = !digits ? 'no_number' : digits === PLACEHOLDER_NUMBER ? 'demo_number' : skipReason
+  if (reason) return void (await record('whatsapp_skipped', { reason }))
+  const outboxId = await enqueueWhatsapp({ toNumber: digits, message, kind: 'client', planId: plan.id })
+  await record(outboxId ? 'whatsapp_queued' : 'whatsapp_skipped', outboxId ? { outboxId } : { reason: 'no_number' })
 }
 
-// Creating a plan needs no account, so cap how many messages one visitor or one phone number can trigger.
-const WINDOW_MS = 60 * 60 * 1000
-const recent = new Map<string, number[]>()
-
-function allow(key: string, max: number): boolean {
-  const now = Date.now()
-  for (const [other, times] of recent) if (now - times[times.length - 1]! > WINDOW_MS) recent.delete(other)
-  const times = (recent.get(key) ?? []).filter((at) => now - at < WINDOW_MS)
-  if (times.length >= max) return false
-  recent.set(key, [...times, now])
-  return true
-}
-
-/** Tells the traveller the trip was created. Never throws: a WhatsApp problem must not break the plan. */
-export async function notifyPlanCreated(planId: string, ip: string): Promise<void> {
-  try {
-    const loaded = await loadPlan(planId)
-    if (!loaded) return
-    const digits = digitsOf(loaded.plan.whatsapp)
-    const rateLimited = digits ? !allow(`ip:${ip}`, 10) || !allow(`to:${digits}`, 3) : false
-    await deliver(loaded.plan, createdMessage(loaded), 'plan_created', {
-      skipReason: rateLimited ? 'rate_limited' : undefined,
-    })
-  } catch (error) {
-    console.error('Plan WhatsApp notification failed', error)
-  }
-}
-
-/** After the traveller confirms: the timeline, then the progress message with the link. */
-export async function notifyPlanConfirmed(planId: string, ip: string): Promise<void> {
-  try {
-    const loaded = await loadPlan(planId)
-    if (!loaded) return
-    const digits = digitsOf(loaded.plan.whatsapp)
-    const rateLimited = digits ? !allow(`confirm-ip:${ip}`, 10) || !allow(`confirm-to:${digits}`, 3) : false
-    const skipReason = rateLimited ? 'rate_limited' : undefined
-    await deliver(loaded.plan, confirmedMessage(loaded), 'plan_confirmed', { skipReason })
-    await deliver(loaded.plan, progressMessage(loaded), 'plan_progress', { skipReason })
-  } catch (error) {
-    console.error('Plan confirmation WhatsApp notification failed', error)
-  }
-}
+// Creating a plan needs no account, so cap how many messages one visitor or one phone number can
+// trigger. The queue already leaves a pause between two messages.
+const PER_VISITOR = 20
+const PER_NUMBER = 10
+const tooMany = (about: string, ip: string, digits: string) =>
+  digits && (!allowPerHour(`${about}-ip:${ip}`, PER_VISITOR) || !allowPerHour(`${about}-to:${digits}`, PER_NUMBER)) ? 'rate_limited' : undefined
 
 /** A trip without its own number uses the one saved in the traveller's account. */
 async function withNumber(plan: PlanRow): Promise<PlanRow> {
@@ -408,54 +186,88 @@ async function withNumber(plan: PlanRow): Promise<PlanRow> {
   return { ...plan, whatsapp: owner?.phone ?? null }
 }
 
-/** Asks the traveller whether another price suits him, with the link to answer. */
-export async function notifyPriceOffer(planId: string, itemId: string): Promise<void> {
-  try {
-    const [row] = await db
-      .select({ plan: plans, item: planItems, title: services.title, partner: partners.name })
-      .from(planItems)
-      .innerJoin(plans, eq(planItems.planId, plans.id))
-      .innerJoin(services, eq(planItems.serviceId, services.id))
-      .innerJoin(partners, eq(planItems.partnerId, partners.id))
-      .where(eq(planItems.id, itemId))
-      .limit(1)
-    if (!row || row.item.offeredPriceCents === null) return
-    const t = textFor(row.plan)
-    const old = row.item.proposedTotalCents
-    const message = [
-      fill(t.hello, { name: safeName(row.plan.travellerName) }),
-      [
-        fill(old === null ? t.offerNew : t.offer, { partner: row.partner, title: cleanServiceTitle(row.title), new: euros(row.item.offeredPriceCents), old: old === null ? '' : euros(old) }),
-        row.item.offerNote ? `📝 ${t.note}: ${row.item.offerNote.slice(0, 300)}` : null,
-      ].filter(Boolean).join('\n'),
-      `${t.offerAsk}\n${planLink(row.plan)}`,
-    ].join('\n\n')
-    await deliver(await withNumber(row.plan), message, 'price_offered', { retries: [30_000, 120_000] })
-  } catch (error) {
-    console.error('Price offer WhatsApp notification failed', error)
-  }
-}
-
-/** Tells the traveller what a partner answered, with the progress of every booking. */
-export async function notifyPartnerAnswer(planId: string, itemId: string, answer: 'accepted' | 'declined', note?: string | null, replaced = false): Promise<void> {
+/** Writes to the traveller of a trip. Never throws: a WhatsApp problem must not break the trip. */
+async function tell(planId: string, about: string, write: (loaded: { plan: PlanRow; items: PlanItemRow[]; t: Words; locale: WaLocale }) => Promise<string | null> | string | null, ip?: string): Promise<void> {
   try {
     const loaded = await loadPlan(planId)
     if (!loaded) return
-    const [row] = await db
-      .select({ title: services.title, partner: partners.name, priceCents: planItems.confirmedPriceCents })
-      .from(planItems)
-      .innerJoin(services, eq(planItems.serviceId, services.id))
-      .innerJoin(partners, eq(planItems.partnerId, partners.id))
-      .where(eq(planItems.id, itemId))
-      .limit(1)
-    if (!row) return
-    await deliver(await withNumber(loaded.plan), answerMessage(loaded, { ...row, answer, note, replaced }), `item_${answer}`, {
-      retries: [30_000, 120_000],
-    })
+    const locale = localeOfPlan(loaded.plan)
+    const message = await write({ ...loaded, t: TEXT[locale], locale })
+    if (!message) return
+    const plan = await withNumber(loaded.plan)
+    await deliver(plan, message, about, ip === undefined ? undefined : tooMany(about, ip, digitsOf(plan.whatsapp)))
   } catch (error) {
-    console.error('Partner answer WhatsApp notification failed', error)
+    console.error(`WhatsApp message (${about}) could not be queued`, error)
   }
 }
 
-/** A price on request reads as words, never as a number. */
-const moneyOrRequest = (cents: number | null) => (cents === null ? 'prix sur demande' : euros(cents))
+export const notifyPlanCreated = (planId: string, ip: string): Promise<void> =>
+  tell(planId, 'plan_created', ({ plan, t }) => blocks(`🧳 ${head(plan)}`, `${t.created}\n${planLink(plan)}`), ip)
+
+/** The requests are on their way to the partners: how many, for how much, and where to follow them. */
+export const notifyPlanConfirmed = (planId: string, ip: string, asked: number): Promise<void> =>
+  tell(planId, 'plan_confirmed', ({ plan, items, t, locale }) => blocks(lines(head(plan), t.asked(asked), `💶 ${fill(t.total, { total: money(totalOf(items), locale) })}`), `${t.follow}\n${planLink(plan)}`), ip)
+
+/** What a partner proposes instead, in one message for all his bookings of the trip, with the link to answer. */
+export const notifyOffers = (planId: string, itemIds: string[]): Promise<void> =>
+  tell(planId, 'price_offered', async ({ plan, t, locale }) => {
+    const rows = (await bookingsOf(itemIds)).filter(({ item }) => item.offeredPriceCents !== null)
+    if (rows.length === 0) return null
+    const others = await offeredServices(rows.map(({ item }) => item))
+    const more = rows.some(({ item }) => item.offeredDayIndex !== null || item.offeredServiceId !== null)
+    return blocks(
+      fill(more ? t.change : t.offer, { partner: rows[0]!.partner }),
+      ...rows.map(({ item, title }) => {
+        const other = item.offeredServiceId ? others.get(item.offeredServiceId) : undefined
+        const old = item.proposedTotalCents
+        const price = item.offeredPriceCents!
+        return lines(
+          other ? `• ~${cleanServiceTitle(title)}~\n🔁 *${cleanServiceTitle(other.title)}*` : `• ${cleanServiceTitle(title)}`,
+          item.offeredDayIndex !== null && `📅 ~${day(plan.startDate, item.dayIndex, locale)}~ *${day(plan.startDate, item.offeredDayIndex, locale)}*`,
+          `💶 *${money(price, locale)}*${old === null || old === price ? '' : ` ${fill(t.insteadOf, { old: money(old, locale) })}`}`,
+          item.offerNote && `“${oneLine(item.offerNote, 200)}”`,
+        )
+      }),
+      `${t.offerAsk}\n${planLink(plan)}`,
+    )
+  })
+
+export type PartnerAnswer = 'accepted' | 'declined' | 'expired' | 'offerExpired'
+
+/** What a partner answered, or that he did not, in one message for all his bookings of the trip. */
+export const notifyPartnerAnswer = (planId: string, itemIds: string[], answer: PartnerAnswer, note?: string | null, replaced = false): Promise<void> =>
+  tell(planId, `item_${answer}`, async ({ plan, items, t, locale }) => {
+    const rows = await bookingsOf(itemIds)
+    if (rows.length === 0) return null
+    const active = items.filter(inPlan)
+    const done = active.filter((item) => item.status === 'accepted').length
+    const said = note && !OWN_NOTE.test(note) ? oneLine(note, 200) : ''
+    return blocks(
+      lines(
+        fill(t[answer], { partner: rows[0]!.partner }),
+        ...rows.map(({ item, title }) => `• ${cleanServiceTitle(title)}${answer === 'accepted' && item.confirmedPriceCents ? ` · ${money(item.confirmedPriceCents, locale)}` : ''}`),
+        said && `“${said}”`,
+      ),
+      lines(
+        done > 0 && done === active.length ? t.allConfirmed : active.length > 0 && fill(t.progress, { done, all: active.length }),
+        answer !== 'accepted' && replaced && t.replaced,
+        planLink(plan),
+      ),
+    )
+  })
+
+/** The team picked something else for a booking that fell through. */
+export const notifySuggestion = (planId: string, itemId: string): Promise<void> =>
+  tell(planId, 'item_suggested', async ({ plan, t, locale }) => {
+    const [row] = await bookingsOf([itemId])
+    if (!row) return null
+    const price = row.item.proposedTotalCents
+    return blocks(lines(head(plan), `• ${cleanServiceTitle(row.title)}${price === null ? '' : ` · ${money(price, locale)}`}`), `${t.replaced}\n${planLink(plan)}`)
+  })
+
+export const notifyPlanCancelled = (planId: string, bySafar: boolean, partnersTold: boolean): Promise<void> =>
+  tell(planId, 'plan_cancelled', ({ plan, t }) => lines(bySafar ? t.cancelledBySafar : t.cancelled, head(plan), partnersTold && t.partnersTold))
+
+/** The team wrote in the conversation of the trip. */
+export const notifyTeamMessage = (planId: string, body: string): Promise<void> =>
+  tell(planId, 'team_message', ({ plan, t }) => blocks(lines(t.team, `“${oneLine(body, 300)}”`), plan.userId ? `${t.teamAnswer}\n${publicLink('/me/messages')}` : planLink(plan)))

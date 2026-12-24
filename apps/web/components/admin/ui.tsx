@@ -4,49 +4,21 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { DashKey } from '@/components/dash/dict'
 import { useDash } from '@/components/dash/i18n'
+import { Pill, type Tone } from '@/components/dash/me/parts'
 import { cn } from '@/lib/utils'
+import { PageHead, TRIP_TONE } from './kit'
 import { BTN_OUTLINE, CHIP , CLOSE_BTN } from './styles'
 
-const STATUS_STYLE: Record<string, string> = {
-  draft: CHIP,
-  planned: 'bg-sneat-sky/10 text-sneat-sky',
-  sent: 'bg-sneat-gold/10 text-sneat-gold',
-  partially_confirmed: 'bg-sneat-teal/15 text-sneat-teal',
-  confirmed: 'bg-sneat-green/10 text-sneat-green',
-  cancelled: 'bg-sneat-red/10 text-sneat-red',
-  expired: CHIP,
-  accepted: 'bg-sneat-green/10 text-sneat-green',
-  declined: 'bg-sneat-red/10 text-sneat-red',
-  proposed: 'bg-sneat-sky/10 text-sneat-sky',
-}
+const STATUS_TONE: Record<string, Tone> = { ...TRIP_TONE, accepted: 'mint', declined: 'rose', proposed: 'sun' }
 
-/** Status badge. The only place where status colours appear on the admin pages. */
-export function AdminStatusBadge({ status, className }: { status: string; className?: string }) {
+export function AdminStatusBadge({ status }: { status: string }) {
   const { t } = useDash()
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center whitespace-nowrap rounded px-2 py-[3px] text-[11px] font-semibold uppercase tracking-wide transition-colors',
-        STATUS_STYLE[status] ?? `bg-sneat-tint text-sneat-muted`,
-        className,
-      )}
-    >
-      {t(`status.${status}` as DashKey)}
-    </span>
-  )
+  return <Pill tone={STATUS_TONE[status] ?? 'grey'}>{t(`status.${status}` as DashKey)}</Pill>
 }
 
-export function AdminPageHeader({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) {
-  return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold text-sneat-ink sm:text-2xl">{title}</h1>
-        {subtitle ? <p className="mt-1 max-w-2xl text-sm text-sneat-muted">{subtitle}</p> : null}
-      </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
-    </div>
-  )
-}
+export const AdminPageHeader = ({ title, subtitle, action }: { title: string; subtitle?: string; action?: ReactNode }) => (
+  <PageHead title={title} body={subtitle}>{action}</PageHead>
+)
 
 /** Error banner: says what failed and, when the API gave a reason, what to fix. */
 export function AdminError({
@@ -64,7 +36,7 @@ export function AdminError({
     <div
       role="alert"
       className={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-md border border-sneat-red/40 bg-sneat-red/10 px-4 py-3 text-sm text-sneat-red',
+        'flex flex-wrap items-center justify-between gap-3 rounded-md bg-sneat-red/10 px-4 py-3 text-sm text-sneat-red',
         className,
       )}
     >
@@ -81,7 +53,7 @@ export function AdminNotice({ children, className }: { children: ReactNode; clas
   return (
     <div
       role="status"
-      className={cn('rounded-md border border-sneat-teal/30 bg-sneat-teal/10 px-4 py-3 text-sm text-sneat-ink', className)}
+      className={cn('rounded-md bg-sneat-teal/10 px-4 py-3 text-sm text-sneat-ink', className)}
     >
       {children}
     </div>
@@ -160,7 +132,7 @@ export function AdminPortal({ children }: { children: ReactNode }) {
   if (!host) return null
   const dir = document.documentElement.dir || (document.querySelector('[dir]')?.getAttribute('dir') ?? 'ltr')
   return createPortal(
-    <div dir={dir} className="font-sneat text-sneat-ink">
+    <div dir={dir} className="ad-portal role-scope role-admin sd sd--pro sd--hq">
       {children}
     </div>,
     host,

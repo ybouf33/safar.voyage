@@ -13,6 +13,7 @@ const LOOK: Record<TravellerNoteDto['kind'], [LucideIcon, Tone]> = {
   declined: [XCircle, 'rose'],
   expired: [Clock3, 'peach'],
   price: [Tag, 'sun'],
+  change: [Pencil, 'sun'],
   replacement: [RefreshCw, 'sky'],
   message: [MessageCircle, 'sun'],
   created: [Sparkles, 'sun'],

@@ -97,7 +97,7 @@ function FilterChips<T extends string>({
         >
           {o.dot ? <span className={cn('h-1.5 w-1.5 rounded-full', value === o.key ? 'bg-white' : o.dot)} /> : null}
           {tx(o.label)}
-          <span className={cn('rounded-full px-1.5 text-[10px] leading-4', value === o.key ? 'bg-white/25' : 'bg-sneat-tint')}>{o.count}</span>
+          <span className={cn('rounded-full px-1.5 text-[11.5px] leading-4', value === o.key ? 'bg-white/25' : 'bg-sneat-tint')}>{o.count}</span>
         </button>
       ))}
     </div>
@@ -197,7 +197,7 @@ export function ConfirmationsPanel({
               filter === s ? 'border-sneat-teal bg-[rgb(var(--admin-teal-rgb)/0.06)]' : 'border-sneat-lineSoft hover:border-sneat-line',
             )}
           >
-            <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-sneat-faint">
+            <span className="flex items-center gap-1.5 text-xs font-medium text-sneat-faint">
               <span className={cn('h-2 w-2 rounded-full', C_META[s].dot)} />
               {tx(C_META[s].label)}
             </span>
@@ -205,7 +205,7 @@ export function ConfirmationsPanel({
           </button>
         ))}
         <div className="rounded-lg border border-sneat-lineSoft p-3">
-          <span className="text-[11px] font-medium uppercase tracking-wide text-sneat-faint">{tx('Confirm rate')}</span>
+          <span className="text-xs font-medium text-sneat-faint">{tx('Confirm rate')}</span>
           <span className="mt-1 block text-2xl font-semibold tabular-nums text-sneat-ink">{answered ? `${rate}%` : '—'}</span>
           <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-sneat-tint">
             <span className="block h-full rounded-full bg-sneat-green transition-all duration-700" style={{ width: `${rate}%` }} />
@@ -237,17 +237,17 @@ export function ConfirmationsPanel({
                   className="group relative flex items-start gap-3 overflow-hidden rounded-lg border border-sneat-lineSoft py-3 pe-3 ps-4 transition-all duration-200 hover:border-sneat-line hover:shadow-[0_2px_8px_0_var(--admin-shadow)]"
                 >
                   <span className={cn('absolute inset-y-0 start-0 w-1', meta.bar)} />
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--admin-teal-rgb)/0.14)] text-[11px] font-bold text-sneat-teal">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[rgb(var(--admin-teal-rgb)/0.14)] text-xs font-bold text-sneat-teal">
                     {initials(item.replyName, item.toNumber)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="text-sm font-semibold text-sneat-ink" dir="ltr">{item.toNumber}</span>
                       {item.replyName ? <span className="text-xs text-sneat-muted">{item.replyName}</span> : null}
-                      <span className={cn('rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide', meta.badge)}>{tx(meta.label)}</span>
+                      <span className={cn('rounded px-2 py-0.5 text-[11.5px] font-semibold', meta.badge)}>{tx(meta.label)}</span>
                     </div>
                     <p className="mt-1 line-clamp-2 text-xs text-sneat-muted">{item.question}</p>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-sneat-faint">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-sneat-faint">
                       <span title={new Date(item.createdAt).toLocaleString()}>{tx('Sent {t}', { t: ago(item.createdAt) })}</span>
                       {item.answeredAt ? (
                         <span title={new Date(item.answeredAt).toLocaleString()}>{tx('Answered {t}', { t: ago(item.answeredAt) })}</span>
@@ -258,12 +258,12 @@ export function ConfirmationsPanel({
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-0.5 transition-opacity sm:opacity-50 sm:group-hover:opacity-100">
-                    <IconAction label="Open chat" d={I.chat} href={chatHref(item.toNumber)} />
+                    <IconAction label={tx('Open chat')} d={I.chat} href={chatHref(item.toNumber)} />
                     {item.status !== 'confirmed' ? (
                       <IconAction label={busyId === item.id ? tx('Sending…') : tx('Send again')} d={I.resend} onClick={() => busyId || void resend(item)} />
                     ) : null}
                     <IconAction
-                      label="Copy number"
+                      label={tx('Copy number')}
                       d={I.copy}
                       onClick={() => void navigator.clipboard?.writeText(item.toNumber).then(() => onFeedback({ tone: 'ok', text: tx('Number copied.') }))}
                     />
@@ -366,7 +366,7 @@ export function MessagesPanel({
                 <li key={m.id}>
                   {header ? (
                     <div className="sticky top-0 z-[1] mb-1 mt-3 flex items-center gap-3 bg-sneat-card py-1 first:mt-0">
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-sneat-faint">{day}</span>
+                      <span className="text-xs font-semibold text-sneat-faint">{day}</span>
                       <span className="h-px flex-1 bg-sneat-lineSoft" />
                     </div>
                   ) : null}
@@ -392,15 +392,15 @@ export function MessagesPanel({
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                         <span className="text-sm font-semibold text-sneat-ink">{m.senderName || <span dir="ltr">{m.toNumber}</span>}</span>
-                        {m.senderName ? <span className="text-[11px] text-sneat-faint" dir="ltr">{m.toNumber}</span> : null}
-                        <span className="rounded bg-sneat-tint px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-sneat-faint">{m.kind}</span>
-                        {failed ? <span className="rounded bg-sneat-red/15 px-1.5 py-px text-[10px] font-semibold uppercase text-sneat-red">{tx('Failed')}</span> : null}
-                        <span className="ms-auto text-[11px] text-sneat-faint" title={new Date(m.createdAt).toLocaleString()}>
+                        {m.senderName ? <span className="text-xs text-sneat-faint" dir="ltr">{m.toNumber}</span> : null}
+                        <span className="rounded bg-sneat-tint px-1.5 py-px text-[11.5px] font-medium text-sneat-faint">{m.kind}</span>
+                        {failed ? <span className="rounded bg-sneat-red/15 px-1.5 py-px text-[11.5px] font-semibold uppercase text-sneat-red">{tx('Failed')}</span> : null}
+                        <span className="ms-auto text-xs text-sneat-faint" title={new Date(m.createdAt).toLocaleString()}>
                           {new Date(m.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
                       </div>
                       <p className={cn('mt-0.5 whitespace-pre-wrap break-words text-xs text-sneat-muted', !open && 'line-clamp-1')}>{m.message}</p>
-                      {failed && m.error ? <p className="mt-1 text-[11px] text-sneat-red">{m.error}</p> : null}
+                      {failed && m.error ? <p className="mt-1 text-xs text-sneat-red">{m.error}</p> : null}
                       {open ? (
                         <div className="admin-pop mt-2 flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
                           <Link href={chatHref(m.toNumber)} className={BTN_OUTLINE}>

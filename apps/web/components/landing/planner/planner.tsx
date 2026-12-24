@@ -341,8 +341,9 @@ function Panel({
   const bar = useRef<HTMLButtonElement | null>(null)
   const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, room, enabled: mode === 'sheet', height })
 
-  const last = plan.step === 'review'
-  const action = plan.busy ? st('Building your plan…') : last ? st('Create my plan') : plan.editing ? st('Done') : st('Continue')
+  // Signed in, the plan itself is the last step; otherwise it is where to send it.
+  const last = plan.index === plan.steps.length - 1
+  const action = plan.busy ? st('Building your plan…') : plan.editing ? st('Done') : !last ? st('Continue') : plan.step === 'review' ? st('Create my plan') : st('Send it to me')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     // Lowered to look at the map: the step comes back up first, so its answer is on screen.
@@ -352,7 +353,7 @@ function Panel({
   const layered = plan.layer !== null && plan.layer !== 'search'
 
   return (
-    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-full={full || undefined} data-review={last || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
+    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-full={full || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
       <button type="button" className="pl-handle" ref={bar} aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>
@@ -681,11 +682,16 @@ function usePins(): Pin[] {
       ]
     }
     if (step === 'interests') return [...placed(plan.matching), ...bed]
+    // The plan is drawn: every place he goes to, from the airport on.
+    if (plan.preview && (step === 'review' || step === 'details')) {
+      const visits = new Map(plan.preview.items.flatMap(({ service: one }) => (one && one.type !== 'transport' && one.id !== plan.stay?.id ? [[one.id, one] as const] : [])))
+      return [...start, ...bed, ...placed([...visits.values()])]
+    }
     // The other steps are about the whole trip: where he lands, and where he stays.
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town)]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, plan.stay, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
+  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
 }
 
 /** The drive from the airport to where he sleeps, from the moment he has chosen it. */

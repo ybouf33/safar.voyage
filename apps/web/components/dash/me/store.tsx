@@ -82,6 +82,7 @@ export function useNoteText() {
         declined: '{title} was declined',
         expired: '{title}: no answer in time',
         price: 'New price for {title}: accept or refuse',
+        change: 'Change proposed for {title}: accept or refuse',
         replacement: 'We suggest {title} instead',
         message: 'New message from Safar',
         created: 'Your trip to {city} was created',
@@ -197,7 +198,7 @@ export function MeProvider({ user, children }: { user: UserDto; children: ReactN
     const before = known.current
     known.current = new Set(notes.map((note) => note.id))
     if (!before) return
-    const fresh = notes.find((note) => !before.has(note.id) && ['accepted', 'declined', 'expired', 'message'].includes(note.kind))
+    const fresh = notes.find((note) => !before.has(note.id) && ['accepted', 'declined', 'expired', 'price', 'change', 'message'].includes(note.kind))
     if (fresh) say(noteText(fresh), { href: fresh.kind === 'message' ? `/me/messages?trip=${fresh.planId}` : `/me/plans/${fresh.planId}`, bad: fresh.kind === 'declined' || fresh.kind === 'expired' })
   }, [notes, noteText, say])
 

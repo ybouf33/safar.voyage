@@ -51,10 +51,24 @@ export function clearLoginFailures(ip: string, email: string): void {
   byEmail.delete(email)
 }
 
+const HOUR_MS = 60 * 60 * 1000
+const recent = new Map<string, number[]>()
+
+/** Counts one more use of this key and says whether it is still within `max` an hour. */
+export function allowPerHour(key: string, max: number): boolean {
+  const now = Date.now()
+  for (const [other, times] of recent) if (now - times[times.length - 1]! > HOUR_MS) recent.delete(other)
+  const times = (recent.get(key) ?? []).filter((at) => now - at < HOUR_MS)
+  if (times.length >= max) return false
+  recent.set(key, [...times, now])
+  return true
+}
+
 /** Test helper: drop all counters. */
 export function resetLoginRateLimit(): void {
   byIp.clear()
   byEmail.clear()
+  recent.clear()
 }
 
 export const LOGIN_LOCKOUT_MINUTES = LOCKOUT_MS / 60_000

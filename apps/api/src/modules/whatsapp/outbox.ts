@@ -1,28 +1,36 @@
+import { randomUUID } from 'node:crypto'
 import { and, asc, eq, lte } from 'drizzle-orm'
 import { db } from '../../db/index.js'
-import { whatsappOutbox } from '../../db/schema.js'
-import { sendWhatsappConfirmation, sendWhatsappMessage } from './openwa.js'
+import { events, planItems, whatsappOutbox } from '../../db/schema.js'
+import { sendWhatsappConfirmation, sendWhatsappMessage, whatsappReady } from './openwa.js'
+import { partnerLocale } from './words.js'
 
 type OutboxKind = 'test' | 'partner' | 'client'
 
 const IDLE_POLL_MS = 3_000
 const MAX_ATTEMPTS = 8
-// After a failure (WhatsApp not linked, phone offline) the message waits longer each time.
+// After a failure the message waits longer each time. Only real tries count: while no phone is linked
+// the queue stands still, and everything leaves one by one once it is.
 const retryDelay = (attempt: number) => Math.min(60_000 * attempt, 10 * 60_000)
 
-/** Puts a message in line. It is sent by the single outbox worker, never right away. */
+/**
+ * Puts a message in line. It is sent by the single outbox worker, never right away.
+ * Returns its id, or null when there is no number to write to.
+ */
 export async function enqueueWhatsapp(input: {
   toNumber: string
   message: string
   kind?: OutboxKind
-  /** 'confirm' adds a Confirm / Decline poll; a partner's answer then accepts or declines their lines. */
+  /** 'confirm' adds a poll. For a booking: Confirm / Decline / Modify, and the answer counts for his open lines. */
   mode?: 'text' | 'confirm'
   planId?: string | null
   partnerId?: string | null
-}): Promise<void> {
+}): Promise<string | null> {
   const digits = input.toNumber.replace(/\D/g, '')
-  if (digits.length < 8) return
+  if (digits.length < 8) return null
+  const id = randomUUID()
   await db.insert(whatsappOutbox).values({
+    id,
     toNumber: digits,
     message: input.message,
     kind: input.kind ?? 'partner',
@@ -30,6 +38,7 @@ export async function enqueueWhatsapp(input: {
     planId: input.planId ?? null,
     partnerId: input.partnerId ?? null,
   })
+  return id
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -52,15 +61,41 @@ async function claimNext() {
   return (result as { affectedRows?: number }).affectedRows ? { ...next, attempts: next.attempts + 1 } : null
 }
 
-async function sendOne(row: NonNullable<Awaited<ReturnType<typeof claimNext>>>) {
+type OutboxRow = NonNullable<Awaited<ReturnType<typeof claimNext>>>
+
+/** The lines of a trip this partner is still asked about. */
+const openLines = (row: OutboxRow) => and(eq(planItems.planId, row.planId!), eq(planItems.partnerId, row.partnerId!), eq(planItems.status, 'sent'))
+
+/** What became of a message to the traveller, on the trail of his trip. */
+async function trail(row: OutboxRow, type: 'whatsapp_sent' | 'whatsapp_failed', payload: Record<string, unknown>) {
+  if (row.kind === 'client' && row.planId) await db.insert(events).values({ planId: row.planId, type, payload: { outboxId: row.id, ...payload } })
+}
+
+/** It has left. Nothing here may throw into the send: the message would go out twice. */
+async function afterSend(row: OutboxRow, isRequest: boolean, messageId: string | null) {
+  // His 24 hours start when he is asked, not when the message was put in line.
+  if (isRequest) await db.update(planItems).set({ sentAt: new Date() }).where(openLines(row))
+  await trail(row, 'whatsapp_sent', { messageId })
+}
+
+async function sendOne(row: OutboxRow) {
+  const isRequest = row.mode === 'confirm' && row.planId !== null && row.partnerId !== null
+  if (isRequest) {
+    // It may have waited long: a booking that was answered, cancelled or ran out is not asked for any more.
+    const [open] = await db.select({ id: planItems.id }).from(planItems).where(openLines(row)).limit(1)
+    if (!open) {
+      await db.update(whatsappOutbox).set({ status: 'failed', error: 'Not sent: this booking no longer waits for an answer.' }).where(eq(whatsappOutbox.id, row.id))
+      return
+    }
+  }
   try {
-    // sendWhatsappMessage waits its turn in the shared 8–10 s gap with every other send.
+    // Every send waits its turn in the one line of the platform, with a pause of 5 to 8 seconds.
     let externalId: string | null = null
     if (row.mode === 'confirm') {
       const sent = await sendWhatsappConfirmation({
         toNumber: row.toNumber,
         question: row.message,
-        pollName: 'Confirmez-vous cette réservation ?',
+        locale: row.partnerId ? await partnerLocale(row.partnerId) : undefined,
         planId: row.planId,
         partnerId: row.partnerId,
       })
@@ -73,17 +108,21 @@ async function sendOne(row: NonNullable<Awaited<ReturnType<typeof claimNext>>>) 
       .update(whatsappOutbox)
       .set({ status: 'sent', sentAt: new Date(), externalId, error: null })
       .where(eq(whatsappOutbox.id, row.id))
+    await afterSend(row, isRequest, externalId).catch((error) => console.error('WhatsApp trail failed', error))
   } catch (error) {
     const message = error instanceof Error ? error.message : 'WhatsApp send failed.'
-    const giveUp = row.attempts >= MAX_ATTEMPTS
+    // The connection went away under it: that was no try of this message.
+    const cut = !whatsappReady()
+    const giveUp = !cut && row.attempts >= MAX_ATTEMPTS
     await db
       .update(whatsappOutbox)
       .set({
         status: giveUp ? 'failed' : 'pending',
         error: message,
-        notBefore: new Date(Date.now() + retryDelay(row.attempts)),
+        ...(cut ? { attempts: row.attempts - 1 } : { notBefore: new Date(Date.now() + retryDelay(row.attempts)) }),
       })
       .where(eq(whatsappOutbox.id, row.id))
+    if (giveUp) await trail(row, 'whatsapp_failed', { error: message })
   }
 }
 
@@ -102,7 +141,7 @@ export function startWhatsappOutbox(log: { error: (error: unknown) => void } = c
     }
     while (running) {
       try {
-        const row = await claimNext()
+        const row = whatsappReady() ? await claimNext() : null
         if (row) await sendOne(row)
         else await sleep(IDLE_POLL_MS)
       } catch (error) {

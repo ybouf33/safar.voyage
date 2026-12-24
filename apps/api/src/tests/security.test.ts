@@ -27,7 +27,7 @@ const { hashPassword } = await import('../lib/password.js')
 const { sha256Hex } = await import('../lib/crypto.js')
 const { resetLoginRateLimit } = await import('../plugins/rate-limit.js')
 
-const { users, partners, services, plans, planItems, events, sessions, invites, passwordResets, phoneVerifications } = schema
+const { users, partners, services, plans, planItems, events, sessions, invites, passwordResets, phoneVerifications, whatsappOutbox, adminLog } = schema
 
 const TEST_PASSWORD = 'test-password-123'
 let app: FastifyInstance
@@ -62,6 +62,9 @@ beforeEach(async () => {
       'invites',
       'password_resets',
       'phone_verifications',
+      'whatsapp_outbox',
+      'plan_messages',
+      'admin_log',
       'users',
     ]) {
       await conn.query(`TRUNCATE TABLE \`${table}\``)
@@ -323,6 +326,119 @@ test('another price is only booked when the traveller accepts it', async () => {
   assert.equal((await read(other.id)).status, 'declined')
 })
 
+test('a partner proposes another day or another room, and only the traveller can book it', async () => {
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const ownerPartner = await createPartnerRow(owner.id, 'Owner Riad')
+  const stranger = await createPartnerRow(null, 'Other Riad')
+  const room = await createServiceRow(ownerPartner.id, 'Patio Room')
+  const suite = await createServiceRow(ownerPartner.id, 'Atlas Suite', 10000)
+  const small = await createServiceRow(ownerPartner.id, 'Single Room', 4000)
+  await db.update(services).set({ capacity: 1 }).where(eq(services.id, small.id))
+  const foreign = await createServiceRow(stranger.id, 'Foreign Suite', 9000)
+  const tour = await createServiceRow(ownerPartner.id, 'Garden walk', 5000)
+  // 12 April 2027 is a Monday; the walk only goes on Mondays and Wednesdays.
+  await db.update(services).set({ type: 'activity', unit: 'person', details: { weekdays: [1, 3] } }).where(eq(services.id, tour.id))
+  const plan = await createPlanRow(null, 'Sara')
+  await db.update(plans).set({ whatsapp: '+33600000061', locale: 'en' }).where(eq(plans.id, plan.id))
+  const bed = await createItemRow(plan.id, room.id, ownerPartner.id, 'sent')
+  const walk = await createItemRow(plan.id, tour.id, ownerPartner.id, 'sent')
+  const read = async (id: string) => (await db.select().from(planItems).where(eq(planItems.id, id)).limit(1))[0]!
+  const partner = await loginAs('owner@test.local')
+  const traveller = makeClient()
+  await traveller.req('GET', '/v1/auth/csrf')
+
+  // Only what is his, fits the group and is free can be proposed.
+  const rooms = (await partner.req('GET', `/v1/partner/items/${bed.id}/options`)).json() as { serviceId: string; totalCents: number; days: number[] }[]
+  assert.deepEqual(rooms.map((one) => one.serviceId), [room.id, suite.id])
+  assert.equal(rooms[1]!.totalCents, 30000)
+  const days = (await partner.req('GET', `/v1/partner/items/${walk.id}/options`)).json() as { days: number[] }[]
+  assert.deepEqual(days[0]!.days, [0, 2])
+
+  const change = (id: string, body: object) => partner.req('POST', `/v1/partner/items/${id}/change`, body)
+  assert.equal((await change(bed.id, { priceCents: 30000, serviceId: foreign.id })).statusCode, 409)
+  assert.equal((await change(bed.id, { priceCents: 30000, serviceId: small.id })).statusCode, 409)
+  assert.equal((await change(bed.id, { priceCents: 22500, dayIndex: 1 })).statusCode, 409, 'a room follows the trip')
+  assert.equal((await change(walk.id, { priceCents: 10000, dayIndex: 1 })).statusCode, 409, 'closed that day')
+  assert.equal((await read(bed.id)).offeredPriceCents, null)
+
+  assert.equal((await change(bed.id, { priceCents: 28000, serviceId: suite.id, message: 'The patio is being painted' })).json().state, 'offered')
+  assert.equal((await change(walk.id, { priceCents: 22500, dayIndex: 2 })).json().state, 'offered', 'the same price on another day is a proposal too')
+  const seen = (await traveller.req('GET', `/v1/plans/${plan.id}`)).json().items as { id: string; offeredAt: string; offeredDayIndex: number | null; offeredService: { title: string } | null; service: { title: string } }[]
+  const bedSeen = seen.find((one) => one.id === bed.id)!
+  assert.equal(bedSeen.offeredService?.title, 'Atlas Suite')
+  assert.equal(bedSeen.service.title, 'Patio Room', 'nothing has changed yet')
+
+  // Only what he read can be accepted.
+  const answer = (id: string, body: object) => traveller.req('POST', `/v1/plans/${plan.id}/items/${id}/price`, body)
+  assert.equal((await answer(bed.id, { accept: true, priceCents: 28000, offeredAt: new Date(0).toISOString() })).statusCode, 409)
+  assert.equal((await answer(bed.id, { accept: true, priceCents: 28000, offeredAt: bedSeen.offeredAt })).statusCode, 200)
+  const booked = await read(bed.id)
+  assert.deepEqual([booked.status, booked.serviceId, booked.confirmedPriceCents, booked.offeredServiceId], ['accepted', suite.id, 28000, null])
+  assert.equal((await answer(walk.id, { accept: false, priceCents: 22500 })).statusCode, 200)
+  const refused = await read(walk.id)
+  assert.deepEqual([refused.status, refused.dayIndex, refused.offeredDayIndex], ['declined', 0, null])
+})
+
+test('the link of a WhatsApp request answers for that partner and that trip only', async () => {
+  const { answerToken, readAnswerToken } = await import('../modules/partner/answer-link.js')
+  const { answerAsPartner } = await import('../modules/plans/planner.js')
+  const { answerReceipt, changeInvitation } = await import('../modules/partner/notify.js')
+  const { parseConfirmationAnswer } = await import('../modules/whatsapp/openwa.js')
+  const { id: partnerId } = await createPartnerRow(null, 'Riad Link')
+  const { id: otherId } = await createPartnerRow(null, 'Riad Else')
+  const offers = [await createServiceRow(partnerId, 'Blue room'), await createServiceRow(partnerId, 'Red room'), await createServiceRow(partnerId, 'Green room')]
+  const elsewhere = await createServiceRow(otherId, 'Far room')
+  const plan = await createPlanRow(null, 'Lina')
+  await db.update(plans).set({ whatsapp: '+33600000062', locale: 'en' }).where(eq(plans.id, plan.id))
+  const [yes, no, other] = [await createItemRow(plan.id, offers[0]!.id, partnerId, 'sent'), await createItemRow(plan.id, offers[1]!.id, partnerId, 'sent'), await createItemRow(plan.id, offers[2]!.id, partnerId, 'sent')]
+  const theirs = await createItemRow(plan.id, elsewhere.id, otherId, 'sent')
+  await db.update(planItems).set({ sentAt: new Date() }).where(eq(planItems.planId, plan.id))
+  const read = async (id: string) => (await db.select().from(planItems).where(eq(planItems.id, id)).limit(1))[0]!
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+
+  // Three words, three answers; "Modify" sends the page and leaves the question open.
+  assert.deepEqual(['1', 'Refuser', '✏️ Modifier', 'تعديل', 'hello'].map(parseConfirmationAnswer), ['confirmed', 'declined', 'change', 'change', null])
+  const invitation = await changeInvitation(plan.id, partnerId)
+  const token = /\/fr\/answer\/([\w-]+)\?do=change/.exec(invitation)?.[1]
+  assert.ok(token, invitation)
+  assert.deepEqual(readAnswerToken(token), { planId: plan.id, partnerId })
+
+  assert.equal(readAnswerToken(answerToken(plan.id, partnerId, Date.now() - 9 * 24 * 3_600_000)), null, 'it ends')
+  const forged = Buffer.from(token, 'base64url')
+  Buffer.from(otherId.replace(/-/g, ''), 'hex').copy(forged, 16)
+  assert.equal((await visitor.req('GET', `/v1/partner-request/${forged.toString('base64url')}`)).statusCode, 404)
+  assert.equal((await visitor.req('GET', '/v1/partner-request/nonsense')).statusCode, 404)
+
+  const page = (await visitor.req('GET', `/v1/partner-request/${token}`)).json() as { partner: string; rows: { item: { id: string }; contact: unknown }[] }
+  assert.equal(page.partner, 'Riad Link')
+  assert.deepEqual(page.rows.map((row) => row.item.id).sort(), [yes, no, other].map((row) => row.id).sort())
+  assert.ok(page.rows.every((row) => row.contact === null), 'the number comes with the booking')
+
+  const answer = (answers: object[]) => visitor.req('POST', `/v1/partner-request/${token}`, { answers })
+  // One line that is not his, and nothing at all is saved.
+  assert.equal((await answer([{ itemId: yes.id, answer: 'accept' }, { itemId: theirs.id, answer: 'accept' }])).statusCode, 409)
+  assert.equal((await read(yes.id)).status, 'sent')
+  const done = await answer([
+    { itemId: yes.id, answer: 'accept' },
+    { itemId: no.id, answer: 'decline', reason: 'Full that week' },
+    { itemId: other.id, answer: 'change', priceCents: 26000, message: 'High season' },
+  ])
+  assert.equal(done.statusCode, 200, done.body)
+  assert.deepEqual([(await read(yes.id)).status, (await read(no.id)).status, (await read(other.id)).offeredPriceCents, (await read(theirs.id)).status], ['accepted', 'declined', 26000, 'sent'])
+  assert.equal((await answer([{ itemId: yes.id, answer: 'decline', reason: 'Too late' }])).statusCode, 409, 'a booking is not taken back here')
+
+  // A late "Confirm" in the chat does not overrule his own proposal, and he is told where it stands.
+  assert.equal(await answerAsPartner(plan.id, partnerId, 'confirmed'), 0)
+  assert.equal((await read(other.id)).status, 'sent')
+  const receipt = await answerReceipt(plan.id, partnerId, 'confirmed', 0)
+  assert.ok(receipt.open && receipt.text.startsWith('⏳'), receipt.text)
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const told = (await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.planId, plan.id))).filter((row) => row.kind === 'client')
+  assert.equal(told.length, 3, 'one message for each kind of answer')
+  assert.ok(told.some((row) => row.message.includes('asks another price') && row.message.includes('High season')))
+})
+
 test('an admin route rejects a partner', async () => {
   await createUser('partner@test.local', 'partner', 'Partner')
   const client = await loginAs('partner@test.local')
@@ -567,33 +683,188 @@ test('state-changing requests require the CSRF double-submit token', async () =>
   assert.equal(ok.statusCode, 201)
 })
 
-test('a partner signs up with his business, which waits for an admin', async () => {
+/** The link inside the message waiting for this number. */
+async function linkFor(phone: string) {
+  const rows = await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.toNumber, phone.replace(/\D/g, ''))).orderBy(whatsappOutbox.createdAt)
+  const tokens = rows.map((row) => /\/(\w\w)\/invite\/(\S+)/.exec(row.message)).filter((found) => found !== null)
+  return { rows, tokens }
+}
+
+test('a partner applies, gets the link to his account on WhatsApp, and still waits for an admin', async () => {
   const client = makeClient()
   await client.req('GET', '/v1/auth/csrf')
-  const account = { email: 'villa@test.local', password: 'long-enough-password', name: 'Villa Test' }
-  const business = { name: 'Villa Test', type: 'stay', kind: 'villa', city: 'Marrakech', phone: '+212600000099', details: { home: { bedrooms: 4 }, fromCents: 18000 }, notes: 'Pool' }
-  const proof = await giveCode('+212600000021')
+  const phone = '+212600000021'
+  const business = { name: 'Villa Test', type: 'stay', kind: 'villa', city: 'Marrakech', phone: '+212 600-000021', email: 'Villa@test.local', details: { home: { bedrooms: 4 }, fromCents: 18000 }, notes: 'Pool', locale: 'ar' }
 
-  // A kind that does not belong to the type is refused, and the code stays good for the next try.
-  assert.equal((await client.req('POST', '/v1/auth/partner/register', { ...account, ...proof, business: { ...business, kind: 'driver' } })).statusCode, 400)
-  const created = await client.req('POST', '/v1/auth/partner/register', { ...account, ...proof, business: { ...business, active: true } })
-  assert.equal(created.statusCode, 201, created.body)
-  assert.equal(created.json().role, 'partner')
+  // A kind that does not belong to the type is refused, and so is an application without an email.
+  assert.equal((await client.req('POST', '/v1/partners/apply', { ...business, kind: 'driver' })).statusCode, 400)
+  assert.equal((await client.req('POST', '/v1/partners/apply', { ...business, email: undefined })).statusCode, 400)
+  const applied = await client.req('POST', '/v1/partners/apply', { ...business, active: true })
+  assert.equal(applied.statusCode, 201, applied.body)
+  assert.equal(applied.json().phone, phone)
 
-  const [row] = await db.select().from(partners).where(eq(partners.userId, created.json().id)).limit(1)
-  assert.equal(created.json().partnerId, row!.id)
+  const [row] = await db.select().from(partners).where(eq(partners.phone, phone))
   assert.equal(row!.active, false)
+  assert.equal(row!.userId, null)
   assert.equal(row!.kind, 'villa')
-  assert.equal(row!.phone, '+212600000021', 'the number he proved, not the one he wrote')
   assert.equal(row!.details!.home!.bedrooms, 4)
-  assert.equal(row!.details!.email, 'villa@test.local')
 
-  // A traveller who sends a business gets none.
-  const other = makeClient()
-  await other.req('GET', '/v1/auth/csrf')
-  const traveller = await other.req('POST', '/v1/auth/traveller/register', { ...account, email: 'trav-biz@test.local', ...(await giveCode('+212600000022')), business })
-  assert.equal(traveller.statusCode, 201, traveller.body)
-  assert.equal(traveller.json().partnerId ?? null, null)
+  // One message, in his language, with a link; asking again while it waits adds none.
+  const first = await linkFor(phone)
+  assert.equal(first.rows.length, 1)
+  assert.equal(first.tokens[0]![1], 'ar')
+  assert.equal((await client.req('POST', '/v1/partners/apply/link', { ticket: applied.json().ticket, locale: 'ar' })).statusCode, 200)
+  assert.equal((await linkFor(phone)).rows.length, 1)
+  // The id of a partner is public: it does not stand for a ticket.
+  assert.equal((await client.req('POST', '/v1/partners/apply/link', { ticket: row!.id, locale: 'ar' })).statusCode, 404)
+
+  // He corrects his number: the same application, and the link sent to the wrong one opens nothing.
+  const right = '+212600000022'
+  const again = await client.req('POST', '/v1/partners/apply', { ...business, phone: right, ticket: applied.json().ticket })
+  assert.equal(again.statusCode, 201, again.body)
+  assert.equal((await db.select().from(partners)).length, 1)
+  assert.equal((await linkFor(phone)).rows.length, 0)
+  assert.equal((await client.req('POST', '/v1/auth/invites/look', { token: first.tokens[0]![2] })).statusCode, 400)
+
+  const token = (await linkFor(right)).tokens[0]![2]
+  const look = await client.req('POST', '/v1/auth/invites/look', { token })
+  assert.equal(look.statusCode, 200, look.body)
+  assert.equal(look.json().email, 'villa@test.local')
+  assert.equal(look.json().partner.name, 'Villa Test')
+  const opened = await client.req('POST', '/v1/auth/invites/accept', { token, name: 'Villa Owner', password: 'long-enough-password' })
+  assert.equal(opened.statusCode, 201, opened.body)
+  assert.equal(opened.json().role, 'partner')
+  assert.equal(opened.json().partnerId, row!.id)
+  assert.equal(opened.json().phone, right)
+  const [mine] = await db.select().from(partners).where(eq(partners.id, row!.id))
+  assert.equal(mine!.active, false, 'opening the account is not an approval')
+
+  // The same email cannot apply twice once it has an account, and the ticket is spent.
+  assert.equal((await client.req('POST', '/v1/partners/apply', business)).statusCode, 409)
+  assert.equal((await client.req('POST', '/v1/partners/apply/link', { ticket: applied.json().ticket })).statusCode, 404)
+  // The number is not a way around the approval either: the old route is gone.
+  assert.equal((await client.req('POST', '/v1/auth/partner/register', { ...business, ...(await giveCode(right)), password: 'long-enough-password' })).statusCode, 404)
+})
+
+test('the traveller confirms, the partner is asked, and his answer is saved and passed on once', async () => {
+  const { answerAsPartner } = await import('../modules/plans/planner.js')
+  const { id: partnerId } = await createPartnerRow(null, 'Riad Chain')
+  const offers = [await createServiceRow(partnerId, 'Room by the patio', 9000), await createServiceRow(partnerId, 'Dinner on the terrace', 3000)]
+  const { id: planId } = await createPlanRow(null, 'Nadia')
+  await db.update(plans).set({ whatsapp: '+33600000031', locale: 'fr' }).where(eq(plans.id, planId))
+  for (const offer of offers) await createItemRow(planId, offer.id, partnerId, 'proposed')
+
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  // The link in his WhatsApp message carries the id of the trip.
+  assert.equal((await visitor.req('GET', `/v1/plans/${planId}`)).statusCode, 200)
+  const sent = await visitor.req('POST', `/v1/plans/${planId}/send`)
+  assert.equal(sent.statusCode, 200, sent.body)
+  assert.ok(sent.json().items.every((item: { status: string }) => item.status === 'sent'))
+
+  const queue = async () => db.select().from(whatsappOutbox).where(eq(whatsappOutbox.planId, planId)).orderBy(whatsappOutbox.createdAt)
+  const until = async (count: number) => {
+    for (let i = 0; i < 60 && (await queue()).length < count; i += 1) await new Promise((resolve) => setTimeout(resolve, 50))
+    return queue()
+  }
+  const asked = await until(2)
+  const requests = asked.filter((row) => row.partnerId === partnerId)
+  assert.equal(requests.length, 1, 'one request for both bookings')
+  assert.equal(requests[0]!.mode, 'confirm')
+  assert.ok(requests[0]!.message.includes('+33600000031') && requests[0]!.message.includes('Nadia'), requests[0]!.message)
+  assert.equal(asked.filter((row) => row.kind === 'client').length, 1, 'one message to the traveller, not two')
+
+  assert.equal(await answerAsPartner(planId, partnerId, 'confirmed'), 2)
+  const plan = (await visitor.req('GET', `/v1/plans/${planId}`)).json()
+  assert.equal(plan.plan.status, 'confirmed')
+  assert.ok(plan.items.every((item: { status: string }) => item.status === 'accepted'))
+  const told = await until(3)
+  assert.equal(told.length, 3, 'one message for both answers')
+  const news = told.find((row) => !asked.some((other) => other.id === row.id))!
+  assert.equal(news.toNumber, '33600000031')
+  assert.ok(news.message.startsWith('✅ *Riad Chain* a confirmé'), news.message)
+  for (const offer of offers) assert.ok(news.message.includes(offer.title), news.message)
+  assert.ok(!/by the partner/.test(news.message), 'what the platform notes for itself is not passed on')
+
+  // A second answer changes nothing, and he is not told that it did.
+  assert.equal(await answerAsPartner(planId, partnerId, 'declined'), 0)
+
+  // Cancelled: what still waited in line is out of date, and both sides are told once.
+  for (let i = 0; i < 2; i += 1) assert.equal((await visitor.req('POST', `/v1/plans/${planId}/cancel`, {})).statusCode, 200)
+  const last = await until(2)
+  await new Promise((resolve) => setTimeout(resolve, 200))
+  assert.deepEqual((await queue()).map((row) => row.kind).sort(), ['client', 'partner'], JSON.stringify(last))
+  assert.ok((await queue()).every((row) => row.message.startsWith('🚫')))
+})
+
+test('a request nobody answered closes once, and both sides hear about it once', async () => {
+  const { expireStaleItems } = await import('../modules/plans/planner.js')
+  const { id: partnerId } = await createPartnerRow(null, 'Riad Silent')
+  const offers = [await createServiceRow(partnerId, 'Blue room', 9000), await createServiceRow(partnerId, 'Hammam', 3000)]
+  const { id: planId } = await createPlanRow(null, 'Omar')
+  await db.update(plans).set({ whatsapp: '+33600000032', locale: 'en' }).where(eq(plans.id, planId))
+  for (const offer of offers) await createItemRow(planId, offer.id, partnerId, 'sent')
+  await db.update(planItems).set({ sentAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(planItems.planId, planId))
+  await db.insert(whatsappOutbox).values({ id: randomUUID(), toNumber: '212600000001', message: 'Request', mode: 'confirm', status: 'sent', planId, partnerId })
+
+  await Promise.all([expireStaleItems(), expireStaleItems(planId), expireStaleItems()])
+  await new Promise((resolve) => setTimeout(resolve, 400))
+  const rows = (await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.planId, planId))).filter((row) => row.status === 'pending')
+  assert.deepEqual(rows.map((row) => row.kind).sort(), ['client', 'partner'])
+  assert.ok(rows.every((row) => row.message.startsWith('⌛')))
+  assert.ok(rows.every((row) => offers.every((offer) => row.message.includes(offer.title))))
+})
+
+test('messages leave one at a time with a pause, and a code goes ahead of the news', async () => {
+  const { sendingLine } = await import('../modules/whatsapp/line.js')
+  const send = sendingLine(40, 60)
+  const left: { what: string; at: number }[] = []
+  const say = (what: string) => async () => void left.push({ what, at: Date.now() })
+  const first = send(say('first'))
+  const failed = send(async () => {
+    left.push({ what: 'failed', at: Date.now() })
+    throw new Error('no such number')
+  })
+  const second = send(say('second'))
+  await first
+  await Promise.all([assert.rejects(failed), second, send(say('code'), 'codes')])
+  assert.deepEqual(left.map((one) => one.what), ['first', 'code', 'failed', 'second'])
+  for (let i = 1; i < left.length; i += 1) assert.ok(left[i]!.at - left[i - 1]!.at >= 38, `${left[i]!.at - left[i - 1]!.at} ms`)
+})
+
+test('an admin lets a business in, or pauses it, and it is told on WhatsApp', async () => {
+  await createUser('boss@test.local', 'admin')
+  const admin = await loginAs('boss@test.local')
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const phone = '+212600000041'
+  await visitor.req('POST', '/v1/partners/apply', { name: 'Villa Approved', type: 'stay', kind: 'villa', city: 'Marrakech', phone, email: 'approved@test.local', details: { home: { bedrooms: 2 } }, locale: 'es' })
+  const [row] = await db.select().from(partners).where(eq(partners.phone, phone))
+
+  assert.equal((await admin.req('PATCH', `/v1/admin/partners/${row!.id}`, { active: true })).statusCode, 200)
+  assert.equal((await admin.req('PATCH', `/v1/admin/partners/${row!.id}`, { active: true })).statusCode, 200)
+  assert.equal((await admin.req('PATCH', `/v1/admin/partners/${row!.id}`, { active: false })).statusCode, 200)
+  const { rows, tokens } = await linkFor(phone)
+  assert.equal(rows.length, 3, 'the link, the approval once, the pause')
+  assert.ok(rows.some((one) => one.message.startsWith('🎉') && one.message.includes('/es/invite/')), 'no account yet: the approval opens one, in his language')
+  assert.ok(rows.some((one) => one.message.startsWith('⏸️')))
+  assert.equal(tokens.length, 2)
+})
+
+test('the plan can be read before any name or number is given, and nothing is saved', async () => {
+  const { id: partnerId } = await createPartnerRow(null, 'Riad Preview')
+  await createServiceRow(partnerId, 'Room with a view', 10000)
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const trip = { city: 'Marrakech', startDate: '2027-03-10', nights: 2, people: 2, interests: [], level: 'comfort', budgetMode: 'auto' }
+  const preview = await visitor.req('POST', '/v1/plans/preview', trip)
+  assert.equal(preview.statusCode, 200, preview.body)
+  const { items, totals, nights } = preview.json()
+  assert.equal(nights, 2)
+  assert.equal(items[0].service.title, 'Room with a view')
+  assert.equal(totals.totalCents, Math.round(items.reduce((sum: number, item: { proposedTotalCents: number }) => sum + item.proposedTotalCents, 0) * 1.15))
+  assert.equal((await db.select().from(plans)).length, 0)
+  assert.equal((await visitor.req('POST', '/v1/plans/preview', { ...trip, budgetMode: 'set' })).statusCode, 400)
 })
 
 test('logout clears the session row and logout-all revokes every session', async () => {
@@ -660,6 +931,39 @@ test('forgot always returns 204 and reset works once and signs out every session
     password: 'brand-new-password-123',
   })
   assert.equal(newLogin.statusCode, 200)
+})
+
+test('a password is reset with the code from WhatsApp, and only with that one', async () => {
+  const phone = '+212600000051'
+  const user = await createUser('code@test.local', 'traveller')
+  await db.update(users).set({ phone }).where(eq(users.id, user.id))
+  const client = makeClient()
+  await client.req('GET', '/v1/auth/csrf')
+  const reset = (code: string, email = 'code@test.local') => client.req('POST', '/v1/auth/password/code', { email, code })
+
+  // A code for this number that was made for a sign-up does not open the account.
+  await giveCode(phone, '111111')
+  const wrong = await reset('111111')
+  assert.equal(wrong.statusCode, 400)
+  await giveCode(`u:${user.id.replace(/-/g, '').slice(0, 18)}`, '222222')
+  assert.equal((await reset('333333')).statusCode, 400)
+  // An email without an account reads exactly the same.
+  assert.equal((await reset('222222', 'ghost@test.local')).body, wrong.body)
+
+  const right = await reset('222222')
+  assert.equal(right.statusCode, 200, right.body)
+  assert.equal((await reset('222222')).statusCode, 400, 'it works once')
+  const saved = await client.req('POST', '/v1/auth/password/reset', { token: right.json().token, password: 'brand-new-password-123', locale: 'fr' })
+  assert.equal(saved.statusCode, 200, saved.body)
+  assert.equal(saved.json().role, 'traveller')
+  await loginAs('code@test.local', 'brand-new-password-123')
+  const [told] = await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.toNumber, phone.slice(1)))
+  assert.ok(told!.message.includes('mot de passe') && told!.message.includes('/fr/forgot'), told!.message)
+
+  // Five wrong tries and the code is over, even the right one.
+  await giveCode(`u:${user.id.replace(/-/g, '').slice(0, 18)}`, '444444')
+  for (let i = 0; i < 5; i += 1) assert.equal((await reset('000000')).statusCode, 400)
+  assert.equal((await reset('444444')).statusCode, 400)
 })
 
 test('changing the password deletes every other session but keeps the current one', async () => {
@@ -883,6 +1187,7 @@ test('an admin can create a city with its info and partners pick their city from
     type: 'stay',
     city: 'Atlantis',
     phone: '+212600000123',
+    email: 'atlantis@test.local',
   })
   assert.equal(unknown.statusCode, 400)
   const applied = await guest.req('POST', '/v1/partners/apply', {
@@ -890,6 +1195,7 @@ test('an admin can create a city with its info and partners pick their city from
     type: 'stay',
     city: 'Fès',
     phone: '+212600000123',
+    email: 'riad-fes@test.local',
   })
   assert.equal(applied.statusCode, 201)
 
@@ -1189,4 +1495,118 @@ test('a traveller edits, rates and manages a trip from the dashboard', async () 
   const profile = await client.req('PATCH', '/v1/me/profile', { name: 'Alice B', phone: '+212600000002' })
   assert.equal(profile.statusCode, 200, profile.body)
   assert.equal(profile.json().name, 'Alice B')
+})
+
+/** An admin, a hotel with one room, and a trip that asks for it. */
+async function hubScene(status: 'proposed' | 'sent' | 'accepted' = 'sent') {
+  const boss = await createUser('boss@test.local', 'admin', 'Boss')
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const partner = await createPartnerRow(owner.id, 'Riad One')
+  const service = await createServiceRow(partner.id, 'Blue room')
+  const plan = await createPlanRow(null, 'Sara')
+  const item = await createItemRow(plan.id, service.id, partner.id, status)
+  return { boss, owner, partner, service, plan, item, admin: await loginAs('boss@test.local') }
+}
+
+test('the admin tools are closed to partners, travellers and visitors', async () => {
+  await createUser('p@test.local', 'partner')
+  await createUser('t@test.local', 'traveller')
+  const id = randomUUID()
+  const routes: [string, string][] = [
+    ...['desk', 'bookings', 'threads', `partners/${id}`, 'rentals', 'finance', 'queue', 'activity', 'system'].map((path): [string, string] => ['GET', path]),
+    ...[`bookings/${id}`, 'services', `users/${id}/sign-out`, `queue/${id}/retry`].map((path): [string, string] => ['POST', path]),
+    ...[`partners/${id}`, `services/${id}`, `plans/${id}`, `users/${id}`, `queue/${id}`].map((path): [string, string] => ['DELETE', path]),
+  ]
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  for (const [client, code] of [[await loginAs('p@test.local'), 403], [await loginAs('t@test.local'), 403], [visitor, 401]] as const) {
+    for (const [method, path] of routes) {
+      const res = await client.req(method, `/v1/admin/${path}`, method === 'POST' ? {} : undefined)
+      assert.equal(res.statusCode, code, `${method} ${path}`)
+    }
+  }
+})
+
+test('an admin reminds a partner once an hour, answers for him, and it is written down', async () => {
+  const { admin, item, plan, partner } = await hubScene('sent')
+  assert.equal((await admin.req('POST', `/v1/admin/bookings/${item.id}`, { action: 'send' })).statusCode, 409, 'already sent')
+  assert.equal((await admin.req('POST', `/v1/admin/bookings/${item.id}`, { action: 'remind' })).statusCode, 200)
+  assert.equal((await admin.req('POST', `/v1/admin/bookings/${item.id}`, { action: 'remind' })).statusCode, 409, 'not twice within the hour')
+  const lines = await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.planId, plan.id))
+  assert.equal(lines.length, 1)
+  assert.equal(lines[0]!.partnerId, partner.id)
+
+  const res = await admin.req('POST', `/v1/admin/bookings/${item.id}`, { action: 'accept', priceCents: item.proposedTotalCents })
+  assert.equal(res.statusCode, 200, res.body)
+  const [booking] = res.json() as { status: string; planStatus: string; partnerName: string }[]
+  assert.deepEqual([booking!.status, booking!.planStatus, booking!.partnerName], ['accepted', 'confirmed', 'Riad One'])
+
+  const activity = (await admin.req('GET', '/v1/admin/activity')).json() as { source: string; type: string; who: string; about: string | null }[]
+  const mine = activity.filter((row) => row.source === 'admin')
+  assert.equal(mine.length, 2, 'refused actions are not written down')
+  assert.deepEqual([mine[0]!.type, mine[0]!.who, mine[0]!.about], ['POST /bookings/:id', 'Boss', 'Sara'])
+  assert.ok(activity.some((row) => row.type === 'item_accepted'))
+})
+
+test('another price said by an admin still waits for the traveller', async () => {
+  const { admin, item } = await hubScene('sent')
+  const res = await admin.req('POST', `/v1/admin/bookings/${item.id}`, { action: 'accept', priceCents: item.proposedTotalCents! + 1000 })
+  assert.equal(res.statusCode, 200, res.body)
+  const [booking] = res.json() as { status: string; offeredPriceCents: number | null }[]
+  assert.deepEqual([booking!.status, booking!.offeredPriceCents], ['sent', item.proposedTotalCents! + 1000])
+})
+
+test('the desk and the money page count what is in the database', async () => {
+  const { admin, item, partner } = await hubScene('accepted')
+  await db.update(planItems).set({ confirmedPriceCents: 20000, answeredAt: new Date() }).where(eq(planItems.id, item.id))
+  await db.insert(partners).values({ id: randomUUID(), userId: null, name: 'New one', type: 'stay', city: 'Marrakech', phone: '+212600000002', whatsapp: '+212600000002', active: false, details: { setup: { done: false, step: 0 } } })
+  const desk = (await admin.req('GET', '/v1/admin/desk')).json() as { todo: { partners: number }; states: Record<string, number>; months: { confirmedCents: number; requests: number }[] }
+  assert.equal(desk.todo.partners, 1)
+  assert.equal(desk.states.accepted, 1)
+  assert.deepEqual([desk.months.length, desk.months.at(-1)!.requests, desk.months.at(-1)!.confirmedCents], [12, 1, 20000])
+  const [plan] = await db.select().from(plans).limit(1)
+  const money = (await admin.req('GET', `/v1/admin/finance?year=${plan!.startDate.slice(0, 4)}`)).json() as { partners: unknown[] }
+  assert.deepEqual(money.partners, [{ partnerId: partner.id, name: 'Riad One', type: 'stay', city: 'Marrakech', bookings: 1, confirmedCents: 20000, feeCents: 3000 }])
+  const system = (await admin.req('GET', '/v1/admin/system')).json() as { counts: Record<string, number> }
+  assert.deepEqual([system.counts.businesses, system.counts.trips, system.counts.admins], [2, 1, 1])
+})
+
+test('nothing with bookings is deleted by mistake, and the rest goes with its account', async () => {
+  const { admin, partner, owner, service, plan, boss } = await hubScene('sent')
+  const refused = [`partners/${partner.id}`, `users/${owner.id}`, `users/${boss.id}`, `plans/${plan.id}`]
+  for (const path of refused) assert.equal((await admin.req('DELETE', `/v1/admin/${path}`)).statusCode, 409, path)
+  // A booked service only leaves the list.
+  assert.deepEqual((await admin.req('DELETE', `/v1/admin/services/${service.id}`)).json(), { ok: true, deleted: false })
+  assert.equal((await db.select().from(services).where(eq(services.id, service.id)))[0]!.active, false)
+  // Cancelled, the trip can go; then nothing holds the company any more.
+  assert.equal((await admin.req('PATCH', `/v1/admin/plans/${plan.id}`, { cancel: true })).statusCode, 200)
+  assert.equal((await admin.req('DELETE', `/v1/admin/plans/${plan.id}`)).statusCode, 200)
+  assert.equal((await admin.req('DELETE', `/v1/admin/partners/${partner.id}`)).statusCode, 200)
+  assert.equal((await db.select().from(users).where(eq(users.id, owner.id))).length, 0)
+  const log = await db.select().from(adminLog)
+  assert.ok(log.some((row) => row.action === 'DELETE /partners/:id' && row.about === 'Riad One'))
+})
+
+test('an admin corrects an account and signs it out, adds a service, and manages the queue', async () => {
+  const { admin, owner, partner, plan } = await hubScene('proposed')
+  const theirs = await loginAs('owner@test.local')
+  assert.equal((await admin.req('PATCH', `/v1/admin/users/${owner.id}`, { email: 'boss@test.local' })).statusCode, 409)
+  assert.equal((await admin.req('PATCH', `/v1/admin/users/${owner.id}`, { name: 'Renamed', phone: '' })).statusCode, 200)
+  const [row] = await db.select().from(users).where(eq(users.id, owner.id))
+  assert.deepEqual([row!.name, row!.phone, row!.active], ['Renamed', null, true])
+  assert.equal((await admin.req('POST', `/v1/admin/users/${owner.id}/sign-out`)).statusCode, 200)
+  assert.equal((await theirs.req('GET', '/v1/auth/me')).statusCode, 401)
+
+  assert.equal((await admin.req('PATCH', `/v1/admin/plans/${plan.id}`, { travellerName: 'Sara B', whatsapp: '+212600000009' })).statusCode, 200)
+  assert.equal((await db.select().from(plans).where(eq(plans.id, plan.id)))[0]!.travellerName, 'Sara B')
+
+  await db.insert(schema.cities).values({ id: randomUUID(), slug: 'marrakech', name: 'Marrakech' })
+  const made = await admin.req('POST', '/v1/admin/services', { partnerId: partner.id, type: 'stay', title: 'Green room', city: 'Marrakech', priceCents: 9000, unit: 'night', capacity: 2 })
+  assert.equal(made.statusCode, 201, made.body)
+
+  const lineId = randomUUID()
+  await db.insert(whatsappOutbox).values({ id: lineId, toNumber: '212600000001', message: 'Hello', status: 'failed', attempts: 8 })
+  const again = (await admin.req('POST', `/v1/admin/queue/${lineId}/retry`)).json() as { status: string; attempts: number }[]
+  assert.deepEqual([again[0]!.status, again[0]!.attempts], ['pending', 0])
+  assert.deepEqual((await admin.req('DELETE', `/v1/admin/queue/${lineId}`)).json(), [])
 })

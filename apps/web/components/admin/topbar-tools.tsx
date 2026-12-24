@@ -19,7 +19,8 @@ import { apiFetch, apiPath } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { IconArrowEnter, IconCheck, IconFile, IconGlobe, IconGrid, IconLayers, IconMoon, IconSearch, IconSun, IconUsers, IconX } from './icons'
 import { TOP_ICON } from './styles'
-import { useTx } from './wa-i18n'
+import { PAGES } from './nav'
+import { useA } from './words'
 import { useAdminTheme } from './theme'
 import type { AdminPartner, AdminPlan, AdminService } from './types'
 
@@ -115,7 +116,7 @@ export function LanguageMenu() {
           onKeyDown={onMenuKeyDown}
           className="absolute end-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-lg border border-sneat-line bg-sneat-card p-1.5 shadow-[0_10px_30px_0_var(--admin-top-shadow)]"
         >
-          <p className="px-2.5 pb-1.5 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-sneat-faint">
+          <p className="px-2.5 pb-1.5 pt-1 text-[11.5px] font-semibold text-sneat-faint">
             {t('common.language')}
           </p>
           {locales.map((code, index) => {
@@ -141,7 +142,7 @@ export function LanguageMenu() {
                   <span
                     dir="ltr"
                     className={cn(
-                      'inline-flex h-6 w-8 items-center justify-center rounded text-[10px] font-bold tracking-wide',
+                      'inline-flex h-6 w-8 items-center justify-center rounded text-[11.5px] font-bold tracking-wide',
                       active ? 'bg-sneat-teal text-white' : 'bg-sneat-tint text-sneat-muted',
                     )}
                   >
@@ -224,37 +225,9 @@ const KIND_ICON: Record<SearchResult['kind'], (props: { className?: string }) =>
   page: IconGrid,
 }
 
-const QUICK: { title: string; items: { href: string; icon: string; key?: DashKey; label?: string }[] }[] = [
-  {
-    title: 'Popular searches',
-    items: [
-      { href: '/admin', key: 'admin.nav.dashboard', icon: 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z' },
-      { href: '/admin/plans', key: 'admin.nav.plans', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5' },
-      { href: '/admin/partners', key: 'admin.nav.partners', icon: 'M16 21v-2a4 4 0 0 0-8 0v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-3.9M2 21v-2a4 4 0 0 1 3-3.9' },
-      { href: '/admin/catalogue', key: 'admin.nav.catalogue', icon: 'M12 2 2 7l10 5 10-5zM2 17l10 5 10-5M2 12l10 5 10-5' },
-    ],
-  },
-  {
-    title: 'WhatsApp',
-    items: [
-      { href: '/admin/whatsapp/inbox', label: 'Received messages', icon: 'M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1Z' },
-      { href: '/admin/whatsapp', label: 'Settings & send test', icon: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z' },
-      { href: '/admin/whatsapp/link', label: 'Link WhatsApp (QR)', icon: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3' },
-    ],
-  },
-  {
-    title: 'Content',
-    items: [
-      { href: '/admin/cities', key: 'admin.nav.cities', icon: 'M12 21s-7-6.1-7-11a7 7 0 1 1 14 0c0 4.9-7 11-7 11ZM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z' },
-      { href: '/admin/categories', key: 'admin.nav.categories', icon: 'M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8ZM7 7h.01' },
-      { href: '/admin/hero', key: 'admin.nav.hero', icon: 'M3 3h18v18H3zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3ZM21 15l-5-5L5 21' },
-    ],
-  },
-]
-
 function SearchDialog({ onClose }: { onClose: () => void }) {
-  const { t, locale, money } = useDash()
-  const tx = useTx()
+  const { t, money } = useDash()
+  const a = useA()
   const router = useRouter()
   const panelRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -319,17 +292,8 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
   }, [])
 
   const pages = useMemo<SearchResult[]>(
-    () => [
-      { key: 'page:/admin', kind: 'page', title: t('admin.nav.dashboard'), href: '/admin' },
-      { key: 'page:/admin/plans', kind: 'page', title: t('admin.nav.plans'), href: '/admin/plans' },
-      { key: 'page:/admin/partners', kind: 'page', title: t('admin.nav.partners'), href: '/admin/partners' },
-      { key: 'page:/admin/catalogue', kind: 'page', title: t('admin.nav.catalogue'), href: '/admin/catalogue' },
-      { key: 'page:/admin/cities', kind: 'page', title: t('admin.nav.cities'), href: '/admin/cities' },
-    { key: 'page:/admin/map', kind: 'page', title: t('admin.nav.map'), href: '/admin/map' },
-      { key: 'page:/admin/categories', kind: 'page', title: t('admin.nav.categories'), href: '/admin/categories' },
-      { key: 'page:/admin/hero', kind: 'page', title: t('admin.nav.hero'), href: '/admin/hero' },
-    ],
-    [t],
+    () => PAGES.map((page) => ({ key: `page:${page.href}`, kind: 'page', title: a(page.label), meta: a(page.note), href: page.href })),
+    [a],
   )
 
   const groups = useMemo<SearchGroup[]>(() => {
@@ -344,7 +308,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         kind: 'plan',
         title: `${plan.city} · ${plan.travellerName}`,
         meta: `${reference} · ${t('admin.top.planMeta', { city: plan.city, traveller: plan.travellerName, total: money(totals.totalCents) })} · ${t(`status.${plan.status}` as DashKey)}`,
-        href: `/admin/plans?plan=${plan.id}`,
+        href: `/admin/plans/${plan.id}`,
       }
     })
     const partnerItems: SearchResult[] = partners.map((partner) => ({
@@ -352,7 +316,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
       kind: 'partner',
       title: partner.name,
       meta: `${t('admin.top.partnerMeta', { type: t(`types.${partner.type}` as DashKey), city: partner.city })} · ${partner.whatsapp}`,
-      href: `/admin/partners?account=${partner.active ? 'active' : 'inactive'}`,
+      href: `/admin/partners/${partner.id}`,
     }))
     const serviceItems: SearchResult[] = services.map((service) => ({
       key: `service:${service.id}`,
@@ -363,7 +327,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         city: service.city,
         price: money(service.priceCents),
       }),
-      href: `/admin/catalogue?city=${encodeURIComponent(service.city)}`,
+      href: `/admin/catalogue?q=${encodeURIComponent(service.title)}`,
     }))
 
     const all: SearchGroup[] = [
@@ -438,7 +402,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-label={t('admin.top.search')}
-        className="w-full max-w-[600px] overflow-hidden rounded-lg border border-sneat-line bg-sneat-card shadow-[0_24px_60px_-12px_rgba(0,0,0,0.55)]"
+        className="w-full max-w-[640px] overflow-hidden rounded-lg bg-sneat-card shadow-[0_24px_60px_-12px_rgba(0,0,0,0.55)]"
       >
         {/* Search field */}
         <div className="flex items-center gap-3 border-b border-sneat-line px-5">
@@ -454,7 +418,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
             aria-label={t('admin.top.searchPlaceholder')}
             autoComplete="off"
             spellCheck={false}
-            placeholder={tx('Search [CTRL + K]')}
+            placeholder={a('Search [CTRL + K]')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={onInputKeyDown}
@@ -490,27 +454,12 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
               {t('admin.top.searchError')}
             </p>
           ) : !trimmed ? (
-            <div className="grid gap-x-10 gap-y-6 px-5 py-5 sm:grid-cols-2">
-              {QUICK.map((section) => (
-                <div key={section.title}>
-                  <p className="mb-2 px-1 text-[11px] font-medium uppercase tracking-[0.12em] text-sneat-faint">{tx(section.title)}</p>
-                  {section.items.map((item) => (
-                    <button
-                      key={item.href}
-                      type="button"
-                      onClick={() => {
-                        onClose()
-                        router.push(item.href)
-                      }}
-                      className="group/q flex w-full items-center gap-3 rounded-md px-1 py-1.5 text-start text-[15px] text-sneat-ink transition-colors hover:text-sneat-teal"
-                    >
-                      <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 text-sneat-muted transition-colors group-hover/q:text-sneat-teal" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                        <path d={item.icon} />
-                      </svg>
-                      <span className="transition-transform duration-200 group-hover/q:translate-x-0.5">{item.key ? t(item.key) : tx(item.label ?? '')}</span>
-                    </button>
-                  ))}
-                </div>
+            <div className="grid gap-1 sm:grid-cols-2">
+              {PAGES.map((page) => (
+                <button key={page.href} type="button" className="ad-link text-start" onClick={() => { onClose(); router.push(page.href) }}>
+                  <span className="sd-chip" data-tone={page.tone}><page.Icon size={17} aria-hidden="true" /></span>
+                  <span className="sd-two"><b>{a(page.label)}</b></span>
+                </button>
               ))}
             </div>
           ) : flat.length === 0 ? (
@@ -521,7 +470,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
           ) : (
             groups.map((group) => (
               <div key={group.label} role="group" aria-label={group.label} className="mb-1 last:mb-0">
-                <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-sneat-faint">
+                <p className="px-3 pb-1 pt-2 text-xs font-semibold text-sneat-faint">
                   {group.label}
                 </p>
                 {group.items.map((item) => {
@@ -563,7 +512,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
                         {item.meta ? <span className="mt-0.5 block truncate text-xs text-sneat-faint">{item.meta}</span> : null}
                       </span>
                       {selected ? (
-                        <span className="hidden shrink-0 items-center gap-1 text-[11px] font-medium text-sneat-teal sm:inline-flex">
+                        <span className="hidden shrink-0 items-center gap-1 text-xs font-medium text-sneat-teal sm:inline-flex">
                           <IconArrowEnter className="h-3.5 w-3.5" />
                           {t('admin.top.searchNavigate')}
                         </span>
@@ -577,10 +526,10 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         {/* Footer hint */}
-        <div className="flex items-center justify-between gap-3 border-t border-sneat-lineSoft px-4 py-2.5 text-[11px] text-sneat-faint">
+        <div className="flex items-center justify-between gap-3 border-t border-sneat-lineSoft px-4 py-2.5 text-xs text-sneat-faint">
           <span className="hidden items-center gap-1.5 sm:inline-flex">
-            <kbd className="rounded border border-sneat-line bg-sneat-bg px-1.5 py-0.5 font-sans text-[10px] text-sneat-muted">↑</kbd>
-            <kbd className="rounded border border-sneat-line bg-sneat-bg px-1.5 py-0.5 font-sans text-[10px] text-sneat-muted">↓</kbd>
+            <kbd className="rounded border border-sneat-line bg-sneat-bg px-1.5 py-0.5 font-sans text-[11.5px] text-sneat-muted">↑</kbd>
+            <kbd className="rounded border border-sneat-line bg-sneat-bg px-1.5 py-0.5 font-sans text-[11.5px] text-sneat-muted">↓</kbd>
             {t('admin.top.searchGo')}
           </span>
           <span className="ms-auto">{t('admin.top.searchKeys')}</span>
@@ -595,7 +544,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
 /* ------------------------------------------------------------------ */
 
 export function AdminTopTools() {
-  const { t, locale } = useDash()
+  const { t } = useDash()
   const [searchOpen, setSearchOpen] = useState(false)
   const closeSearch = useCallback(() => setSearchOpen(false), [])
 
@@ -622,7 +571,7 @@ export function AdminTopTools() {
 
   return (
     <>
-      <div className="flex items-center gap-0.5 sm:gap-1">
+      <div className="flex items-center gap-0.5">
         <button
           type="button"
           onClick={() => setSearchOpen(true)}
@@ -633,8 +582,8 @@ export function AdminTopTools() {
           className={TOP_ICON}
         >
           <IconSearch className="h-[19px] w-[19px]" />
-        </button>        <LanguageMenu />
-        <ThemeToggle />
+        </button>
+        <div className="ad-wide flex"><LanguageMenu /><ThemeToggle /></div>
       </div>
       {searchOpen ? <SearchDialog onClose={closeSearch} /> : null}
     </>

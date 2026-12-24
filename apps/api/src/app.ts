@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify'
+import { adminHubModule } from './modules/admin/hub.js'
 import { adminModule } from './modules/admin/index.js'
 import { authModule } from './modules/auth/index.js'
 import { catalogModule } from './modules/catalog/index.js'
@@ -6,12 +7,14 @@ import { geoModule } from './modules/geo/index.js'
 import { healthModule } from './modules/health/index.js'
 import { mediaModule } from './modules/media/index.js'
 import { meModule } from './modules/me/index.js'
+import { partnerAnswerModule } from './modules/partner/answer.js'
 import { partnerModule } from './modules/partner/index.js'
 import { plansModule } from './modules/plans/index.js'
 import { ratesModule } from './modules/rates/index.js'
 import { operationsModule } from './modules/operations/index.js'
 import { partnersModule } from './modules/partners/index.js'
 import { whatsappModule } from './modules/whatsapp/index.js'
+import { adminLogPlugin } from './plugins/admin-log.js'
 import { corsPlugin } from './plugins/cors.js'
 import { csrfPlugin } from './plugins/csrf.js'
 import { errorHandlerPlugin } from './plugins/error-handler.js'
@@ -29,6 +32,7 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await corsPlugin(app)
   await sessionPlugin(app)
   await csrfPlugin(app)
+  await adminLogPlugin(app)
   await swaggerPlugin(app)
 
   await app.register(healthModule, { prefix: '/v1' })
@@ -40,8 +44,10 @@ export async function buildApp(options: { logger?: boolean } = {}): Promise<Fast
   await app.register(mediaModule, { prefix: '/v1' })
   await app.register(plansModule, { prefix: '/v1' })
   await app.register(partnerModule, { prefix: '/v1' })
+  await app.register(partnerAnswerModule, { prefix: '/v1' })
   await app.register(partnersModule, { prefix: '/v1' })
   await app.register(adminModule, { prefix: '/v1' })
+  await app.register(adminHubModule, { prefix: '/v1' })
   await app.register(operationsModule, { prefix: '/v1' })
   await app.register(whatsappModule, { prefix: '/v1' })
 

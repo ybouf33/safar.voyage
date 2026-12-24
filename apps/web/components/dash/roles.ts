@@ -19,8 +19,11 @@ export const LOGIN_BY_ROLE: Record<Role, string> = {
 }
 
 export function loginFor(role: Role): string {
-  return LOGIN_BY_ROLE[role] ?? '/login'
+  return LOGIN_BY_ROLE[role] ?? LOGIN_BY_ROLE.traveller
 }
+
+/** The role in `?for=partner`; anything else is a traveller. */
+export const asRole = (value: unknown): Role => (value === 'partner' || value === 'admin' ? value : 'traveller')
 
 /** Returns the `next` path only when it is safe (same-origin path) and allowed for the role. */
 export function safeNextFor(next: string | null | undefined, role: Role): string {

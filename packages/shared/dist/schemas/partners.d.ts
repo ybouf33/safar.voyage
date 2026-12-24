@@ -255,10 +255,43 @@ export declare const acceptItemSchema: z.ZodObject<{
 export declare const priceAnswerSchema: z.ZodObject<{
     accept: z.ZodBoolean;
     priceCents: z.ZodNumber;
+    offeredAt: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export declare const declineItemSchema: z.ZodObject<{
     reason: z.ZodString;
 }, z.core.$strip>;
+/** A partner who can take the booking, but not exactly like this: the whole price, and what else is different. */
+export declare const changeItemSchema: z.ZodObject<{
+    priceCents: z.ZodNumber;
+    dayIndex: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+    serviceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+    message: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+}, z.core.$strip>;
+export type ChangeItemInput = z.infer<typeof changeItemSchema>;
+/** His answers from the page behind the WhatsApp link, all at once: the traveller hears about them once. */
+export declare const requestAnswersSchema: z.ZodObject<{
+    answers: z.ZodArray<z.ZodDiscriminatedUnion<[z.ZodObject<{
+        itemId: z.ZodString;
+        answer: z.ZodLiteral<"accept">;
+    }, z.core.$strip>, z.ZodObject<{
+        itemId: z.ZodString;
+        answer: z.ZodLiteral<"decline">;
+        reason: z.ZodString;
+    }, z.core.$strip>, z.ZodObject<{
+        priceCents: z.ZodNumber;
+        dayIndex: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
+        serviceId: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        message: z.ZodOptional<z.ZodNullable<z.ZodString>>;
+        itemId: z.ZodString;
+        answer: z.ZodLiteral<"change">;
+    }, z.core.$strip>], "answer">>;
+}, z.core.$strip>;
+export type RequestAnswer = z.infer<typeof requestAnswersSchema>['answers'][number];
+/**
+ * Public "Become a partner" application, from the landing page and from the partner sign-up.
+ * The answer is a link on his WhatsApp, where he chooses his password: his number is proved by
+ * opening it. Nothing is offered to travellers before an admin has approved the business.
+ */
 export declare const partnerApplicationSchema: z.ZodObject<{
     name: z.ZodString;
     type: z.ZodEnum<{
@@ -492,12 +525,34 @@ export declare const partnerApplicationSchema: z.ZodObject<{
         years: z.ZodOptional<z.ZodNumber>;
         teamSize: z.ZodOptional<z.ZodNumber>;
         email: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"">, z.ZodEmail]>>;
+        locale: z.ZodOptional<z.ZodEnum<{
+            ar: "ar";
+            fr: "fr";
+            en: "en";
+            es: "es";
+        }>>;
     }, z.core.$strip>>;
     city: z.ZodString;
-    phone: z.ZodString;
-    whatsapp: z.ZodOptional<z.ZodString>;
-    email: z.ZodOptional<z.ZodEmail>;
+    phone: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>;
+    email: z.ZodString;
     notes: z.ZodOptional<z.ZodString>;
+    locale: z.ZodDefault<z.ZodEnum<{
+        ar: "ar";
+        fr: "fr";
+        en: "en";
+        es: "es";
+    }>>;
+    ticket: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+/** The link once more, for the application this ticket belongs to. */
+export declare const applicationLinkSchema: z.ZodObject<{
+    ticket: z.ZodString;
+    locale: z.ZodDefault<z.ZodEnum<{
+        ar: "ar";
+        fr: "fr";
+        en: "en";
+        es: "es";
+    }>>;
 }, z.core.$strip>;
 export type PartnerProfileInput = z.infer<typeof partnerProfileSchema>;
 export type PartnerApplicationInput = z.infer<typeof partnerApplicationSchema>;

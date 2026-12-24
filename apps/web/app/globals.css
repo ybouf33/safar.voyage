@@ -2458,7 +2458,8 @@ html.lang-switching::view-transition-new(root) {
   --r-warn: 240 184 80;
   --r-info: 120 185 245;
 }
-.role-traveller {
+.role-traveller,
+.role-admin {
   /* Dark: the navy night of the site, with its orange. */
   --r-bg: 11 16 36;
   --r-card: 20 27 54;
@@ -2504,7 +2505,7 @@ html.lang-switching::view-transition-new(root) {
   --r-warn: 146 88 0;
   --r-info: 20 92 190;
 }
-:root[data-admin-theme='light'] .role-traveller {
+:root[data-admin-theme='light'] :is(.role-traveller, .role-admin) {
   /* Light: the white glass, navy ink and orange of /start. */
   --r-bg: 243 244 248;
   --r-card: 255 255 255;
@@ -2527,6 +2528,8 @@ html.lang-switching::view-transition-new(root) {
   --r-warn: 146 88 0;
   --r-info: 20 92 190;
 }
+/* The admin reads many links at night: they take the light orange. */
+:root:not([data-admin-theme='light']) .role-admin { --r-brand: 255 171 125; --r-deep: 255 192 156; }
 .role-scope {
   --admin-bg: rgb(var(--r-bg));
   --admin-card: rgb(var(--r-card));
@@ -2729,17 +2732,17 @@ html.lang-switching::view-transition-new(root) {
 .tw-search-glass input:focus-visible { border: 0; box-shadow: none; outline: none; }
 
 /* Shared parts (settings, conversation, reviews) in the traveller's and partner's dashboards: softer corners. */
-:is(.role-traveller, .role-partner) .admin-card { border: 0; border-radius: 28px; box-shadow: 0 10px 26px -20px rgb(var(--r-shade) / 0.4); }
-:is(.role-traveller, .role-partner) .admin-ripple.rounded-md { border-radius: 999px; }
+:is(.role-traveller, .role-partner, .role-admin) .admin-card { border: 0; border-radius: 28px; box-shadow: 0 10px 26px -20px rgb(var(--r-shade) / 0.4); }
+:is(.role-traveller, .role-partner, .role-admin) .admin-ripple.rounded-md { border-radius: 999px; }
 /* the main button and his own messages wear the navy of /start: white with navy ink at night */
-.role-traveller .bg-sneat-teal.text-white { background: rgb(30 33 57); box-shadow: none; }
-.role-traveller .bg-sneat-teal.admin-ripple:not(:disabled):hover { background: rgb(44 48 80); }
-:root:not([data-admin-theme='light']) .role-traveller .bg-sneat-teal.text-white, :root:not([data-admin-theme='light']) .role-traveller .bg-sneat-teal.text-white .text-white { color: rgb(30 33 57); }
-:root:not([data-admin-theme='light']) .role-traveller .bg-sneat-teal.text-white, :root:not([data-admin-theme='light']) .role-traveller .bg-sneat-teal.admin-ripple:not(:disabled):hover { background: rgb(243 244 250); }
+:is(.role-traveller, .role-admin) .bg-sneat-teal.text-white { background: rgb(30 33 57); box-shadow: none; }
+:is(.role-traveller, .role-admin) .bg-sneat-teal.admin-ripple:not(:disabled):hover { background: rgb(44 48 80); }
+:root:not([data-admin-theme='light']) :is(.role-traveller, .role-admin) .bg-sneat-teal.text-white, :root:not([data-admin-theme='light']) :is(.role-traveller, .role-admin) .bg-sneat-teal.text-white .text-white { color: rgb(30 33 57); }
+:root:not([data-admin-theme='light']) :is(.role-traveller, .role-admin) .bg-sneat-teal.text-white, :root:not([data-admin-theme='light']) :is(.role-traveller, .role-admin) .bg-sneat-teal.admin-ripple:not(:disabled):hover { background: rgb(243 244 250); }
 /* the partner's blue is pale at night, so its buttons take navy ink */
 :root:not([data-admin-theme='light']) .role-partner .bg-sneat-teal.text-white { color: rgb(16 22 58); box-shadow: none; }
 .role-traveller .sd-chat [aria-live] > .rounded-lg { border-radius: 20px; }
-:is(.role-traveller, .role-partner) :is(input, select, textarea).rounded-md { border-radius: 18px; }
+:is(.role-traveller, .role-partner, .role-admin) :is(input, select, textarea).rounded-md { border-radius: 18px; }
 
 /* The brand fill is dark, so a focus ring on the dark planner needs the light orange. */
 @media (max-width: 639px) {

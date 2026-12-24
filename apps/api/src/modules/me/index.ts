@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { and, desc, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { updateProfileSchema } from '@safar/shared'
+import { offeredServices } from '../../lib/offered-services.js'
 import { db } from '../../db/index.js'
 import { plans, users } from '../../db/schema.js'
 import { guard } from '../../plugins/auth-guard.js'
@@ -53,9 +54,10 @@ export async function meModule(app: FastifyInstance): Promise<void> {
     const result = []
     for (const plan of rows) {
       const items = await getItemsWithServices(plan.id)
+      const offered = await offeredServices(items.map((row) => row.item))
       result.push({
         plan: serializePlan(plan),
-        items: items.map((row) => ({ ...serializeItem(row.item, row.service), service: serializeOffer(row.service) })),
+        items: items.map((row) => ({ ...serializeItem(row.item, row.service, offered), service: serializeOffer(row.service) })),
         totals: totalsFromJoined(items, plan),
       })
     }

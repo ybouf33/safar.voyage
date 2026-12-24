@@ -321,8 +321,8 @@ export function WhatsappNotifier() {
           <span
             className={cn(
               'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base',
-              toast.tone === 'message' && 'bg-emerald-500/15 text-emerald-400',
-              toast.tone === 'confirmed' && 'bg-emerald-500/15',
+              toast.tone === 'message' && 'bg-sneat-green/10 text-sneat-green',
+              toast.tone === 'confirmed' && 'bg-sneat-green/10',
               toast.tone === 'declined' && 'bg-red-500/15',
             )}
             aria-hidden

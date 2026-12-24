@@ -6,7 +6,7 @@ import { ArrowRight, BedDouble, Check, CircleCheck, Clock3, MessageCircle, Repea
 import { addDaysIso, buildTimeline, type ReviewDto, type ServiceType } from '@safar/shared'
 import { useAgo } from '@/components/admin/wa-i18n'
 import { INTL_TAG } from '@/components/landing/format'
-import { isOff, isOffer } from '@/components/landing/trip/model'
+import { isChange, isOff, isOffer } from '@/components/landing/trip/model'
 import { apiFetch, apiPath } from '@/lib/api'
 import { useDash } from '../i18n'
 import type { Agenda } from './agenda'
@@ -46,7 +46,7 @@ export function NextSteps() {
   }
   for (const trip of upcoming) {
     for (const item of trip.items.filter(isOffer))
-      steps.push({ key: `price-${item.id}`, tone: 'sun', Icon: Tag, title: w('New price for {title}', { title: titleOf(item) }), note: `${item.proposedTotalCents ? `${money(item.proposedTotalCents)} → ` : ''}${money(item.offeredPriceCents ?? 0)} · ${nameOf(trip.plan)}`, go: w('Accept or refuse'), href: tripHref(trip, `?do=item&item=${item.id}`) })
+      steps.push({ key: `price-${item.id}`, tone: 'sun', Icon: Tag, title: w(isChange(item) ? 'Change proposed for {title}' : 'New price for {title}', { title: titleOf(item) }), note: `${item.proposedTotalCents && item.proposedTotalCents !== item.offeredPriceCents ? `${money(item.proposedTotalCents)} → ` : ''}${money(item.offeredPriceCents ?? 0)} · ${nameOf(trip.plan)}`, go: w('Accept or refuse'), href: tripHref(trip, `?do=item&item=${item.id}`) })
   }
   for (const trip of trips) {
     const count = unreadIn(trip.plan.id)
@@ -238,7 +238,7 @@ export function MoneyCard({ agenda }: { agenda: Agenda }) {
 const ANSWERS: { id: string; label: string; tone: Tone; Icon: LucideIcon; is: string[]; status: string }[] = [
   { id: 'yes', label: 'Confirmed', tone: 'mint', Icon: Check, is: ['accepted'], status: 'accepted' },
   { id: 'wait', label: 'Waiting', tone: 'peach', Icon: Clock3, is: ['sent'], status: 'sent' },
-  { id: 'price', label: 'New price', tone: 'sun', Icon: Tag, is: ['offer'], status: 'todo' },
+  { id: 'price', label: 'Yours to answer', tone: 'sun', Icon: Tag, is: ['offer'], status: 'todo' },
   { id: 'send', label: 'To send', tone: 'grey', Icon: Send, is: ['proposed'], status: 'todo' },
   { id: 'no', label: 'Said no or no answer', tone: 'rose', Icon: X, is: ['declined', 'expired'], status: 'todo' },
 ]

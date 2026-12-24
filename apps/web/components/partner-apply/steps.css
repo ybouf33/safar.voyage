@@ -83,11 +83,6 @@ textarea.pa-input { display: block; height: auto; min-height: 78px; padding-bloc
 .pa-phone { --pf-card: #fff; --pf-ink: #1e2139; --pf-soft: #545a76; --pf-line: #e5e7ef; --pf-tint: #f1f2f7; }
 .pa .pa-phone button.pa-input { width: auto; flex: none; color: var(--pa-ink); }
 .pa .pa-phone > input { min-width: 0; }
-.pa-secret { position: relative; }
-.pa-secret input { padding-inline-end: 56px; }
-.pa-secret button { position: absolute; inset-block: 4px; inset-inline-end: 5px; display: grid; width: 44px; place-items: center; border-radius: 50%; color: var(--pa-soft); }
-.pa-secret button:hover { background: color-mix(in srgb, var(--pa-ink) 8%, transparent); }
-.pa-secret svg { width: 19px; height: 19px; }
 .pa .pk { --pk-soft: var(--pa-mist); --pk-ink: var(--pa-ink); }
 .pa-step > div:has(.cf[data-open]) { position: relative; z-index: 6; }
 
@@ -103,6 +98,19 @@ textarea.pa-input { display: block; height: auto; min-height: 78px; padding-bloc
 .pa-back:hover { background: color-mix(in srgb, var(--pa-ink) 8%, var(--pa-mist)); }
 :is(.pa-next, .pa-back):active { scale: 0.975; }
 :is(.pa-next, .pa-back):disabled { opacity: 0.6; }
+
+/* ---------- The link is on its way ---------- */
+.pa-sent { gap: 14px; animation: pa-sort 0.5s var(--pa-spring); }
+.pa-sent-mark { display: grid; width: 60px; height: 60px; place-items: center; border-radius: 20px; background: #128c4b; color: #fff; }
+.pa-sent-mark svg { width: 29px; height: 29px; }
+.pa-sent :is(h1, h3) { margin: 6px 0 0; font-size: clamp(26px, 2.4vw, 34px); font-weight: 680; letter-spacing: -0.02em; line-height: 1.16; text-wrap: balance; color: inherit; outline: none; }
+[dir='rtl'] .pa-sent :is(h1, h3) { letter-spacing: 0; }
+.pa-sent p { margin: 0; max-width: 46ch; font-size: 16px; line-height: 1.55; color: var(--pa-soft); }
+.pa-sent p b { display: inline-block; font-weight: 650; white-space: nowrap; color: var(--pa-ink); }
+.pa-sent .pa-sent-news { min-height: 1.5em; font-size: 14.5px; font-weight: 550; color: var(--pa-ink); }
+.pa-sent .pa-sent-news[data-bad] { color: var(--pa-bad); }
+.pa-sent > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.pa-sent .pa-back { flex: 1 1 auto; justify-content: center; width: auto; padding-inline: 18px 22px; font-size: 15px; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 639px) {
   .pa-step { min-height: clamp(320px, 100dvh - 330px, 418px); gap: 14px 10px; }

@@ -4,14 +4,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
-import { CalendarDays, Check, ChevronLeft, Hourglass, House, Inbox, MapPin, MessageCircle, Phone, PlaneLanding, ReceiptText, Send, Sparkles, Users, X, type LucideIcon } from 'lucide-react'
-import type { PartnerModule } from '@safar/shared'
+import { CalendarDays, Check, ChevronLeft, Hourglass, House, Inbox, MapPin, MessageCircle, PenLine, Phone, PlaneLanding, ReceiptText, Send, Sparkles, Users, X, type LucideIcon } from 'lucide-react'
 import { apiFetch, apiPath } from '@/lib/api'
 import type { DashKey } from './dict'
 import { useDash } from './i18n'
 import { Empty, Head, Pill, Ring, TYPE_ICON, TYPE_TONE, useDates } from './me/parts'
 import { useW } from './me/words'
 import { refreshPartnerChrome } from './partner-kit'
+import { ChangeFields, draftOf, ProposalNote, readDraft, ReasonFields, useChangeOptions } from './pro/change-fields'
 import { AnswerPill, DayStrip, Tabs, useClock, useLeft, useRowSpan } from './pro/parts'
 import { OrderRoad, useRoadText } from './pro/road-map'
 import { firstDay, isWaiting, lastDay, nameOfRow, stateOf, usePro, type Row } from './pro/store'
@@ -126,17 +126,6 @@ function Fact({ Icon, label, children }: { Icon: LucideIcon; label: string; chil
   )
 }
 
-/** Why he says no, in the words of his own business. */
-const REASONS: Record<PartnerModule, string[]> = {
-  stay: ['We are fully booked on these dates', 'We are closed on these dates', 'The group is too large for us'],
-  driver: ['I already have a ride at this time', 'I do not drive this road', 'The group is too large for my car', 'I am not working that day'],
-  rental: ['No car is free on these dates', 'This car is in repair', 'We are closed on these dates'],
-  activity: ['The outing is full', 'There are too few participants', 'The weather does not allow it', 'We are closed on these dates'],
-}
-const moduleOfRow = ({ service }: Row): PartnerModule => (service.type === 'transport' ? (service.details?.car ? 'rental' : 'driver') : service.type)
-
-const WORD: Record<PartnerModule, string> = { stay: 'High season, larger room…', driver: 'Toll, night hours, longer road…', rental: 'High season, delivery to the airport…', activity: 'Private outing, transport included…' }
-
 function Request({ row }: { row: Row }) {
   const w = useW()
   const { t, unit, money } = useDash()
@@ -147,31 +136,28 @@ function Request({ row }: { row: Row }) {
   const now = useClock()
   const { item, plan, service } = row
   const offered = item.proposedTotalCents
-  /** The other price he asked for, while the traveller thinks about it. */
+  /** What he proposed instead, while the traveller thinks about it. */
   const asked = stateOf(row) === 'offered' ? item.offeredPriceCents : null
-  const [changing, setChanging] = useState(false)
-  const [word, setWord] = useState(item.offerNote ?? '')
-  const [price, setPrice] = useState(asked ?? offered ? String((asked ?? offered)! / 100) : '')
-  const [saying, setSaying] = useState(false)
+  // Without a price there is nothing to accept yet: he starts with his own.
+  const [mode, setMode] = useState<'change' | 'no' | null>(offered === null && asked === null ? 'change' : null)
+  const [draft, setDraft] = useState(() => draftOf(row))
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const options = useChangeOptions(row, mode === 'change' && item.status === 'sent')
+  const proposal = readDraft(row, draft)
 
-  const cents = Math.round(Number(price.replace(',', '.')) * 100)
-  const valid = Number.isFinite(cents) && cents > 0
   const photo = photoOf(service.city) ?? photoOf(plan.city)
   const time = isWaiting(row) ? left(row, now) : null
-  const fits = valid && cents === offered
   const cities = plan.cities?.length ? plan.cities : [plan.city]
 
-  async function answer(path: 'accept' | 'decline', body: object, done: string) {
+  async function answer(path: 'accept' | 'decline' | 'change', body: object, done: string) {
     setBusy(true)
     setError(null)
     try {
       const { state } = await apiFetch<{ state?: 'accepted' | 'offered' }>(apiPath(`/partner/items/${item.id}/${path}`), { method: 'POST', body: JSON.stringify(body) })
-      say(state === 'offered' ? w('Your price is sent. The traveller accepts or refuses it.') : done)
-      setChanging(false)
-      setSaying(false)
+      say(state === 'offered' ? w('Your proposal is sent. The traveller accepts or refuses it.') : done)
+      setMode(null)
       refreshPartnerChrome()
     } catch (caught) {
       setError(caught instanceof Error && !(caught instanceof TypeError) ? w(caught.message) : t('common.connectionError'))
@@ -217,49 +203,42 @@ function Request({ row }: { row: Row }) {
 
       {isWaiting(row) && <DayStrip row={row} />}
 
-      {asked !== null && !changing ? (
+      {item.status === 'sent' ? (
         <section className="pro-answer">
-          <div className="pro-offer" role="status">
-            <Hourglass size={20} aria-hidden="true" />
-            <span className="sd-two"><b>{w('The traveller decides about your price')}</b><small>{offered ? <><s><bdi>{money(offered)}</bdi></s> <bdi>{money(asked)}</bdi></> : <bdi>{money(asked)}</bdi>}{item.offerNote ? ` · ${item.offerNote}` : ''}</small></span>
-          </div>
-          {error && <p role="alert" className="pro-error">{error}</p>}
-          <div className="pro-acts">
-            {offered ? <button type="button" className="sd-main" disabled={busy} onClick={() => void answer('accept', { confirmedPriceCents: offered, message: '' }, t('inbox.acceptSuccess'))}><span>{w('Accept at the first price')} · <bdi>{money(offered)}</bdi></span><i><Check size={18} aria-hidden="true" /></i></button> : null}
-            <button type="button" className="sd-soft" disabled={busy} onClick={() => setChanging(true)}>{w('Change my price')}</button>
-          </div>
-        </section>
-      ) : item.status === 'sent' ? (
-        <section className="pro-answer">
-          <h3>{t('inbox.answerTitle')}</h3>
-          <div className="pro-price">
-            <label htmlFor="pro-price">{t('inbox.finalPrice')}</label>
-            <span><i aria-hidden="true">€</i><input id="pro-price" inputMode="decimal" dir="ltr" autoComplete="off" placeholder="0" value={price} onChange={(event) => setPrice(event.target.value)} /></span>
-            {offered ? (
-              <div role="group" aria-label={t('inbox.finalPrice')}>
-                {[-10, 0, 10].map((step) => {
-                  const value = Math.round((offered * (100 + step)) / 10_000)
-                  return <button key={step} type="button" aria-pressed={cents === value * 100 || (step === 0 && cents === offered)} onClick={() => setPrice(String(step === 0 ? offered / 100 : value))}>{step === 0 ? w('As proposed') : <bdi>{step > 0 ? '+' : '−'}{Math.abs(step)}%</bdi>}</button>
-                })}
-              </div>
-            ) : null}
-          </div>
-          {valid && !fits && (
-            <div className="pro-field pro-word">
-              <label htmlFor="pro-word">{w('Why this price (optional)')}</label>
-              <input id="pro-word" className="pro-input" maxLength={300} placeholder={w(WORD[moduleOfRow(row)])} value={word} onChange={(event) => setWord(event.target.value)} />
-              <p>{w('The traveller sees your price first and accepts or refuses it. Nothing is booked before.')}</p>
+          {asked !== null ? (
+            <div className="pro-offer" role="status">
+              <Hourglass size={20} aria-hidden="true" />
+              <ProposalNote row={row} />
             </div>
+          ) : (
+            <h3>{t('inbox.answerTitle')}</h3>
           )}
-          {error && <p role="alert" className="pro-error">{error}</p>}
-          <div className="pro-acts">
-            <button type="button" className="sd-main" disabled={busy || !valid} onClick={() => void answer('accept', { confirmedPriceCents: cents, message: fits ? '' : word.trim() }, t('inbox.acceptSuccess'))}>
-              <span>{busy && !saying ? t('inbox.accepting') : valid ? <>{w(fits ? 'Accept' : 'Send my price')} · <bdi>{money(cents)}</bdi></> : w('Accept')}</span>
-              <i>{valid && !fits ? <Send size={17} className="rtl:-scale-x-100" aria-hidden="true" /> : <Check size={18} aria-hidden="true" />}</i>
-            </button>
-            <button type="button" className="sd-soft pro-danger" aria-expanded={saying} disabled={busy} onClick={() => setSaying(!saying)}><X size={17} aria-hidden="true" />{t('inbox.decline')}</button>
+          <div className="pro-three">
+            {offered !== null && (
+              <button type="button" className="sd-main" disabled={busy} onClick={() => void answer('accept', { confirmedPriceCents: offered, message: '' }, t('inbox.acceptSuccess'))}>
+                <span>{busy && mode === null ? t('inbox.accepting') : <>{w(asked === null ? 'Confirm' : 'Confirm the first request')} · <bdi>{money(offered)}</bdi></>}</span>
+                <i><Check size={18} aria-hidden="true" /></i>
+              </button>
+            )}
+            <button type="button" className="sd-soft" aria-expanded={mode === 'change'} disabled={busy} onClick={() => setMode(mode === 'change' ? null : 'change')}><PenLine size={17} aria-hidden="true" />{w(asked === null ? 'Modify' : 'Change my proposal')}</button>
+            <button type="button" className="sd-soft pro-danger" aria-expanded={mode === 'no'} disabled={busy} onClick={() => setMode(mode === 'no' ? null : 'no')}><X size={17} aria-hidden="true" />{t('inbox.decline')}</button>
           </div>
-          {saying && (
+          {mode === 'change' && (
+            <form
+              className="pro-no"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (proposal.valid && !proposal.same) void answer('change', proposal.body, t('inbox.acceptSuccess'))
+              }}
+            >
+              <ChangeFields row={row} options={options} draft={draft} onChange={setDraft} />
+              <button type="submit" className="sd-main" disabled={busy || !proposal.valid || proposal.same}>
+                <span>{proposal.same ? w('Change something first') : <>{w('Send my proposal')}{proposal.valid && <> · <bdi>{money(proposal.cents)}</bdi></>}</>}</span>
+                <i><Send size={17} className="rtl:-scale-x-100" aria-hidden="true" /></i>
+              </button>
+            </form>
+          )}
+          {mode === 'no' && (
             <form
               className="pro-no"
               onSubmit={(event) => {
@@ -267,14 +246,11 @@ function Request({ row }: { row: Row }) {
                 if (reason.trim()) void answer('decline', { reason: reason.trim() }, t('inbox.declineSuccess'))
               }}
             >
-              <label htmlFor="pro-reason">{t('inbox.reason')}</label>
-              <div className="pro-reasons">
-                {REASONS[moduleOfRow(row)].map((one) => <button key={one} type="button" aria-pressed={reason === w(one)} onClick={() => setReason(w(one))}>{w(one)}</button>)}
-              </div>
-              <input id="pro-reason" className="pro-input" maxLength={500} placeholder={t('inbox.reasonPlaceholder')} value={reason} onChange={(event) => setReason(event.target.value)} />
+              <ReasonFields row={row} reason={reason} onChange={setReason} />
               <button type="submit" className="sd-main pro-bad" disabled={busy || !reason.trim()}>{busy ? t('inbox.declining') : w('Decline the request')}</button>
             </form>
           )}
+          {error && <p role="alert" className="pro-error">{error}</p>}
         </section>
       ) : (
         <section className="pro-answer pro-answer--done">

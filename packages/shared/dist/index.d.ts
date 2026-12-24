@@ -1,4 +1,5 @@
 export * from './types.js';
+export * from './schemas/phone.js';
 export * from './schemas/auth.js';
 export * from './schemas/catalog.js';
 export * from './schemas/cities.js';
@@ -10,6 +11,7 @@ export * from './schemas/admin.js';
 export * from './schemas/whatsapp.js';
 export * from './schemas/map.js';
 export * from './schemas/ops.js';
+export * from './schemas/hub.js';
 export * from './timeline.js';
 export * from './interests.js';
 export * from './airports.js';

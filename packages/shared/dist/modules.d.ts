@@ -288,6 +288,12 @@ export declare const partnerDetailsSchema: z.ZodObject<{
         insuredUntil: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"">, z.ZodString]>>;
     }, z.core.$strip>>;
     email: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"">, z.ZodEmail]>>;
+    locale: z.ZodOptional<z.ZodEnum<{
+        ar: "ar";
+        fr: "fr";
+        en: "en";
+        es: "es";
+    }>>;
     setup: z.ZodOptional<z.ZodObject<{
         step: z.ZodNumber;
         done: z.ZodBoolean;
@@ -295,7 +301,7 @@ export declare const partnerDetailsSchema: z.ZodObject<{
 }, z.core.$strip>;
 export type PartnerDetails = z.infer<typeof partnerDetailsSchema>;
 /** The part of it a traveller reads before he books: never the papers, the plate or the private numbers. */
-export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'setup'> & {
+export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'locale' | 'setup'> & {
     name: string;
     kind: PartnerKind | null;
     vehicle?: Omit<Partial<Vehicle>, 'plate'>;

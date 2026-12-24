@@ -276,7 +276,7 @@ export function AdminCategoriesPage() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="truncate text-sm font-medium text-sneat-ink">{category.name}</p>
-                      <span className="rounded bg-sneat-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-sneat-faint">
+                      <span className="rounded bg-sneat-tint px-1.5 py-0.5 font-mono text-[11.5px] font-semibold text-sneat-faint">
                         {category.slug}
                       </span>
                       <button
@@ -285,7 +285,7 @@ export function AdminCategoriesPage() {
                         disabled={rowBusy}
                         title={t('admin.categories.activeHint')}
                         className={cn(
-                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-60',
+                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-60',
                           category.active
                             ? 'bg-sneat-teal/15 text-sneat-teal hover:bg-sneat-teal/25'
                             : 'bg-sneat-tint text-sneat-muted hover:bg-sneat-hover hover:text-sneat-ink',

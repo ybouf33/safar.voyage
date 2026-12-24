@@ -74,7 +74,7 @@ export function PartnerLogin() {
             </button>
           </div>
         </div>
-        <Link href="/forgot" className="tl-link">
+        <Link href="/forgot?for=partner" className="tl-link">
           {si('Forgot password?')}
         </Link>
         <button type="submit" className="tl-go" disabled={busy}>

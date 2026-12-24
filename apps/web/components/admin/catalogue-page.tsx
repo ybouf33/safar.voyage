@@ -1,282 +1,79 @@
 'use client'
 
-import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { useState } from 'react'
+import { Layers, PenLine, Plus, Trash2 } from 'lucide-react'
 import { SERVICE_TYPES } from '@safar/shared'
 import type { DashKey } from '@/components/dash/dict'
 import { useDash } from '@/components/dash/i18n'
-import { apiFetch, apiPath } from '@/lib/api'
-import { cn } from '@/lib/utils'
-import { BTN_OUTLINE, CARD, INPUT, LABEL, TD, TH, TH_END, THEAD_ROW, TR } from './styles'
-import { ServiceEdit } from './edit-tools'
-import type { AdminService } from './types'
-import { AdminEmpty, AdminError, AdminPageHeader, AdminRefreshButton, AdminSkeleton } from './ui'
+import { Dots, Empty, TYPE_ICON, TYPE_TONE } from '@/components/dash/me/parts'
+import { Switch, Tabs } from '@/components/dash/pro/parts'
+import { CsvButton, euros, FindBox, fits, Listed, PageHead, Pick, Refresh, saveCsv, Table, useChoices, useFilters, useLoad, useMore, useTyped } from './kit'
+import { ServiceForm, useServiceTools } from './service-tools'
+import type { AdminPartner, AdminService } from './types'
+import { useA } from './words'
 
-type CatalogueRow = AdminService & { partnerName: string; partnerActive: boolean }
+/** In the planner: switched on, and its partner too. */
+const live = (one: AdminService) => one.active && one.partnerActive !== false
 
+/** /admin/catalogue: everything partners offer. */
 export function AdminCataloguePage() {
+  const a = useA()
   const { t, money } = useDash()
-  const router = useRouter()
-  const pathname = usePathname()
-  const searchParams = useSearchParams()
-
-  const city = searchParams.get('city') ?? ''
-  const type = searchParams.get('type') ?? ''
-  const active = searchParams.get('active') ?? ''
-  const filtered = Boolean(city || type || active)
-
-  const [rows, setRows] = useState<CatalogueRow[]>([])
-  const [allRows, setAllRows] = useState<CatalogueRow[]>([])
-  const [loading, setLoading] = useState(true)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const query = useMemo(() => {
-    const params = new URLSearchParams()
-    if (city) params.set('city', city)
-    if (type) params.set('type', type)
-    if (active) params.set('active', active)
-    return params.toString()
-  }, [city, type, active])
-
-  const load = useCallback(
-    async (initial: boolean) => {
-      if (initial) setLoading(true)
-      else setBusy(true)
-      try {
-        const [serviceRows, everyService] = await Promise.all([
-          apiFetch<CatalogueRow[]>(apiPath(`/admin/services${query ? `?${query}` : ''}`)),
-          apiFetch<CatalogueRow[]>(apiPath('/admin/services')),
-        ])
-        setRows(serviceRows)
-        setAllRows(everyService)
-        setError(null)
-      } catch (caught) {
-        setError(caught instanceof Error ? caught.message : '')
-      } finally {
-        setLoading(false)
-        setBusy(false)
-      }
-    },
-    [query],
-  )
-
-  useEffect(() => {
-    void load(true)
-  }, [load])
-
-  const updateParams = useCallback(
-    (changes: Record<string, string | null>) => {
-      const params = new URLSearchParams(searchParams.toString())
-      for (const [key, value] of Object.entries(changes)) {
-        if (value) params.set(key, value)
-        else params.delete(key)
-      }
-      const next = params.toString()
-      router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false })
-    },
-    [pathname, router, searchParams],
-  )
-
-  const clearFilters = useCallback(() => {
-    router.replace(pathname, { scroll: false })
-  }, [pathname, router])
-
-  const cityOptions = useMemo(() => {
-    const cities = Array.from(new Set(allRows.map((row) => row.city))).sort()
-    return city && !cities.includes(city) ? [city, ...cities] : cities
-  }, [allRows, city])
-
-  const unitLabel = (unit: string) => t(`unit.${unit}.one` as DashKey)
-
+  const list = useLoad<AdminService[]>('/admin/services')
+  const partners = useLoad<AdminPartner[]>('/admin/partners')
+  const { get, set } = useFilters()
+  const [typed, setTyped] = useTyped()
+  const [open, setOpen] = useState<'new' | AdminService | null>(null)
+  const tools = useServiceTools(() => void list.load(true))
+  const rows = list.data ?? []
+  const [show, type, city] = [get('show'), get('type'), get('city')]
+  const cities = useChoices(list.data, (one) => one.city)
+  const found = rows.filter((one) => (!type || one.type === type) && (!city || one.city === city) && fits(typed, one.title, one.partnerName, one.city))
+  const kept = found.filter((one) => !show || live(one) === (show === 'on'))
+  const { shown, more } = useMore(kept, `${show}|${type}|${city}|${typed}`)
   return (
-    <div>
-      <AdminPageHeader
-        title={t('admin.catalogue.title')}
-        subtitle={t('admin.catalogue.subtitle')}
-        action={<AdminRefreshButton busy={busy} onClick={() => void load(false)} />}
-      />
-
-      {error !== null && <AdminError message={t('admin.loadError')} detail={error || undefined} className="mb-5" />}
-
-      {/* ---------- Filters (kept in the URL) ---------- */}
-      <section className={`${CARD} p-5 sm:p-6`}>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
-          <label className="block">
-            <span className={LABEL}>{t('admin.catalogue.filterCity')}</span>
-            <select
-              id="catalogue-city"
-              className={INPUT}
-              value={city}
-              onChange={(event) => updateParams({ city: event.target.value || null })}
-            >
-              <option value="">{t('admin.catalogue.all')}</option>
-              {cityOptions.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            <span className={LABEL}>{t('admin.catalogue.filterType')}</span>
-            <select
-              id="catalogue-type"
-              className={INPUT}
-              value={type}
-              onChange={(event) => updateParams({ type: event.target.value || null })}
-            >
-              <option value="">{t('admin.catalogue.all')}</option>
-              {SERVICE_TYPES.map((value) => (
-                <option key={value} value={value}>
-                  {t(`types.${value}` as DashKey)}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="block">
-            <span className={LABEL}>{t('admin.catalogue.filterActive')}</span>
-            <select
-              id="catalogue-active"
-              className={INPUT}
-              value={active}
-              onChange={(event) => updateParams({ active: event.target.value || null })}
-            >
-              <option value="">{t('admin.catalogue.all')}</option>
-              <option value="true">{t('admin.catalogue.activeOnly')}</option>
-              <option value="false">{t('admin.catalogue.inactiveOnly')}</option>
-            </select>
-          </label>
-
-          <div className="lg:justify-self-end">
-            {filtered ? (
-              <button type="button" onClick={clearFilters} className={BTN_OUTLINE}>
-                {t('admin.catalogue.clear')}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </section>
-
-      {/* ---------- Services: table on desktop, cards on mobile ---------- */}
-      <section className={`${CARD} mt-5 p-5 sm:p-6`}>
-        {loading ? (
-          <AdminSkeleton rows={6} />
-        ) : rows.length === 0 ? (
-          filtered ? (
-            <AdminEmpty
-              title={t('admin.catalogue.emptyFiltered')}
-              action={
-                <button type="button" onClick={clearFilters} className={BTN_OUTLINE}>
-                  {t('admin.catalogue.clear')}
-                </button>
-              }
-            />
-          ) : (
-            <AdminEmpty title={t('admin.catalogue.empty')} body={t('admin.catalogue.emptyBody')} />
-          )
-        ) : (
+    <>
+      <PageHead title={a('Services')} body={a('Rooms, activities, rides and cars')}>
+        <CsvButton disabled={kept.length === 0} onClick={() => saveCsv('services', [[a('Service'), a('Type'), a('Partner'), a('City'), a('Price (EUR)'), a('Price per'), a('People at most'), a('In the planner')], ...kept.map((one) => [one.title, t(`types.${one.type}` as DashKey), one.partnerName ?? '', one.city, euros(one.priceCents), t(`unit.${one.unit}.one` as DashKey), one.capacity, a(live(one) ? 'Yes' : 'No')])])} />
+        <Refresh busy={list.busy} onClick={() => void list.load()} />
+        <button type="button" className="sd-main" disabled={!partners.data} onClick={() => setOpen('new')}>{a('Add a service')}<i aria-hidden="true"><Plus size={18} /></i></button>
+      </PageHead>
+      <Listed from={list} Icon={Layers} empty={a('No services yet.')} body={a('Partners add them, or you add them for a partner.')}>
+        {() => (
           <>
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[960px] text-sm">
-                <thead>
-                  <tr className={THEAD_ROW}>
-                    <th className={TH}>{t('admin.catalogue.colService')}</th>
-                    <th className={TH}>{t('admin.catalogue.colPartner')}</th>
-                    <th className={TH}>{t('admin.catalogue.colType')}</th>
-                    <th className={TH}>{t('admin.catalogue.colCity')}</th>
-                    <th className={TH_END}>{t('admin.catalogue.colPrice')}</th>
-                    <th className={cn(TH, 'ps-4')}>{t('admin.catalogue.colCapacity')}</th>
-                    <th className={TH}>{t('admin.catalogue.colSeason')}</th>
-                    <th className={TH}>{t('admin.catalogue.colStatus')}</th>
-                    <th className={TH_END}>{t('admin.plans.colActions')}</th>
-                  </tr>
-                </thead>
-                <tbody className="admin-feed">
-                  {rows.map((row) => (
-                    <tr key={row.id} className={TR}>
-                      <td className="py-3 pe-4">
-                        <p className="font-medium text-sneat-ink">{row.title}</p>
-                        {row.description ? (
-                          <p className="max-w-[320px] truncate text-xs text-sneat-faint" title={row.description}>
-                            {row.description}
-                          </p>
-                        ) : null}
-                      </td>
-                      <td className={cn(TD, 'text-sneat-muted')}>
-                        <span>{row.partnerName}</span>
-                        {row.partnerActive ? null : (
-                          <span className="mt-0.5 block text-[11px] text-sneat-gold">{t('admin.partners.inactive')}</span>
-                        )}
-                      </td>
-                      <td className={cn(TD, 'text-sneat-muted')}>{t(`types.${row.type}` as DashKey)}</td>
-                      <td className={cn(TD, 'text-sneat-muted')}>{row.city}</td>
-                      <td className="py-3 pe-4 ps-4 text-end">
-                        <span className="whitespace-nowrap tabular-nums text-sneat-ink">{money(row.priceCents)}</span>
-                        <span className="block text-[11px] text-sneat-faint">/ {unitLabel(row.unit)}</span>
-                      </td>
-                      <td className={cn(TD, 'tabular-nums text-sneat-muted')}>{row.capacity}</td>
-                      <td className={cn(TD, 'whitespace-nowrap text-sneat-muted')}>
-                        {t(`seasons.${row.season}` as DashKey)}
-                      </td>
-                      <td className={TD}>
-                        <span
-                          className={cn(
-                            'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium',
-                            row.active ? 'bg-sneat-green/10 text-sneat-green' : 'bg-sneat-tint text-sneat-faint',
-                          )}
-                        >
-                          {row.active ? t('admin.catalogue.active') : t('admin.catalogue.inactive')}
-                        </span>
-                      </td>
-                      <td className="py-3 text-end"><ServiceEdit service={row} onSaved={() => void load(false)} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="ad-bar-row"><Tabs value={show || 'all'} label={a('State')} onPick={(id) => set({ show: id === 'all' ? '' : id })} options={[{ id: 'all', label: a('All'), count: found.length }, { id: 'on', label: a('In the planner'), count: found.filter(live).length }, { id: 'off', label: a('Not in the planner'), count: found.filter((one) => !live(one)).length }]} /></div>
+            <div className="ad-bar-row">
+              <FindBox value={typed} label={a('Service, partner or city')} onChange={setTyped} />
+              <Pick value={type} label={a('All types')} options={SERVICE_TYPES.map((one) => [one, t(`types.${one}` as DashKey)])} onPick={(value) => set({ type: value })} />
+              <Pick value={city} label={a('All cities')} options={cities} onPick={(value) => set({ city: value })} />
             </div>
-
-            <div className="space-y-3 md:hidden">
-              {rows.map((row) => (
-                <article key={row.id} className="rounded-md bg-sneat-sub p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-medium text-sneat-ink">{row.title}</p>
-                      <p className="mt-0.5 text-xs text-sneat-faint">
-                        {t(`types.${row.type}` as DashKey)} · {row.city} · {row.partnerName}
-                      </p>
-                    </div>
-                    <span
-                      className={cn(
-                        'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium',
-                        row.active ? 'bg-sneat-green/10 text-sneat-green' : 'bg-sneat-tint text-sneat-faint',
-                      )}
-                    >
-                      {row.active ? t('admin.catalogue.active') : t('admin.catalogue.inactive')}
-                    </span>
-                  </div>
-                  {row.description ? <p className="mt-2 text-xs text-sneat-muted">{row.description}</p> : null}
-                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-sneat-muted">
-                    <span>
-                      {t('admin.catalogue.colPrice')}:{' '}
-                      <span className="font-medium tabular-nums text-sneat-ink">
-                        {money(row.priceCents)} / {unitLabel(row.unit)}
-                      </span>
-                    </span>
-                    <span>
-                      {t('admin.catalogue.colCapacity')}: <span className="text-sneat-ink">{row.capacity}</span> ·{' '}
-                      {t(`seasons.${row.season}` as DashKey)}
-                    </span>
-                  </div>
-                  <div className="mt-3"><ServiceEdit service={row} onSaved={() => void load(false)} /></div>
-                </article>
-              ))}
-            </div>
+            {kept.length === 0 ? <Empty Icon={Layers} title={a('Nothing matches.')} body={a('Try another word or another filter.')} /> : (
+              <>
+                <Table columns={[{ label: a('Service') }, { label: a('Partner') }, { label: a('City') }, { label: a('Price'), num: true }, { label: a('People at most'), num: true }, { label: a('Season') }, { label: a('In the planner') }, { label: a('Actions'), hidden: true }]}>
+                  {shown.map((one) => {
+                    const Icon = TYPE_ICON[one.type as keyof typeof TYPE_ICON]
+                    return (
+                      <tr key={one.id} data-off={!live(one) || undefined}>
+                        <td><span className="ad-who"><span className="sd-chip" data-tone={TYPE_TONE[one.type as keyof typeof TYPE_TONE]}><Icon size={18} aria-hidden="true" /></span><span className="sd-two"><b>{one.title}</b><small>{t(`types.${one.type}` as DashKey)}</small></span></span></td>
+                        <td data-label={a('Partner')}><Link href={`/admin/partners/${one.partnerId}`} className="sd-two"><b>{one.partnerName}</b>{one.partnerActive === false && <small>{a('Switched off')}</small>}</Link></td>
+                        <td data-label={a('City')}>{one.city}</td>
+                        <td data-label={a('Price')} className="ad-num"><span className="sd-two"><b>{money(one.priceCents)}</b><small>/ {t(`unit.${one.unit}.one` as DashKey)}</small></span></td>
+                        <td data-label={a('People at most')} className="ad-num">{one.capacity}</td>
+                        <td data-label={a('Season')}>{t(`seasons.${one.season}` as DashKey)}</td>
+                        <td data-label={a('In the planner')}><Switch on={one.active} label={a('In the planner')} disabled={tools.busy !== null} onChange={() => void tools.flip(one)} /></td>
+                        <td className="ad-end"><div><Dots label={a('Actions')} actions={[{ label: t('common.edit'), Icon: PenLine, run: () => setOpen(one) }, { label: t('common.delete'), Icon: Trash2, bad: true, run: () => void tools.remove(one) }]} /></div></td>
+                      </tr>
+                    )
+                  })}
+                </Table>
+                {more}
+              </>
+            )}
           </>
         )}
-      </section>
-    </div>
+      </Listed>
+      {open && <ServiceForm service={open === 'new' ? undefined : open} partners={partners.data ?? []} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void list.load(true) }} />}
+    </>
   )
 }

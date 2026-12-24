@@ -143,8 +143,11 @@ export const planItems = mysqlTable('plan_items', {
   unitPriceCents: int('unit_price_cents'),
   proposedTotalCents: int('proposed_total_cents'),
   confirmedPriceCents: int('confirmed_price_cents'),
-  // Another price asked by the partner, waiting for the traveller.
+  // What the partner proposes instead, waiting for the traveller. The price is always there while he
+  // does; the day and the service only when they change too.
   offeredPriceCents: int('offered_price_cents'),
+  offeredDayIndex: int('offered_day_index'),
+  offeredServiceId: varchar('offered_service_id', { length: 36 }),
   offerNote: text('offer_note'),
   offeredAt: timestamp('offered_at'),
   status: mysqlEnum('status', ['proposed', 'sent', 'accepted', 'declined', 'expired'])
@@ -403,7 +406,7 @@ export const whatsappOutbox = mysqlTable(
     toNumber: varchar('to_number', { length: 40 }).notNull(),
     message: text('message').notNull(),
     kind: mysqlEnum('kind', ['test', 'partner', 'client']).default('partner').notNull(),
-    // 'confirm' sends the text with a Confirm / Decline poll under it.
+    // 'confirm' sends the text with a poll under it: Confirm / Decline / Modify.
     mode: mysqlEnum('mode', ['text', 'confirm']).default('text').notNull(),
     planId: varchar('plan_id', { length: 36 }),
     partnerId: varchar('partner_id', { length: 36 }),
@@ -445,6 +448,22 @@ export const appSettings = mysqlTable('app_settings', {
   value: json('value').$type<unknown>().notNull(),
   updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
 })
+
+// What every admin changed, and when. No foreign key: the line stays when its subject is deleted.
+export const adminLog = mysqlTable(
+  'admin_log',
+  {
+    id: id(),
+    userId: varchar('user_id', { length: 36 }),
+    userName: varchar('user_name', { length: 120 }).notNull(),
+    // Method and route, as "PATCH /partners/:id". Never what was typed.
+    action: varchar('action', { length: 120 }).notNull(),
+    target: varchar('target', { length: 64 }),
+    about: varchar('about', { length: 200 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [index('admin_log_created_idx').on(table.createdAt)],
+)
 
 export type UserRow = typeof users.$inferSelect
 export type SessionRow = typeof sessions.$inferSelect

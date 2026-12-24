@@ -7,5 +7,7 @@ declare module 'fastify' {
     user: SessionUser | null
     /** The CSRF token for this request (existing valid cookie value or a freshly issued one). */
     csrfToken: string
+    /** The name written in the admin log when the subject itself is gone afterwards. */
+    about: string | null
   }
 }

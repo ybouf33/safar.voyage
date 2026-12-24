@@ -38,21 +38,21 @@ export function assertKind(type: ServiceType, kind: PartnerKind | null | undefin
  * A business as it was written in the application, on the landing page or at the sign-up. It is not
  * listed anywhere until an admin approves it; the rest is asked the first time he signs in after that.
  */
-export async function newBusiness(input: PartnerApplicationInput, userId: string | null): Promise<typeof partners.$inferInsert & { id: string }> {
+/** An application, ready to be stored: inactive until an admin approves it, without an account yet. */
+export async function newBusiness(input: Omit<PartnerApplicationInput, 'locale' | 'ticket'>) {
   assertKind(input.type, input.kind)
   await assertKnownCity(input.city)
-  const notes = [input.notes?.trim(), input.email ? `Email: ${input.email}` : null].filter(Boolean).join('\n')
+  const notes = [input.notes?.trim(), `Email: ${input.email}`].filter(Boolean).join('\n')
   return {
     id: randomUUID(),
-    userId,
     name: input.name,
     type: input.type,
     kind: input.kind ?? null,
-    details: { ...input.details, ...(input.email ? { email: input.email } : {}), setup: NEW_SETUP },
+    details: { ...input.details, email: input.email, setup: NEW_SETUP },
     city: input.city,
     phone: input.phone,
-    whatsapp: input.whatsapp?.trim() || input.phone,
-    notes: notes || null,
+    whatsapp: input.phone,
+    notes,
     active: false,
   }
 }

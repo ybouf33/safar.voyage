@@ -127,6 +127,8 @@ export const partnerDetailsSchema = z
     papers: papersSchema,
     /** Where the invitation of an approved application goes. */
     email: z.union([z.literal(''), z.email().max(255)]),
+    /** The language he applied in: Safar writes to him in it until he chooses one in his account. */
+    locale: z.enum(['en', 'fr', 'ar', 'es']),
     /** How far he is with the first sign-in. Missing for a business from before it. */
     setup: setupSchema,
   })
@@ -134,9 +136,9 @@ export const partnerDetailsSchema = z
 export type PartnerDetails = z.infer<typeof partnerDetailsSchema>
 
 /** The part of it a traveller reads before he books: never the papers, the plate or the private numbers. */
-export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'setup'> & { name: string; kind: PartnerKind | null; vehicle?: Omit<Partial<Vehicle>, 'plate'> }
+export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'locale' | 'setup'> & { name: string; kind: PartnerKind | null; vehicle?: Omit<Partial<Vehicle>, 'plate'> }
 export function termsOf(partner: { name: string; kind: PartnerKind | null; details: PartnerDetails | null }): PartnerTerms {
-  const { licence: _licence, fromCents: _from, roomCount: _rooms, fleetCount: _fleet, papers: _papers, email: _email, setup: _setup, vehicle, ...open } = (partner.details ?? {}) as PartnerDetails
+  const { licence: _licence, fromCents: _from, roomCount: _rooms, fleetCount: _fleet, papers: _papers, email: _email, locale: _locale, setup: _setup, vehicle, ...open } = (partner.details ?? {}) as PartnerDetails
   const { plate: _plate, ...car } = vehicle ?? {}
   return { ...open, ...(vehicle ? { vehicle: car } : {}), name: partner.name, kind: partner.kind }
 }

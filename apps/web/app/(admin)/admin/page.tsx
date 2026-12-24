@@ -1,8 +1,8 @@
 'use client'
 
-import { AdminOverview } from '@/components/admin/overview'
+import { AdminDesk } from '@/components/admin/desk'
 import { AdminShell } from '@/components/admin/shell'
 
 export default function AdminPage() {
-  return <AdminShell>{(user) => <AdminOverview user={user} />}</AdminShell>
+  return <AdminShell>{(user) => <AdminDesk user={user} />}</AdminShell>
 }

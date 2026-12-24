@@ -33,14 +33,18 @@ import {
   users,
   type PlanMessageRow,
 } from '../../db/schema.js'
-import { env } from '../../env.js'
 import { assertKnownCity } from '../../lib/city.js'
 import { httpError } from '../../lib/http-error.js'
+import { publicLink } from '../../lib/public-link.js'
 import { guard } from '../../plugins/auth-guard.js'
+import { allowPerHour } from '../../plugins/rate-limit.js'
 import { revokeAllSessions } from '../../plugins/session.js'
 import { issueResetToken } from '../auth/index.js'
+import { tellReview } from '../partner/notify.js'
+import { notifyTeamMessage } from '../plans/notify.js'
 import { cancelPlan, getPlanRow } from '../plans/planner.js'
 import { serializeService } from '../serialize.js'
+import { localeOf } from '../whatsapp/words.js'
 
 const idOf = (request: FastifyRequest) => (request.params as { id: string }).id
 const NOTES_MAX = 60
@@ -52,6 +56,7 @@ const STEP_KIND: Record<string, TravellerNoteDto['kind']> = {
   plan_cancelled: 'cancelled',
   replacement_proposed: 'replacement',
   price_offered: 'price',
+  change_offered: 'change',
 }
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -92,7 +97,7 @@ async function addMessage(planId: string, author: 'traveller' | 'admin', authorN
   return messagesOf(planId)
 }
 
-async function listReviews(where?: SQL): Promise<ReviewDto[]> {
+export async function listReviews(where?: SQL): Promise<ReviewDto[]> {
   const rows = await db
     .select({ review: reviews, title: services.title, partner: partners.name, traveller: plans.travellerName, city: plans.city })
     .from(reviews)
@@ -116,7 +121,7 @@ async function listReviews(where?: SQL): Promise<ReviewDto[]> {
   }))
 }
 
-async function listBlocks(partnerId: string): Promise<PartnerBlockDto[]> {
+export async function listBlocks(partnerId: string): Promise<PartnerBlockDto[]> {
   const rows = await db
     .select({ block: partnerBlocks, title: services.title })
     .from(partnerBlocks)
@@ -269,7 +274,7 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
           city,
           kind: STEP_KIND[event.type]!,
           title: serviceId ? cleanServiceTitle(titles.get(serviceId)) : '',
-          detail: event.type === 'price_offered' && priceCents ? `€${(priceCents / 100).toFixed(2)}` : '',
+          detail: (event.type === 'price_offered' || event.type === 'change_offered') && priceCents ? `€${(priceCents / 100).toFixed(2)}` : '',
           at: event.createdAt.toISOString(),
         }
       }),
@@ -293,10 +298,13 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
     if (row.item.status !== 'accepted' || row.plan.startDate > today() || row.plan.status === 'cancelled') {
       throw httpError(409, 'Conflict', 'You can review a confirmed service once your trip has started.')
     }
+    const [before] = await db.select({ id: reviews.id }).from(reviews).where(eq(reviews.planItemId, row.item.id)).limit(1)
     await db
       .insert(reviews)
       .values({ planItemId: row.item.id, partnerId: row.item.partnerId, userId: request.user!.id, ...input })
       .onDuplicateKeyUpdate({ set: input })
+    // A review he corrects later is not news again.
+    if (!before) void tellReview(row.item.id, input.rating, input.comment)
     return listReviews(eq(reviews.userId, request.user!.id))
   })
 
@@ -335,25 +343,37 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
   /* ---------- Admin ---------- */
   app.get('/admin/users', { preHandler: guard('GET /v1/admin/users') }, async () => listUsers())
   app.patch('/admin/users/:id', { preHandler: guard('PATCH /v1/admin/users/:id') }, async (request) => {
-    const { active } = adminUserUpdateSchema.parse(request.body)
+    const input = adminUserUpdateSchema.parse(request.body)
     const id = idOf(request)
-    if (id === request.user!.id) throw httpError(409, 'Conflict', 'You cannot block your own account.')
-    await db.update(users).set({ active }).where(eq(users.id, id))
-    if (!active) await revokeAllSessions(id)
+    if (id === request.user!.id && input.active === false) throw httpError(409, 'Conflict', 'You cannot block your own account.')
+    if (input.email) {
+      const [taken] = await db.select({ id: users.id }).from(users).where(and(eq(users.email, input.email), ne(users.id, id))).limit(1)
+      if (taken) throw httpError(409, 'Conflict', 'Another account already uses this email.')
+    }
+    if (Object.keys(input).length > 0) await db.update(users).set({ ...input, ...(input.phone === '' ? { phone: null } : {}) }).where(eq(users.id, id))
+    if (input.active === false) await revokeAllSessions(id)
     return listUsers()
   })
   // The link is shown once to the admin, who passes it to the person.
   app.post('/admin/users/:id/reset-link', { preHandler: guard('POST /v1/admin/users/:id/reset-link') }, async (request) => {
-    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.id, idOf(request))).limit(1)
+    const [user] = await db.select({ id: users.id, role: users.role, prefs: users.prefs }).from(users).where(eq(users.id, idOf(request))).limit(1)
     if (!user) throw httpError(404, 'NotFound', 'Account not found.')
-    return { link: `${env.WEB_ORIGIN}/reset/${await issueResetToken(user.id)}` }
+    const locale = localeOf(user.prefs, user.role === 'partner' ? 'fr' : 'en')
+    return { link: publicLink(`/${locale}/reset/${await issueResetToken(user.id)}${user.role === 'partner' ? '?for=partner' : ''}`) }
   })
 
   app.patch('/admin/plans/:id', { preHandler: guard('PATCH /v1/admin/plans/:id') }, async (request) => {
     const input = adminPlanUpdateSchema.parse(request.body)
     const plan = await anyPlan(request)
-    if (input.adminNotes !== undefined) await db.update(plans).set({ adminNotes: input.adminNotes || null }).where(eq(plans.id, plan.id))
-    if (input.cancel && plan.status !== 'cancelled') await cancelPlan(plan.id, 'Plan cancelled by Safar')
+    const { adminNotes, travellerName, travellerContact, whatsapp } = input
+    const changed = {
+      ...(adminNotes !== undefined ? { adminNotes: adminNotes || null } : {}),
+      ...(travellerName ? { travellerName } : {}),
+      ...(travellerContact ? { travellerContact } : {}),
+      ...(whatsapp !== undefined ? { whatsapp: whatsapp || null } : {}),
+    }
+    if (Object.keys(changed).length > 0) await db.update(plans).set(changed).where(eq(plans.id, plan.id))
+    if (input.cancel) await cancelPlan(plan.id, 'Safar')
     return { ok: true }
   })
   app.get('/admin/messages', { preHandler: guard('GET /v1/admin/messages') }, async (): Promise<AdminTripMessageDto[]> => {
@@ -371,7 +391,10 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
   )
   app.post('/admin/plans/:id/messages', { preHandler: guard('POST /v1/admin/plans/:id/messages') }, async (request) => {
     const { body } = messageInputSchema.parse(request.body)
-    return addMessage((await anyPlan(request)).id, 'admin', request.user!.name, body)
+    const { id } = await anyPlan(request)
+    // A long conversation does not ring his phone at every line.
+    if (allowPerHour(`team-message:${id}`, 6)) void notifyTeamMessage(id, body)
+    return addMessage(id, 'admin', request.user!.name, body)
   })
 
   app.patch('/admin/services/:id', { preHandler: guard('PATCH /v1/admin/services/:id') }, async (request) => {

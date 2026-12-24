@@ -64,7 +64,7 @@ const PRE_PAINT_INTRO =
   "try{if(!window.__again&&location.pathname==='/'){var d=document.documentElement,n=performance.getEntriesByType('navigation')[0];if(!sessionStorage.getItem('safar-intro-seen')&&!location.hash&&(!n||n.type==='navigate')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){d.dataset.intro='on';setTimeout(function(){delete d.dataset.intro},9000)}sessionStorage.setItem('safar-intro-seen','1')}}catch(e){}"
 
 const PRE_PAINT_THEME =
-  "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner|login\\/(traveller|partner)|register\\/partner)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
+  "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner|admin|login|register\\/partner)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const saved = (await cookies()).get('safar-locale')?.value ?? null

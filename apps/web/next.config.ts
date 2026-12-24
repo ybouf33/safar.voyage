@@ -21,6 +21,10 @@ const nextConfig: NextConfig = {
     // Admins can point a hero slide at an external https image as well as an uploaded one.
     remotePatterns: [{ protocol: 'https', hostname: '**' }],
   },
+  // The page that asked which door to take is gone; old links and bookmarks still ask for it.
+  async redirects() {
+    return [{ source: '/login', destination: '/login/traveller', permanent: false }]
+  },
   async rewrites() {
     return [{ source: '/media/:path*', destination: `${API_ORIGIN}/v1/media/:path*` }]
   },

@@ -32,9 +32,16 @@ export declare const partnerBlockSchema: z.ZodObject<{
 export declare const adminPlanUpdateSchema: z.ZodObject<{
     adminNotes: z.ZodOptional<z.ZodString>;
     cancel: z.ZodOptional<z.ZodLiteral<true>>;
+    travellerName: z.ZodOptional<z.ZodString>;
+    travellerContact: z.ZodOptional<z.ZodString>;
+    whatsapp: z.ZodOptional<z.ZodNullable<z.ZodString>>;
 }, z.core.$strip>;
+/** Roles are not here on purpose: partner and admin accounts are created by invite only. */
 export declare const adminUserUpdateSchema: z.ZodObject<{
-    active: z.ZodBoolean;
+    active: z.ZodOptional<z.ZodBoolean>;
+    name: z.ZodOptional<z.ZodString>;
+    email: z.ZodOptional<z.ZodString>;
+    phone: z.ZodOptional<z.ZodNullable<z.ZodString>>;
 }, z.core.$strip>;
 export type TripMessageDto = {
     id: string;
@@ -52,7 +59,7 @@ export type TravellerNoteDto = {
     id: string;
     planId: string;
     city: string;
-    kind: 'accepted' | 'declined' | 'expired' | 'price' | 'message' | 'replacement' | 'created' | 'updated' | 'sent' | 'cancelled';
+    kind: 'accepted' | 'declined' | 'expired' | 'price' | 'change' | 'message' | 'replacement' | 'created' | 'updated' | 'sent' | 'cancelled';
     /** The booking it is about, or null when it is about the whole trip. */
     itemId: string | null;
     title: string;

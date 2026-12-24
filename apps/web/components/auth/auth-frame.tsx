@@ -1,19 +1,12 @@
 'use client'
 
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
 import { Logo } from '@/components/brand/logo'
 import { DashLanguageProvider, DashLanguageSwitch, useDash } from '@/components/dash/i18n'
 
-function FrameInner({ children }: { children: React.ReactNode }) {
+/** The quiet frame of the invite of an admin, which only holds one small form. */
+export function PlainFrame({ children }: { children: React.ReactNode }) {
   const { dir } = useDash()
-  const pathname = usePathname()
-
-  // The sign-in pages and the partner sign-up fill the screen themselves.
-  if (pathname?.startsWith('/login') || pathname === '/register/partner') {
-    return <>{children}</>
-  }
-
   return (
     <div dir={dir} className="flex min-h-screen flex-col bg-dash-sand text-dash-ink antialiased">
       <header className="flex h-16 items-center justify-between px-4 sm:px-8">
@@ -29,11 +22,7 @@ function FrameInner({ children }: { children: React.ReactNode }) {
   )
 }
 
-/** Shared chrome for /login, /register, /forgot, /reset/[token] and /invite/[token]. */
+/** The language of the sign-in, password and invite pages. Each of them fills the screen itself. */
 export function AuthFrame({ children }: { children: React.ReactNode }) {
-  return (
-    <DashLanguageProvider>
-      <FrameInner>{children}</FrameInner>
-    </DashLanguageProvider>
-  )
+  return <DashLanguageProvider>{children}</DashLanguageProvider>
 }

@@ -3,20 +3,22 @@ import { and, desc, eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import {
   acceptItemSchema,
+  changeItemSchema,
   declineItemSchema,
   partnerItemsQuerySchema,
   serviceInputSchema,
 } from '@safar/shared'
-import type { PartnerItemRow, ServiceInput } from '@safar/shared'
+import type { ServiceInput } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { planItems, plans, services } from '../../db/schema.js'
 import { assertKnownCity } from '../../lib/city.js'
 import { httpError } from '../../lib/http-error.js'
 import { guard } from '../../plugins/auth-guard.js'
-import { answerWithPrice, declineItem, expireStaleItems } from '../plans/planner.js'
-import { serializeItem, serializePlan, serializeService, toPublicPlan } from '../serialize.js'
+import { answerWithPrice, changeOptions, proposeChange } from '../plans/changes.js'
+import { declineItem, expireStaleItems } from '../plans/planner.js'
+import { serializeService } from '../serialize.js'
 import { partnerFor, shapeOffer } from './own.js'
-import { roadsOf } from './roads.js'
+import { partnerRowsOf } from './rows.js'
 import { partnerModulesModule } from './rentals.js'
 
 const NEW_ITEM_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -76,18 +78,21 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
       .where(and(...conditions))
       .orderBy(desc(planItems.sentAt))
 
-    const roads = await roadsOf(rows)
-    return rows.map((row): PartnerItemRow => {
-      // He gets the traveller's number and hotel with the booking, not with the question.
-      const booked = row.item.status === 'accepted' && row.plan.status !== 'cancelled'
-      return {
-        item: serializeItem(row.item, row.service),
-        plan: toPublicPlan(serializePlan(row.plan)),
-        service: serializeService(row.service),
-        road: roads.get(row.item.id) ?? null,
-        contact: booked ? { phone: row.plan.whatsapp || row.plan.travellerContact || null, stay: row.plan.stayName || null } : null,
-      }
-    })
+    return partnerRowsOf(rows)
+  })
+
+  /** What he may propose instead of this request. */
+  app.get('/partner/items/:id/options', { preHandler: guard('GET /v1/partner/items/:id/options') }, async (request) => {
+    const partner = await partnerFor(request)
+    return changeOptions(await ownItem(partner.id, (request.params as { id: string }).id))
+  })
+
+  app.post('/partner/items/:id/change', { preHandler: guard('POST /v1/partner/items/:id/change') }, async (request) => {
+    const partner = await partnerFor(request)
+    const item = await ownItem(partner.id, (request.params as { id: string }).id)
+    const state = item.status === 'sent' ? await proposeChange(item, changeItemSchema.parse(request.body)) : null
+    if (!state) throw httpError(409, 'Conflict', 'This item is not awaiting an answer.')
+    return { ok: true, itemId: item.id, state }
   })
 
   app.post('/partner/items/:id/accept', { preHandler: guard('POST /v1/partner/items/:id/accept') }, async (request, reply) => {

@@ -200,7 +200,24 @@
 .pro-acts { display: flex; flex-wrap: wrap; gap: 10px; }
 .pro-acts .sd-main { flex: 1 1 220px; justify-content: space-between; }
 .pro-acts .sd-soft { min-height: 50px; padding-inline: 22px; }
-.pro-no { display: grid; gap: 12px; padding: 16px; border-radius: 26px; background: rgb(var(--r-ink) / 0.04); animation: sd-rise 0.55s var(--spring); }
+.pro-three { display: flex; flex-wrap: wrap; gap: 10px; }
+.pro-three .sd-main { flex: 1 1 100%; justify-content: space-between; }
+.pro-three .sd-soft { flex: 1 1 140px; min-height: 50px; }
+.pro-three .sd-soft[aria-expanded='true'] { background: var(--tint); }
+/* what he can do instead */
+.pro-change { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.sd .pro-picks { display: grid; gap: 8px; }
+.pro-picks button { display: flex; width: 100%; min-height: 62px; align-items: center; gap: 12px; padding: 8px 14px 8px 8px; border-radius: 20px; background: var(--card); box-shadow: inset 0 0 0 0 var(--go); transition: box-shadow 0.25s, scale 0.5s var(--press); }
+[dir='rtl'] .pro-picks button { padding: 8px 8px 8px 14px; }
+.pro-picks button:active { scale: 0.98; }
+.pro-picks button[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--go); }
+.pro-picks img { flex: none; width: 46px; height: 46px; border-radius: 14px; object-fit: cover; }
+.pro-reasons button small { font-weight: 500; color: inherit; opacity: 0.8; }
+.pro-no .pro-price button { background: var(--card); }
+.pro-no .pro-price button[aria-pressed='true'] { background: var(--tint); }
+.sd--pro .pro-no .pro-input { background: var(--card); }
+.pro-proposal > * { white-space: normal; }
+.pro-no { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 16px; border-radius: 26px; background: rgb(var(--r-ink) / 0.04); animation: sd-rise 0.55s var(--spring); }
 .pro-no label { font-weight: 600; }
 .pro-no .pro-reasons button { background: var(--card); }
 .pro-no .pro-reasons button[aria-pressed='true'] { background: var(--go); }

@@ -49,8 +49,10 @@ const FEE = 0.15
 const AT: Record<TimelineSlot, number> = { checkout: 0, arrival: 2, checkin: 3, fullday: 5, morning: 5, afternoon: 7, evening: 9, departure: 11 }
 
 export const isLocked = (item: PlanItemDto) => item.status === 'sent' || item.status === 'accepted'
-/** The partner asked for another price, and he has not said yes or no. */
+/** The partner proposed something else, and he has not said yes or no. */
 export const isOffer = (item: PlanItemDto) => item.status === 'sent' && item.offeredPriceCents !== null
+/** The proposal is about more than the price: another day, or another offer of the same partner. */
+export const isChange = (item: PlanItemDto) => isOffer(item) && (item.offeredDayIndex !== null || item.offeredService !== null)
 export const isOff = (item: PlanItemDto) => item.status === 'declined' || item.status === 'expired'
 export const cleanText = (text: string | null | undefined) =>
   (text ?? '').replace(/^DEMO DATA\s*-\s*not a real partner\.\s*For local development only\.\s*/i, '').trim()

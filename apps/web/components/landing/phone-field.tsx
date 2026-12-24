@@ -132,8 +132,19 @@ export function PhoneField({
       const target = event.target as Node
       if (!boxRef.current?.contains(target) && !panelRef.current?.contains(target)) setOpen(false)
     }
+    // Escape closes this list first, wherever the focus is, and leaves the window around it open.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      setOpen(false)
+    }
     document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
+    window.addEventListener('keydown', escape, true)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      window.removeEventListener('keydown', escape, true)
+    }
   }, [open, phone])
 
   const choose = (next: Country) => {
@@ -207,7 +218,6 @@ export function PhoneField({
                   event.preventDefault()
                   if (results[0]) choose(results[0])
                 }
-                if (event.key === 'Escape') setOpen(false)
               }}
               placeholder={searchLabel}
               aria-label={searchLabel}
@@ -264,7 +274,6 @@ export function PhoneField({
                   event.preventDefault()
                   if (results[0]) choose(results[0])
                 }
-                if (event.key === 'Escape') setOpen(false)
               }}
               placeholder={searchLabel}
               aria-label={searchLabel}
@@ -294,7 +303,8 @@ export function PhoneField({
           </ul>
         </div>
           </div>,
-          document.body,
+          // A window opened by the browser covers everything outside it.
+          boxRef.current?.closest('dialog') ?? document.body,
         )}
     </div>
   )

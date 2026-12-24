@@ -1,10 +1,13 @@
 import { useState } from 'react'
-import { AMENITIES, manySpecialties, moduleOf, NEW_TARIFF, ONBOARD, PARTNER_KINDS, PICKUPS, ROADS, SPECIALTIES, SPOKEN, USUAL_SEATS, type PartnerDetails, type PartnerKind, type ServiceType, type Specialty } from '@safar/shared'
+import { AMENITIES, manySpecialties, moduleOf, NEW_TARIFF, ONBOARD, PARTNER_KINDS, PICKUPS, ROADS, SPECIALTIES, SPOKEN, USUAL_SEATS, type ApplicationDto, type PartnerDetails, type PartnerKind, type ServiceType, type Specialty } from '@safar/shared'
 import type { Spot } from '@/components/places/use-spots'
+import { ApiError, apiFetch, apiPath } from '@/lib/api'
+import { moduleSay, moduleWord } from '@/lib/module-words'
 
 /**
  * A business as it is asked on the landing page and at the partner sign-up: the same questions,
- * kept as typed and read on sending. The rest is asked at the first sign-in.
+ * kept as typed and read on sending. The answer is a link to his account on his WhatsApp; the rest is
+ * asked once he is in.
  */
 export type Texts = 'rooms' | 'bedrooms' | 'salons' | 'baths' | 'guests' | 'from' | 'car' | 'year' | 'seats' | 'start' | 'perKm' | 'cars' | 'address' | 'minAge' | 'licence' | 'years' | 'team'
 export type Facts = Record<Texts, string> & {
@@ -59,17 +62,40 @@ function detailsOf({ type, kind, facts }: Draft): PartnerDetails {
 }
 
 /** What the API reads (partnerApplicationSchema). */
-export const businessInput = (draft: Draft) => ({
+const businessInput = (draft: Draft) => ({
   name: draft.name.trim(),
   type: draft.type,
   kind: draft.kind,
   details: detailsOf(draft),
   city: draft.city.trim(),
   phone: draft.phone.trim(),
-  whatsapp: draft.phone.trim(),
-  email: draft.email.trim() || undefined,
+  email: draft.email.trim(),
   notes: draft.notes.trim() || undefined,
 })
+
+/** What went wrong in his language; empty when the API said something nobody has written for him. */
+function explained(caught: unknown, locale: string): Error {
+  const text = caught instanceof ApiError ? caught.message : ''
+  return new Error(moduleWord(locale, text) ? moduleSay(locale)(text) : '')
+}
+
+/** Sends the application. With the ticket of an earlier try, that one is corrected. */
+export async function apply(draft: Draft, locale: string, ticket?: string): Promise<ApplicationDto> {
+  try {
+    return await apiFetch<ApplicationDto>(apiPath('/partners/apply'), { method: 'POST', body: JSON.stringify({ ...businessInput(draft), locale, ticket }) })
+  } catch (caught) {
+    throw explained(caught, locale)
+  }
+}
+
+/** The link once more, to the same number. */
+export async function askLinkAgain(ticket: string, locale: string): Promise<void> {
+  try {
+    await apiFetch(apiPath('/partners/apply/link'), { method: 'POST', body: JSON.stringify({ ticket, locale }) })
+  } catch (caught) {
+    throw explained(caught, locale)
+  }
+}
 
 export function useBusiness() {
   const [draft, setDraft] = useState<Draft>(EMPTY)

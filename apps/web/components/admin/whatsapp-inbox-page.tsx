@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils'
 import { AdminShell } from './shell'
 import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT } from './styles'
 import { useAgo, useTx } from './wa-i18n'
+import { useA } from './words'
 import { markWhatsappRead, useWhatsappLive, useWhatsappRead, type WhatsappMessageDto } from './whatsapp-live'
 
 type WhatsappStateDto = {
@@ -25,6 +26,7 @@ export function AdminWhatsappInboxPage() {
 
 function InboxContent() {
   const tx = useTx()
+  const a = useA()
   const [state, setState] = useState<WhatsappStateDto | null>(null)
   const [loading, setLoading] = useState(true)
   const [selectedContact, setSelectedContact] = useState<string | null>(null)
@@ -182,10 +184,7 @@ function InboxContent() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link href="/admin/whatsapp" className="text-xs font-medium text-sneat-teal hover:underline">
-            ← WhatsApp settings
-          </Link>
-          <h1 className="mt-2 text-xl font-bold tracking-tight text-sneat-ink">
+          <h1 className="text-sneat-ink">
             {tx('WhatsApp Received Messages')}
           </h1>
           <p className="mt-1 text-sm text-sneat-muted">
@@ -197,13 +196,13 @@ function InboxContent() {
           <span
             className={cn(
               'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold',
-              liveStream ? 'bg-emerald-500/15 text-emerald-400' : 'bg-sneat-tint text-sneat-muted',
+              liveStream ? 'bg-sneat-green/10 text-sneat-green' : 'bg-sneat-tint text-sneat-muted',
             )}
           >
             <span
               className={cn(
                 'h-2 w-2 rounded-full',
-                liveStream ? 'animate-pulse bg-emerald-400' : 'bg-sneat-faint',
+                liveStream ? 'animate-pulse bg-sneat-green' : 'bg-sneat-faint',
               )}
             />
             {liveStream ? tx('Live') : tx('Syncing')}
@@ -212,11 +211,11 @@ function InboxContent() {
           <span
             className={cn(
               'rounded-full px-3 py-1 text-xs font-semibold',
-              connected ? 'bg-emerald-500/15 text-emerald-400' : 'bg-sneat-tint text-sneat-muted',
+              connected ? 'bg-sneat-green/10 text-sneat-green' : 'bg-sneat-tint text-sneat-muted',
             )}
           >
             {connected
-              ? `Connected${state?.session.phoneNumber ? ` · ${state.session.phoneNumber}` : ''}`
+              ? `${a('Connected')}${state?.session.phoneNumber ? ` · ${state.session.phoneNumber}` : ''}`
               : tx('Disconnected')}
           </span>
           {!connected && (
@@ -235,8 +234,8 @@ function InboxContent() {
           className={cn(
             'rounded-lg border px-4 py-3 text-sm font-medium',
             feedback.tone === 'ok'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-              : 'border-red-500/30 bg-red-500/10 text-red-400',
+              ? 'border-transparent bg-sneat-green/10 text-sneat-green'
+              : 'border-transparent bg-sneat-red/10 text-sneat-red',
           )}
         >
           {feedback.text}
@@ -255,8 +254,8 @@ function InboxContent() {
           {/* Left: Conversations list showing username + phone number */}
           <aside className={`${CARD} overflow-hidden`}>
             <div className="border-b border-sneat-line px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-sneat-muted">
-                Conversations ({conversations.length})
+              <p className="text-xs font-semibold text-sneat-muted">
+                {a('Conversations')} ({conversations.length})
               </p>
             </div>
             <ul className="admin-feed max-h-[580px] divide-y divide-sneat-lineSoft overflow-y-auto">
@@ -283,16 +282,16 @@ function InboxContent() {
                             {conv.name || tx('WhatsApp User')}
                           </span>
                           {unread > 0 && (
-                            <span className="admin-pop rounded-full bg-sneat-teal px-2 py-0.5 text-[10px] font-bold text-white">
+                            <span className="admin-pop rounded-full bg-sneat-teal px-2 py-0.5 text-[11.5px] font-bold text-white">
                               {unread}
                             </span>
                           )}
                         </div>
-                        <p dir="ltr" className="text-[11px] font-medium text-sneat-muted">
+                        <p dir="ltr" className="text-xs font-medium text-sneat-muted">
                           {conv.number}
                         </p>
                         <p className={cn('mt-1 truncate text-xs', unread > 0 ? 'font-semibold text-sneat-ink' : 'text-sneat-faint')}>
-                          {conv.lastMessage.direction === 'inbound' ? '← ' : 'You: '}
+                          {conv.lastMessage.direction === 'inbound' ? '' : `${a('You')}: `}
                           {conv.lastMessage.message}
                         </p>
                       </div>
@@ -323,7 +322,7 @@ function InboxContent() {
                       </p>
                     </div>
                   </div>
-                  <span className="text-[11px] text-sneat-faint">
+                  <span className="text-xs text-sneat-faint">
                     {activeConversation.messages.length} message{activeConversation.messages.length === 1 ? '' : 's'}
                   </span>
                 </div>
@@ -346,13 +345,13 @@ function InboxContent() {
                                 : 'bg-sneat-teal text-white',
                           )}
                         >
-                          <p className="mb-1 text-[10px] font-semibold opacity-80">
+                          <p className="mb-1 text-[11.5px] font-semibold opacity-80">
                             {inbound
                               ? `${msg.senderName || activeConversation.name || tx('WhatsApp User')} · ${msg.toNumber}`
                               : `You (${state?.session.pushName || 'Safar'})`}
                           </p>
                           <p className="whitespace-pre-wrap break-words">{msg.message}</p>
-                          <div className="mt-1 flex items-center justify-end gap-2 text-[10px] opacity-75">
+                          <div className="mt-1 flex items-center justify-end gap-2 text-[11.5px] opacity-75">
                             <span>
                               {new Date(msg.createdAt).toLocaleString([], {
                                 month: 'short',

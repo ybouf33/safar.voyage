@@ -114,6 +114,16 @@ export type CreatedInviteDto = InviteDto & {
   link: string
 }
 
+/** What an invite link opens, shown before the password is chosen. */
+export type InviteLookDto = {
+  email: string
+  role: Role
+  partner: { name: string; type: ServiceType; kind: PartnerKind | null; city: string; active: boolean } | null
+}
+
+/** The answer to an application: the ticket corrects it or sends the link once more. */
+export type ApplicationDto = { ok: true; ticket: string; phone: string }
+
 export type ServiceDto = {
   /** Address or area shown to travellers. */
   location: string | null
@@ -189,8 +199,11 @@ export type PlanItemDto = {
   unitPriceCents: number | null
   proposedTotalCents: number | null
   confirmedPriceCents: number | null
-  /** Another price asked by the partner. While it is set, the traveller is the one who answers. */
+  /** What the partner proposes instead. While this price is set, the traveller is the one who answers. */
   offeredPriceCents: number | null
+  /** Another day of the trip, or another of his own offers, when that changes too. */
+  offeredDayIndex: number | null
+  offeredService: ServiceDto | null
   offerNote: string | null
   offeredAt: string | null
   status: ItemStatus
@@ -198,6 +211,36 @@ export type PlanItemDto = {
   sentAt: string | null
   answeredAt: string | null
   service?: ServiceDto | null
+}
+
+/** One of his offers a partner can give a traveller instead, with the days it is possible and what it costs this group. */
+export type ChangeOptionDto = {
+  serviceId: string
+  title: string
+  imageUrl: string | null
+  /** Nights, days or people, as in its price. */
+  quantity: number
+  totalCents: number | null
+  days: number[]
+}
+
+/** The page behind the link of a WhatsApp request: what one partner is asked about one trip. */
+export type PartnerRequestDto = {
+  partner: string
+  rows: (PartnerItemRow & {
+    /** What he may propose instead, the offer he was asked for first. Empty once it is answered. */
+    options: ChangeOptionDto[]
+    /** When the request closes by itself. */
+    closesAt: string | null
+  })[]
+}
+
+/** A plan that is not saved yet: what the trip would hold, day by day, with its prices. */
+export type PlanPreviewDto = {
+  /** Longer than asked when the stay has a minimum. */
+  nights: number
+  items: Pick<PlanItemDto, 'id' | 'dayIndex' | 'quantity' | 'unitPriceCents' | 'proposedTotalCents' | 'service'>[]
+  totals: TotalsDto
 }
 
 export type EventDto = {

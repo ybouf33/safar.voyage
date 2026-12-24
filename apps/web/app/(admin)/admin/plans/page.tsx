@@ -1,25 +1,13 @@
 'use client'
 
 import { Suspense } from 'react'
+import { Wait } from '@/components/admin/kit'
 import { AdminPlansPage } from '@/components/admin/plans-page'
-import { AdminShell } from '@/components/admin/shell'
-import { AdminSkeleton } from '@/components/admin/ui'
-import { CARD } from '@/components/admin/styles'
 
-export default function AdminPlansRoute() {
+export default function Page() {
   return (
-    <AdminShell>
-      {() => (
-        <Suspense
-          fallback={
-            <div className={`${CARD} p-5 sm:p-6`}>
-              <AdminSkeleton rows={5} />
-            </div>
-          }
-        >
-          <AdminPlansPage />
-        </Suspense>
-      )}
-    </AdminShell>
+    <Suspense fallback={<Wait />}>
+      <AdminPlansPage />
+    </Suspense>
   )
 }

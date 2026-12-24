@@ -49,14 +49,12 @@ const planFields = z.object({
     // Language of the WhatsApp updates.
     locale: tripLocaleSchema.default('en'),
 });
+const hasBudget = (value) => value.budgetMode === 'auto' || value.budgetCents !== undefined;
+const NO_BUDGET = { message: 'Enter a budget or let us calculate it.', path: ['budgetCents'] };
 export const createPlanSchema = planFields
-    .refine((value) => value.budgetMode === 'auto' || value.budgetCents !== undefined, {
-    message: 'Enter a budget or let us calculate it.',
-    path: ['budgetCents'],
-})
+    .refine(hasBudget, NO_BUDGET)
     .refine((value) => value.children < value.people, { message: 'At least one traveller must be an adult.', path: ['children'] });
-/** Trip choices only, used to show a price per level before any contact details are given. */
-export const estimatePlanSchema = planFields.pick({
+const TRIP_CHOICES = {
     city: true,
     startDate: true,
     nights: true,
@@ -72,7 +70,11 @@ export const estimatePlanSchema = planFields.pick({
     stayKind: true,
     stayServiceId: true,
     arrivalAirport: true,
-});
+};
+/** Trip choices only, used to show a price per level before any contact details are given. */
+export const estimatePlanSchema = planFields.pick(TRIP_CHOICES);
+/** The same choices with the comfort and the budget: the whole plan, shown before he says who he is. */
+export const previewPlanSchema = planFields.pick({ ...TRIP_CHOICES, level: true, budgetMode: true, budgetCents: true }).refine(hasBudget, NO_BUDGET);
 export const updatePlanSchema = z
     .object({
     // When supplied, this is the full ordered list of items to keep; omitted items are removed.

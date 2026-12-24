@@ -62,6 +62,26 @@
 .tl .cs-foot button { min-height: 44px; color: var(--accent); }
 .tl .cs-foot button:disabled { color: var(--ink-2); }
 
+/* the message was copied: one tap puts the code in the boxes */
+.cs-paste { display: flex; min-height: 44px; align-items: center; gap: 8px; margin: 14px auto 12px; padding-inline: 18px; border-radius: 999px; background: #f1f2f7; font-size: 14px; font-weight: 600; color: #1e2139; }
+.tl .cs-paste { background: var(--hover); color: var(--ink); }
+.cs-paste:active { scale: 0.97; }
+
+/* ---------- A new password ---------- */
+.tl .np-steps, .pd .np-steps { display: flex; gap: 6px; margin: 0 0 22px; }
+.np-steps li { width: 26px; height: 6px; border-radius: 999px; background: var(--line); transition: width 0.55s var(--spring), background-color 0.3s; }
+.np-steps li[data-at='now'] { width: 52px; background: var(--dot, var(--go)); }
+.pd .np-steps li[data-at='now'] { background: var(--go); }
+.np-steps li[data-at='done'] { background: var(--ink); }
+.np-count { display: grid; gap: 7px; }
+.np-count i { height: 4px; border-radius: 999px; background: rgb(var(--r-bad)); transform-origin: 0 50%; transition: scale 0.35s var(--spring), background-color 0.3s; }
+[dir='rtl'] .np-count i { transform-origin: 100% 50%; }
+.np-count[data-ok] i { background: #1f9d61; }
+.np-done { display: grid; width: 76px; height: 76px; margin-bottom: 20px; place-items: center; border-radius: 50%; background: #1f9d61; color: #fff; animation: np-pop 0.7s var(--spring) both; }
+@keyframes np-pop { from { opacity: 0; scale: 0.4; } }
+.tl .tl-lead + a.tl-go, .tl .tl-lead + button.tl-go { margin-top: 24px; }
+.tl .tl-note a { font-weight: 600; color: var(--accent); }
+
 /* ---------- The list of countries, also where it opens as a sheet outside the page ---------- */
 .tl-phone { --pf-card: #fff; --pf-ink: #1e2139; --pf-soft: #545a76; --pf-line: #e5e7ef; --pf-tint: #f1f2f7; }
 :root:not([data-admin-theme='light']) .tl-phone { --pf-card: #141b36; --pf-ink: #f0f2fa; --pf-soft: #b2b9d2; --pf-line: #262f52; --pf-tint: #1d2545; }
@@ -85,6 +105,8 @@
   .tl .tl-say p { font-size: 38px; line-height: 1.12; }
   .tl .tl-say ul { display: grid; gap: 10px; margin-top: 24px; }
   .tl-say li { display: flex; align-items: center; gap: 13px; font-size: 15.5px; font-weight: 550; }
+  .tl-say li[data-at='next'] { opacity: 0.62; }
+  .tl-say li[data-at='now'] i { background: var(--dot); }
   .tl-say i { display: grid; flex: none; width: 40px; height: 40px; place-items: center; border-radius: 50%; background: rgb(255 255 255 / 0.18); }
   .tl-main { justify-content: center; margin: 0; padding: 26px 52px 14px; border-radius: 0; background: none; animation-name: tl-swap; }
   .tl-main > footer { margin-top: 0; }

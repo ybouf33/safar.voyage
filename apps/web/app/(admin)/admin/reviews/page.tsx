@@ -1,8 +1,13 @@
 'use client'
 
-import { AdminShell } from '@/components/admin/shell'
-import { ReviewsPage } from '@/components/dash/trip-care'
+import { Suspense } from 'react'
+import { Wait } from '@/components/admin/kit'
+import { AdminReviewsPage } from '@/components/admin/reviews-page'
 
 export default function Page() {
-  return <AdminShell>{() => <ReviewsPage as="admin" />}</AdminShell>
+  return (
+    <Suspense fallback={<Wait />}>
+      <AdminReviewsPage />
+    </Suspense>
+  )
 }

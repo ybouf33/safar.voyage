@@ -11,7 +11,7 @@ export const BTN_OUTLINE =
   'admin-ripple inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-sneat-line px-3 text-xs font-medium text-sneat-ink transition-all duration-200 hover:border-sneat-teal hover:bg-[rgb(var(--admin-teal-rgb)/0.08)] hover:text-sneat-teal active:scale-[0.98] disabled:pointer-events-none disabled:opacity-60'
 export const TH = 'py-2.5 pe-4 text-start font-medium'
 export const TH_END = 'py-2.5 text-end font-medium'
-export const THEAD_ROW = 'border-b border-sneat-line text-[11px] uppercase tracking-wide text-sneat-faint'
+export const THEAD_ROW = 'border-b border-sneat-line text-[13px] text-sneat-muted'
 export const TR = 'border-b border-sneat-lineSoft transition-colors duration-150 last:border-0 hover:bg-sneat-hover'
 export const TD = 'py-3 pe-4'
 /** Neutral pill for inactive / role / status-less chips. */

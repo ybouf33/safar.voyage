@@ -109,10 +109,61 @@ export declare const estimatePlanSchema: z.ZodObject<{
         rental: "rental";
         none: "none";
     }>>;
+    pace: z.ZodDefault<z.ZodEnum<{
+        relaxed: "relaxed";
+        balanced: "balanced";
+        full: "full";
+    }>>;
+    arrivalTime: z.ZodDefault<z.ZodEnum<{
+        morning: "morning";
+        afternoon: "afternoon";
+        evening: "evening";
+    }>>;
     stayKind: z.ZodOptional<z.ZodEnum<{
         riad: "riad";
         hotel: "hotel";
         villa: "villa";
+    }>>;
+    stayServiceId: z.ZodOptional<z.ZodString>;
+    carServiceId: z.ZodOptional<z.ZodString>;
+}, z.core.$strip>;
+/** The same choices with the comfort and the budget: the whole plan, shown before he says who he is. */
+export declare const previewPlanSchema: z.ZodObject<{
+    level: z.ZodDefault<z.ZodEnum<{
+        essential: "essential";
+        comfort: "comfort";
+        vip: "vip";
+    }>>;
+    city: z.ZodString;
+    startDate: z.ZodString;
+    nights: z.ZodNumber;
+    people: z.ZodNumber;
+    activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    budgetCents: z.ZodOptional<z.ZodNumber>;
+    arrivalAirport: z.ZodOptional<z.ZodString>;
+    arrivalClock: z.ZodOptional<z.ZodString>;
+    budgetMode: z.ZodDefault<z.ZodEnum<{
+        set: "set";
+        auto: "auto";
+    }>>;
+    interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
+        culture: "culture";
+        food: "food";
+        nature: "nature";
+        adventure: "adventure";
+        shopping: "shopping";
+        wellness: "wellness";
+        desert: "desert";
+        family: "family";
+    }>>>;
+    stayMode: z.ZodDefault<z.ZodEnum<{
+        recommend: "recommend";
+        booked: "booked";
+    }>>;
+    transportMode: z.ZodDefault<z.ZodEnum<{
+        driver: "driver";
+        rental: "rental";
+        none: "none";
     }>>;
     pace: z.ZodDefault<z.ZodEnum<{
         relaxed: "relaxed";
@@ -123,6 +174,11 @@ export declare const estimatePlanSchema: z.ZodObject<{
         morning: "morning";
         afternoon: "afternoon";
         evening: "evening";
+    }>>;
+    stayKind: z.ZodOptional<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
     }>>;
     stayServiceId: z.ZodOptional<z.ZodString>;
     carServiceId: z.ZodOptional<z.ZodString>;
@@ -144,5 +200,6 @@ export declare const updatePlanSchema: z.ZodObject<{
     budgetCents: z.ZodOptional<z.ZodNumber>;
 }, z.core.$strip>;
 export type EstimatePlanInput = z.infer<typeof estimatePlanSchema>;
+export type PreviewPlanInput = z.infer<typeof previewPlanSchema>;
 export type CreatePlanInput = z.infer<typeof createPlanSchema>;
 export type UpdatePlanInput = z.infer<typeof updatePlanSchema>;

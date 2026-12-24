@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BedDouble, Car, Compass, Eye, EyeOff, LoaderCircle, LockKeyhole } from 'lucide-react'
-import { AMENITIES, manySpecialties, moduleOf, ONBOARD, PARTNER_KINDS, PASSWORD_MIN_LENGTH, PICKUPS, ROADS, SPECIALTIES, SPOKEN, USUAL_SEATS, type PartnerKind, type PartnerModule, type ServiceType, type Specialty } from '@safar/shared'
+import { ArrowLeft, ArrowRight, BedDouble, Car, Compass, LoaderCircle, LockKeyhole } from 'lucide-react'
+import { AMENITIES, manySpecialties, moduleOf, ONBOARD, PARTNER_KINDS, PICKUPS, ROADS, SPECIALTIES, SPOKEN, USUAL_SEATS, type PartnerKind, type PartnerModule, type ServiceType, type Specialty } from '@safar/shared'
 import { isIntlPhone } from '@/components/auth/phone-verify'
 import { dictionaries, type Locale } from '@/components/landing/dictionary'
 import { PhoneField } from '@/components/landing/phone-field'
@@ -34,25 +34,20 @@ const NAME_LIKE: Record<PartnerKind, string> = { riad: 'Riad Al Manar', hotel: '
 const LICENCE_LIKE: Record<PartnerKind, string> = { riad: '40000MH1234', hotel: '40000HT1234', villa: '40000VL1234', driver: 'A 12345', rental: 'RC 12345', guide: 'G-1234', company: 'RC 12345' }
 
 type Say = ReturnType<typeof moduleSay>
-export type Account = { password: string; setPassword: (next: string) => void }
 
 /**
  * The questions to a new partner, one short screen after the other: only the buttons move between
- * them. The landing page sends them as an application; the sign-up adds a password (`account`).
+ * them. The landing page and the partner sign-up ask the same, and both end with a link on his WhatsApp.
  */
-export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', intro, account, submit, sending, onSubmit, after }: {
+export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', intro, onSubmit }: {
   business: Business
   locale: Locale
   /** What this form is, above every step. */
   title: string
   titleAs?: 'h1' | 'h3'
   intro?: string
-  account?: Account
-  submit: string
-  sending: string
   /** Sends everything. What it throws is shown under the last step. */
   onSubmit: () => Promise<void>
-  after?: ReactNode
 }) {
   const say = moduleSay(locale)
   const words = dictionaries[locale].partners.form
@@ -64,7 +59,6 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
   const [way, setWay] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [shown, setShown] = useState(false)
   const step = steps[at]!
   const last = at === steps.length - 1
   /** A house, a hotel and an agency stand somewhere; a driver and a guide come to the traveller. */
@@ -82,7 +76,7 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
     const top = root.current?.getBoundingClientRect().top ?? 0
     if (top < 0) window.scrollBy({ top: top - 96, behavior: 'smooth' })
   }, [at])
-  useEffect(() => setError(null), [draft, account?.password])
+  useEffect(() => setError(null), [draft])
 
   const go = (next: number) => {
     setError(null)
@@ -97,10 +91,8 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
       if (!draft.city.trim()) return say('Choose your city.')
     }
     if (step === 'reach') {
-      const email = draft.email.trim()
       if (!isIntlPhone(draft.phone)) return say('Enter your WhatsApp number with its country code.')
-      if ((account || email) && !/^\S+@\S+\.\S{2,}$/.test(email)) return say('Check your email address.')
-      if (account && account.password.length < PASSWORD_MIN_LENGTH) return say('Password must be at least {n} characters.', { n: PASSWORD_MIN_LENGTH })
+      if (!/^\S+@\S+\.\S{2,}$/.test(draft.email.trim())) return say('Check your email address.')
     }
     return null
   }
@@ -214,25 +206,15 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
         {step === 'reach' && (
           <>
             <div className="pa-wide">
-              <label htmlFor="partner-phone">{account ? 'WhatsApp' : words.phone}</label>
+              <label htmlFor="partner-phone">{words.phone}</label>
               <PhoneField id="partner-phone" value={draft.phone} onChange={(phone) => set({ phone })} locale={locale} searchLabel={say('Search a country or code')} noResults={say('No country found')} inputClassName="pa-input" look="tl-phone pa-phone" />
-              {account && <small>{say('We will send a verification code to this number on WhatsApp.')}</small>}
+              <small>{say('We send the link to your account to this number.')}</small>
             </div>
             <div className="pa-wide">
-              <label htmlFor="partner-email">
-                {words.email} {!account && <small>({words.emailHint})</small>}
-              </label>
+              <label htmlFor="partner-email">{words.email}</label>
               <input id="partner-email" type="email" inputMode="email" className="pa-input" dir="ltr" placeholder="contact@example.com" value={draft.email} onChange={(event) => set({ email: event.target.value })} autoComplete="email" />
+              <small>{say('You sign in with it.')}</small>
             </div>
-            {account && (
-              <div className="pa-wide">
-                <label htmlFor="partner-password">{say('Password')}</label>
-                <div className="pa-secret">
-                  <input id="partner-password" type={shown ? 'text' : 'password'} className="pa-input" placeholder={say('At least {n} characters', { n: PASSWORD_MIN_LENGTH })} maxLength={128} value={account.password} onChange={(event) => account.setPassword(event.target.value)} autoComplete="new-password" />
-                  <button type="button" aria-pressed={shown} aria-label={say(shown ? 'Hide password' : 'Show password')} onClick={() => setShown(!shown)}>{shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}</button>
-                </div>
-              </div>
-            )}
             <div className="pa-wide">
               <label htmlFor="partner-notes">
                 {words.notes} <small>({words.emailHint})</small>
@@ -253,11 +235,10 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
             </button>
           )}
           <button type="submit" className="pa-next" disabled={busy}>
-            {last ? (busy ? sending : submit) : say('Continue')}
+            {last ? say(busy ? 'Sending your link…' : 'Get my link on WhatsApp') : say('Continue')}
             <i aria-hidden="true">{busy ? <LoaderCircle className="animate-spin" /> : <ArrowRight className="rtl:-scale-x-100" />}</i>
           </button>
         </div>
-        {after}
       </footer>
     </form>
   )

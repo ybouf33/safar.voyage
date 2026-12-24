@@ -3,18 +3,23 @@ import { and, eq } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   acceptItemSchema,
+  applicationLinkSchema,
   declineItemSchema,
   NEW_SETUP,
   partnerApplicationSchema,
   partnerProfileSchema,
   serviceInputSchema,
+  type ApplicationDto,
 } from '@safar/shared'
 import type { PartnerRow as PartnerTableRow } from '../../db/schema.js'
 import { db } from '../../db/index.js'
-import { partners, planItems, plans, services } from '../../db/schema.js'
+import { partners, planItems, plans, services, users } from '../../db/schema.js'
 import { assertKnownCity } from '../../lib/city.js'
 import { guard } from '../../plugins/auth-guard.js'
-import { answerWithPrice, declineItem, expireStaleItems } from '../plans/planner.js'
+import { allowPerHour } from '../../plugins/rate-limit.js'
+import { applicationOf, dropInvites, invitePartner, ticketFor } from '../partner/invite.js'
+import { answerWithPrice } from '../plans/changes.js'
+import { declineItem, expireStaleItems } from '../plans/planner.js'
 import { assertKind, assertSameBusiness, newBusiness, serializePartner, shapeOffer, syncDriver, syncPlace } from '../partner/own.js'
 import { serializeItem, serializePlan, serializeService, toPublicPlan } from '../serialize.js'
 
@@ -39,13 +44,39 @@ async function requirePartner(request: FastifyRequest, reply: FastifyReply) {
 }
 
 export async function partnersModule(app: FastifyInstance): Promise<void> {
-  // Public: the landing page "Become a partner" form. Stores an inactive partner row with no account.
-  // Nothing is listed publicly and no login exists until an admin reviews the application.
+  // Public: "Become a partner", on the landing page and at the partner sign-up. Stores a business that
+  // waits for an admin, and sends the link to its account to his WhatsApp. Nothing is offered to
+  // travellers before the approval.
   app.post('/partners/apply', async (request, reply) => {
-    const input = partnerApplicationSchema.parse(request.body)
-    const business = await newBusiness(input, null)
-    await db.insert(partners).values(business)
-    return reply.status(201).send({ ok: true, id: business.id })
+    const { ticket, locale, ...input } = partnerApplicationSchema.parse(request.body)
+    const business = await newBusiness(input)
+    business.details = { ...business.details, locale }
+    const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
+    if (taken) return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
+    if (!allowPerHour(`apply-ip:${request.ip}`, 20) || !allowPerHour(`apply-to:${input.phone}`, 10)) {
+      return reply.status(429).send({ error: 'TooManyRequests', message: 'Too many tries. Try again in an hour.' })
+    }
+
+    // Sent again to correct it: the same application, as long as nobody has approved it.
+    const before = ticket ? await applicationOf(ticket) : undefined
+    const id = before && !before.active ? before.id : business.id
+    if (before && id === before.id) {
+      if (before.phone !== business.phone || before.details?.email !== input.email) await dropInvites(id)
+      await db.update(partners).set({ ...business, id }).where(eq(partners.id, id))
+    } else {
+      await db.insert(partners).values(business)
+    }
+    await invitePartner({ ...business, id }, locale)
+    const answer: ApplicationDto = { ok: true, ticket: ticketFor(id), phone: business.phone }
+    return reply.status(201).send(answer)
+  })
+
+  app.post('/partners/apply/link', async (request, reply) => {
+    const { ticket, locale } = applicationLinkSchema.parse(request.body)
+    const application = await applicationOf(ticket)
+    if (!application) return reply.status(404).send({ error: 'NotFound', message: 'This account is already open. Sign in with your email.' })
+    await invitePartner(application, locale)
+    return { ok: true }
   })
 
   app.get('/partners/me', { preHandler: guard('GET /v1/partners/me') }, async (request, reply) => {

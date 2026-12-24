@@ -29,8 +29,8 @@ const BADGE: Record<SessionStatus, { label: string; className: string }> = {
   disconnected: { label: 'Disconnected', className: 'bg-sneat-tint text-sneat-muted' },
   connecting: { label: 'Starting browser…', className: 'bg-amber-500/15 text-amber-400' },
   qr_ready: { label: 'Ready to scan', className: 'bg-sky-500/15 text-sky-400' },
-  connected: { label: 'Connected', className: 'bg-emerald-500/15 text-emerald-400' },
-  error: { label: 'Error', className: 'bg-red-500/15 text-red-400' },
+  connected: { label: 'Connected', className: 'bg-sneat-green/10 text-sneat-green' },
+  error: { label: 'Error', className: 'bg-red-500/15 text-sneat-red' },
 }
 
 export function WhatsappLinkPage() {
@@ -141,10 +141,7 @@ function LinkContent() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <Link href="/admin/whatsapp" className="text-xs font-medium text-sneat-teal hover:underline">
-            ← WhatsApp settings
-          </Link>
-          <h1 className="mt-2 text-xl font-bold tracking-tight text-sneat-ink">
+          <h1 className="text-sneat-ink">
             {tx('Link WhatsApp — scan this code')}
           </h1>
           <p className="mt-1 text-sm text-sneat-muted">
@@ -166,8 +163,8 @@ function LinkContent() {
           className={cn(
             'rounded-lg border px-4 py-3 text-sm font-medium',
             feedback.tone === 'ok'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400'
-              : 'border-red-500/30 bg-red-500/10 text-red-400',
+              ? 'border-transparent bg-sneat-green/10 text-sneat-green'
+              : 'border-transparent bg-sneat-red/10 text-sneat-red',
           )}
         >
           {feedback.text}
@@ -176,8 +173,8 @@ function LinkContent() {
 
       <section className={`${CARD} p-6`}>
         {status === 'connected' && (
-          <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-5">
-            <p className="text-sm font-semibold text-emerald-400">{tx('WhatsApp is linked and ready')}</p>
+          <div className="rounded-xl border border-emerald-500/25 bg-sneat-green/10 p-5">
+            <p className="text-sm font-semibold text-sneat-green">{tx('WhatsApp is linked and ready')}</p>
             <p className="mt-1 text-xs text-sneat-ink">
               {tx('Number:')} <strong dir="ltr">{session?.phoneNumber ?? tx('Connected')}</strong>
               {session?.pushName ? ` (${session.pushName})` : ''}
@@ -228,7 +225,7 @@ function LinkContent() {
               {tx('First launch can take up to a minute while Chromium boots. This tab will show the code automatically.')}
             </p>
             {session?.lastError && (
-              <p className="mt-3 break-words rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-400">
+              <p className="mt-3 break-words rounded-lg bg-sneat-red/10 px-3 py-2 text-xs text-sneat-red">
                 {session.lastError}
               </p>
             )}
@@ -236,7 +233,7 @@ function LinkContent() {
         )}
 
         {status === 'error' && session?.lastError && (
-          <div className="mt-5 rounded-lg border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-xs text-red-400">
+          <div className="mt-5 rounded-lg border border-transparent bg-sneat-red/10 px-3.5 py-2.5 text-xs text-sneat-red">
             {session.lastError}
           </div>
         )}

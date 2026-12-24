@@ -431,17 +431,17 @@ export function AdminHeroPage() {
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded bg-sneat-tint px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sneat-faint">
+                      <span className="rounded bg-sneat-tint px-1.5 py-0.5 text-[11.5px] font-semibold text-sneat-faint">
                         {t('admin.hero.slide', { n: index + 1 })}
                       </span>
                       <p className="truncate text-sm font-medium text-sneat-ink">{slide.title}</p>
                       {slide.cityName ? (
                         <>
-                          <span className="rounded-full bg-sneat-teal/10 px-2 py-0.5 text-[11px] font-medium text-sneat-teal">
+                          <span className="rounded-full bg-sneat-teal/10 px-2 py-0.5 text-xs font-medium text-sneat-teal">
                             {slide.cityName}
                           </span>
                           {slide.comingSoon ? (
-                            <span className="rounded-full bg-sneat-gold/20 px-2 py-0.5 text-[11px] font-medium text-sneat-ink">
+                            <span className="rounded-full bg-sneat-gold/20 px-2 py-0.5 text-xs font-medium text-sneat-ink">
                               {t('admin.hero.comingSoonBadge')}
                             </span>
                           ) : null}
@@ -453,7 +453,7 @@ export function AdminHeroPage() {
                         disabled={rowBusy}
                         title={t('admin.hero.activeHint')}
                         className={cn(
-                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors disabled:opacity-60',
+                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-60',
                           slide.active
                             ? 'bg-sneat-teal/15 text-sneat-teal hover:bg-sneat-teal/25'
                             : 'bg-sneat-tint text-sneat-muted hover:bg-sneat-hover hover:text-sneat-ink',

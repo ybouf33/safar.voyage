@@ -5,6 +5,7 @@ import { partnerPhotoSchema } from '../characteristics.js'
 import { ALL_PARTNER_KINDS, partnerDetailsSchema, serviceDetailsSchema } from '../modules.js'
 import { serviceTypeSchema } from './catalog.js'
 import { mediaUploadSchema } from './hero.js'
+import { intlPhoneSchema } from './phone.js'
 
 export const partnerProfileSchema = z.object({
   name: z.string().trim().min(2).max(200),
@@ -56,13 +57,46 @@ export const acceptItemSchema = z.object({
 export const priceAnswerSchema = z.object({
   accept: z.boolean(),
   priceCents: z.number().int().positive(),
+  /** When the proposal he read was made. */
+  offeredAt: z.string().datetime().optional(),
 })
 
 export const declineItemSchema = z.object({
   reason: z.string().trim().min(1).max(500),
 })
 
-// Public "Become a partner" application. No account is created: an admin reviews it first.
+/** A partner who can take the booking, but not exactly like this: the whole price, and what else is different. */
+export const changeItemSchema = z.object({
+  priceCents: z.number().int().positive().max(100_000_000),
+  dayIndex: z.number().int().min(0).max(90).nullish(),
+  serviceId: z.string().uuid().nullish(),
+  message: z.string().trim().max(300).nullish(),
+})
+export type ChangeItemInput = z.infer<typeof changeItemSchema>
+
+/** His answers from the page behind the WhatsApp link, all at once: the traveller hears about them once. */
+export const requestAnswersSchema = z.object({
+  answers: z
+    .array(
+      z.discriminatedUnion('answer', [
+        z.object({ itemId: z.string().uuid(), answer: z.literal('accept') }),
+        z.object({ itemId: z.string().uuid(), answer: z.literal('decline'), reason: declineItemSchema.shape.reason }),
+        z.object({ itemId: z.string().uuid(), answer: z.literal('change'), ...changeItemSchema.shape }),
+      ]),
+    )
+    .min(1)
+    .max(60),
+})
+export type RequestAnswer = z.infer<typeof requestAnswersSchema>['answers'][number]
+
+/** Language of the message with the link to his account. */
+const applicantLocale = z.enum(['en', 'fr', 'ar', 'es']).default('fr')
+
+/**
+ * Public "Become a partner" application, from the landing page and from the partner sign-up.
+ * The answer is a link on his WhatsApp, where he chooses his password: his number is proved by
+ * opening it. Nothing is offered to travellers before an admin has approved the business.
+ */
 export const partnerApplicationSchema = z.object({
   name: z.string().trim().min(2).max(200),
   type: serviceTypeSchema,
@@ -70,11 +104,17 @@ export const partnerApplicationSchema = z.object({
   // Photos need an account, and how far the first sign-in is belongs to the server.
   details: partnerDetailsSchema.omit({ photos: true, setup: true }).optional(),
   city: z.string().trim().min(1).max(120),
-  phone: z.string().trim().min(5).max(60),
-  whatsapp: z.string().trim().max(60).optional(),
-  email: z.email().max(255).optional(),
+  phone: intlPhoneSchema,
+  // He signs in with it.
+  email: z.string().trim().toLowerCase().email().max(255),
   notes: z.string().trim().max(2000).optional(),
+  locale: applicantLocale,
+  /** Given back by a first try: the same application is corrected instead of written twice. */
+  ticket: z.string().max(200).optional(),
 })
+
+/** The link once more, for the application this ticket belongs to. */
+export const applicationLinkSchema = z.object({ ticket: z.string().max(200), locale: applicantLocale })
 
 export type PartnerProfileInput = z.infer<typeof partnerProfileSchema>
 export type PartnerApplicationInput = z.infer<typeof partnerApplicationSchema>

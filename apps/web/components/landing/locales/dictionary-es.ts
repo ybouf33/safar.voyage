@@ -261,11 +261,7 @@ export const es: Dictionary = {
       notesPlaceholder: 'Habitaciones, actividades o vehículos, cuántos y cualquier otra cosa que debamos saber.',
       submit: 'Enviar solicitud',
       submitting: 'Enviando…',
-      successTitle: 'Solicitud recibida.',
-      successBody:
-        'Revisamos cada solicitud a mano. Si podemos incluir tu servicio, te contactaremos por WhatsApp o por correo. No se publica nada ni se crea ninguna cuenta hasta que hayamos hablado.',
       error: 'No se pudo enviar la solicitud. Revisa los campos e inténtalo de nuevo.',
-      another: 'Enviar otra solicitud',
     },
     existing: '¿Ya eres socio?',
     existingLink: 'Abre tu bandeja',

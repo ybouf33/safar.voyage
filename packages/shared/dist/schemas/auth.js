@@ -1,16 +1,10 @@
 import { z } from 'zod';
 import { ROLES } from '../types.js';
-import { partnerApplicationSchema } from './partners.js';
+import { intlPhoneSchema } from './phone.js';
 export const PASSWORD_MIN_LENGTH = 10;
 const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(128);
 const tokenSchema = z.string().min(16).max(256);
 const emailSchema = z.string().trim().toLowerCase().email();
-/** A phone number with its country code, as the sign-up forms send it: "+212612345678". */
-export const intlPhoneSchema = z
-    .string()
-    .trim()
-    .transform((value) => `+${value.replace(/\D/g, '')}`)
-    .refine((value) => /^\+[1-9]\d{7,14}$/.test(value), 'Enter a valid phone number with its country code.');
 /** Step 1 of sign-up: ask for a WhatsApp code on this number. */
 export const phoneCodeRequestSchema = z.object({
     phone: intlPhoneSchema,
@@ -25,19 +19,27 @@ export const registerSchema = z.object({
     /** Step 2: the number and the 6-digit code received on WhatsApp. */
     phone: intlPhoneSchema,
     code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
+    /** Language of the welcome message. */
+    locale: z.enum(['en', 'fr', 'ar', 'es']).optional(),
 });
-/** A partner signs up with the business he would write in the application of the landing page. */
-export const partnerRegisterSchema = registerSchema.extend({ business: partnerApplicationSchema.optional() });
 export const loginSchema = z.object({
     email: emailSchema,
     password: z.string().min(1).max(128),
 });
+const siteLocale = z.enum(['en', 'fr', 'ar', 'es']).optional();
+const codeSchema = z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.');
 export const forgotPasswordSchema = z.object({
     email: emailSchema,
+    /** Language of the WhatsApp message with the code. */
+    locale: siteLocale,
 });
+/** The code from WhatsApp is exchanged for the token that `resetPasswordSchema` asks for. */
+export const resetCodeSchema = z.object({ email: emailSchema, code: codeSchema });
 export const resetPasswordSchema = z.object({
     token: tokenSchema,
     password: passwordSchema,
+    /** Language of the message that tells him about the change. */
+    locale: siteLocale,
 });
 export const changePasswordSchema = z.object({
     currentPassword: z.string().min(1).max(128),
@@ -48,7 +50,10 @@ export const acceptInviteSchema = z.object({
     name: z.string().trim().min(2).max(120),
     password: passwordSchema,
 });
-// Partner and admin accounts are created by invite only. Travellers self-register.
+/** What an invite link opens, before it is used. In the body, so the token stays out of the logs. */
+export const lookInviteSchema = acceptInviteSchema.pick({ token: true });
+// Partner and admin accounts are created by invite only: a partner gets his link on WhatsApp when he
+// applies, or from an admin. Travellers self-register.
 export const inviteCreateSchema = z.object({
     email: emailSchema,
     role: z.enum(['partner', 'admin']),

@@ -111,7 +111,9 @@ export function toPublicPlan(plan: PlanDto): PublicPlanDto {
   return rest
 }
 
-export function serializeItem(row: PlanItemRow, service?: ServiceRow | null): PlanItemDto {
+/** `offered` holds the other offers partners propose, for who gets to read them. */
+export function serializeItem(row: PlanItemRow, service?: ServiceRow | null, offered?: Map<string, ServiceRow>): PlanItemDto {
+  const other = row.offeredServiceId ? offered?.get(row.offeredServiceId) : undefined
   return {
     id: row.id,
     planId: row.planId,
@@ -123,6 +125,8 @@ export function serializeItem(row: PlanItemRow, service?: ServiceRow | null): Pl
     proposedTotalCents: row.proposedTotalCents,
     confirmedPriceCents: row.confirmedPriceCents,
     offeredPriceCents: row.offeredPriceCents ?? null,
+    offeredDayIndex: row.offeredDayIndex ?? null,
+    offeredService: other ? serializeOffer(other) : null,
     offerNote: row.offerNote ?? null,
     offeredAt: row.offeredAt ? row.offeredAt.toISOString() : null,
     status: row.status,

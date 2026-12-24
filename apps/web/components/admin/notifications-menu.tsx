@@ -10,7 +10,7 @@ import { IconBell } from './icons'
 import { TOP_ICON } from './styles'
 import { useAgo, useTx } from './wa-i18n'
 import type { AdminPartner, AdminPlan } from './types'
-import { isWaiting, tellWaiting } from './waiting-partners'
+import { isWaiting } from './waiting-partners'
 import { useWhatsappLive, useWhatsappRead, type WhatsappConfirmationDto, type WhatsappMessageDto } from './whatsapp-live'
 
 type Category = 'trip' | 'partner' | 'whatsapp'
@@ -52,7 +52,7 @@ const KIND_STYLE: Record<Note['kind'], { tile: string; icon: string }> = {
   'trip-confirmed': { tile: 'bg-sneat-green/15 text-sneat-green', icon: 'M20 6 9 17l-5-5' },
   'trip-cancelled': { tile: 'bg-sneat-red/15 text-sneat-red', icon: 'M18 6 6 18M6 6l12 12' },
   'wa-message': {
-    tile: 'bg-emerald-500/15 text-emerald-500',
+    tile: 'bg-sneat-green/10 text-sneat-green',
     icon: 'M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.6A8.4 8.4 0 1 1 21 11.5Z',
   },
   'wa-confirmed': { tile: 'bg-sneat-green/15 text-sneat-green', icon: 'M20 6 9 17l-5-5' },
@@ -87,7 +87,7 @@ function fromConfirmation(c: WhatsappConfirmationDto): Note | null {
 }
 
 function fromPlan({ plan }: AdminPlan): Note {
-  const base = { category: 'trip' as const, at: plan.createdAt, href: `/admin/plans?plan=${plan.id}` }
+  const base = { category: 'trip' as const, at: plan.createdAt, href: `/admin/plans/${plan.id}` }
   const who = `${plan.travellerName} · ${plan.city}`
   if (plan.status === 'confirmed') return { ...base, id: `p-${plan.id}-c`, kind: 'trip-confirmed', title: 'Trip confirmed', body: who }
   if (plan.status === 'cancelled') return { ...base, id: `p-${plan.id}-x`, kind: 'trip-cancelled', title: 'Trip cancelled', body: who }
@@ -104,7 +104,7 @@ function fromPartner(partner: AdminPartner): Note {
     title: 'New partner registration',
     body: `${partner.name} · ${partner.city}`,
     at: partner.createdAt,
-    href: '/admin/partners',
+    href: `/admin/partners/${partner.id}`,
   }
 }
 
@@ -117,7 +117,7 @@ function fromTripMessage(message: AdminTripMessageDto): Note {
     name: message.authorName,
     body: message.body,
     at: message.createdAt,
-    href: `/admin/plans?plan=${message.planId}`,
+    href: `/admin/messages?trip=${message.planId}`,
   }
 }
 
@@ -170,7 +170,6 @@ export function NotificationsMenu() {
     if (plans.status === 'fulfilled') next.push(...plans.value.slice(0, 30).map(fromPlan))
     if (messages.status === 'fulfilled') next.push(...messages.value.map(fromTripMessage))
     if (partners.status === 'fulfilled') {
-      tellWaiting(partners.value)
       next.push(...partners.value.filter(isWaiting).map(fromPartner))
       // Approved in the meantime: there is nothing left to do about it.
       setNotes((current) => current.filter((n) => n.category !== 'partner'))
@@ -240,19 +239,19 @@ export function NotificationsMenu() {
       >
         <IconBell className={cn('h-[20px] w-[20px]', ring && 'animate-[admin-bell_0.9s_ease-in-out]')} />
         {unread.length > 0 ? (
-          <span className="absolute end-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-sneat-card bg-sneat-red px-1 text-[10px] font-semibold leading-none text-white">
+          <span className="absolute end-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-sneat-card bg-sneat-red px-1 text-[11.5px] font-semibold leading-none text-white">
             {unread.length > 9 ? '9+' : unread.length}
           </span>
         ) : null}
       </button>
 
       {open ? (
-        <div className="admin-pop absolute end-0 top-full z-50 mt-3 w-[min(400px,calc(100vw-24px))] overflow-hidden rounded-xl border border-sneat-line bg-sneat-card shadow-[0_0.5rem_1.75rem_0_var(--admin-top-shadow)]">
+        <div className="sd-layer sd-layer--wide">
           <div className="flex items-center px-5 pb-3 pt-4">
             <div className="me-auto flex items-center gap-2">
               <h3 className="text-[15px] font-semibold text-sneat-ink">{tx('Notifications')}</h3>
               {unread.length > 0 ? (
-                <span className="rounded-md bg-[rgb(var(--admin-teal-rgb)/0.16)] px-2 py-0.5 text-[11px] font-semibold text-sneat-teal">
+                <span className="rounded-md bg-[rgb(var(--admin-teal-rgb)/0.16)] px-2 py-0.5 text-xs font-semibold text-sneat-teal">
                   {tx('{n} new', { n: unread.length })}
                 </span>
               ) : null}
@@ -290,7 +289,7 @@ export function NotificationsMenu() {
                 {count(key) > 0 ? (
                   <span
                     className={cn(
-                      'rounded-full px-1.5 text-[10px] font-semibold leading-4',
+                      'rounded-full px-1.5 text-[11.5px] font-semibold leading-4',
                       tab === key ? 'bg-sneat-teal text-white' : 'bg-sneat-tint text-sneat-muted',
                     )}
                   >
@@ -348,10 +347,10 @@ export function NotificationsMenu() {
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
                           <span className="truncate text-sm font-medium text-sneat-ink">{tx(n.title, { name: n.name ?? '' })}</span>
-                          <span className="ms-auto shrink-0 text-[11px] text-sneat-faint">{ago(n.at)}</span>
+                          <span className="ms-auto shrink-0 text-xs text-sneat-faint">{ago(n.at)}</span>
                         </span>
                         <span className="mt-0.5 line-clamp-2 text-xs text-sneat-muted">{n.body}</span>
-                        <span className="mt-1 inline-block rounded bg-sneat-tint px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-sneat-faint">
+                        <span className="mt-1 inline-block rounded bg-sneat-tint px-1.5 py-px text-[11.5px] font-medium text-sneat-faint">
                           {tx(n.category === 'trip' ? 'Trip' : n.category === 'partner' ? 'Partner' : 'WhatsApp')}
                         </span>
                       </span>

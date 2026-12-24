@@ -119,7 +119,7 @@ export default {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
-        sneat: ['var(--font-sans)', 'var(--font-cairo)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sneat: ['var(--font-landing)', 'var(--font-cairo)', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         // Editorial display serif for headline treatments, and the UI sans.
         // Cairo sits behind both so Arabic text still renders cleanly if a
         // component forgets the locale override.

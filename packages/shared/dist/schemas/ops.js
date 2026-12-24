@@ -30,5 +30,16 @@ export const partnerBlockSchema = z
 export const adminPlanUpdateSchema = z.object({
     adminNotes: z.string().trim().max(4000).optional(),
     cancel: z.literal(true).optional(),
+    travellerName: z.string().trim().min(2).max(120).optional(),
+    travellerContact: z.string().trim().min(3).max(255).optional(),
+    whatsapp: z.string().trim().max(40).nullable().optional(),
 });
-export const adminUserUpdateSchema = z.object({ active: z.boolean() });
+/** Roles are not here on purpose: partner and admin accounts are created by invite only. */
+export const adminUserUpdateSchema = z
+    .object({
+    active: z.boolean(),
+    name: z.string().trim().min(2).max(120),
+    email: z.string().trim().toLowerCase().email().max(255),
+    phone: z.string().trim().max(40).nullable(),
+})
+    .partial();

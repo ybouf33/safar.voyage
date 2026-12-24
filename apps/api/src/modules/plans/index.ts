@@ -1,14 +1,13 @@
 import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
-import { createPlanSchema, estimatePlanSchema, planLocaleSchema, priceAnswerSchema, updatePlanSchema } from '@safar/shared'
+import { createPlanSchema, estimatePlanSchema, planLocaleSchema, previewPlanSchema, priceAnswerSchema, updatePlanSchema } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { planItems, plans } from '../../db/schema.js'
+import { plans } from '../../db/schema.js'
 import { serializeEvent } from '../serialize.js'
 import { authenticate } from '../../plugins/session.js'
 import {
   acceptItem,
   addEvent,
-  answerPriceOffer,
   buildPlanResponse,
   cancelPlan,
   createPlan,
@@ -17,10 +16,12 @@ import {
   expireStaleItems,
   getEvents,
   getPlanRow,
+  previewPlan,
   recomputePlanStatus,
   sendPlan,
   updatePlan,
 } from './planner.js'
+import { answerOffer } from './changes.js'
 import { notifyPlanConfirmed, notifyPlanCreated } from './notify.js'
 
 export async function plansModule(app: FastifyInstance): Promise<void> {
@@ -38,6 +39,9 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
 
   // Reads the catalogue only; nothing is saved.
   app.post('/plans/estimate', async (request) => estimatePlan(estimatePlanSchema.parse(request.body)))
+
+  // The plan itself, day by day, before he gives a name or a number. Nothing is saved either.
+  app.post('/plans/preview', async (request) => previewPlan(previewPlanSchema.parse(request.body)))
 
   app.get('/plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
@@ -77,19 +81,17 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
       return reply.status(409).send({ error: 'Conflict', message: 'Cancelled plans cannot be sent.' })
     }
     // Pressing the button again with nothing new to confirm must not message the traveller twice.
-    const items = await db.select().from(planItems).where(eq(planItems.planId, id))
-    const hasNew = items.some((item) => item.status === 'proposed')
-    await sendPlan(id)
-    if (hasNew) void notifyPlanConfirmed(id, request.ip)
+    const asked = await sendPlan(id)
+    if (asked > 0) void notifyPlanConfirmed(id, request.ip, asked)
     return buildPlanResponse(id)
   })
 
-  // The traveller's yes or no to a price the partner changed. Open like the rest of the trip: its id is the key.
+  // The traveller's yes or no to what the partner proposes instead. Open like the rest of the trip: its id is the key.
   app.post('/plans/:id/items/:itemId/price', async (request) => {
     const { id, itemId } = request.params as { id: string; itemId: string }
-    const { accept, priceCents } = priceAnswerSchema.parse(request.body)
+    const answer = priceAnswerSchema.parse(request.body)
     await expireStaleItems(id)
-    await answerPriceOffer(id, itemId, accept, priceCents)
+    await answerOffer(id, itemId, answer)
     return buildPlanResponse(id)
   })
 
@@ -98,7 +100,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     const plan = await getPlanRow(id)
     if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
 
-    if (plan.status !== 'cancelled') await cancelPlan(id, 'Plan cancelled by traveller')
+    await cancelPlan(id, 'traveller')
     return buildPlanResponse(id)
   })
 

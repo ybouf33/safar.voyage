@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { AdminShell } from './shell'
 import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT, LABEL } from './styles'
 import { AdminError, AdminNotice, AdminPageHeader, AdminSkeleton } from './ui'
-import { useTx } from './wa-i18n'
+import { useA } from './words'
 
 type KeyState = { configured: boolean; masked: string; source: 'database' | 'environment' | 'none' }
 
@@ -21,7 +21,7 @@ export function AdminKeysPage() {
 }
 
 function KeysContent() {
-  const tx = useTx()
+  const a = useA()
   const [state, setState] = useState<KeyState | null>(null)
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
@@ -31,9 +31,9 @@ function KeysContent() {
     try {
       setState(await apiFetch<KeyState>(apiPath('/admin/settings/geocoder')))
     } catch {
-      setMessage({ ok: false, text: tx('Could not read the key state.') })
+      setMessage({ ok: false, text: a('Could not read the key state.') })
     }
-  }, [tx])
+  }, [a])
 
   useEffect(() => {
     void load()
@@ -49,9 +49,9 @@ function KeysContent() {
       })
       setState(next)
       setValue('')
-      setMessage({ ok: true, text: tx('Key saved. The search uses it from now on.') })
+      setMessage({ ok: true, text: a('Key saved. The search uses it from now on.') })
     } catch (error) {
-      setMessage({ ok: false, text: error instanceof Error ? error.message : tx('The key was not saved.') })
+      setMessage({ ok: false, text: error instanceof Error ? error.message : a('The key was not saved.') })
     } finally {
       setBusy(false)
     }
@@ -62,9 +62,9 @@ function KeysContent() {
     setMessage(null)
     try {
       setState(await apiFetch<KeyState>(apiPath('/admin/settings/geocoder'), { method: 'DELETE' }))
-      setMessage({ ok: true, text: tx('Key removed. The search falls back to the server environment, if it has one.') })
+      setMessage({ ok: true, text: a('Key removed. The search falls back to the server environment, if it has one.') })
     } catch {
-      setMessage({ ok: false, text: tx('The key was not removed.') })
+      setMessage({ ok: false, text: a('The key was not removed.') })
     } finally {
       setBusy(false)
     }
@@ -72,24 +72,24 @@ function KeysContent() {
 
   return (
     <>
-      <AdminPageHeader title={tx('API keys')} subtitle={tx('Keys the server uses. They are never sent to a browser.')} />
+      <AdminPageHeader title={a('Search key')} subtitle={a('Keys the server uses. They are never sent to a browser.')} />
       {message && (message.ok ? <AdminNotice>{message.text}</AdminNotice> : <AdminError message={message.text} />)}
       {!state ? (
         <AdminSkeleton rows={3} />
       ) : (
         <section className={cn(CARD, 'max-w-2xl space-y-5 p-5')}>
           <div>
-            <p className={LABEL}>{tx('LocationIQ token (place search)')}</p>
+            <p className={LABEL}>{a('LocationIQ token (place search)')}</p>
             <p className="mt-1 text-sm text-[#6b7280]">
               {state.configured
-                ? tx('Current key: {masked} — {source}', { masked: state.masked, source: tx(SOURCE_LABEL[state.source]) })
-                : tx('No key yet. Without one the search falls back to OpenStreetMap Nominatim.')}
+                ? a('Current key: {masked} — {source}', { masked: state.masked, source: a(SOURCE_LABEL[state.source]) })
+                : a('No key yet. Without one the search falls back to OpenStreetMap Nominatim.')}
             </p>
           </div>
 
           <div>
             <label className={LABEL} htmlFor="geocoder-key">
-              {tx('Replace the key')}
+              {a('Replace the key')}
             </label>
             <input
               id="geocoder-key"
@@ -102,16 +102,16 @@ function KeysContent() {
               className={cn(INPUT, 'mt-1.5 w-full')}
             />
             <p className="mt-1 text-xs text-[#6b7280]">
-              {tx('The saved key is never shown again: paste a new one to replace it.')}
+              {a('The saved key is never shown again: paste a new one to replace it.')}
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" disabled={busy || value.trim().length < 12} onClick={() => void save()} className={BTN_TEAL}>
-              {tx('Save key')}
+              {a('Save key')}
             </button>
             <button type="button" disabled={busy || !state.configured || state.source !== 'database'} onClick={() => void clear()} className={BTN_OUTLINE}>
-              {tx('Remove saved key')}
+              {a('Remove saved key')}
             </button>
           </div>
         </section>

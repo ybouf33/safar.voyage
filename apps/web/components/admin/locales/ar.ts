@@ -158,7 +158,7 @@ export const AR: Record<string, string> = {
   'Search [CTRL + K]': 'بحث [CTRL + K]',
   'Popular searches': 'عمليات بحث شائعة',
   'Content': 'المحتوى',
-  'Shortcuts': 'اختصارات',  'Welcome back! 👋': 'مرحباً بعودتك! 👋',
+  'Shortcuts': 'اختصارات',  'Welcome back': 'مرحباً بعودتك',
   'Sign in to the Safar admin console to manage trips, partners and WhatsApp.': 'سجّل الدخول إلى لوحة سفر لإدارة الرحلات والشركاء وواتساب.',
   'Email': 'البريد الإلكتروني',
   'Password': 'كلمة المرور',

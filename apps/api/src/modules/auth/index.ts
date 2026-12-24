@@ -6,20 +6,23 @@ import {
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
-  partnerRegisterSchema,
+  lookInviteSchema,
   phoneCodeRequestSchema,
   registerSchema,
+  resetCodeSchema,
   resetPasswordSchema,
+  type InviteLookDto,
   type Role,
 } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { invites, partners, passwordResets, phoneVerifications, users, type UserRow } from '../../db/schema.js'
 import { env } from '../../env.js'
 import { randomToken, safeEqual, sha256Hex } from '../../lib/crypto.js'
+import { publicLink } from '../../lib/public-link.js'
 import { httpError } from '../../lib/http-error.js'
 import { getDummyHash, hashPassword, verifyPassword } from '../../lib/password.js'
 import { guard } from '../../plugins/auth-guard.js'
-import { clearLoginFailures, loginLockedFor, LOGIN_LOCKOUT_MINUTES, recordLoginFailure } from '../../plugins/rate-limit.js'
+import { allowPerHour, clearLoginFailures, loginLockedFor, LOGIN_LOCKOUT_MINUTES, recordLoginFailure } from '../../plugins/rate-limit.js'
 import {
   clearSessionCookie,
   createSession,
@@ -31,9 +34,10 @@ import {
   setSessionCookie,
   type SessionUser,
 } from '../../plugins/session.js'
-import { newBusiness } from '../partner/own.js'
 import { serializeUser } from '../serialize.js'
-import { sendWhatsappMessage } from '../whatsapp/openwa.js'
+import { sendWhatsappCode, whatsappReady } from '../whatsapp/openwa.js'
+import { localeOf, type WaLocale } from '../whatsapp/words.js'
+import { codeMessage, tellPasswordChanged, tellWelcome } from './messages.js'
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const RESET_TTL_MS = 60 * 60 * 1000
@@ -121,13 +125,22 @@ const CODE_MAX_ATTEMPTS = 5
 const CODES_PER_PHONE_PER_HOUR = 5
 const CODES_PER_IP_PER_HOUR = 10
 
-const codeHash = (phone: string, code: string) => sha256Hex(`${env.SESSION_SECRET}:phone:${phone}:${code}`)
+const codeHash = (holder: string, code: string) => sha256Hex(`${env.SESSION_SECRET}:phone:${holder}:${code}`)
+/** A sign-up code belongs to a number; a password code belongs to one account, never to its number. */
+const accountHolder = (userId: string) => `u:${userId.replace(/-/g, '').slice(0, 18)}`
 
-const CODE_TEXT: Record<string, (code: string) => string> = {
-  en: (code) => `Your Safar verification code is ${code}.\nIt expires in 10 minutes. Never share it with anyone.`,
-  fr: (code) => `Votre code de vérification Safar est ${code}.\nIl expire dans 10 minutes. Ne le partagez avec personne.`,
-  es: (code) => `Su código de verificación de Safar es ${code}.\nCaduca en 10 minutos. No lo comparta con nadie.`,
-  ar: (code) => `رمز التحقق الخاص بك في Safar هو ${code}.\nتنتهي صلاحيته بعد 10 دقائق. لا تشاركه مع أي شخص.`,
+const NOT_LINKED = 'We cannot send WhatsApp messages right now. Try again in a few minutes.'
+
+/** A fresh code for this holder. Only the newest one works. */
+async function makeCode(holder: string, ip: string): Promise<{ id: string; code: string }> {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
+  await db
+    .update(phoneVerifications)
+    .set({ usedAt: new Date() })
+    .where(and(eq(phoneVerifications.phone, holder), isNull(phoneVerifications.usedAt)))
+  const id = randomUUID()
+  await db.insert(phoneVerifications).values({ id, phone: holder, codeHash: codeHash(holder, code), ip, expiresAt: new Date(Date.now() + CODE_TTL_MS) })
+  return { id, code }
 }
 
 async function handleSendPhoneCode(request: FastifyRequest, reply: FastifyReply) {
@@ -164,45 +177,31 @@ async function handleSendPhoneCode(request: FastifyRequest, reply: FastifyReply)
     return reply.status(429).send({ error: 'TooManyRequests', message: 'Too many codes asked. Try again in an hour.' })
   }
 
-  const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
-  // Only the newest code of a number works.
-  await db
-    .update(phoneVerifications)
-    .set({ usedAt: new Date() })
-    .where(and(eq(phoneVerifications.phone, input.phone), isNull(phoneVerifications.usedAt)))
-  const rowId = randomUUID()
-  await db.insert(phoneVerifications).values({
-    id: rowId,
-    phone: input.phone,
-    codeHash: codeHash(input.phone, code),
-    ip: request.ip,
-    expiresAt: new Date(Date.now() + CODE_TTL_MS),
-  })
-
+  const { id: rowId, code } = await makeCode(input.phone, request.ip)
   if (env.NODE_ENV !== 'production') request.log.info({ phone: input.phone, code }, 'phone verification code (dev only)')
   try {
-    await sendWhatsappMessage({ toNumber: input.phone, message: (CODE_TEXT[input.locale ?? 'en'] ?? CODE_TEXT.en!)(code), kind: 'client' })
+    await sendWhatsappCode({ toNumber: input.phone, code, message: codeMessage(code, 'signup', input.locale ?? 'en') })
   } catch (error) {
     await db.delete(phoneVerifications).where(eq(phoneVerifications.id, rowId))
-    const message = error instanceof Error && error.message ? error.message : 'We could not send the WhatsApp code.'
-    return reply.status(502).send({ error: 'BadGateway', message })
+    request.log.warn({ error }, 'sign-up code not sent')
+    return reply.status(502).send({ error: 'BadGateway', message: whatsappReady() ? 'We could not send the WhatsApp code.' : NOT_LINKED })
   }
   return reply.send({ expiresInSeconds: CODE_TTL_MS / 1000, resendInSeconds: CODE_RESEND_MS / 1000 })
 }
 
-/** Checks the code for this number; marks it used when right, counts the try when wrong. */
-async function checkPhoneCode(phone: string, code: string): Promise<string | null> {
+/** Checks the code of this holder; marks it used when right, counts the try when wrong. */
+async function checkCode(holder: string, code: string): Promise<string | null> {
   const row = (
     await db
       .select()
       .from(phoneVerifications)
-      .where(and(eq(phoneVerifications.phone, phone), isNull(phoneVerifications.usedAt), gt(phoneVerifications.expiresAt, new Date())))
+      .where(and(eq(phoneVerifications.phone, holder), isNull(phoneVerifications.usedAt), gt(phoneVerifications.expiresAt, new Date())))
       .orderBy(desc(phoneVerifications.createdAt))
       .limit(1)
   )[0]
   if (!row) return 'This code has expired. Ask for a new one.'
   if (row.attempts >= CODE_MAX_ATTEMPTS) return 'Too many wrong codes. Ask for a new one.'
-  if (!safeEqual(row.codeHash, codeHash(phone, code))) {
+  if (!safeEqual(row.codeHash, codeHash(holder, code))) {
     await db.update(phoneVerifications).set({ attempts: row.attempts + 1 }).where(eq(phoneVerifications.id, row.id))
     return 'This code is not correct.'
   }
@@ -210,39 +209,91 @@ async function checkPhoneCode(phone: string, code: string): Promise<string | nul
   return null
 }
 
-async function handleRegister(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  role: 'traveller' | 'partner',
-) {
+/** A traveller opens his account himself. A partner gets the link to his when he applies. */
+async function handleRegister(request: FastifyRequest, reply: FastifyReply) {
   const input = registerSchema.parse(request.body)
-  // Read before the code is used up: a wrong city or kind must not cost him a new code.
-  const userId = randomUUID()
-  const { business } = role === 'partner' ? partnerRegisterSchema.parse(request.body) : {}
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
   if (existing[0]) {
     return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
   }
 
-  // The number he proves is the one of the business, and the account's email is how Safar writes to it.
-  const company = business ? await newBusiness({ ...business, phone: input.phone, whatsapp: input.phone, email: input.email }, userId) : null
-
-  const codeProblem = await checkPhoneCode(input.phone, input.code)
+  const codeProblem = await checkCode(input.phone, input.code)
   if (codeProblem) return reply.status(400).send({ error: 'BadRequest', message: codeProblem })
 
-  const passwordHash = await hashPassword(input.password)
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(users)
-      .values({ id: userId, email: input.email, name: input.name, phone: input.phone, passwordHash, role, lastLoginAt: new Date() })
-    if (company) await tx.insert(partners).values(company)
+  const userId = randomUUID()
+  await db.insert(users).values({
+    id: userId,
+    email: input.email,
+    name: input.name,
+    phone: input.phone,
+    passwordHash: await hashPassword(input.password),
+    role: 'traveller',
+    lastLoginAt: new Date(),
   })
   const user = (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0]!
+  await tellWelcome(user, input.locale ?? 'en')
 
   const ua = typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : undefined
   const token = await createSession(user.id, { ip: request.ip, userAgent: ua })
   setSessionCookie(reply as Parameters<typeof setSessionCookie>[0], token)
   return reply.status(201).send(await userDto(user))
+}
+
+const BAD_LINK = 'This reset link is invalid or has expired. Request a new one.'
+/** One answer for a wrong code, an old one and an unknown email. */
+const BAD_RESET_CODE = 'This code is not correct or has expired. Check it or ask for a new one.'
+const RESET_TRIES_PER_HOUR = 20
+
+/** Where an account is written to: its own number, or the one of its business. */
+async function numberOf(user: Pick<UserRow, 'id' | 'phone' | 'role'>): Promise<string | null> {
+  if (user.phone || user.role !== 'partner') return user.phone
+  const [company] = await db.select({ phone: partners.phone, whatsapp: partners.whatsapp }).from(partners).where(eq(partners.userId, user.id)).limit(1)
+  return company?.whatsapp || company?.phone || null
+}
+
+async function sendResetCode(request: FastifyRequest, email: string, locale?: WaLocale): Promise<void> {
+  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1)
+  if (!user?.active) return
+  const toNumber = await numberOf(user)
+  if (!toNumber) return void request.log.warn({ userId: user.id }, 'password code asked for an account without a phone number')
+  const holder = accountHolder(user.id)
+  const [last] = await db.select({ createdAt: phoneVerifications.createdAt }).from(phoneVerifications).where(eq(phoneVerifications.phone, holder)).orderBy(desc(phoneVerifications.createdAt)).limit(1)
+  // Pressed twice: the code that was just sent still works.
+  if (last && Date.now() - last.createdAt.getTime() < CODE_RESEND_MS - 5_000) return
+  const { id, code } = await makeCode(holder, request.ip)
+  if (env.NODE_ENV === 'development') request.log.info({ email, code }, 'password code (development only)')
+  try {
+    await sendWhatsappCode({ toNumber, code, message: codeMessage(code, 'reset', locale ?? localeOf(user.prefs, user.role === 'partner' ? 'fr' : 'en')) })
+  } catch (error) {
+    await db.delete(phoneVerifications).where(eq(phoneVerifications.id, id))
+    throw error
+  }
+}
+
+/** The account a code may change, once. Unknown emails count their tries too, so they answer alike. */
+async function userOfResetCode(email: string, code: string): Promise<UserRow | undefined> {
+  if (!allowPerHour(`reset-try:${email}`, RESET_TRIES_PER_HOUR)) throw httpError(429, 'TooManyRequests', 'Too many tries. Try again in an hour.')
+  const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1)
+  if (!user?.active) return undefined
+  return (await checkCode(accountHolder(user.id), code)) === null ? user : undefined
+}
+
+async function userOfResetLink(token: string): Promise<UserRow | undefined> {
+  const [found] = await db
+    .select({ user: users })
+    .from(passwordResets)
+    .innerJoin(users, eq(passwordResets.userId, users.id))
+    .where(and(eq(passwordResets.tokenHash, sha256Hex(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())))
+    .limit(1)
+  return found?.user
+}
+
+const BAD_INVITE = { error: 'BadRequest', message: 'This invite is invalid, expired or already used. Ask an admin for a new one.' }
+
+/** The invite of this token while it can still be used. */
+async function openInvite(token: string) {
+  const [invite] = await db.select().from(invites).where(eq(invites.tokenHash, sha256Hex(token))).limit(1)
+  return invite && !invite.acceptedAt && invite.expiresAt.getTime() > Date.now() ? invite : undefined
 }
 
 export async function authModule(app: FastifyInstance): Promise<void> {
@@ -252,10 +303,9 @@ export async function authModule(app: FastifyInstance): Promise<void> {
   // Role-separated registration endpoints
   // Sign-up step 1: send a 6-digit code to the phone number by WhatsApp.
   app.post('/auth/phone/code', (request, reply) => handleSendPhoneCode(request, reply))
-  app.post('/auth/traveller/register', (request, reply) => handleRegister(request, reply, 'traveller'))
-  app.post('/auth/partner/register', (request, reply) => handleRegister(request, reply, 'partner'))
+  app.post('/auth/traveller/register', (request, reply) => handleRegister(request, reply))
   // Backwards-compatible self-register (traveller only)
-  app.post('/auth/register', (request, reply) => handleRegister(request, reply, 'traveller'))
+  app.post('/auth/register', (request, reply) => handleRegister(request, reply))
 
   // Role-separated login endpoints
   app.post('/auth/traveller/login', (request, reply) => handleLogin(request, reply, 'traveller'))
@@ -280,54 +330,44 @@ export async function authModule(app: FastifyInstance): Promise<void> {
     return sessionUserDto(request.user!)
   })
 
-  // Always 204 so the endpoint cannot be used to find out whether an email is registered.
+  // Sends a code to the WhatsApp number of the account. The answer, and the time it takes, are the
+  // same for every email, so it cannot be used to find out which ones are registered.
   app.post('/auth/password/forgot', async (request, reply) => {
     const input = forgotPasswordSchema.parse(request.body)
-    const found = await db.select().from(users).where(eq(users.email, input.email)).limit(1)
-    const user = found[0]
-
-    if (user) {
-      const token = await issueResetToken(user.id)
-      if (env.NODE_ENV === 'development') {
-        request.log.info(
-          { resetLink: `${env.WEB_ORIGIN}/reset/${token}` },
-          'Password reset link (development only, valid 60 minutes)',
-        )
-      }
+    if (!allowPerHour(`forgot-ip:${request.ip}`, CODES_PER_IP_PER_HOUR) || !allowPerHour(`forgot:${input.email}`, CODES_PER_PHONE_PER_HOUR)) {
+      return reply.status(429).send({ error: 'TooManyRequests', message: 'Too many codes asked. Try again in an hour.' })
     }
-
+    if (env.NODE_ENV !== 'test' && !whatsappReady()) return reply.status(503).send({ error: 'ServiceUnavailable', message: NOT_LINKED })
+    void sendResetCode(request, input.email, input.locale).catch((error) => request.log.error(error, 'password code not sent'))
     return reply.status(204).send()
+  })
+
+  app.post('/auth/password/code', async (request, reply) => {
+    const { email, code } = resetCodeSchema.parse(request.body)
+    const user = await userOfResetCode(email, code)
+    if (!user) return reply.status(400).send({ error: 'BadRequest', message: BAD_RESET_CODE })
+    return { token: await issueResetToken(user.id) }
   })
 
   app.post('/auth/password/reset', async (request, reply) => {
     const input = resetPasswordSchema.parse(request.body)
-    const tokenHash = sha256Hex(input.token)
-    const found = await db
-      .select()
-      .from(passwordResets)
-      .where(and(eq(passwordResets.tokenHash, tokenHash), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())))
-      .limit(1)
-    const reset = found[0]
-    if (!reset) {
-      return reply.status(400).send({
-        error: 'BadRequest',
-        message: 'This reset link is invalid or has expired. Request a new one.',
-      })
-    }
+    const user = await userOfResetLink(input.token)
+    if (!user) return reply.status(400).send({ error: 'BadRequest', message: BAD_LINK })
 
     const passwordHash = await hashPassword(input.password)
-    const now = new Date()
     await db.transaction(async (tx) => {
-      await tx.update(users).set({ passwordHash }).where(eq(users.id, reset.userId))
+      await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id))
       await tx
         .update(passwordResets)
-        .set({ usedAt: now })
-        .where(and(eq(passwordResets.userId, reset.userId), isNull(passwordResets.usedAt)))
+        .set({ usedAt: new Date() })
+        .where(and(eq(passwordResets.userId, user.id), isNull(passwordResets.usedAt)))
     })
     // Changing the password signs out every session for this account.
-    await revokeAllSessions(reset.userId)
+    await revokeAllSessions(user.id)
+    clearLoginFailures(request.ip, user.email)
     clearSessionCookie(reply)
-    return reply.send({ ok: true })
+    await tellPasswordChanged({ ...user, phone: await numberOf(user) }, input.locale ?? localeOf(user.prefs, user.role === 'partner' ? 'fr' : 'en'))
+    return reply.send({ ok: true, role: user.role })
   })
 
   app.post('/auth/password/change', { preHandler: guard('POST /v1/auth/password/change') }, async (request, reply) => {
@@ -343,20 +383,25 @@ export async function authModule(app: FastifyInstance): Promise<void> {
     await db.update(users).set({ passwordHash }).where(eq(users.id, user.id))
     // Every other session for this user is deleted; the current one stays signed in.
     await revokeOtherSessions(user.id, session.tokenHash)
+    await tellPasswordChanged({ ...user, phone: await numberOf(user) }, localeOf(user.prefs, user.role === 'partner' ? 'fr' : 'en'))
     return reply.send({ ok: true })
+  })
+
+  // What the link is for, so he sees his business and his email before he chooses a password.
+  app.post('/auth/invites/look', async (request, reply) => {
+    const invite = await openInvite(lookInviteSchema.parse(request.body).token)
+    if (!invite) return reply.status(400).send(BAD_INVITE)
+    const [partner] = invite.partnerId
+      ? await db.select({ name: partners.name, type: partners.type, kind: partners.kind, city: partners.city, active: partners.active }).from(partners).where(eq(partners.id, invite.partnerId)).limit(1)
+      : []
+    const look: InviteLookDto = { email: invite.email, role: invite.role, partner: partner ?? null }
+    return look
   })
 
   app.post('/auth/invites/accept', async (request, reply) => {
     const input = acceptInviteSchema.parse(request.body)
-    const tokenHash = sha256Hex(input.token)
-    const found = await db.select().from(invites).where(eq(invites.tokenHash, tokenHash)).limit(1)
-    const invite = found[0]
-    if (!invite || invite.acceptedAt || invite.expiresAt.getTime() <= Date.now()) {
-      return reply.status(400).send({
-        error: 'BadRequest',
-        message: 'This invite is invalid, expired or already used. Ask an admin for a new one.',
-      })
-    }
+    const invite = await openInvite(input.token)
+    if (!invite) return reply.status(400).send(BAD_INVITE)
 
     const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, invite.email)).limit(1)
     if (existing[0]) {
@@ -372,17 +417,19 @@ export async function authModule(app: FastifyInstance): Promise<void> {
         .where(and(eq(invites.id, invite.id), isNull(invites.acceptedAt)))
       if (claimResult[0].affectedRows === 0) return null
 
+      const [company] = invite.partnerId ? await tx.select({ phone: partners.phone }).from(partners).where(eq(partners.id, invite.partnerId)).limit(1) : []
       const userId = randomUUID()
       await tx
         .insert(users)
-        .values({ id: userId, email: invite.email, name: input.name, passwordHash, role: invite.role, lastLoginAt: new Date() })
+        .values({ id: userId, email: invite.email, name: input.name, phone: company?.phone ?? null, passwordHash, role: invite.role, lastLoginAt: new Date() })
       const user = (await tx.select().from(users).where(eq(users.id, userId)).limit(1))[0]!
 
       if (invite.partnerId) {
-        // Only link a partner row that has no account yet (or is already this account).
+        // Only link a partner row that has no account yet (or is already this account). Opening his
+        // account is not an approval: a business an admin has not let in yet still waits.
         await tx
           .update(partners)
-          .set({ userId: user.id, active: true })
+          .set({ userId: user.id })
           .where(
             and(
               eq(partners.id, invite.partnerId),
@@ -397,12 +444,7 @@ export async function authModule(app: FastifyInstance): Promise<void> {
       return user
     })
 
-    if (!created) {
-      return reply.status(400).send({
-        error: 'BadRequest',
-        message: 'This invite is invalid, expired or already used. Ask an admin for a new one.',
-      })
-    }
+    if (!created) return reply.status(400).send(BAD_INVITE)
 
     const token = await createSession(created.id, { ip: request.ip, userAgent: request.headers['user-agent'] })
     setSessionCookie(reply, token)
@@ -447,6 +489,6 @@ export async function createInvite(input: { email: string; role: 'partner' | 'ad
     acceptedAt: null,
     createdAt: row.createdAt.toISOString(),
     token,
-    link: `${env.WEB_ORIGIN}/invite/${token}`,
+    link: publicLink(`/invite/${token}`),
   }
 }
