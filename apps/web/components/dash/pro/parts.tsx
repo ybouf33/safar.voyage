@@ -6,11 +6,12 @@ import { addDaysIso, type ServiceDto } from '@safar/shared'
 import { useDash } from '../i18n'
 import { Lens, Pill, TYPE_ICON, TYPE_TONE, useDates, type Tone } from '../me/parts'
 import { useW } from '../me/words'
-import { covers, firstDay, isClosed, lastDay, usePro, type Row } from './store'
+import { covers, firstDay, isClosed, lastDay, stateOf, usePro, type Row } from './store'
 
 /** The state of a request, seen from the partner's side. */
 export const ANSWER: Record<string, [string, Tone]> = {
   sent: ['To answer', 'peach'],
+  offered: ['The traveller decides', 'sky'],
   accepted: ['Accepted', 'mint'],
   declined: ['Declined', 'rose'],
   expired: ['No answer', 'grey'],
@@ -18,7 +19,7 @@ export const ANSWER: Record<string, [string, Tone]> = {
 }
 export function AnswerPill({ row }: { row: Row }) {
   const w = useW()
-  const [text, tone]: [string, Tone] = row.plan.status === 'cancelled' ? ['Trip cancelled', 'grey'] : (ANSWER[row.item.status] ?? ANSWER.proposed!)
+  const [text, tone]: [string, Tone] = row.plan.status === 'cancelled' ? ['Trip cancelled', 'grey'] : (ANSWER[stateOf(row)] ?? ANSWER.proposed!)
   return <Pill tone={tone}>{w(text)}</Pill>
 }
 

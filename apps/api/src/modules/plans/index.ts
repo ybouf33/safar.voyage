@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
-import { createPlanSchema, estimatePlanSchema, planLocaleSchema, updatePlanSchema } from '@safar/shared'
+import { createPlanSchema, estimatePlanSchema, planLocaleSchema, priceAnswerSchema, updatePlanSchema } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { planItems, plans } from '../../db/schema.js'
 import { serializeEvent } from '../serialize.js'
@@ -8,11 +8,13 @@ import { authenticate } from '../../plugins/session.js'
 import {
   acceptItem,
   addEvent,
+  answerPriceOffer,
   buildPlanResponse,
   cancelPlan,
   createPlan,
   declineItem,
   estimatePlan,
+  expireStaleItems,
   getEvents,
   getPlanRow,
   recomputePlanStatus,
@@ -79,6 +81,15 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     const hasNew = items.some((item) => item.status === 'proposed')
     await sendPlan(id)
     if (hasNew) void notifyPlanConfirmed(id, request.ip)
+    return buildPlanResponse(id)
+  })
+
+  // The traveller's yes or no to a price the partner changed. Open like the rest of the trip: its id is the key.
+  app.post('/plans/:id/items/:itemId/price', async (request) => {
+    const { id, itemId } = request.params as { id: string; itemId: string }
+    const { accept, priceCents } = priceAnswerSchema.parse(request.body)
+    await expireStaleItems(id)
+    await answerPriceOffer(id, itemId, accept, priceCents)
     return buildPlanResponse(id)
   })
 

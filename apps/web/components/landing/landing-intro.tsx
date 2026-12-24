@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { Logo } from '@/components/brand/logo'
 
 /** Total length of the intro; the curtain lift ends here. */
 const INTRO_MS = 3000
@@ -132,8 +133,7 @@ function SkyScene() {
         <span style={{ left: '150%', top: '52%', width: '36vw' }} />
       </div>
       <div className="safar-intro__brand">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="safar-intro__logo" src="/logo-safar-trim.png" alt="Safar" width={1108} height={500} />
+        <Logo className="safar-intro__logo" />
         <p className="safar-intro__tag">Morocco, planned around you</p>
       </div>
     </div>

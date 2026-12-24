@@ -1,13 +1,13 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { UserDto } from '@safar/shared'
+import { Logo } from '@/components/brand/logo'
 import type { DashKey } from '@/components/dash/dict'
 import { DashLanguageProvider, useDash } from '@/components/dash/i18n'
-import { homeFor } from '@/components/dash/roles'
+import { loginFor } from '@/components/dash/roles'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { loadPrefs, USER_CHANGED_EVENT } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
@@ -33,6 +33,7 @@ import { useWhatsappUnread, WhatsappNotifier } from './whatsapp-live'
 import { AdminThemeProvider, useAdminTheme } from './theme'
 import { AdminTopTools } from './topbar-tools'
 import { NotificationsMenu } from './notifications-menu'
+import { useWaitingPartners } from './waiting-partners'
 import { translateWa } from './wa-i18n'
 import { UserMenu } from './user-menu'
 
@@ -97,6 +98,7 @@ function ShellSkeleton() {
 const AdminUserContext = createContext<UserDto | null>(null)
 
 function ShellInner({ children }: { children: ReactNode }) {
+  const partnersWaiting = useWaitingPartners()
   const { t, dir, locale } = useDash()
   const { theme } = useAdminTheme()
   const router = useRouter()
@@ -193,9 +195,9 @@ function ShellInner({ children }: { children: ReactNode }) {
     apiFetch<UserDto>(apiPath('/auth/me'))
       .then(async (me) => {
         if (cancelled) return
-        // /admin is for administrators only: everyone else lands on their own dashboard.
+        // Signed in as a partner or a traveller: /admin asks for the admin account, it never opens their dashboard.
         if (me.role !== 'admin') {
-          router.replace(homeFor(me.role))
+          router.replace(`${loginFor('admin')}?next=${encodeURIComponent(pathname || '/admin')}`)
           return
         }
         await loadPrefs(me.id)
@@ -204,7 +206,7 @@ function ShellInner({ children }: { children: ReactNode }) {
       .catch((error) => {
         if (cancelled) return
         if (error instanceof ApiError && error.status === 401) {
-          router.replace(`/login/admin?next=${encodeURIComponent(pathname || '/admin')}`)
+          router.replace(`${loginFor('admin')}?next=${encodeURIComponent(pathname || '/admin')}`)
           return
         }
         setFailed(true)
@@ -275,17 +277,7 @@ function ShellInner({ children }: { children: ReactNode }) {
         >
           <div className="mx-auto flex h-16 max-w-[1600px] items-center justify-between gap-3 px-4 sm:px-6">
             <Link href="/" className="group flex shrink-0 items-center gap-2.5" aria-label="Safar">
-              <Image
-                src="/logo-safar.png"
-                alt="Safar"
-                width={180}
-                height={60}
-                priority
-                className={cn(
-                  'h-11 w-auto shrink-0 object-contain transition-transform duration-300 group-hover:scale-[1.04] sm:h-[52px]',
-                  theme === 'dark' ? 'brightness-0 invert' : 'brightness-0',
-                )}
-              />
+              <Logo className={cn('h-8 w-auto shrink-0 transition-transform duration-300 group-hover:scale-[1.04] sm:h-9', theme === 'dark' ? 'text-white' : 'text-[#1e2139]')} label="" />
               <span className="hidden rounded bg-[rgb(var(--admin-teal-rgb)/0.16)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-sneat-teal sm:inline">
                 {t('admin.badge')}
               </span>
@@ -360,6 +352,11 @@ function ShellInner({ children }: { children: ReactNode }) {
                   <Link key={item.href} ref={setRef} href={item.href} onClick={() => setPendingHref(item.href)} aria-current={active ? 'page' : undefined} className={navItemClass(active)}>
                     <item.Icon className="h-[18px] w-[18px]" />
                     {t(item.key)}
+                    {item.href === '/admin/partners' && partnersWaiting > 0 ? (
+                      <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-sneat-red px-1 text-[10px] font-semibold leading-none text-white">
+                        {partnersWaiting > 99 ? '99+' : partnersWaiting}
+                      </span>
+                    ) : null}
                   </Link>
                 )
               })}

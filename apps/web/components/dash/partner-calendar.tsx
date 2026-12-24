@@ -225,7 +225,7 @@ function Period({ range, onClear }: { range: Range; onClear: () => void }) {
           </div>
           <div className="pro-field">
             <label htmlFor="pro-block-note">{w('Note (only you see it)')}</label>
-            <input id="pro-block-note" className="pro-input" maxLength={200} value={note} onChange={(event) => setNote(event.target.value)} />
+            <input id="pro-block-note" className="pro-input" maxLength={200} placeholder={w('Holidays, works, private event…')} value={note} onChange={(event) => setNote(event.target.value)} />
           </div>
           <button type="submit" className="sd-main" disabled={busy}><span>{w('Close')} · {span(from, range.to)}</span><i><CalendarOff size={17} aria-hidden="true" /></i></button>
         </form>

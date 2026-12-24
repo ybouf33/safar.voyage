@@ -1,16 +1,16 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { Logo } from '@/components/brand/logo'
 import { DashLanguageProvider, DashLanguageSwitch, useDash } from '@/components/dash/i18n'
 
 function FrameInner({ children }: { children: React.ReactNode }) {
   const { dir } = useDash()
   const pathname = usePathname()
 
-  // Role login pages (/login, /login/partner, /login/admin) render full-screen layouts.
-  if (pathname?.startsWith('/login')) {
+  // The sign-in pages and the partner sign-up fill the screen themselves.
+  if (pathname?.startsWith('/login') || pathname === '/register/partner') {
     return <>{children}</>
   }
 
@@ -18,13 +18,7 @@ function FrameInner({ children }: { children: React.ReactNode }) {
     <div dir={dir} className="flex min-h-screen flex-col bg-dash-sand text-dash-ink antialiased">
       <header className="flex h-16 items-center justify-between px-4 sm:px-8">
         <Link href="/" dir="ltr" className="inline-flex items-center">
-          <Image
-            src="/logo-safar.png"
-            alt="Safar"
-            width={120}
-            height={40}
-            className="h-8 w-auto object-contain mix-blend-multiply"
-          />
+          <Logo className="h-8 w-auto text-[#1e2139]" />
         </Link>
         <DashLanguageSwitch />
       </header>

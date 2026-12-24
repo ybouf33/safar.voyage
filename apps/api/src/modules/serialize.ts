@@ -13,12 +13,14 @@ import type {
   ServiceDto,
   UserDto,
 } from '@safar/shared'
+import { termsOf, type ServiceDetails } from '@safar/shared'
 import type {
   CategoryRow,
   CityRow,
   EventRow,
   HeroCopyRow,
   HeroSlideRow,
+  PartnerRow,
   PlanItemRow,
   PlanRow,
   ServiceRow,
@@ -62,7 +64,18 @@ export function serializeService(row: ServiceRow): ServiceDto {
     website: row.website ?? null,
     imageUrl: row.imageUrl ?? null,
     imageSourceUrl: row.imageSourceUrl ?? null,
+    details: row.details ?? null,
   } as unknown as ServiceDto
+}
+
+/** A service as travellers see it: with the partner's conditions, without the number plate. */
+export function serializeOffer(row: ServiceRow, partner?: PartnerRow | null): ServiceDto {
+  const { car, ...rest } = (row.details ?? {}) as ServiceDetails
+  return {
+    ...serializeService(row),
+    details: row.details ? { ...rest, ...(car ? { car: { ...car, plate: '' } } : {}) } : null,
+    terms: partner ? termsOf({ name: partner.name, kind: partner.kind ?? null, details: partner.details ?? null }) : null,
+  }
 }
 
 export function serializePlan(row: PlanRow): PlanDto {
@@ -84,6 +97,7 @@ export function serializePlan(row: PlanRow): PlanDto {
     arrivalClock: row.arrivalClock ?? null,
     interests: row.interests ?? [],
     stayMode: row.stayMode,
+    transportMode: row.transportMode,
     stayName: row.stayName,
     level: row.level,
     budgetMode: row.budgetMode,
@@ -108,6 +122,9 @@ export function serializeItem(row: PlanItemRow, service?: ServiceRow | null): Pl
     unitPriceCents: row.unitPriceCents,
     proposedTotalCents: row.proposedTotalCents,
     confirmedPriceCents: row.confirmedPriceCents,
+    offeredPriceCents: row.offeredPriceCents ?? null,
+    offerNote: row.offerNote ?? null,
+    offeredAt: row.offeredAt ? row.offeredAt.toISOString() : null,
     status: row.status,
     declineReason: row.declineReason,
     sentAt: row.sentAt ? row.sentAt.toISOString() : null,

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { eq, inArray } from 'drizzle-orm'
 import { db, pool } from './index.js'
 import { partners, services, users } from './schema.js'
+import { ensureCityPhotos } from './city-photos.js'
 import { ensureHeroSlides } from './hero-seed.js'
 import { ensureHeroCopy } from './hero-copy-seed.js'
 
@@ -165,6 +166,7 @@ async function main() {
   })
 
   const heroCount = await ensureHeroSlides()
+  await ensureCityPhotos()
   if (heroCount > 0) console.log(`Seeded ${heroCount} landing hero slides (Marrakech first).`)
 
   const copyCount = await ensureHeroCopy()

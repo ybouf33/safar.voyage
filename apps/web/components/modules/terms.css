@@ -1,0 +1,17 @@
+/* The conditions of a partner, as a traveller reads them. Used by the planner and by both dashboards. */
+.tm { display: grid; gap: 10px; }
+.tm h3 { font-size: 15.5px; font-weight: 650; }
+.tm dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 10px 18px; margin: 0; }
+.tm dl > div { display: grid; grid-template-columns: 20px minmax(0, 1fr); column-gap: 10px; align-content: start; }
+.tm dl svg { margin-top: 2px; opacity: 0.75; }
+.tm dt { font-size: 13px; opacity: 0.78; }
+.tm dd { grid-column: 2; margin: 1px 0 0; font-size: 14px; font-weight: 600; line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; }
+.tm > p { font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.tm-photos { display: flex; gap: 8px; margin-inline: -4px; padding-inline: 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.tm-photos a { flex: none; width: 148px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 18px; scroll-snap-align: start; }
+.tm-photos img { width: 100%; height: 100%; object-fit: cover; }
+.tm-extras { display: grid; gap: 0; }
+.tm-extras li { display: flex; justify-content: space-between; gap: 14px; padding-block: 7px; font-size: 14px; }
+.tm-extras li + li { border-top: 1px solid rgb(127 127 145 / 0.22); }
+.tm-extras b { flex: none; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tm > small { font-size: 13px; opacity: 0.78; }

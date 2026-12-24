@@ -7,8 +7,10 @@ import {
   airportServes,
   arrivalTimeOf,
   addDaysIso,
+  carDayCents,
   createPlanSchema,
   distanceKm,
+  nightsCents,
   type GeoPlaceDto,
   type GeoRouteDto,
   type PlanEstimateDto,
@@ -17,6 +19,7 @@ import {
   type UserDto,
 } from '@safar/shared'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
+import { moduleSay } from '@/lib/module-words'
 import { rememberTrip } from '@/lib/prefs'
 import type { Destination } from '../destinations-data'
 import { INTL_TAG } from '../format'
@@ -164,6 +167,42 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setNotice(st('The stay you picked does not fit your group any more. Choose another, or leave it to us.'))
   }, [lostStay, st])
 
+  /* ---------- A car to drive himself ---------- */
+
+  const carsKey =
+    draft.transportMode === 'rental' && cityKey && isDay(draft.startDate)
+      ? new URLSearchParams({ city: cityKey, type: 'transport', people: String(people), date: draft.startDate, nights: String(draft.nights) }).toString()
+      : ''
+  const [garage, setGarage] = useState<{ key: string; cars: ServiceDto[] } | null>(null)
+  useEffect(() => {
+    if (!carsKey) return
+    let gone = false
+    // Only the cars that are home on every one of these days.
+    apiFetch<ServiceDto[]>(apiPath(`/catalog/services?${carsKey}`))
+      .then((rows) => !gone && setGarage({ key: carsKey, cars: rows.filter((one) => one.details?.car) }))
+      .catch(() => !gone && setGarage({ key: carsKey, cars: [] }))
+    return () => {
+      gone = true
+    }
+  }, [carsKey])
+  /** Null while they are being looked up. */
+  const cars = garage && garage.key === carsKey ? garage.cars : null
+  const car = draft.transportMode === 'rental' && draft.carId ? (cars?.find((one) => one.id === draft.carId) ?? null) : null
+  const lostCar = cars !== null && draft.carId !== null && car === null
+  useEffect(() => {
+    if (!lostCar) return
+    set({ carId: null })
+    setNotice(moduleSay(locale)('The car you picked is not free for these dates. Choose another, or leave it to us.'))
+  }, [lostCar, locale])
+  /** What a car costs for this trip: its days, with the reduction of a long rental. */
+  const carPrice = (one: ServiceDto) => {
+    const days = Math.max(draft.nights, one.minNights)
+    const day = carDayCents(one, days)
+    return { days, day, total: day * days }
+  }
+  /** The price of a night on his own dates: weekends, season and single nights counted in. */
+  const nightly = (one: ServiceDto) => (priceOf(one.priceCents) !== null && one.type === 'stay' && isDay(draft.startDate) ? Math.round(nightsCents(one, draft.startDate, draft.nights) / draft.nights) : one.priceCents)
+
   /* ---------- Prices ---------- */
 
   const tripInput =
@@ -180,6 +219,9 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
           stayMode: draft.stayMode,
           stayKind: draft.stayMode === 'recommend' ? (draft.stayKind ?? undefined) : undefined,
           stayServiceId: draft.stayMode === 'recommend' ? (draft.stayId ?? undefined) : undefined,
+          arrivalClock: draft.clock,
+          transportMode: draft.transportMode,
+          carServiceId: draft.transportMode === 'rental' ? (draft.carId ?? undefined) : undefined,
         }
       : null
   const tripKey = tripInput ? JSON.stringify(tripInput) : ''
@@ -209,10 +251,14 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
   const total = draft.budgetMode === 'set' && estimate > budgetCents ? budgetCents : estimate
   /** A total only means something once he has picked something that has a price. */
   const chosePriced =
+    car !== null ||
     (draft.stayMode === 'recommend' && stay !== null && priceOf(stay.priceCents) !== null) || (order(step) >= order('interests') && draft.interests.some((interest) => covered.has(interest)))
   const showTotal = total > 0 && (order(step) >= order('level') || (order(step) >= order('stay') && chosePriced))
   const money = (cents: number) =>
     new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
+  /** Small sums keep their cents: a tourist tax, a price per kilometre. */
+  const exact = (cents: number) =>
+    new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 }).format(cents / 100)
 
   /* ---------- The road from the airport to the stay ---------- */
 
@@ -573,7 +619,7 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setFocus(dest.key)
     setPeek(null)
     if (dest.key === draft.city) return
-    set({ city: dest.key, stayId: null, stayName: '', stayPlace: null })
+    set({ city: dest.key, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null })
   }
 
   function pickStay(id: string | null) {
@@ -631,6 +677,11 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     allStays,
     stays,
     stay,
+    cars,
+    car,
+    carPrice,
+    nightly,
+    exact,
     estimates,
     estimate,
     total,

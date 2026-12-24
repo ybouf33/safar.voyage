@@ -880,6 +880,8 @@ async function applyPartnerBookingAnswer(planId: string, partnerId: string, answ
     .from(planItems)
     .where(and(eq(planItems.planId, planId), eq(planItems.partnerId, partnerId), eq(planItems.status, 'sent')))
   for (const item of open) {
+    // His new price is with the traveller: the old poll no longer decides.
+    if (answer === 'confirmed' && item.offeredPriceCents !== null) continue
     if (answer === 'confirmed') await acceptItem(item.id, item.proposedTotalCents, 'Confirmed by the partner on WhatsApp')
     else await declineItem(item.id, 'Declined by the partner on WhatsApp')
   }

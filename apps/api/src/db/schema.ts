@@ -1,4 +1,4 @@
-import type { Interest, Prefs } from '@safar/shared'
+import type { Interest, PartnerDetails, PartnerKind, Prefs, RentalStatus, ServiceDetails, TransportMode } from '@safar/shared'
 import { randomUUID } from 'node:crypto'
 import {
   boolean,
@@ -41,6 +41,9 @@ export const partners = mysqlTable('partners', {
   userId: varchar('user_id', { length: 36 }).references(() => users.id, { onDelete: 'cascade' }),
   name: varchar('name', { length: 200 }).notNull(),
   type: mysqlEnum('type', ['stay', 'activity', 'transport']).notNull(),
+  // The module of his dashboard. Chosen once; null on rows from before the modules.
+  kind: varchar('kind', { length: 20 }).$type<PartnerKind>(),
+  details: json('details').$type<PartnerDetails>(),
   city: varchar('city', { length: 120 }).notNull(),
   phone: varchar('phone', { length: 60 }).notNull(),
   whatsapp: varchar('whatsapp', { length: 60 }).notNull(),
@@ -77,6 +80,7 @@ export const services = mysqlTable('services', {
   imageSourceUrl: varchar('image_source_url', { length: 500 }),
   phone: varchar('phone', { length: 48 }),
   website: varchar('website', { length: 255 }),
+  details: json('details').$type<ServiceDetails>(),
 })
 
 export const plans = mysqlTable('plans', {
@@ -103,6 +107,7 @@ export const plans = mysqlTable('plans', {
   interests: json('interests').$type<Interest[]>(),
   stayMode: mysqlEnum('stay_mode', ['recommend', 'booked']).default('recommend').notNull(),
   stayName: varchar('stay_name', { length: 200 }),
+  transportMode: varchar('transport_mode', { length: 10 }).$type<TransportMode>().default('driver').notNull(),
   level: mysqlEnum('level', ['essential', 'comfort', 'vip']).default('comfort').notNull(),
   budgetMode: mysqlEnum('budget_mode', ['set', 'auto']).default('set').notNull(),
   locale: varchar('locale', { length: 5 }).default('en').notNull(),
@@ -138,6 +143,10 @@ export const planItems = mysqlTable('plan_items', {
   unitPriceCents: int('unit_price_cents'),
   proposedTotalCents: int('proposed_total_cents'),
   confirmedPriceCents: int('confirmed_price_cents'),
+  // Another price asked by the partner, waiting for the traveller.
+  offeredPriceCents: int('offered_price_cents'),
+  offerNote: text('offer_note'),
+  offeredAt: timestamp('offered_at'),
   status: mysqlEnum('status', ['proposed', 'sent', 'accepted', 'declined', 'expired'])
     .default('proposed')
     .notNull(),
@@ -197,6 +206,36 @@ export const partnerBlocks = mysqlTable('partner_blocks', {
   startDate: date('start_date', { mode: 'string' }).notNull(),
   endDate: date('end_date', { mode: 'string' }).notNull(),
   note: varchar('note', { length: 200 }).notNull().default(''),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// Every hand-over of a rental car, from a Safar trip or from the agency's own counter.
+export const rentals = mysqlTable('rentals', {
+  id: id(),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id, { onDelete: 'cascade' })
+    .notNull(),
+  serviceId: varchar('service_id', { length: 36 })
+    .references(() => services.id, { onDelete: 'cascade' })
+    .notNull(),
+  planItemId: varchar('plan_item_id', { length: 36 })
+    .references(() => planItems.id, { onDelete: 'set null' })
+    .unique(),
+  clientName: varchar('client_name', { length: 120 }).notNull(),
+  clientPhone: varchar('client_phone', { length: 60 }),
+  licenceNo: varchar('licence_no', { length: 60 }),
+  // Wall-clock time in Morocco, "YYYY-MM-DDTHH:MM".
+  startAt: varchar('start_at', { length: 16 }).notNull(),
+  endAt: varchar('end_at', { length: 16 }).notNull(),
+  status: varchar('status', { length: 12 }).$type<RentalStatus>().default('booked').notNull(),
+  totalCents: int('total_cents').default(0).notNull(),
+  depositCents: int('deposit_cents').default(0).notNull(),
+  depositBack: boolean('deposit_back').default(false).notNull(),
+  kmOut: int('km_out'),
+  kmBack: int('km_back'),
+  fuelOut: int('fuel_out'),
+  fuelBack: int('fuel_back'),
+  note: text('note'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 

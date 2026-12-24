@@ -54,7 +54,7 @@ export type TravellerNoteDto = {
   id: string
   planId: string
   city: string
-  kind: 'accepted' | 'declined' | 'expired' | 'message' | 'replacement' | 'created' | 'updated' | 'sent' | 'cancelled'
+  kind: 'accepted' | 'declined' | 'expired' | 'price' | 'message' | 'replacement' | 'created' | 'updated' | 'sent' | 'cancelled'
   /** The booking it is about, or null when it is about the whole trip. */
   itemId: string | null
   title: string

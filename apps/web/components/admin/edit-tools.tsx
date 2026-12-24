@@ -1,12 +1,14 @@
 'use client'
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { SEASONS, SERVICE_TYPES, UNITS } from '@safar/shared'
+import { PARTNER_KINDS, SEASONS, SERVICE_TYPES, UNITS, type PartnerKind, type ServiceType } from '@safar/shared'
 import type { DashKey } from '@/components/dash/dict'
 import { useDash } from '@/components/dash/i18n'
 import { TripChat } from '@/components/dash/trip-care'
-import { cityOptions, useCities } from '@/components/dash/use-cities'
+import { KIND } from '@/components/modules/labels'
+import { CityField } from '@/components/places/city-field'
 import { apiFetch, apiPath } from '@/lib/api'
+import { moduleSay } from '@/lib/module-words'
 import { BTN_OUTLINE, BTN_TEAL, INPUT, LABEL } from './styles'
 import type { AdminPartner, AdminService } from './types'
 import { AdminError, AdminModal } from './ui'
@@ -31,11 +33,35 @@ function useSave(done: () => void) {
   return { busy, error, save }
 }
 
+/** What a company is, as exactly as we know it: "Car rental agency", or only "Transport". */
+export function useKindName() {
+  const { t, locale } = useDash()
+  return (partner: Pick<AdminPartner, 'type' | 'kind'>) => (partner.kind ? moduleSay(locale)(KIND[partner.kind].label) : t(`types.${partner.type}` as DashKey))
+}
+
+/** The kind of business inside a type. Left open, the partner chooses it once himself. */
+export function KindSelect({ type, value, onChange }: { type: string; value: PartnerKind | null; onChange: (kind: PartnerKind | null) => void }) {
+  const { locale } = useDash()
+  const say = moduleSay(locale)
+  return (
+    <label className="block">
+      <span className={LABEL}>{say('Kind of business')}</span>
+      <select className={INPUT} value={value ?? ''} onChange={(event) => onChange((event.target.value || null) as PartnerKind | null)}>
+        <option value="">{say('The partner chooses')}</option>
+        {(PARTNER_KINDS[type as ServiceType] as readonly PartnerKind[]).map((kind) => (
+          <option key={kind} value={kind}>
+            {say(KIND[kind].label)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
 /** "Edit" button of a partner row with its popup. */
 export function PartnerEdit({ partner, onSaved }: { partner: AdminPartner; onSaved: () => void }) {
   const tx = useTx()
-  const { t } = useDash()
-  const { cities } = useCities()
+  const { t, locale } = useDash()
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(partner)
   const close = useCallback(() => setOpen(false), [])
@@ -47,8 +73,8 @@ export function PartnerEdit({ partner, onSaved }: { partner: AdminPartner; onSav
 
   function submit(event: FormEvent) {
     event.preventDefault()
-    const { name, type, city, phone, whatsapp, notes, responseTargetHours } = form
-    void save(`/admin/partners/${partner.id}`, { name, type, city, phone, whatsapp, notes: notes || null, responseTargetHours })
+    const { name, type, kind, city, phone, whatsapp, notes, responseTargetHours } = form
+    void save(`/admin/partners/${partner.id}`, { name, type, kind: kind ?? undefined, city, phone, whatsapp, notes: notes || null, responseTargetHours })
   }
 
   return (
@@ -58,11 +84,12 @@ export function PartnerEdit({ partner, onSaved }: { partner: AdminPartner; onSav
         <form onSubmit={submit} className="mt-5 grid gap-4 text-start sm:grid-cols-2">
           <label className="block sm:col-span-2"><span className={LABEL}>{tx('Name')}</span><input required minLength={2} className={INPUT} value={form.name} onChange={(event) => set({ name: event.target.value })} /></label>
           <label className="block"><span className={LABEL}>{t('admin.partners.colType')}</span>
-            <select className={INPUT} value={form.type} onChange={(event) => set({ type: event.target.value })}>{SERVICE_TYPES.map((type) => <option key={type} value={type}>{t(`types.${type}` as DashKey)}</option>)}</select>
+            <select className={INPUT} value={form.type} onChange={(event) => set({ type: event.target.value, kind: null })}>{SERVICE_TYPES.map((type) => <option key={type} value={type}>{t(`types.${type}` as DashKey)}</option>)}</select>
           </label>
-          <label className="block"><span className={LABEL}>{t('admin.partners.colCity')}</span>
-            <select className={INPUT} value={form.city} onChange={(event) => set({ city: event.target.value })}>{cityOptions(cities, form.city).map((city) => <option key={city} value={city}>{city}</option>)}</select>
-          </label>
+          <KindSelect type={form.type} value={form.kind} onChange={(kind) => set({ kind })} />
+          <div><label className={LABEL} htmlFor="partner-edit-city">{t('admin.partners.colCity')}</label>
+            <CityField id="partner-edit-city" value={form.city} onChange={(city) => set({ city })} locale={locale} inputClass={INPUT} />
+          </div>
           <label className="block"><span className={LABEL}>{tx('Phone')}</span><input required dir="ltr" className={INPUT} value={form.phone} onChange={(event) => set({ phone: event.target.value })} /></label>
           <label className="block"><span className={LABEL}>WhatsApp</span><input required dir="ltr" className={INPUT} value={form.whatsapp} onChange={(event) => set({ whatsapp: event.target.value })} /></label>
           <label className="block sm:col-span-2"><span className={LABEL}>{tx('Answer within (hours)')}</span><input type="number" min={1} max={168} required className={INPUT} value={form.responseTargetHours} onChange={(event) => set({ responseTargetHours: Number(event.target.value) })} /></label>

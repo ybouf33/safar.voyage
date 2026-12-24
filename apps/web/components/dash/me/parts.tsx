@@ -27,7 +27,7 @@ import {
 import { addDaysIso, cleanServiceTitle, type ItemStatus, type PlanItemDto, type PlanResponse, type ServiceType, type TimelineSlot } from '@safar/shared'
 import { INTL_TAG } from '@/components/landing/format'
 import { moroccoToday } from '@/components/landing/planner/model'
-import { isLocked, isOff, paidFor } from '@/components/landing/trip/model'
+import { isLocked, isOff, isOffer, paidFor } from '@/components/landing/trip/model'
 import { apiFetch, apiPath } from '@/lib/api'
 import { useDash } from '../i18n'
 import { covers, isLive, isOver, useMe, type Booking, type Trip } from './store'
@@ -198,6 +198,8 @@ export const ITEM_PILL: Record<ItemStatus, [string, Tone]> = {
   declined: ['Declined', 'rose'],
   expired: ['No answer', 'grey'],
 }
+/** A price that waits for his answer is not the same as a partner who has not answered. */
+export const pillOf = (item: PlanItemDto): [string, Tone] => (isOffer(item) ? ['New price', 'sun'] : ITEM_PILL[item.status])
 const TRIP_PILL: Record<string, [string, Tone]> = {
   draft: ['Draft', 'grey'],
   planned: ['Not sent yet', 'sun'],
@@ -212,7 +214,7 @@ export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
 }
 export function BookingPill({ booking: { item, trip } }: { booking: Booking }) {
   const w = useW()
-  const [text, tone]: [string, Tone] = trip.plan.status === 'cancelled' ? ['Cancelled', 'grey'] : ITEM_PILL[item.status]
+  const [text, tone]: [string, Tone] = trip.plan.status === 'cancelled' ? ['Cancelled', 'grey'] : pillOf(item)
   return <Pill tone={tone}>{w(text)}</Pill>
 }
 export function TripPill({ trip }: { trip: Trip }) {

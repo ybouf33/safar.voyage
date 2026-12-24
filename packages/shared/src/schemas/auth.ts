@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ROLES } from '../types.js'
+import { partnerApplicationSchema } from './partners.js'
 
 export const PASSWORD_MIN_LENGTH = 10
 
@@ -30,6 +31,9 @@ export const registerSchema = z.object({
   phone: intlPhoneSchema,
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
 })
+
+/** A partner signs up with the business he would write in the application of the landing page. */
+export const partnerRegisterSchema = registerSchema.extend({ business: partnerApplicationSchema.optional() })
 
 export const loginSchema = z.object({
   email: emailSchema,

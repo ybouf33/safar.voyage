@@ -82,8 +82,7 @@
 /* ---------- Frame ---------- */
 .sd-bar { position: fixed; inset-block: 12px; inset-inline-start: 12px; z-index: 30; display: flex; flex-direction: column; gap: 6px; width: calc(var(--menu) - 24px); padding: 0 12px 12px; border-radius: 32px; background: var(--card); box-shadow: var(--shade); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; transition: width 0.6s var(--spring) }
 .sd-bar > header { display: flex; flex: none; align-items: center; justify-content: space-between; height: var(--top); padding-inline-start: 8px; }
-.sd-logo img { width: auto; height: 38px }
-:root:not([data-admin-theme='light']) .sd-logo img { filter: brightness(0) invert(1); }
+.sd-logo svg { width: auto; height: 34px; color: var(--ink); }
 .sd-nav { position: relative; display: grid; gap: 4px }
 .sd-nav a { position: relative; z-index: 1; display: flex; align-items: center; gap: 13px; height: 48px; padding-inline: 16px; border-radius: 999px; font-size: 14.5px; font-weight: 550; color: var(--ink-2); white-space: nowrap; transition: color 0.3s, scale 0.5s var(--press) }
 .sd-nav a svg { flex: none; }
@@ -301,6 +300,8 @@
 }
 :root:not([data-admin-theme='light']) .sd :is(.tp-story li[data-state='done'], .tp-tag[data-tone='yes'], .tp-gap[data-sign='less']) { color: rgb(var(--r-ok)); }
 :root:not([data-admin-theme='light']) .sd .tp-tag[data-tone='yes'] { background: rgb(var(--r-ok-soft)); }
+:root:not([data-admin-theme='light']) .sd .tp-tag[data-tone='ask'] { background: var(--tint); color: var(--accent); }
+:root:not([data-admin-theme='light']) .sd .tp-no { background: rgb(var(--r-ink) / 0.09); color: rgb(var(--r-bad)); }
 :root:not([data-admin-theme='light']) .sd .tp-tag[data-tone='wait'] { background: rgb(var(--r-warn-soft)); color: rgb(var(--r-warn)); }
 :root:not([data-admin-theme='light']) .sd .tp-tag[data-tone='no'] { background: rgb(var(--r-bad-soft)); }
 :root:not([data-admin-theme='light']) .sd :is(.tp-tag[data-tone='no'], .tp-over, .tp-error, .tp-acts [data-tone='no'], .tp-dock-sum b[data-over]) { color: rgb(var(--r-bad)); }
@@ -374,6 +375,7 @@
 @media (max-width: 720px) {
   .sd-top > .sd-search, .sd-wide, .sd-mail.sd-icon { display: none; }
   .sd-find.sd-icon { display: grid; }
+  .sd-top-logo .sd-logo svg { height: 28px; }
   .sd-tools { gap: 5px; }
   .sd-tools .sd-icon { width: 42px; height: 42px; }
   .sd-pop:has(> .sd-me) { margin: 0; }

@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, X } from 'lucide-react'
+import { Logo } from '@/components/brand/logo'
 import { cn } from '@/lib/utils'
 import { LOCALES, LOCALE_NAME } from '../dictionary'
 import { useLanguage } from '../language'
@@ -33,10 +33,14 @@ export function Nav() {
   const [moving, setMoving] = useState(false)
   // The pill belongs to the page, not the hero: it waits until the hero is out of sight.
   const [past, setPast] = useState(false)
+  // It also keeps off a section that asks for the whole screen, like the phone of the story.
+  const [quiet, setQuiet] = useState(false)
   const [open, setOpen] = useState(false)
   const menu = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const idle = useRef<number | null>(null)
+
+  const dock = past && !quiet && !moving && !open
 
   useEffect(() => {
     let queued = false
@@ -45,6 +49,7 @@ export function Nav() {
       const now = readTone()
       setTone(now.tone)
       setTop(now.top)
+      setQuiet(now.cta)
     }
     const onScroll = () => {
       setMoving(true)
@@ -118,7 +123,7 @@ export function Nav() {
           event.preventDefault()
           window.scrollTo({ top: 0, behavior: 'smooth' })
         }}>
-          <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+          <Logo label="" />
         </Link>
         <nav className="hm-nav-links" aria-label={t.nav.menu}>
           {links.map(([href, label]) => (
@@ -144,7 +149,7 @@ export function Nav() {
 
       <div ref={menu} id="hm-menu" className="hm-menu" data-open={open || undefined} role="dialog" aria-modal="true" aria-label={t.nav.menu} inert={!open}>
         <div className="hm-menu-head">
-          <Image src="/logo-safar-trim.png" alt="" width={222} height={100} className="brightness-0 invert" />
+          <Logo label="" />
           <button type="button" onClick={() => setOpen(false)} aria-label={copy.nav.close} className="hm-key">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
@@ -178,7 +183,7 @@ export function Nav() {
         </div>
       </div>
 
-      <Link href="/start" className={cn('hm-dock')} data-show={(past && !moving && !open) || undefined} tabIndex={past && !moving && !open ? undefined : -1} aria-hidden={!(past && !moving && !open)}>
+      <Link href="/start" className={cn('hm-dock')} data-show={dock || undefined} tabIndex={dock ? undefined : -1} aria-hidden={!dock}>
         {copy.hero.start}
         <span className="hm-btn-dot" aria-hidden="true">
           <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />

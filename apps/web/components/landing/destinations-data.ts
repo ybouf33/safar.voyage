@@ -1,3 +1,4 @@
+import { CITY_PHOTOS } from '@safar/shared'
 import type { CityRow } from './types'
 
 /*
@@ -28,8 +29,8 @@ export const DESTINATIONS: Destination[] = [
     name: 'Marrakech',
     tagline: 'The Red City',
     category: 'cities',
-    image: '/media/destinations/marrakech.jpg',
-    focus: '50% 38%',
+    image: CITY_PHOTOS.marrakech.src,
+    focus: '48% 46%',
     lat: 31.6295,
     lon: -7.9811,
     description:
@@ -41,8 +42,8 @@ export const DESTINATIONS: Destination[] = [
     name: 'Chefchaouen',
     tagline: 'The Blue Pearl',
     category: 'mountains',
-    image: '/media/destinations/chefchaouen.jpg',
-    focus: '50% 50%',
+    image: CITY_PHOTOS.chefchaouen.src,
+    focus: '60% 50%',
     lat: 35.1688,
     lon: -5.2636,
     description:
@@ -54,8 +55,8 @@ export const DESTINATIONS: Destination[] = [
     name: 'Merzouga',
     tagline: 'The Golden Dunes',
     category: 'deserts',
-    image: '/media/destinations/merzouga.jpg',
-    focus: '50% 58%',
+    image: CITY_PHOTOS.merzouga.src,
+    focus: '46% 50%',
     lat: 31.0802,
     lon: -4.0134,
     description:
@@ -67,8 +68,8 @@ export const DESTINATIONS: Destination[] = [
     name: 'Agadir',
     tagline: 'The Atlantic Coast',
     category: 'coast',
-    image: '/media/destinations/agadir.jpg',
-    focus: '50% 55%',
+    image: CITY_PHOTOS.agadir.src,
+    focus: '60% 46%',
     lat: 30.4278,
     lon: -9.5981,
     description:
@@ -80,8 +81,8 @@ export const DESTINATIONS: Destination[] = [
     name: 'Essaouira',
     tagline: 'The City of the Wind',
     category: 'coast',
-    image: '/media/destinations/essaouira.jpg',
-    focus: '50% 55%',
+    image: CITY_PHOTOS.essaouira.src,
+    focus: '30% 45%',
     lat: 31.5085,
     lon: -9.7595,
     description:

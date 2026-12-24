@@ -6,7 +6,7 @@ import { db } from '../../db/index.js'
 import { plans, users } from '../../db/schema.js'
 import { guard } from '../../plugins/auth-guard.js'
 import { buildPlanResponse, expireStaleItems, getItemsWithServices, totalsFromJoined } from '../plans/planner.js'
-import { serializeItem, serializePlan } from '../serialize.js'
+import { serializeItem, serializeOffer, serializePlan } from '../serialize.js'
 
 export async function meModule(app: FastifyInstance): Promise<void> {
   app.get('/me/profile', { preHandler: guard('GET /v1/me/profile') }, async (request) => {
@@ -55,7 +55,7 @@ export async function meModule(app: FastifyInstance): Promise<void> {
       const items = await getItemsWithServices(plan.id)
       result.push({
         plan: serializePlan(plan),
-        items: items.map((row) => serializeItem(row.item, row.service)),
+        items: items.map((row) => ({ ...serializeItem(row.item, row.service), service: serializeOffer(row.service) })),
         totals: totalsFromJoined(items, plan),
       })
     }

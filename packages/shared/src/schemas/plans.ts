@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TRANSPORT_MODES } from '../modules.js'
 import { ARRIVAL_TIMES, BUDGET_MODES, INTERESTS, LEVELS, PACES, STAY_KINDS, STAY_MODES } from '../interests.js'
 
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD')
@@ -41,6 +42,9 @@ const planFields = z.object({
   // The exact stay the traveller picked from the catalogue; used when it is free and fits.
   stayServiceId: z.string().uuid().optional(),
   stayName: z.string().trim().max(200).optional(),
+  // "driver": transfers and a car with driver; "rental": a car he drives himself; "none": he manages.
+  transportMode: z.enum(TRANSPORT_MODES).default('driver'),
+  carServiceId: z.string().uuid().optional(),
   level: z.enum(LEVELS).default('comfort'),
   budgetMode: z.enum(BUDGET_MODES).default('set'),
   // Needed unless the planner works the budget out.
@@ -67,6 +71,9 @@ export const estimatePlanSchema = planFields.pick({
   interests: true,
   pace: true,
   arrivalTime: true,
+  arrivalClock: true,
+  transportMode: true,
+  carServiceId: true,
   stayMode: true,
   stayKind: true,
   stayServiceId: true,

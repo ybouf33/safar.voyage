@@ -1,14 +1,19 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { Clock3, MapPin, MessageCircle, Phone } from 'lucide-react'
-import type { PartnerProfileDto, ServiceType } from '@safar/shared'
-import { SERVICE_TYPES } from '@safar/shared'
+import { Clock3, LockKeyhole, MapPin, MessageCircle, Phone } from 'lucide-react'
+import type { PartnerKind, PartnerProfileDto, ServiceType } from '@safar/shared'
+import { PARTNER_KINDS, SERVICE_TYPES } from '@safar/shared'
+import { KIND } from '@/components/modules/labels'
+import { PhoneField } from '@/components/landing/phone-field'
+import { CityField } from '@/components/places/city-field'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { USER_CHANGED_EVENT } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import type { DashKey } from './dict'
 import { useDash } from './i18n'
+import { useW } from './me/words'
 import {
   PButton,
   PError,
@@ -23,11 +28,12 @@ import {
   TYPE_TONE,
   refreshPartnerChrome,
 } from './partner-kit'
-import { cityOptions, useCities } from './use-cities'
+import './modules/modules.css'
 
 type FormValues = {
   name: string
   type: ServiceType
+  kind: PartnerKind | null
   city: string
   phone: string
   whatsapp: string
@@ -39,6 +45,7 @@ function valuesFrom(profile: PartnerProfileDto): FormValues {
   return {
     name: profile.name,
     type: profile.type,
+    kind: profile.kind,
     city: profile.city,
     phone: profile.phone,
     whatsapp: profile.whatsapp,
@@ -63,7 +70,8 @@ function Section({ title, hint, children }: { title: string; hint: string; child
 /** /partner/profile — business name, city, contact numbers and the response target as grouped settings. */
 export function PartnerProfile() {
   const { t } = useDash()
-  const { cities } = useCities()
+  const w = useW()
+  const { locale } = useDash()
   const [form, setForm] = useState<FormValues | null>(null)
   const [saved, setSaved] = useState<FormValues | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -80,7 +88,7 @@ export function PartnerProfile() {
     } catch (caught) {
       // No company yet: start with an empty form; saving creates it.
       if (caught instanceof ApiError && caught.status === 404) {
-        const blank: FormValues = { name: '', type: 'stay', city: '', phone: '', whatsapp: '', responseTargetHours: '24', notes: '' }
+        const blank: FormValues = { name: '', type: 'stay', kind: null, city: '', phone: '', whatsapp: '', responseTargetHours: '24', notes: '' }
         setForm(blank)
         setSaved(blank)
         setError(null)
@@ -111,6 +119,7 @@ export function PartnerProfile() {
         body: JSON.stringify({
           name: form.name.trim(),
           type: form.type,
+          ...(form.kind ? { kind: form.kind } : {}),
           city: form.city.trim(),
           phone: form.phone.trim(),
           whatsapp: form.whatsapp.trim(),
@@ -131,6 +140,7 @@ export function PartnerProfile() {
   }
 
   const dirty = !!form && !!saved && (Object.keys(form) as (keyof FormValues)[]).some((key) => form[key] !== saved[key])
+  const Locked = form?.kind ? KIND[form.kind].Icon : TYPE_ICON[form?.type ?? 'stay']
   const initials = form
     ? form.name
         .trim()
@@ -186,7 +196,7 @@ export function PartnerProfile() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-sneat-muted">
-                <Pill tone={TYPE_TONE[form.type]}>{t(`types.${form.type}` as DashKey)}</Pill>
+                <Pill tone={TYPE_TONE[form.type]}>{form.kind ? w(KIND[form.kind].label) : t(`types.${form.type}` as DashKey)}</Pill>
                 <span className="inline-flex items-center gap-1.5">
                   <Phone className="h-3.5 w-3.5 text-sneat-muted" />
                   {form.phone || '—'}
@@ -208,45 +218,62 @@ export function PartnerProfile() {
             <Section title={t('profile.sectionBusiness')} hint={t('profile.sectionBusinessHint')}>
               <div className="sm:col-span-2">
                 <PField label={t('profile.name')} htmlFor="profile-name">
-                  <input id="profile-name" className={P_INPUT} required value={form.name} onChange={(event) => update('name', event.target.value)} />
+                  <input id="profile-name" className={P_INPUT} placeholder={w('The name travellers know')} required value={form.name} onChange={(event) => update('name', event.target.value)} />
                 </PField>
               </div>
               <div className="sm:col-span-2">
-                <div className="pro-field">
-                  <p>{t('profile.type')}</p>
-                  <div className="pro-kinds" role="group" aria-label={t('profile.type')}>
-                    {SERVICE_TYPES.map((type) => {
-                      const Glyph = TYPE_ICON[type]
-                      return <button key={type} type="button" data-tone={TYPE_TONE[type]} aria-pressed={form.type === type} onClick={() => update('type', type)}><i><Glyph size={19} aria-hidden="true" /></i>{t(`types.${type}` as DashKey)}</button>
-                    })}
+                {saved?.name ? (
+                  // Chosen in the application: the whole dashboard is built on it.
+                  <div className="pro-field">
+                    <p>{t('profile.type')}</p>
+                    <div className="pm-locked">
+                      <span className="sd-chip" data-tone={TYPE_TONE[form.type]}><Locked size={19} aria-hidden="true" /></span>
+                      <span className="sd-two"><b>{form.kind ? w(KIND[form.kind].label) : t(`types.${form.type}` as DashKey)}</b><small>{t(`types.${form.type}` as DashKey)}</small></span>
+                      <LockKeyhole size={17} aria-hidden="true" />
+                    </div>
+                    <p>{w('Chosen once, when you joined. Write to the Safar team if it is wrong.')}</p>
                   </div>
-                </div>
+                ) : (
+                  <div className="grid gap-4">
+                    <div className="pro-field">
+                      <p>{t('profile.type')}</p>
+                      <div className="pro-kinds" role="group" aria-label={t('profile.type')}>
+                        {SERVICE_TYPES.map((type) => {
+                          const Glyph = TYPE_ICON[type]
+                          return <button key={type} type="button" data-tone={TYPE_TONE[type]} aria-pressed={form.type === type} onClick={() => setForm({ ...form, type, kind: PARTNER_KINDS[type][0] })}><i><Glyph size={19} aria-hidden="true" /></i>{t(`types.${type}` as DashKey)}</button>
+                        })}
+                      </div>
+                    </div>
+                    <div className="pro-field">
+                      <p>{w('Kind of business')}</p>
+                      <div className="pro-kinds" data-n={PARTNER_KINDS[form.type].length} role="group" aria-label={w('Kind of business')}>
+                        {PARTNER_KINDS[form.type].map((one) => {
+                          const { label, Icon } = KIND[one]
+                          return <button key={one} type="button" data-tone={TYPE_TONE[form.type]} aria-pressed={form.kind === one} onClick={() => update('kind', one)}><i><Icon size={19} aria-hidden="true" /></i>{w(label)}</button>
+                        })}
+                      </div>
+                      <p>{w('You choose it once. It cannot be changed later.')}</p>
+                    </div>
+                  </div>
+                )}
               </div>
               <PField label={t('profile.city')} htmlFor="profile-city">
-                <select id="profile-city" className={P_INPUT} required value={form.city} onChange={(event) => update('city', event.target.value)}>
-                  {form.city === '' ? <option value="">—</option> : null}
-                  {cityOptions(cities, form.city).map((name) => (
-                    <option key={name} value={name}>
-                      {name}
-                    </option>
-                  ))}
-                </select>
+                <CityField id="profile-city" value={form.city} onChange={(city) => update('city', city)} locale={locale} inputClass={P_INPUT} />
               </PField>
+              {saved?.name && form.kind && form.kind !== 'driver' ? (
+                <div className="pro-field">
+                  <p>{w('Address and map')}</p>
+                  <Link href="/partner/showcase#where" className="pk-open"><MapPin size={18} aria-hidden="true" />{w('Choose it on the map')}</Link>
+                </div>
+              ) : null}
             </Section>
 
             <Section title={t('profile.sectionContact')} hint={t('profile.sectionContactHint')}>
               <PField label={t('profile.phone')} htmlFor="profile-phone">
-                <input id="profile-phone" type="tel" className={P_INPUT} required value={form.phone} onChange={(event) => update('phone', event.target.value)} />
+                <PhoneField id="profile-phone" value={form.phone} onChange={(phone) => update('phone', phone)} locale={locale} searchLabel={w('Search a country or code')} noResults={w('No country found')} inputClassName={P_INPUT} look="pro-phone" />
               </PField>
               <PField label={t('profile.whatsapp')} htmlFor="profile-whatsapp">
-                <input
-                  id="profile-whatsapp"
-                  type="tel"
-                  className={P_INPUT}
-                  required
-                  value={form.whatsapp}
-                  onChange={(event) => update('whatsapp', event.target.value)}
-                />
+                <PhoneField id="profile-whatsapp" value={form.whatsapp} onChange={(whatsapp) => update('whatsapp', whatsapp)} locale={locale} searchLabel={w('Search a country or code')} noResults={w('No country found')} inputClassName={P_INPUT} look="pro-phone" />
               </PField>
             </Section>
 
@@ -255,6 +282,7 @@ export function PartnerProfile() {
                 <input
                   id="profile-target"
                   type="number"
+                  placeholder="24"
                   min="1"
                   max="168"
                   step="1"
@@ -269,6 +297,7 @@ export function PartnerProfile() {
                   <textarea
                     id="profile-notes"
                     rows={3}
+                    placeholder={w('Anything the Safar team should know.')}
                     className={P_INPUT}
                     value={form.notes}
                     onChange={(event) => update('notes', event.target.value)}

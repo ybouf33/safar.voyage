@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import type { Unit } from '@safar/shared'
 import { isLocale, LOCALES, LOCALE_NAME, LOCALE_SHORT, type Locale } from '@/components/landing/dictionary'
 import { fill, formatDate, formatDateTime, formatMoney } from '@/components/landing/format'
+import { keepLocale, useStartLocale } from '@/lib/locale'
 import { savePref, syncTripLocale } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
 import { dashDictionaries, type DashDictionary, type DashKey } from './dict'
@@ -13,8 +14,8 @@ import { dashDictionaries, type DashDictionary, type DashKey } from './dict'
 // Same key as the landing page so the language choice is shared across the whole site.
 const STORAGE_KEY = 'safar-locale'
 
-/** The admin and partner areas are not offered in Spanish: they show English instead. */
-const STAFF_AREA = /^\/(admin|partner|invite|login\/(admin|partner)|register\/partner)(\/|$)/
+/** The admin area is not offered in Spanish: it shows English instead. */
+const STAFF_AREA = /^\/(admin|login\/admin)(\/|$)/
 const STAFF_LOCALES: readonly Locale[] = LOCALES.filter((code) => code !== 'es')
 
 type DashContextValue = {
@@ -37,35 +38,15 @@ const DashContext = createContext<DashContextValue | null>(null)
 export function DashLanguageProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const locales = STAFF_AREA.test(pathname ?? '') ? STAFF_LOCALES : LOCALES
-  const [chosen, setLocaleState] = useState<Locale>('en')
+  const [chosen, setLocaleState] = useState<Locale>(useStartLocale())
   const locale = locales.includes(chosen) ? chosen : 'en'
 
   useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY)
-      if (isLocale(saved)) {
-        setLocaleState(saved)
-      } else {
-        // First visit from a /fr-style link: the proxy stored the language in a cookie.
-        const fromCookie = document.cookie
-          .split('; ')
-          .find((row) => row.startsWith(`${STORAGE_KEY}=`))
-          ?.slice(STORAGE_KEY.length + 1) ?? null
-        if (isLocale(fromCookie)) {
-          setLocaleState(fromCookie)
-          try {
-            savePref(STORAGE_KEY, fromCookie)
-          } catch {
-            // Ignore storage failures.
-          }
-        }
-      }
-    } catch {
-      // Storage can be blocked; the dashboard still works in English.
-    }
     // Changed in another tab, or loaded from the account after sign-in.
     const onStorage = (event: StorageEvent) => {
-      if (event.key === STORAGE_KEY && isLocale(event.newValue)) setLocaleState(event.newValue)
+      if (event.key !== STORAGE_KEY || !isLocale(event.newValue)) return
+      keepLocale(event.newValue)
+      setLocaleState(event.newValue)
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
@@ -78,6 +59,7 @@ export function DashLanguageProvider({ children }: { children: React.ReactNode }
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next)
+    keepLocale(next)
     try {
       savePref(STORAGE_KEY, next)
       syncTripLocale(next)

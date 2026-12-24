@@ -4,7 +4,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowRight, BedDouble, Car, Check, ChevronRight, Clock3, PlaneLanding, PlaneTakeoff, Plus, Send, Share2, Sparkles, Sunrise, Sunset, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, BedDouble, Car, Check, ChevronRight, Clock3, PlaneLanding, PlaneTakeoff, Plus, Send, Share2, Sparkles, Sunrise, Sunset, Tag, X, type LucideIcon } from 'lucide-react'
 import { AIRPORTS, buildTimeline, type PlanItemDto, type TimelineSlot } from '@safar/shared'
 import { placeName } from '@/components/landing/home/names'
 import { LanguageProvider } from '@/components/landing/language'
@@ -14,11 +14,11 @@ import { PlacePage, usePlace } from '@/components/landing/planner/place-page'
 import type { LonLat } from '@/components/landing/planner/road'
 import { useDrive } from '@/components/landing/planner/when'
 import { useSt } from '@/components/landing/start-i18n'
-import { isLocked, isOff, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, TYPE_LABEL, type Day, type FreePart, type Row } from '@/components/landing/trip/model'
+import { isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, TYPE_LABEL, type Day, type FreePart, type Row } from '@/components/landing/trip/model'
 import { spotOf, TripMap, useLegs } from '@/components/landing/trip/trip-map'
 import { useDash } from '../i18n'
 import { indexOf, type Agenda } from './agenda'
-import { ITEM_PILL, Lens, Ring, SLOT, titleOf, TripDots, tripHref, TYPE_ICON, TYPE_TONE, useDates, useShare, type Tone } from './parts'
+import { pillOf, Lens, Ring, SLOT, titleOf, TripDots, tripHref, TYPE_ICON, TYPE_TONE, useDates, useShare, type Tone } from './parts'
 import { isLive, isOpen, useMe, type Trip } from './store'
 import { sunTimes } from './sun'
 import { useW } from './words'
@@ -148,7 +148,7 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
       if (row.kind === 'item') {
         const { item, slot } = row
         const type = item.service?.type ?? 'activity'
-        const State = STATE_ICON[item.status]
+        const State = isOffer(item) ? Tag : STATE_ICON[item.status]
         return {
           key: item.id,
           row,
@@ -157,7 +157,7 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
           Icon: TYPE_ICON[type],
           when: w(SLOT[slot]),
           title: titleOf(item),
-          note: <span data-tone={ITEM_PILL[item.status][1]}>{State && <State size={13} strokeWidth={2.6} aria-hidden="true" />}{w(ITEM_PILL[item.status][0])}</span>,
+          note: <span data-tone={pillOf(item)[1]}>{State && <State size={13} strokeWidth={2.6} aria-hidden="true" />}{w(pillOf(item)[0])}</span>,
           pin: spotOf(item) ? item.id : undefined,
           href: tripHref(trip, `?do=item&item=${item.id}`),
           off: isOff(item),

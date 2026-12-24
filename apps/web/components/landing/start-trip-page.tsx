@@ -16,6 +16,7 @@ import {
   Waves,
   type LucideIcon,
 } from 'lucide-react'
+import { CITY_PHOTOS } from '@safar/shared'
 import type { CategoryRow, CityRow } from './types'
 import { LanguageProvider, useLanguage } from './language'
 import { useSt } from './start-i18n'
@@ -198,7 +199,7 @@ function StartTripContent({ cities, categories, prefill }: { cities: CityRow[]; 
             aria-hidden="true"
           >
             <Image
-              src="/media/destinations/marrakech.jpg"
+              src={CITY_PHOTOS.marrakech.src}
               alt=""
               fill
               priority

@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   acceptItemSchema,
   declineItemSchema,
+  NEW_SETUP,
   partnerApplicationSchema,
   partnerProfileSchema,
   serviceInputSchema,
@@ -13,27 +14,19 @@ import { db } from '../../db/index.js'
 import { partners, planItems, plans, services } from '../../db/schema.js'
 import { assertKnownCity } from '../../lib/city.js'
 import { guard } from '../../plugins/auth-guard.js'
-import { acceptItem, declineItem, expireStaleItems } from '../plans/planner.js'
-import { serializeItem, serializePlan, serializeService } from '../serialize.js'
-
-function serializePartner(row: PartnerTableRow) {
-  return {
-    id: row.id,
-    userId: row.userId,
-    name: row.name,
-    type: row.type,
-    city: row.city,
-    phone: row.phone,
-    whatsapp: row.whatsapp,
-    notes: row.notes,
-    active: row.active,
-    responseTargetHours: row.responseTargetHours,
-  }
-}
+import { answerWithPrice, declineItem, expireStaleItems } from '../plans/planner.js'
+import { assertKind, assertSameBusiness, newBusiness, serializePartner, shapeOffer, syncDriver, syncPlace } from '../partner/own.js'
+import { serializeItem, serializePlan, serializeService, toPublicPlan } from '../serialize.js'
 
 async function getPartner(request: FastifyRequest): Promise<PartnerTableRow | undefined> {
   const rows = await db.select().from(partners).where(eq(partners.userId, request.user!.id)).limit(1)
   return rows[0]
+}
+
+/** Looked up with its owner, so nobody answers for another partner. */
+async function ownItem(partnerId: string, itemId: string) {
+  const [item] = await db.select().from(planItems).where(and(eq(planItems.id, itemId), eq(planItems.partnerId, partnerId))).limit(1)
+  return item
 }
 
 async function requirePartner(request: FastifyRequest, reply: FastifyReply) {
@@ -50,21 +43,9 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
   // Nothing is listed publicly and no login exists until an admin reviews the application.
   app.post('/partners/apply', async (request, reply) => {
     const input = partnerApplicationSchema.parse(request.body)
-    await assertKnownCity(input.city)
-    const noteLines = [input.notes?.trim() || null, input.email ? `Email: ${input.email}` : null].filter(Boolean)
-    const partnerId = randomUUID()
-    await db.insert(partners).values({
-      id: partnerId,
-      userId: null,
-      name: input.name,
-      type: input.type,
-      city: input.city,
-      phone: input.phone,
-      whatsapp: input.whatsapp?.trim() || input.phone,
-      notes: noteLines.length > 0 ? noteLines.join('\n') : null,
-      active: false,
-    })
-    return reply.status(201).send({ ok: true, id: partnerId })
+    const business = await newBusiness(input, null)
+    await db.insert(partners).values(business)
+    return reply.status(201).send({ ok: true, id: business.id })
   })
 
   app.get('/partners/me', { preHandler: guard('GET /v1/partners/me') }, async (request, reply) => {
@@ -78,20 +59,22 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
     const existing = await getPartner(request)
     // First save of a self-registered partner: the company waits for an admin to activate it.
     if (!existing && request.user!.role === 'partner') {
+      assertKind(input.type, input.kind)
       await assertKnownCity(input.city)
       const partnerId = randomUUID()
-      await db.insert(partners).values({ ...input, id: partnerId, userId: request.user!.id, notes: input.notes ?? null, active: false })
+      await db.insert(partners).values({ ...input, id: partnerId, userId: request.user!.id, notes: input.notes ?? null, details: { setup: NEW_SETUP }, active: false })
       const created = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1)
       return serializePartner(created[0]!)
     }
     const partner = existing ?? (await requirePartner(request, reply))
     if (!partner) return
+    assertSameBusiness(partner, input.type, input.kind)
     await assertKnownCity(input.city, partner.city)
     await db
       .update(partners)
       .set({
         name: input.name,
-        type: input.type,
+        kind: partner.kind ?? input.kind ?? null,
         city: input.city,
         phone: input.phone,
         whatsapp: input.whatsapp,
@@ -100,6 +83,9 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
       })
       .where(eq(partners.id, partner.id))
     const updated = await db.select().from(partners).where(eq(partners.id, partner.id)).limit(1)
+    // His rides are offered from the city he works in.
+    await syncDriver(updated[0]!)
+    if (partner.city !== input.city) await syncPlace(updated[0]!)
     return serializePartner(updated[0]!)
   })
 
@@ -111,9 +97,10 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
   })
 
   app.post('/partners/me/services', { preHandler: guard('POST /v1/partners/me/services') }, async (request, reply) => {
-    const input = serviceInputSchema.parse(request.body)
+    const sent = serviceInputSchema.parse(request.body)
     const partner = await requirePartner(request, reply)
     if (!partner) return
+    const input = { ...sent, ...shapeOffer(partner, sent) }
     await assertKnownCity(input.city)
     const serviceId = randomUUID()
     await db.insert(services).values({ id: serviceId, ...input, partnerId: partner.id, description: input.description ?? null })
@@ -123,7 +110,7 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
 
   app.patch('/partners/me/services/:id', { preHandler: guard('PATCH /v1/partners/me/services/:id') }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    const input = serviceInputSchema.partial().parse(request.body)
+    const { type: _type, details: _details, ...input } = serviceInputSchema.partial().parse(request.body)
     const partner = await requirePartner(request, reply)
     if (!partner) return
     if (input.city !== undefined) await assertKnownCity(input.city)
@@ -155,7 +142,7 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
 
     return rows.map((row) => ({
       item: serializeItem(row.item, row.service),
-      plan: serializePlan(row.plan),
+      plan: toPublicPlan(serializePlan(row.plan)),
       service: serializeService(row.service),
     }))
   })
@@ -165,11 +152,10 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
     const input = acceptItemSchema.parse(request.body)
     const partner = await requirePartner(request, reply)
     if (!partner) return
-    const item = await acceptItem(id, input.confirmedPriceCents, input.message)
-    if (!item || item.partnerId !== partner.id) {
-      return reply.status(404).send({ error: 'NotFound', message: 'Sent item not found.' })
-    }
-    return reply.send({ ok: true, itemId: id })
+    const item = await ownItem(partner.id, id)
+    const state = item ? await answerWithPrice(item, input.confirmedPriceCents, input.message) : null
+    if (!state) return reply.status(404).send({ error: 'NotFound', message: 'Sent item not found.' })
+    return reply.send({ ok: true, itemId: id, state })
   })
 
   app.post('/partners/me/items/:id/decline', { preHandler: guard('POST /v1/partners/me/items/:id/decline') }, async (request, reply) => {
@@ -177,8 +163,8 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
     const input = declineItemSchema.parse(request.body)
     const partner = await requirePartner(request, reply)
     if (!partner) return
-    const item = await declineItem(id, input.reason)
-    if (!item || item.partnerId !== partner.id) {
+    const item = (await ownItem(partner.id, id)) ? await declineItem(id, input.reason) : undefined
+    if (!item) {
       return reply.status(404).send({ error: 'NotFound', message: 'Sent item not found.' })
     }
     return reply.send({ ok: true, itemId: id })

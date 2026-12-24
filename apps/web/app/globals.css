@@ -163,9 +163,10 @@ html[data-intro='on'] .safar-intro { display: block; }
 .safar-intro__logo {
   display: block;
   margin: 0 auto;
-  height: clamp(4rem, 11vw, 8rem);
+  height: clamp(3.6rem, 9vw, 6.6rem);
   width: auto;
-  filter: brightness(0) invert(1) drop-shadow(0 10px 30px rgba(28, 25, 23, 0.45));
+  color: #fff;
+  filter: drop-shadow(0 10px 30px rgba(28, 25, 23, 0.45));
 }
 .safar-intro--quick * { animation-play-state: paused !important; }
 @keyframes si-fade {

@@ -40,6 +40,7 @@ import {
   addDaysIso,
   AIRPORTS,
   buildTimeline,
+  CITY_PHOTOS,
   cleanServiceTitle,
   type CatalogCityDto,
   type ItemStatus,
@@ -48,7 +49,9 @@ import {
   type ServiceDto,
   type ServiceType,
 } from '@safar/shared'
+import { Terms } from '@/components/modules/terms'
 import { apiFetch, apiPath } from '@/lib/api'
+import { moduleSay } from '@/lib/module-words'
 import { formatMoney } from './format'
 import { placeName } from './home/names'
 import { INTEREST_INFO } from './interests'
@@ -58,7 +61,7 @@ import { PlacePage, usePlace } from './planner/place-page'
 import { CalendarGrid, useDay, useNights, useParty, usePeople, useRange } from './planner/when'
 import { planNote, useSt } from './start-i18n'
 import { download, tripCalendar } from './trip/calendar'
-import { canMoveTo, cleanText, costOf, fits, ideasFor, isLocked, isOff, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
+import { canMoveTo, cleanText, costOf, fits, ideasFor, isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
 import { Sheet } from './trip/sheet'
 import { serviceSubject, TripMap, useWide } from './trip/trip-map'
 import './planner/planner.css'
@@ -70,6 +73,7 @@ const FREE: Record<FreePart, { label: string; Icon: typeof Sun }> = {
   afternoon: { label: 'Free afternoon', Icon: Sun },
   evening: { label: 'Free evening', Icon: Moon },
 }
+const NEW_PRICE = { label: 'New price: accept or refuse', tone: 'ask' }
 const ITEM_STATUS: Record<ItemStatus, { label: string; tone: string } | null> = {
   proposed: null,
   sent: { label: 'Waiting for the partner', tone: 'wait' },
@@ -117,7 +121,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   const [data, setData] = useState<PlanResponse | null>(null)
   const [catalog, setCatalog] = useState<ServiceDto[]>([])
-  const [photo, setPhoto] = useState('/media/destinations/marrakech.jpg')
+  const [photo, setPhoto] = useState(CITY_PHOTOS.marrakech.src)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -269,6 +273,16 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     setPanel(null)
     setToast({ text: done, undo: undoable ? undoOf(before, after) : undefined })
   }
+  /** His yes or no to the price a partner asked for. */
+  async function answerPrice(item: PlanItemDto, accept: boolean) {
+    const priceCents = item.offeredPriceCents
+    if (priceCents === null) return
+    const next = await run(accept ? 'price-yes' : 'price-no', () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}/items/${item.id}/price`), { method: 'POST', body: JSON.stringify({ accept, priceCents }) }))
+    // The price may have moved in the meantime: he sees the one that counts now.
+    if (!next) return void load().catch(() => undefined)
+    if (accept) close()
+    setToast({ text: st(accept ? '{title} is confirmed' : 'You refused the new price. Choose something else if you like.', { title: nameOf(item) }) })
+  }
   const post = (key: string, path: string) => run(key, () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), { method: 'POST' })))
 
   if (!data) {
@@ -398,7 +412,8 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   if (view.view === 'item' && target?.service) {
     const item = target
     const service = target.service
-    const status = ITEM_STATUS[item.status]
+    const offer = isOffer(item) ? item.offeredPriceCents : null
+    const status = offer !== null ? NEW_PRICE : ITEM_STATUS[item.status]
     const own = editable && !isLocked(item)
     const about = serviceSubject(service, wordsOf(item))
     const place = service.lat !== null && service.lon !== null ? `${service.lat},${service.lon}` : service.location ? `${service.location}, ${plan.city}` : null
@@ -407,8 +422,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
       body: (
         <>
           <p className="tp-price">
-            <bdi>{money(paidFor(item))}</bdi>
-            {item.quantity > 1 && item.unitPriceCents ? (
+            {offer !== null && paidFor(item) !== null && <s><bdi>{money(paidFor(item))}</bdi></s>}
+            <bdi>{money(offer ?? paidFor(item))}</bdi>
+            {offer === null && item.quantity > 1 && item.unitPriceCents ? (
               <small>
                 <bdi>
                   {item.quantity} × {money(item.unitPriceCents)}
@@ -421,8 +437,29 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               {st(status.label)}
             </span>
           )}
-          <p className="tp-about">{isOff(item) && item.declineReason ? item.declineReason : cleanText(service.description)}</p>
-          {isLocked(item) && <p className="tp-note">{st('The partner already has this booking, so it can no longer be changed here.')}</p>}
+          {offer !== null && (
+            <div className="tp-offer">
+              <p>{st('The partner can take this booking at this price. It is only booked if you accept.')}</p>
+              {item.offerNote && <blockquote dir="auto">{item.offerNote}</blockquote>}
+              {editable && (
+                <div>
+                  <button type="button" className="tp-cta" disabled={busy !== null} onClick={() => void answerPrice(item, true)}>
+                    <span>
+                      {st('Accept')} · <bdi>{money(offer)}</bdi>
+                    </span>
+                    {busy === 'price-yes' ? spin : <Check size={18} aria-hidden="true" />}
+                  </button>
+                  <button type="button" className="tp-no" disabled={busy !== null} onClick={() => void answerPrice(item, false)}>
+                    {busy === 'price-no' ? spin : <X size={17} aria-hidden="true" />}
+                    {st('Refuse')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+          <p className="tp-about">{isOff(item) && item.declineReason ? st(item.declineReason) : cleanText(service.description)}</p>
+          {!isOff(item) && <Terms terms={service.terms} offer={service.details} type={service.type} say={moduleSay(locale)} money={(cents) => formatMoney(cents, locale)} title={moduleSay(locale)('Before you book')} />}
+          {isLocked(item) && offer === null && <p className="tp-note">{st('The partner already has this booking, so it can no longer be changed here.')}</p>}
           <div className="tp-acts">
             {about && (
               <button type="button" onClick={() => (close(), spot.show(about))}>
@@ -814,7 +851,8 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
       const { item, slot } = row
       const type = item.service?.type ?? 'activity'
       const Icon = TYPE_ICON[type]
-      const status = ITEM_STATUS[item.status]
+      const offer = isOffer(item) ? item.offeredPriceCents : null
+      const status = offer !== null ? NEW_PRICE : ITEM_STATUS[item.status]
       return (
         <li key={item.id} className="tp-row" data-off={isOff(item) || undefined} data-lit={focus === item.id || undefined} onPointerEnter={(event) => event.pointerType === 'mouse' && setLit(item.id)} onPointerLeave={() => setLit(null)}>
           <button type="button" className="tp-open" onClick={() => open({ view: 'item', id: item.id })}>
@@ -825,7 +863,8 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               <small>{st(SLOT_LABEL[slot])}</small>
               <b>{nameOf(item)}</b>
               <small>
-                <bdi>{money(paidFor(item))}</bdi>
+                {offer !== null && paidFor(item) !== null && <><s><bdi>{money(paidFor(item))}</bdi></s> </>}
+                <bdi>{money(offer ?? paidFor(item))}</bdi>
                 {type !== 'transport' && item.service?.location && ` · ${item.service.location}`}
               </small>
               {status && (

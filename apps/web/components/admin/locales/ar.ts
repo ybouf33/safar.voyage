@@ -294,4 +294,6 @@ export const AR: Record<string, string> = {
   "{title}: no answer in time": "{title}: لم يصل رد في الوقت المحدد",
   "New message from Safar": "رسالة جديدة من سفر",
   "Partner answers about your trips appear here.": "تظهر هنا ردود الشركاء حول رحلاتك.",
+  'New partner registration': 'تسجيل شريك جديد',
+  'Partners': 'الشركاء',
 }

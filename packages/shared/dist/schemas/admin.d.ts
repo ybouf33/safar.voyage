@@ -6,6 +6,15 @@ export declare const createPartnerSchema: z.ZodObject<{
         activity: "activity";
         transport: "transport";
     }>;
+    kind: z.ZodOptional<z.ZodNullable<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+        driver: "driver";
+        rental: "rental";
+        guide: "guide";
+        company: "company";
+    }>>>;
     city: z.ZodString;
     phone: z.ZodString;
     whatsapp: z.ZodString;
@@ -25,6 +34,15 @@ export declare const createPartnerCompanySchema: z.ZodObject<{
         activity: "activity";
         transport: "transport";
     }>;
+    kind: z.ZodOptional<z.ZodNullable<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+        driver: "driver";
+        rental: "rental";
+        guide: "guide";
+        company: "company";
+    }>>>;
     city: z.ZodString;
     phone: z.ZodString;
     whatsapp: z.ZodString;
@@ -38,6 +56,15 @@ export declare const updatePartnerSchema: z.ZodObject<{
         activity: "activity";
         transport: "transport";
     }>>;
+    kind: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+        driver: "driver";
+        rental: "rental";
+        guide: "guide";
+        company: "company";
+    }>>>>;
     city: z.ZodOptional<z.ZodString>;
     phone: z.ZodOptional<z.ZodString>;
     whatsapp: z.ZodOptional<z.ZodString>;

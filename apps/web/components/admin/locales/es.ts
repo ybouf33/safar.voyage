@@ -65,4 +65,7 @@ export const ES: Record<string, string> = {
   'Partner answers about your trips appear here.': 'Aquí aparecen las respuestas de los socios sobre tus viajes.',
   Notes: 'Notas',
   Traveller: 'Viajero',
+  'New partner registration': 'Nuevo registro de socio',
+  'Partners': 'Socios',
+  'Partner': 'Socio',
 }

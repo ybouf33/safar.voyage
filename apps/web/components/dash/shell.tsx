@@ -1,11 +1,11 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowRight, Building2, CalendarDays, Globe2, Home, Inbox, Layers, LogOut, Menu, Moon, PanelLeft, Search, Settings, Star, X, type LucideIcon } from 'lucide-react'
-import type { Role, UserDto } from '@safar/shared'
+import { ArrowRight, Building2, Globe2, Inbox, Layers, LogOut, Menu, Moon, PanelLeft, Search, Settings, X } from 'lucide-react'
+import { moduleOf, needsSetup, type PartnerModule, type Role, type UserDto } from '@safar/shared'
+import { Logo } from '@/components/brand/logo'
 import { ADMIN_THEME_KEY, AdminThemeProvider, useAdminTheme } from '@/components/admin/theme'
 import { LanguageMenu, ThemeToggle } from '@/components/admin/topbar-tools'
 import { LOCALE_NAME, LOCALE_SHORT } from '@/components/landing/dictionary'
@@ -15,22 +15,29 @@ import type { DashKey } from './dict'
 import { DashLanguageProvider, useDash } from './i18n'
 import { TYPE_ICON, TYPE_TONE, usePop } from './me/parts'
 import { useW } from './me/words'
+import { activeIn, navFor, type NavItem } from './modules/nav'
+import { Onboarding } from './modules/onboarding'
+import { KindSetup } from './modules/setup'
 import { useClock, useLeft, useRowSpan } from './pro/parts'
 import { nameOfRow, ProProvider, usePro } from './pro/store'
-import { homeFor, loginFor } from './roles'
+import { loginFor } from './roles'
 import './me/me.css'
 import './pro/pro.css'
 
-const NAV: { href: string; key: DashKey; Icon: LucideIcon }[] = [
-  { href: '/partner', key: 'nav.overview', Icon: Home },
-  { href: '/partner/inbox', key: 'nav.inbox', Icon: Inbox },
-  { href: '/partner/calendar', key: 'nav.calendar', Icon: CalendarDays },
-  { href: '/partner/services', key: 'nav.services', Icon: Layers },
-  { href: '/partner/reviews', key: 'nav.reviews', Icon: Star },
-  { href: '/partner/profile', key: 'nav.profile', Icon: Building2 },
-  { href: '/partner/account', key: 'nav.account', Icon: Settings },
-]
-const activeFor = (path: string) => NAV.find((one) => one.href !== '/partner' && path.startsWith(one.href))?.href ?? (path === '/partner' ? '/partner' : null)
+/** What the card in the menu asks for, in the words of his business. */
+const PROMO: Record<PartnerModule, { text: string; go: string; href: string }> = {
+  stay: { text: 'Every room you add can join a traveller’s plan.', go: 'Add a room', href: '/partner/services?new=1' },
+  driver: { text: 'With your price per kilometre, any road can be yours.', go: 'My tariff', href: '/partner/tariff' },
+  rental: { text: 'Every car you add can be rented from a traveller’s plan.', go: 'Add a car', href: '/partner/services?new=1' },
+  activity: { text: 'Every activity you add can join a traveller’s plan.', go: 'Add an activity', href: '/partner/services?new=1' },
+}
+function useNav() {
+  const w = useW()
+  const { t } = useDash()
+  const { profile } = usePro()
+  const nav = useMemo(() => navFor(profile), [profile])
+  return { nav, named: (one: NavItem) => (one.key ? t(one.key) : w(one.label!)), promo: PROMO[profile ? moduleOf(profile) : 'stay'] }
+}
 const NARROW_KEY = 'safar-pro-narrow'
 
 async function leave(router: ReturnType<typeof useRouter>) {
@@ -40,10 +47,10 @@ async function leave(router: ReturnType<typeof useRouter>) {
   router.refresh()
 }
 
-function Logo() {
+function HomeLink() {
   return (
     <Link href="/partner" className="sd-logo" aria-label="Safar">
-      <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+      <Logo label="" />
     </Link>
   )
 }
@@ -51,27 +58,28 @@ function Logo() {
 function SideMenu({ onGo }: { onGo?: () => void }) {
   const w = useW()
   const { t } = useDash()
-  const active = activeFor(usePathname() || '')
+  const { nav, named, promo } = useNav()
+  const active = activeIn(nav, usePathname() || '')
   const { waiting, reviews } = usePro()
   const counts: Record<string, number> = { '/partner/inbox': waiting.length, '/partner/reviews': (reviews ?? []).filter((one) => !one.reply).length }
   return (
     <>
       <nav aria-label={t('partner.workspace')} className="sd-nav">
-        {active && <span className="sd-lens" aria-hidden="true" style={{ '--at': NAV.findIndex((one) => one.href === active) } as CSSProperties} />}
-        {NAV.map(({ href, key, Icon }) => (
-          <Link key={href} href={href} onClick={onGo} aria-current={active === href ? 'page' : undefined} title={t(key)}>
-            <Icon size={19} strokeWidth={1.7} aria-hidden="true" />
-            <span>{t(key)}</span>
-            {counts[href] ? <i>{counts[href]! > 99 ? '99+' : counts[href]}</i> : null}
+        {active && <span className="sd-lens" aria-hidden="true" style={{ '--at': nav.findIndex((one) => one.href === active) } as CSSProperties} />}
+        {nav.map((one) => (
+          <Link key={one.href} href={one.href} onClick={onGo} aria-current={active === one.href ? 'page' : undefined} title={named(one)}>
+            <one.Icon size={19} strokeWidth={1.7} aria-hidden="true" />
+            <span>{named(one)}</span>
+            {counts[one.href] ? <i>{counts[one.href]! > 99 ? '99+' : counts[one.href]}</i> : null}
           </Link>
         ))}
       </nav>
       <div className="sd-promo">
         <Layers size={24} strokeWidth={1.6} aria-hidden="true" />
         <b>{w('Be part of more trips')}</b>
-        <p>{w('Every service you add can join a traveller’s plan.')}</p>
-        <Link href="/partner/services?new=1" onClick={onGo} aria-label={t('partner.addService')}>
-          <span>{t('partner.addService')}</span>
+        <p>{w(promo.text)}</p>
+        <Link href={promo.href} onClick={onGo} aria-label={w(promo.go)}>
+          <span>{w(promo.go)}</span>
           <ArrowRight size={16} className="rtl:rotate-180" aria-hidden="true" />
         </Link>
       </div>
@@ -87,6 +95,7 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
   const { t } = useDash()
   const router = useRouter()
   const { rows, services, cityName } = usePro()
+  const { nav, named } = useNav()
   const span = useRowSpan()
   const { open, setOpen, root } = usePop<HTMLDivElement>()
   const [text, setText] = useState('')
@@ -96,7 +105,7 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
     if (query.length < 2) return []
     const has = (...parts: (string | null | undefined)[]) => plain(parts.filter(Boolean).join(' ')).includes(query)
     return [
-      ...NAV.filter((one) => has(t(one.key))).map((one) => ({ key: one.href, href: one.href, Icon: one.Icon, title: t(one.key), note: '' })),
+      ...nav.filter((one) => has(named(one))).map((one) => ({ key: one.href, href: one.href, Icon: one.Icon, title: named(one), note: '' })),
       ...(rows ?? [])
         .filter((row) => has(row.plan.travellerName, nameOfRow(row), row.plan.city, cityName(row.plan.city)))
         .slice(0, 6)
@@ -107,7 +116,7 @@ function SearchBox({ onDone }: { onDone?: () => void }) {
         .map((one) => ({ key: one.id, href: `/partner/services?edit=${one.id}`, Icon: Layers, title: one.title, note: cityName(one.city) })),
     ]
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `span` only changes with the language, as `t` does
-  }, [query, rows, services, cityName, t])
+  }, [query, rows, services, cityName, nav, t])
   const shown = open && query.length >= 2
 
   const go = (href: string) => {
@@ -244,7 +253,7 @@ function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
     <dialog ref={ref} className="sd-drawer" aria-label={t('partner.workspace')} onClose={onClose} onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div>
         <header>
-          <Logo />
+          <HomeLink />
           <button type="button" className="sd-icon" aria-label={w('Close')} onClick={onClose}><X size={21} aria-hidden="true" /></button>
         </header>
         <SideMenu onGo={onClose} />
@@ -264,6 +273,7 @@ function Screen({ children }: { children: ReactNode }) {
   const w = useW()
   const { t } = useDash()
   const path = usePathname() || ''
+  const router = useRouter()
   const { failed, missing, profile, reload, toast, hush } = usePro()
   const [narrow, setNarrow] = useState(false)
   const [drawer, setDrawer] = useState(false)
@@ -277,7 +287,8 @@ function Screen({ children }: { children: ReactNode }) {
   }, [])
   useEffect(() => setSearching(false), [path])
   // A page further down the menu pushes in from the end, one above it from the start.
-  const place = NAV.findIndex((one) => one.href === activeFor(path))
+  const { nav } = useNav()
+  const place = nav.findIndex((one) => one.href === activeIn(nav, path))
   const before = useRef(place)
   const way = place >= before.current ? 1 : -1
   useEffect(() => {
@@ -291,18 +302,44 @@ function Screen({ children }: { children: ReactNode }) {
       // The width still changes for this visit.
     }
   }
+  const toasts = (
+    <div className="sd-toasts" aria-live="polite">
+      {toast && (
+        <div key={toast.id} className="sd-toast" data-bad={toast.bad || undefined}>
+          {toast.href ? <Link href={toast.href} onClick={hush}>{toast.text}</Link> : <span>{toast.text}</span>}
+          <button type="button" aria-label={w('Close')} onClick={hush}><X size={16} aria-hidden="true" /></button>
+        </div>
+      )}
+    </div>
+  )
+  if (profile?.kind && needsSetup(profile)) {
+    return (
+      <div className="sd sd--pro ob-frame">
+        <header className="ob-top">
+          <HomeLink />
+          <div className="sd-tools">
+            <LanguageMenu />
+            <ThemeToggle />
+            <button type="button" className="sd-icon" aria-label={t('common.signOut')} title={t('common.signOut')} onClick={() => void leave(router)}><LogOut size={19} className="rtl:rotate-180" aria-hidden="true" /></button>
+          </div>
+        </header>
+        <main><Onboarding key={profile.kind} profile={profile} kind={profile.kind} /></main>
+        {toasts}
+      </div>
+    )
+  }
   return (
     <div className="sd sd--pro" data-narrow={narrow || undefined}>
       <aside className="sd-bar">
         <header>
-          <Logo />
+          <HomeLink />
           <button type="button" className="sd-icon" aria-label={w(narrow ? 'Make the menu wide' : 'Make the menu narrow')} aria-expanded={!narrow} onClick={resize}><PanelLeft size={18} strokeWidth={1.7} className="rtl:-scale-x-100" aria-hidden="true" /></button>
         </header>
         <SideMenu />
       </aside>
       <header className="sd-top">
         <button type="button" className="sd-icon sd-burger" aria-label={w('Open the menu')} aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={22} aria-hidden="true" /></button>
-        <span className="sd-top-logo"><Logo /></span>
+        <span className="sd-top-logo"><HomeLink /></span>
         <SearchBox />
         <div className="sd-tools">
           <button type="button" className="sd-icon sd-find" aria-label={w('Search')} aria-expanded={searching} onClick={() => setSearching(!searching)}><Search size={21} strokeWidth={1.7} aria-hidden="true" /></button>
@@ -324,17 +361,11 @@ function Screen({ children }: { children: ReactNode }) {
             {missing ? w('Fill in your business details to start receiving requests.') : w('Safar is checking your business. Your services appear in trips once it is approved.')}
           </p>
         )}
+        <KindSetup />
         <div key={path} className="sd-page" style={{ '--way': way } as CSSProperties}>{children}</div>
       </main>
       <Drawer open={drawer} onClose={() => setDrawer(false)} />
-      <div className="sd-toasts" aria-live="polite">
-        {toast && (
-          <div key={toast.id} className="sd-toast" data-bad={toast.bad || undefined}>
-            {toast.href ? <Link href={toast.href} onClick={hush}>{toast.text}</Link> : <span>{toast.text}</span>}
-            <button type="button" aria-label={w('Close')} onClick={hush}><X size={16} aria-hidden="true" /></button>
-          </div>
-        )}
-      </div>
+      {toasts}
     </div>
   )
 }
@@ -364,8 +395,8 @@ function Gate({ children }: { children: ReactNode }) {
     apiFetch<UserDto>(apiPath('/auth/me'))
       .then(async (me) => {
         if (gone) return
-        // Another role goes to its own dashboard, never to an error page.
-        if (me.role !== 'partner') return router.replace(homeFor(me.role))
+        // Signed in as someone else: this side asks for its own account.
+        if (me.role !== 'partner') return router.replace(`${loginFor('partner')}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
         await loadPrefs(me.id)
         if (!gone) setUser(me)
       })

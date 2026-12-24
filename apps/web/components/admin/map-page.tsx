@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { FREE_MAP_STYLES, MAPTILER_STYLES, mapSettingsSchema, type MapSettings } from '@safar/shared'
+import { addPlaces } from '@/components/places/map-places'
 import { fetchStyle, resolveMapStyle, type MapProvider } from '@/components/landing/map-style'
 import { apiFetch, apiPath } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -145,6 +146,8 @@ function Preview({ settings }: { settings: MapSettings }) {
       setUsed(found?.provider ?? 'none')
       if (!found) return
       map = new maplibregl.Map({ container: box.current, style: found.style, center: [-7.9891, 31.6258], zoom: 14.6, pitch: 55, bearing: -15 })
+      const made = map
+      made.on('style.load', () => addPlaces(made))
     })
     return () => {
       cancelled = true

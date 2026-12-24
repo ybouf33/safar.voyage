@@ -23,6 +23,10 @@ const TEXT: Record<
     accepted: string
     declined: string
     allConfirmed: string
+    /** Another price, the first price of a service without one, and what to do with it. */
+    offer: string
+    offerNew: string
+    offerAsk: string
     price: string
     reason: string
     note: string
@@ -51,6 +55,9 @@ const TEXT: Record<
     nights: 'nights',
     accepted: '✅ *{title}* is confirmed by {partner}.',
     declined: '❌ *{title}* was rejected by {partner}.',
+    offer: '💬 {partner} asks another price for *{title}*: *{new}* instead of {old}.',
+    offerNew: '💬 {partner} gives a price for *{title}*: *{new}*.',
+    offerAsk: 'Accept it or refuse it here, within 24 hours:',
     price: 'Confirmed price',
     reason: 'Reason',
     note: 'Message',
@@ -79,6 +86,9 @@ const TEXT: Record<
     nights: 'nuits',
     accepted: '✅ *{title}* est confirmé par {partner}.',
     declined: '❌ *{title}* a été refusé par {partner}.',
+    offer: '💬 {partner} propose un autre prix pour *{title}* : *{new}* au lieu de {old}.',
+    offerNew: '💬 {partner} propose un prix pour *{title}* : *{new}*.',
+    offerAsk: 'Acceptez-le ou refusez-le ici, sous 24 heures :',
     price: 'Prix confirmé',
     reason: 'Raison',
     note: 'Message',
@@ -107,6 +117,9 @@ const TEXT: Record<
     nights: 'noches',
     accepted: '✅ *{title}* ha sido confirmado por {partner}.',
     declined: '❌ *{title}* ha sido rechazado por {partner}.',
+    offer: '💬 {partner} propone otro precio para *{title}*: *{new}* en lugar de {old}.',
+    offerNew: '💬 {partner} propone un precio para *{title}*: *{new}*.',
+    offerAsk: 'Acéptalo o recházalo aquí, en 24 horas:',
     price: 'Precio confirmado',
     reason: 'Motivo',
     note: 'Mensaje',
@@ -135,6 +148,9 @@ const TEXT: Record<
     nights: 'ليالٍ',
     accepted: '✅ تم تأكيد *{title}* من طرف {partner}.',
     declined: '❌ تم رفض *{title}* من طرف {partner}.',
+    offer: '💬 يقترح {partner} سعرًا آخر لـ *{title}*: *{new}* بدلًا من {old}.',
+    offerNew: '💬 يقترح {partner} سعرًا لـ *{title}*: *{new}*.',
+    offerAsk: 'اقبله أو ارفضه من هنا خلال 24 ساعة:',
     price: 'السعر المؤكد',
     reason: 'السبب',
     note: 'رسالة',
@@ -385,6 +401,41 @@ export async function notifyPlanConfirmed(planId: string, ip: string): Promise<v
   }
 }
 
+/** A trip without its own number uses the one saved in the traveller's account. */
+async function withNumber(plan: PlanRow): Promise<PlanRow> {
+  if (plan.whatsapp || !plan.userId) return plan
+  const [owner] = await db.select({ phone: users.phone }).from(users).where(eq(users.id, plan.userId)).limit(1)
+  return { ...plan, whatsapp: owner?.phone ?? null }
+}
+
+/** Asks the traveller whether another price suits him, with the link to answer. */
+export async function notifyPriceOffer(planId: string, itemId: string): Promise<void> {
+  try {
+    const [row] = await db
+      .select({ plan: plans, item: planItems, title: services.title, partner: partners.name })
+      .from(planItems)
+      .innerJoin(plans, eq(planItems.planId, plans.id))
+      .innerJoin(services, eq(planItems.serviceId, services.id))
+      .innerJoin(partners, eq(planItems.partnerId, partners.id))
+      .where(eq(planItems.id, itemId))
+      .limit(1)
+    if (!row || row.item.offeredPriceCents === null) return
+    const t = textFor(row.plan)
+    const old = row.item.proposedTotalCents
+    const message = [
+      fill(t.hello, { name: safeName(row.plan.travellerName) }),
+      [
+        fill(old === null ? t.offerNew : t.offer, { partner: row.partner, title: cleanServiceTitle(row.title), new: euros(row.item.offeredPriceCents), old: old === null ? '' : euros(old) }),
+        row.item.offerNote ? `📝 ${t.note}: ${row.item.offerNote.slice(0, 300)}` : null,
+      ].filter(Boolean).join('\n'),
+      `${t.offerAsk}\n${planLink(row.plan)}`,
+    ].join('\n\n')
+    await deliver(await withNumber(row.plan), message, 'price_offered', { retries: [30_000, 120_000] })
+  } catch (error) {
+    console.error('Price offer WhatsApp notification failed', error)
+  }
+}
+
 /** Tells the traveller what a partner answered, with the progress of every booking. */
 export async function notifyPartnerAnswer(planId: string, itemId: string, answer: 'accepted' | 'declined', note?: string | null, replaced = false): Promise<void> {
   try {
@@ -398,13 +449,7 @@ export async function notifyPartnerAnswer(planId: string, itemId: string, answer
       .where(eq(planItems.id, itemId))
       .limit(1)
     if (!row) return
-    // A trip without its own number uses the one saved in the traveller's account.
-    let { whatsapp } = loaded.plan
-    if (!whatsapp && loaded.plan.userId) {
-      const [owner] = await db.select({ phone: users.phone }).from(users).where(eq(users.id, loaded.plan.userId)).limit(1)
-      whatsapp = owner?.phone ?? null
-    }
-    await deliver({ ...loaded.plan, whatsapp }, answerMessage(loaded, { ...row, answer, note, replaced }), `item_${answer}`, {
+    await deliver(await withNumber(loaded.plan), answerMessage(loaded, { ...row, answer, note, replaced }), `item_${answer}`, {
       retries: [30_000, 120_000],
     })
   } catch (error) {

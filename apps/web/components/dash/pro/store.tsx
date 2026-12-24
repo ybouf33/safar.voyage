@@ -14,13 +14,17 @@ export type Row = PartnerItemRow
 const REFRESH_MS = 20_000
 
 export const nameOfRow = (row: Row) => cleanServiceTitle(row.service.title) || row.service.title
-/** A stay lasts from the first night to the morning he leaves; anything else happens on its own day. */
+/** A stay lasts from the first night to the morning he leaves, a rented car until its return; anything else happens on its own day. */
 export const firstDay = ({ service, plan, item }: Row) => (service.type === 'stay' ? plan.startDate : addDaysIso(plan.startDate, Math.max(0, item.dayIndex)))
-export const lastDay = (row: Row) => (row.service.type === 'stay' ? addDaysIso(row.plan.startDate, row.plan.nights) : firstDay(row))
+export const lastDay = (row: Row) => (row.service.type === 'stay' ? addDaysIso(row.plan.startDate, row.plan.nights) : row.service.details?.car ? addDaysIso(firstDay(row), row.item.quantity) : firstDay(row))
 export const covers = (row: Row, day: string) => firstDay(row) <= day && day <= lastDay(row)
-export const amountOf = ({ item }: Row) => item.confirmedPriceCents ?? item.proposedTotalCents ?? 0
+export const amountOf = ({ item }: Row) => item.confirmedPriceCents ?? item.offeredPriceCents ?? item.proposedTotalCents ?? 0
 export const isBooked = ({ item, plan }: Row) => item.status === 'accepted' && plan.status !== 'cancelled'
-export const isWaiting = ({ item }: Row) => item.status === 'sent'
+/** He asked for another price: the traveller answers next. */
+export const isOffered = ({ item }: Row) => item.status === 'sent' && item.offeredPriceCents !== null
+export const isWaiting = (row: Row) => row.item.status === 'sent' && !isOffered(row)
+/** The state of a request from the partner's side. */
+export const stateOf = (row: Row) => (isOffered(row) ? 'offered' : row.item.status)
 export const isClosed = (block: PartnerBlockDto, day: string) => block.startDate <= day && day <= block.endDate
 
 type Toast = { id: number; text: string; href?: string; bad?: boolean }

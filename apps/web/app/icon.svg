@@ -1,6 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#232333"/>
-  <path d="M16 44c8-1 12-4 16-10s8-12 16-14" fill="none" stroke="#00a38b" stroke-width="4" stroke-linecap="round" stroke-dasharray="1 9"/>
-  <text x="32" y="43" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="34" font-weight="700" fill="#ffffff">S</text>
-  <circle cx="47" cy="45" r="4" fill="#00a38b"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#35438a"/><stop offset="1" stop-color="#10163a"/></linearGradient></defs><rect width="64" height="64" rx="15" fill="url(#g)"/><g transform="translate(11.50 7.40) scale(0.41)"><path fill="#fff" fill-rule="evenodd" d="M50 0C73 4 96 23.1 96 47C96 60.3 91.4 70.9 84 79.2V110a10 10 0 0 1-10 10H26a10 10 0 0 1-10-10V79.2C8.6 70.9 4 60.3 4 47C4 23.1 27 4 50 0ZM60 120C60 107 73.5 103 73.5 88A26 26 0 0 0 54.98 63.10L42.90 59.47A12.5 12.5 0 0 1 46.5 35.0H50.0A5.25 5.25 0 0 0 50.0 24.5H46.5A23 23 0 0 0 33.23 66.28L52.98 80.24A9.5 9.5 0 0 1 57.0 88C57.0 101 33 102 33 120Z"/><circle cx="68.6" cy="30" r="9" fill="#e56720"/></g></svg>

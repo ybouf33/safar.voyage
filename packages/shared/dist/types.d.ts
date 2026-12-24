@@ -1,4 +1,5 @@
 import type { BudgetMode, Interest, Level, StayKind, StayMode } from './interests.js';
+import type { PartnerDetails, PartnerKind, PartnerTerms, ServiceDetails, TransportMode } from './modules.js';
 export declare const ROLES: readonly ["traveller", "partner", "admin"];
 export declare const SERVICE_TYPES: readonly ["stay", "activity", "transport"];
 export declare const UNITS: readonly ["night", "person", "group", "day", "trip"];
@@ -29,6 +30,9 @@ export type PartnerProfileDto = {
     userId: string | null;
     name: string;
     type: ServiceType;
+    /** Null for a business from before the kinds: it chooses once. */
+    kind: PartnerKind | null;
+    details: PartnerDetails | null;
     city: string;
     phone: string;
     whatsapp: string;
@@ -49,6 +53,28 @@ export type PartnerItemRow = {
     /** Public plan shape: the partner sees the traveller's request but not their contact details. */
     plan: PublicPlanDto;
     service: ServiceDto;
+    /** The road of a transport order, in the order it is driven. Null when there is nothing to drive to. */
+    road: OrderStopDto[] | null;
+    /** How to reach the traveller, once the booking is accepted. */
+    contact: {
+        phone: string | null;
+        stay: string | null;
+    } | null;
+};
+/** One end of the road, or a visit on the way. */
+export type OrderStopDto = {
+    kind: 'airport' | 'stay' | 'activity' | 'city';
+    name: string;
+    lat: number;
+    lon: number;
+};
+/** A city, town or village of Morocco. `name` is what is stored, `label` its name in the asked language. */
+export type MoroccoPlaceDto = {
+    name: string;
+    label: string;
+    lat: number;
+    lon: number;
+    kind: 'city' | 'town' | 'village';
 };
 export type WaitingPlanDto = {
     planId: string;
@@ -107,6 +133,10 @@ export type ServiceDto = {
     website: string | null;
     imageUrl: string | null;
     imageSourceUrl: string | null;
+    /** What only this kind of offer has: a car, a room, the hours of an activity. */
+    details?: ServiceDetails | null;
+    /** Conditions of the partner, in what travellers read. */
+    terms?: PartnerTerms | null;
 };
 export type PlanDto = {
     id: string;
@@ -131,6 +161,7 @@ export type PlanDto = {
     budgetMode: BudgetMode;
     interests: Interest[];
     stayMode: StayMode;
+    transportMode?: TransportMode;
     /** Name or address of a place the traveller booked. Hidden on the shared page. */
     stayName: string | null;
     status: PlanStatus;
@@ -147,6 +178,10 @@ export type PlanItemDto = {
     unitPriceCents: number | null;
     proposedTotalCents: number | null;
     confirmedPriceCents: number | null;
+    /** Another price asked by the partner. While it is set, the traveller is the one who answers. */
+    offeredPriceCents: number | null;
+    offerNote: string | null;
+    offeredAt: string | null;
     status: ItemStatus;
     declineReason: string | null;
     sentAt: string | null;

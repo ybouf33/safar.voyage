@@ -3,23 +3,41 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { getImageProps } from 'next/image'
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
+import { ArrowDown, ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react'
 import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
 import { heroCropImageStyle } from '@/lib/hero-crop'
 import { fill } from '../format'
 import { useLanguage } from '../language'
 import type { CityRow } from '../types'
 import { useCopy } from './copy'
-import { ease, seg, usePainter, useScene, useStill } from './motion'
-import { fitName, placeKey, placeName, placeTagline } from './names'
-import { Layers, canSplit, layerUrl } from './layers'
+import { clamp, ease, mix, seg, usePainter, useScene, useStill } from './motion'
+import { placeKey, placeName, placeTagline } from './names'
+import './hero.css'
 
 /** One change of place, scene and cards together. */
 const PAN_MS = 950
 const PAN = 'cubic-bezier(0.6, 0.02, 0.1, 1)'
 const LEAVE = 'cubic-bezier(0.7, 0, 0.5, 1)'
-const RISE = 'cubic-bezier(0.16, 1, 0.3, 1)'
 const useSafeLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
+/** Where in the hero's own scroll the scene starts closing into the phone. */
+const DOCK = 0.43
+/** The phone screen of the next section, inside a stage of W by H. */
+type Screen = { W: number; H: number; x: number; y: number; w: number; h: number; r: number }
+
+/** Read from the layout, not from the screen, so the phone's own lean and travel do not count. */
+function findPhone(): Screen | null {
+  const screen = document.querySelector<HTMLElement>('[data-app-screen]')
+  const stage = screen?.closest<HTMLElement>('.hm-pin')
+  if (!screen || !stage) return null
+  let x = 0
+  let y = 0
+  for (let node: HTMLElement | null = screen; node && node !== stage; node = node.offsetParent as HTMLElement | null) {
+    x += node.offsetLeft + (node === screen ? 0 : node.clientLeft)
+    y += node.offsetTop + (node === screen ? 0 : node.clientTop)
+  }
+  return { W: stage.offsetWidth, H: stage.offsetHeight, x, y, w: screen.offsetWidth, h: screen.offsetHeight, r: parseFloat(getComputedStyle(screen).borderRadius) || 0 }
+}
+
 const wrap = (position: number, count: number) => (count ? ((position % count) + count) % count : 0)
 
 export type Place = {
@@ -53,8 +71,13 @@ export function toPlaces(slides: HeroSlideDto[], cities: CityRow[], locale: Retu
 }
 
 const cardImage = (src: string) => {
-  const { props } = getImageProps({ src, alt: '', width: 640, height: 360 })
+  const { props } = getImageProps({ src, alt: '', width: 640, height: 427 })
   return { src: props.src, srcSet: props.srcSet }
+}
+/** The photo covers the stage, so on a tall phone its height decides how many pixels it needs. */
+const stageImage = (src: string) => {
+  const { props } = getImageProps({ src, alt: '', width: 2400, height: 1600, sizes: 'max(100vw, 150vh)' })
+  return { src: props.src, srcSet: props.srcSet, sizes: props.sizes }
 }
 
 /** Resolves when every picture in the node can be painted, or when we have waited long enough. */
@@ -69,10 +92,11 @@ function painted(node: HTMLElement, limit: number): Promise<void> {
 }
 
 /**
- * The first screen: a destination from the admin's slides, its name standing between the sky and
- * the skyline. To change place the camera pans: the next scene is swept in behind a soft edge, its
- * planes moving at different speeds, while the line of cards travels the same way and the card
- * that has had its turn dissolves at the start of the line.
+ * The first screen, built like a step of /start: the place fills the screen, its name stands on it,
+ * the next places wait on a line of cards along the road, and the sheet holds the one thing to
+ * press. To change place the camera pans behind a soft edge, the road runs on under the orange dot,
+ * and the card that has had its turn slides into the start of the line and dissolves. Scrolling
+ * puts the whole scene away into the phone of the next section, where the trip begins.
  */
 export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; heroCopy: HeroCopyDto[]; cities: CityRow[] }) {
   const { t, locale } = useLanguage()
@@ -95,20 +119,53 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
   const section = useRef<HTMLElement>(null)
   const pin = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
+  const lens = useRef<HTMLDivElement>(null)
+  const phone = useRef<Screen | null>(null)
   const nodes = useRef(new Map<number, HTMLDivElement>())
   const queued = useRef<number | null>(null)
   const paint = usePainter(pin)
   const at = (position: number) => places[wrap(position, count)]
 
   useScene(section, pin, (p) => {
-    paint({ '--s': seg(p, 0, 0.95), '--leave': ease(seg(p, 0, 0.42)), '--sink': ease(seg(p, 0.02, 0.72)) })
-    setAway(p > 0.06)
+    paint({ '--s': seg(p, 0, DOCK), '--leave': ease(seg(p, 0, 0.36)), '--calm': ease(seg(p, 0.12, 0.5)) })
+    setAway(p > 0.05)
+    dock(ease(seg(p, DOCK, 0.95)), seg(p, 0.94, 1))
   })
 
-  const fetchLayers = useCallback(
+  /** Closes the scene into the phone screen of the next section, the way an app closes on iOS. */
+  const dock = (d: number, fade: number) => {
+    const box = pin.current
+    const glass = lens.current
+    if (!box || !glass) return
+    if (d > 0) phone.current ??= findPhone()
+    const to = phone.current
+    if (d <= 0 || !to) {
+      box.style.clipPath = box.style.opacity = box.style.visibility = glass.style.transform = ''
+      return
+    }
+    const { W, H, x, y, w, h } = to
+    const mark = ((at(turn)?.focusX ?? 50) / 100) * W
+    const zoom = Math.max(h / H, w / W) * 1.04
+    const left = clamp(x + w / 2 - mark * zoom, x + w - W * zoom, x)
+    const top = clamp(y + h / 2 - (H / 2) * zoom, y + h - H * zoom, y)
+    box.style.clipPath = `inset(${y * d}px ${(W - x - w) * d}px ${(H - y - h) * d}px ${x * d}px round ${to.r * Math.min(1, d * 2.4)}px)`
+    glass.style.transform = `translate3d(${left * d}px, ${top * d}px, 0) scale(${mix(1, zoom, d)})`
+    box.style.opacity = String(1 - fade)
+    box.style.visibility = fade >= 1 ? 'hidden' : ''
+  }
+
+  // The phone moves with the size of the window and the direction of the text.
+  useEffect(() => {
+    const forget = () => (phone.current = null)
+    forget()
+    window.addEventListener('resize', forget)
+    return () => window.removeEventListener('resize', forget)
+  }, [locale])
+
+  const fetchPhoto = useCallback(
     (position: number) => {
       const place = places[wrap(position, count)]
-      if (place && canSplit(place.photo)) for (const part of ['sky', 'land', 'plane', 'birds'] as const) new Image().src = layerUrl(place.photo, part)
+      if (place) Object.assign(new Image(), stageImage(place.photo))
     },
     [places, count],
   )
@@ -173,12 +230,6 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
       const plates = (scene: HTMLElement | undefined) => [...(scene?.querySelectorAll<HTMLElement>('[data-plate]') ?? [])]
       plates(node).forEach((plate, i) => plate.animate([lean(plate, target, i ? 1.2 : 1.08, i ? 0.17 : 0.07, side), rest], sweep))
       plates(old).forEach((plate, i) => plate.animate([rest, lean(plate, from, i ? 1.12 : 1.05, i ? 0.1 : 0.04, -side)], { duration: PAN_MS, easing: LEAVE, fill: 'both' }))
-      old?.querySelector('[data-name]')?.animate([{ translate: '0 0' }, { translate: `${-side * 9}cqw 0` }], { duration: PAN_MS, easing: LEAVE, fill: 'both' })
-
-      node.querySelectorAll('[data-letter]').forEach((letter, i) =>
-        letter.animate([{ transform: 'translateY(52cqh)' }, { transform: 'translateY(0)' }], { duration: 900, delay: PAN_MS * 0.3 + i * 22, easing: RISE, fill: 'backwards' }),
-      )
-      node.querySelector('[data-plane]')?.animate([{ translate: '-40cqw 13cqh' }, { translate: '0 0' }], { duration: 2000, delay: PAN_MS * 0.25, easing: RISE, fill: 'backwards' })
       sheet.finished.then(done, () => undefined)
     })
     return () => {
@@ -216,12 +267,12 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
     )
   }, [turn]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fetch the next destination's layers while this one is being looked at.
+  // Fetch the next destination's photo while this one is being looked at.
   useEffect(() => {
     if (count < 2) return
-    const timer = window.setTimeout(() => fetchLayers(turn + 1), 700)
+    const timer = window.setTimeout(() => fetchPhoto(turn + 1), 900)
     return () => window.clearTimeout(timer)
-  }, [turn, count, fetchLayers])
+  }, [turn, count, fetchPhoto])
 
   // The photo leans a little with the pointer. Mouse only, and only while the hero is in view.
   useEffect(() => {
@@ -261,63 +312,100 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
   return (
     <section ref={section} id="top" className="hm-hero" data-tone="photo">
       <div ref={pin} className="hm-pin hm-stage">
-        {count === 0 ? <div className="hm-scene hm-scene--empty" /> : null}
-        {stage.map((position, i) => {
-          const place = at(position)
-          if (!place) return null
-          const entering = i > 0
-          const side = entering && !still ? (position > stage[0]! ? 1 : -1) * (rtl ? -1 : 1) : undefined
-          return (
-            <div
-              key={position}
-              ref={(node) => {
-                if (node) nodes.current.set(position, node)
-                else nodes.current.delete(position)
-              }}
-              className="hm-wipe"
-              data-side={side}
-              style={{ visibility: entering ? 'hidden' : undefined }}
-            >
-              <div className="hm-wipe-in">
-                <Scene place={place} first={position === 0} arabic={rtl} />
+        <div ref={lens} className="hh-lens">
+          {count === 0 ? <div className="hh-scene" /> : null}
+          {stage.map((position, i) => {
+            const place = at(position)
+            if (!place) return null
+            const entering = i > 0
+            const side = entering && !still ? (position > stage[0]! ? 1 : -1) * (rtl ? -1 : 1) : undefined
+            return (
+              <div
+                key={position}
+                ref={(node) => {
+                  if (node) nodes.current.set(position, node)
+                  else nodes.current.delete(position)
+                }}
+                className="hm-wipe"
+                data-side={side}
+                style={{ visibility: entering ? 'hidden' : undefined }}
+              >
+                <div className="hm-wipe-in">
+                  <div className="hh-scene" data-first={position === 0 || undefined} style={{ '--fx': `${place.focusX}%`, '--fy': `${place.focusY}%` } as CSSProperties}>
+                    <div className="hh-plate" data-plate>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img {...stageImage(place.photo)} alt="" draggable={false} fetchPriority={position === 0 ? 'high' : 'auto'} />
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
-          )
-        })}
-        <div className="hm-dusk" aria-hidden="true" />
+            )
+          })}
+        </div>
+        <div className="hh-shade" aria-hidden="true" />
 
-        <div className="hm-safe hm-hero-ui">
-          <div className="hm-hero-copy">
-            <h1 className="hm-hero-title">{title}</h1>
-            <p className="hm-hero-sub">{subtitle}</p>
-            <div className="hm-hero-actions">
-              <Link href={current?.open ? `/start?city=${encodeURIComponent(current.title)}` : '/start'} className="hm-btn hm-btn--white">
-                {copy.hero.start}
-                <span className="hm-btn-dot" aria-hidden="true">
-                  <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />
-                </span>
-              </Link>
-              <a href="#how" className="hm-btn hm-btn--glass">
-                {copy.hero.how}
-              </a>
-            </div>
-          </div>
-
+        <div className="hm-safe hh-ui">
           {count > 1 && current ? (
-            <div className="hm-places" role="group" aria-label={t.hero.destinationsLabel}>
-              <div className="hm-places-bar">
-                <p className="hm-places-now">
-                  <span className="hm-places-count" dir="ltr">
-                    {String(wrap(turn, count) + 1).padStart(2, '0')} / {String(count).padStart(2, '0')}
+            <div className="hh-places" role="group" aria-label={t.hero.destinationsLabel}>
+              <p className="hh-place" aria-live={paused ? 'polite' : 'off'}>
+                <span key={turn} className="hh-name" style={{ '--em': nameWidth(current.name, rtl).toFixed(2) } as CSSProperties}>
+                  <span className="sr-only">{current.name}</span>
+                  <span aria-hidden="true" className="hh-letters">
+                    {(rtl ? [current.name] : [...current.name]).map((letter, i) => (
+                      <span key={i}>
+                        <i style={{ '--i': i } as CSSProperties}>{letter === ' ' ? '\u00a0' : letter}</i>
+                      </span>
+                    ))}
                   </span>
-                  <span className="hm-places-tag" aria-live={paused ? 'polite' : 'off'}>
-                    <span key={turn} className="hm-swap">
-                      <span className="sr-only">{current.name}. </span>
-                      {current.tagline}
-                    </span>
-                  </span>
-                </p>
-                <div className="hm-places-keys">
+                </span>
+                <span key={`tag-${turn}`} className="hh-tag">
+                  {current.tagline}
+                  {current.open ? (
+                    <em>
+                      <i aria-hidden="true" />
+                      {copy.journey.live}
+                    </em>
+                  ) : null}
+                </span>
+              </p>
+              <div className="hh-road">
+                <div ref={strip} className="hm-strip">
+                  <div className="hm-belt" style={{ '--n': count - 1 } as CSSProperties}>
+                    {cards.map((position) => {
+                      const place = at(position)!
+                      const slot = position - turn - 1
+                      const gone = slot < 0 || slot > count - 2
+                      return (
+                        <button
+                          key={position}
+                          type="button"
+                          data-place={position}
+                          data-gone={gone || undefined}
+                          data-loading={loading === position || undefined}
+                          className="hh-card"
+                          style={{ '--slot': slot } as CSSProperties}
+                          tabIndex={gone ? -1 : undefined}
+                          aria-hidden={gone || undefined}
+                          onPointerEnter={() => fetchPhoto(position)}
+                          onClick={() => go(position)}
+                          aria-label={fill(copy.hero.show, { city: place.name })}
+                        >
+                          <span className="hh-card-photo">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img {...cardImage(place.card)} alt="" draggable={false} loading={slot < 6 ? 'eager' : 'lazy'} style={heroCropImageStyle(place.focusX, place.focusY, place.crop)} />
+                          </span>
+                          <b>{place.name}</b>
+                          <small>{place.tagline}</small>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+                <span className="hh-now" aria-hidden="true">
+                  <i key={turn} data-running={running || undefined} data-still={still || undefined} onAnimationEnd={() => go(turn + 1)} />
+                  <u key={`dot-${turn}`} />
+                </span>
+                <div className="hh-keys">
                   <button type="button" className="hm-key hm-key--step" onClick={() => go(turn - 1)} aria-label={copy.hero.prev}>
                     <ChevronLeft className="h-5 w-5 rtl:-scale-x-100" aria-hidden="true" />
                   </button>
@@ -329,73 +417,33 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
                   </button>
                 </div>
               </div>
-              <div ref={strip} className="hm-strip">
-                <div className="hm-belt" style={{ '--n': count - 1 } as CSSProperties}>
-                  {cards.map((position) => {
-                    const place = at(position)!
-                    const slot = position - turn - 1
-                    const gone = slot < 0 || slot > count - 2
-                    return (
-                      <button
-                        key={position}
-                        type="button"
-                        data-place={position}
-                        data-gone={gone || undefined}
-                        data-loading={loading === position || undefined}
-                        className="hm-card"
-                        style={{ '--slot': slot } as CSSProperties}
-                        tabIndex={gone ? -1 : undefined}
-                        aria-hidden={gone || undefined}
-                        onPointerEnter={() => fetchLayers(position)}
-                        onClick={() => go(position)}
-                        aria-label={fill(copy.hero.show, { city: place.name })}
-                      >
-                        <span className="hm-card-photo">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img {...cardImage(place.card)} alt="" draggable={false} loading={slot < 6 ? 'eager' : 'lazy'} style={heroCropImageStyle(place.focusX, place.focusY, place.crop)} />
-                        </span>
-                        <span className="hm-card-text">
-                          {place.open ? (
-                            <span className="hm-card-open">
-                              <i aria-hidden="true" />
-                              {copy.journey.live}
-                            </span>
-                          ) : null}
-                          <span className="hm-card-name">{place.name}</span>
-                        </span>
-                        {slot === 0 && !still ? (
-                          <span className="hm-card-timer" aria-hidden="true">
-                            <i data-running={running || undefined} onAnimationEnd={() => go(turn + 1)} />
-                          </span>
-                        ) : null}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
             </div>
           ) : null}
+
+          <div className="hh-sheet">
+            <span className="hh-handle" aria-hidden="true" />
+            <h1>{title}</h1>
+            <p>{subtitle}</p>
+            <div className="hh-acts">
+              <a href="#how" className="hh-how">
+                <span>{copy.hero.how}</span>
+                <i aria-hidden="true">
+                  <ArrowDown size={20} />
+                </i>
+              </a>
+              <Link href={current?.open ? `/start?city=${encodeURIComponent(current.title)}` : '/start'} className="hh-go">
+                <span>{copy.hero.start}</span>
+                <i aria-hidden="true">
+                  <ArrowRight size={20} className="rtl:-scale-x-100" />
+                </i>
+              </Link>
+            </div>
+          </div>
         </div>
       </div>
     </section>
   )
 }
 
-function Scene({ place, first, arabic }: { place: Place; first: boolean; arabic: boolean }) {
-  const { em, stretch } = fitName(place.name, arabic)
-  const style = { '--fx': place.focusX / 100, '--em': em.toFixed(3), '--stretch': `${stretch}%` } as CSSProperties
-  return (
-    <div className="hm-scene" data-first={first || undefined} style={style}>
-      <Layers photo={place.photo} eager={first}>
-        <p className="hm-name" data-name aria-hidden="true" dir={arabic ? 'rtl' : 'ltr'}>
-          {(arabic ? [place.name] : [...place.name]).map((letter, i) => (
-            <span key={i} data-letter style={{ '--i': i } as CSSProperties}>
-              {letter === ' ' ? '\u00a0' : letter}
-            </span>
-          ))}
-        </p>
-      </Layers>
-      <div className="hm-shade" aria-hidden="true" />
-    </div>
-  )
-}
+/** Roughly how wide a name sets, in em, so a long one can stand on the same line as a short one. */
+const nameWidth = (name: string, arabic: boolean) => Math.max(3.4, arabic ? name.length * 0.52 : [...name].reduce((sum, letter) => sum + (/[iljtfr ]/.test(letter) ? 0.34 : /[mwMW]/.test(letter) ? 0.88 : /[A-Z]/.test(letter) ? 0.68 : 0.55), 0))

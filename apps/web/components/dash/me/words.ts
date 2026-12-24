@@ -1,11 +1,14 @@
 'use client'
 
+import { MODULE_ROWS } from '@/lib/module-words'
 import { useCallback } from 'react'
 import { translateWa } from '@/components/admin/wa-i18n'
 import { useDash } from '../i18n'
 
 /** Texts of the traveller and partner dashboards: English, French, Arabic, Spanish. */
 const ROWS: [string, string, string, string][] = [
+  // Our own rows come after, so a text said here keeps its wording.
+  ...MODULE_ROWS,
   // Menu
   ['Dashboard', 'Tableau de bord', 'لوحة التحكم', 'Panel'],
   ['My trips', 'Mes voyages', 'رحلاتي', 'Mis viajes'],

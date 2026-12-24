@@ -202,6 +202,15 @@ html:has(.tp-sheet[open]) { overflow: hidden; }
 .tp-price { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .tp-price small { letter-spacing: 0; font-size: 14px; }
 .tp-about { max-width: 62ch; margin: 8px 0 16px; font-size: 15.5px; line-height: 1.6; color: var(--ink-2); }
+.tp-tag[data-tone='ask'] { background: #fff0d9; color: #7a4300; }
+.tp-price s, .tp-row s { font-weight: 450; opacity: 0.62; }
+.tp-price s { margin-inline-end: 10px; font-size: 0.72em; }
+.tp-offer { display: grid; gap: 12px; margin: 14px 0; padding: 18px; border-radius: 26px; background: var(--well); }
+.tp-offer p { margin: 0; font-size: 15px; line-height: 1.5; }
+.tp-offer blockquote { margin: 0; padding-inline-start: 14px; border-inline-start: 3px solid currentcolor; font-size: 15px; line-height: 1.5; }
+.tp-offer > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.tp-offer .tp-cta { flex: 1 1 200px; }
+.tp-no { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding-inline: 22px; border-radius: 999px; background: var(--mist); font-size: 15px; font-weight: 600; color: #a32020; }
 .tp-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .tp-acts > * { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 52px; padding-inline: 12px; border-radius: 999px; background: var(--mist); font-size: 15px; font-weight: 600; }
 .tp-acts > *:hover { background: #e9ebf1; }

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
-import { ArrowRight, Check, Clock3, Layers, MapPin, Star, UserRound, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Check, Clock3, Layers, MapPin, Star, Tag, UserRound, X, type LucideIcon } from 'lucide-react'
 import { addDaysIso, cleanServiceTitle, type ServiceType } from '@safar/shared'
 import { moroccoToday } from '@/components/landing/planner/model'
 import type { DashKey } from '../dict'
@@ -11,7 +11,7 @@ import { useDash } from '../i18n'
 import { Ring, TYPE_TONE, useDates, type Tone } from '../me/parts'
 import { useW } from '../me/words'
 import { Tabs, useClock, useLeft, useLength } from './parts'
-import { amountOf, firstDay, nameOfRow, usePro } from './store'
+import { amountOf, firstDay, nameOfRow, stateOf, usePro } from './store'
 
 type Step = { key: string; Icon: LucideIcon; tone: Tone; title: string; note: string; go: string; href: string }
 
@@ -237,10 +237,11 @@ export function Answers() {
   const { t } = useDash()
   const { rows, summary, profile } = usePro()
   const length = useLength()
-  const count = (status: string) => (rows ?? []).filter(({ item }) => item.status === status).length
+  const count = (status: string) => (rows ?? []).filter((row) => stateOf(row) === status).length
   const parts: { id: string; label: string; tone: Tone; Icon: LucideIcon; value: number }[] = [
     { id: 'accepted', label: 'Accepted', tone: 'mint', Icon: Check, value: count('accepted') },
     { id: 'sent', label: 'To answer', tone: 'peach', Icon: Clock3, value: count('sent') },
+    { id: 'offered', label: 'The traveller decides', tone: 'sky', Icon: Tag, value: count('offered') },
     { id: 'declined', label: 'Declined', tone: 'rose', Icon: X, value: count('declined') },
     { id: 'expired', label: 'No answer', tone: 'grey', Icon: X, value: count('expired') },
   ]

@@ -252,7 +252,7 @@ export function WhatsappNotifier() {
       document.title = `(${unread.current}) ${baseTitle.current}`
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         try {
-          const note = new Notification(toast.title, { body: toast.body, tag: id, icon: '/logo-safar.png' })
+          const note = new Notification(toast.title, { body: toast.body, tag: id, icon: '/icon-safar.png' })
           note.onclick = () => {
             window.focus()
             window.location.assign(toast.href)

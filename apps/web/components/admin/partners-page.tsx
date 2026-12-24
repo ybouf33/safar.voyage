@@ -5,12 +5,15 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import type { CreatedInviteDto, InviteDto } from '@safar/shared'
 import type { DashKey } from '@/components/dash/dict'
 import { useDash } from '@/components/dash/i18n'
-import { useCities } from '@/components/dash/use-cities'
+import { CityField } from '@/components/places/city-field'
 import { apiFetch, apiPath } from '@/lib/api'
+import { moduleSay } from '@/lib/module-words'
 import { cn } from '@/lib/utils'
 import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT, LABEL, TD, TH, TH_END, THEAD_ROW, TR } from './styles'
-import { InviteRevoke, PartnerEdit } from './edit-tools'
+import { InviteRevoke, KindSelect, PartnerEdit, useKindName } from './edit-tools'
+import { PartnerFile } from './partner-file'
 import type { AdminPartner } from './types'
+import { isWaiting, tellWaiting } from './waiting-partners'
 import {
   AdminEmpty,
   AdminError,
@@ -36,8 +39,9 @@ function inviteState(invite: InviteDto): 'accepted' | 'pending' | 'expired' {
 }
 
 export function AdminPartnersPage() {
-  const { t, dateTime } = useDash()
-  const { cities } = useCities()
+  const { t, dateTime, locale } = useDash()
+  const kindName = useKindName()
+  const say = moduleSay(locale)
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -60,31 +64,42 @@ export function AdminPartnersPage() {
   const [copied, setCopied] = useState(false)
   const [togglingId, setTogglingId] = useState<string | null>(null)
 
-  const [newCompany, setNewCompany] = useState({ name: '', type: 'stay', city: '', phone: '', whatsapp: '' })
+  const [newCompany, setNewCompany] = useState<Pick<AdminPartner, 'name' | 'type' | 'kind' | 'city' | 'phone' | 'whatsapp'>>({ name: '', type: 'stay', kind: null, city: '', phone: '', whatsapp: '' })
   const [creatingCompany, setCreatingCompany] = useState(false)
   const [companyNotice, setCompanyNotice] = useState<string | null>(null)
 
-  const load = useCallback(async (initial: boolean) => {
+  /** `quiet` looks for new registrations without a sign on the page. */
+  const load = useCallback(async (initial: boolean, quiet = false) => {
     if (initial) setLoading(true)
-    else setBusy(true)
+    else if (!quiet) setBusy(true)
     try {
       const [partnerRows, inviteRows] = await Promise.all([
         apiFetch<AdminPartner[]>(apiPath('/admin/partners')),
         apiFetch<InviteDto[]>(apiPath('/admin/invites')),
       ])
       setPartners(partnerRows)
+      tellWaiting(partnerRows)
       setInvites(inviteRows)
       setError(null)
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : '')
+      if (!quiet) setError(caught instanceof Error ? caught.message : '')
     } finally {
       setLoading(false)
-      setBusy(false)
+      if (!quiet) setBusy(false)
     }
   }, [])
 
   useEffect(() => {
     void load(true)
+    const again = () => {
+      if (document.visibilityState === 'visible') void load(false, true)
+    }
+    const timer = window.setInterval(again, 30_000)
+    window.addEventListener('focus', again)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', again)
+    }
   }, [load])
 
   const setAccountFilter = useCallback(
@@ -109,6 +124,7 @@ export function AdminPartnersPage() {
     [partners, account],
   )
 
+  const waiting = useMemo(() => partners.filter(isWaiting), [partners])
   const unlinkedPartners = useMemo(() => partners.filter((partner) => partner.userId === null), [partners])
 
   function partnerName(id: string | null): string | null {
@@ -180,13 +196,14 @@ export function AdminPartnersPage() {
         body: JSON.stringify({
           name: newCompany.name.trim(),
           type: newCompany.type,
+          kind: newCompany.kind ?? undefined,
           city: newCompany.city.trim(),
           phone: newCompany.phone.trim(),
           whatsapp: newCompany.whatsapp.trim(),
         }),
       })
       setCompanyNotice(t('admin.partners.companyCreated', { name: created.name }))
-      setNewCompany({ name: '', type: 'stay', city: '', phone: '', whatsapp: '' })
+      setNewCompany({ name: '', type: 'stay', kind: null, city: '', phone: '', whatsapp: '' })
       await load(false)
     } catch (caught) {
       setActionError({ message: t('admin.actionError'), detail: caught instanceof Error ? caught.message : undefined })
@@ -203,6 +220,14 @@ export function AdminPartnersPage() {
         method: 'PATCH',
         body: JSON.stringify({ active: !partner.active }),
       })
+      // An approved application gets its link to sign in at once; the admin sends it.
+      const mail = partner.details?.email
+      const waiting = invites.some((invite) => invite.partnerId === partner.id && inviteState(invite) === 'pending')
+      if (!partner.active && partner.userId === null && mail && !waiting) {
+        setCreatedInvite(await apiFetch<CreatedInviteDto>(apiPath('/admin/invites'), { method: 'POST', body: JSON.stringify({ email: mail, role: 'partner', partnerId: partner.id }) }))
+        setCopied(false)
+        setModal('invite')
+      }
       await load(false)
     } catch (caught) {
       setActionError({ message: t('admin.actionError'), detail: caught instanceof Error ? caught.message : undefined })
@@ -335,7 +360,7 @@ export function AdminPartnersPage() {
               id="company-type"
               className={INPUT}
               value={newCompany.type}
-              onChange={(event) => setNewCompany((value) => ({ ...value, type: event.target.value }))}
+              onChange={(event) => setNewCompany((value) => ({ ...value, type: event.target.value, kind: null }))}
             >
               <option value="stay">{t('types.stay')}</option>
               <option value="activity">{t('types.activity')}</option>
@@ -343,22 +368,12 @@ export function AdminPartnersPage() {
             </select>
           </label>
 
-          <label className="block">
-            <span className={LABEL}>{t('admin.partners.companyCity')}</span>
-            <select
-              id="company-city"
-              className={INPUT}
-              value={newCompany.city}
-              onChange={(event) => setNewCompany((value) => ({ ...value, city: event.target.value }))}
-            >
-              <option value="">{t('admin.partners.companyCityPick')}</option>
-              {cities.map((row) => (
-                <option key={row.slug} value={row.city}>
-                  {row.city}
-                </option>
-              ))}
-            </select>
-          </label>
+          <KindSelect type={newCompany.type} value={newCompany.kind} onChange={(kind) => setNewCompany((value) => ({ ...value, kind }))} />
+
+          <div>
+            <label className={LABEL} htmlFor="company-city">{t('admin.partners.companyCity')}</label>
+            <CityField id="company-city" value={newCompany.city} onChange={(city) => setNewCompany((value) => ({ ...value, city }))} locale={locale} inputClass={INPUT} placeholder={t('admin.partners.companyCityPick')} />
+          </div>
 
           <label className="block">
             <span className={LABEL}>{t('admin.partners.companyPhone')}</span>
@@ -397,6 +412,40 @@ export function AdminPartnersPage() {
           </p>
         ) : null}
       </AdminModal>
+
+      {/* ---------- New registrations: first thing on the page while someone waits ---------- */}
+      {waiting.length > 0 && (
+        <section className={`${CARD} mt-5 p-5 sm:p-6`} aria-labelledby="waiting-title">
+          <h2 id="waiting-title" className="flex items-center gap-2 text-lg font-medium text-sneat-ink">
+            {say('New registrations')}
+            <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-sneat-red px-1.5 text-[11px] font-semibold leading-none text-white">{waiting.length}</span>
+          </h2>
+          <p className="mt-1 text-sm text-sneat-muted">{say('These partners wait for your approval.')}</p>
+          <ul className="mt-4 grid gap-3 lg:grid-cols-2">
+            {waiting.map((partner) => (
+              <li key={partner.id} className="flex flex-col gap-4 rounded-md bg-sneat-sub p-4">
+                <div className="min-w-0">
+                  <p className="break-words font-medium text-sneat-ink">{partner.name}</p>
+                  <p className="mt-0.5 text-sm text-sneat-muted">
+                    {kindName(partner)} · {partner.city} · <span dir="ltr">{partner.whatsapp}</span>
+                  </p>
+                  <p className="mt-0.5 text-xs text-sneat-muted">
+                    {say('Registered {date}', { date: dateTime(partner.createdAt) })} · {partner.userId ? t('admin.partners.linked') : t('admin.partners.noAccount')}
+                  </p>
+                  {partner.notes ? <p className="mt-2 line-clamp-3 whitespace-pre-line text-xs text-sneat-muted">{partner.notes}</p> : null}
+                </div>
+                <div className="mt-auto flex flex-wrap items-center gap-y-2">
+                  <PartnerFile partner={partner} />
+                  <PartnerEdit partner={partner} onSaved={() => void load(false)} />
+                  <button type="button" onClick={() => void togglePartner(partner)} disabled={togglingId === partner.id || busy} className={`${BTN_TEAL} ms-auto`}>
+                    {say('Approve')}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* ---------- Invites ---------- */}
       <section className={`${CARD} mt-5 p-5 sm:p-6`}>
@@ -516,7 +565,7 @@ export function AdminPartnersPage() {
                           </p>
                         ) : null}
                       </td>
-                      <td className={cn(TD, 'text-sneat-muted')}>{t(`types.${partner.type}` as DashKey)}</td>
+                      <td className={cn(TD, 'text-sneat-muted')}>{kindName(partner)}</td>
                       <td className={cn(TD, 'text-sneat-muted')}>{partner.city}</td>
                       <td className={cn(TD, 'whitespace-nowrap text-sneat-muted')} dir="ltr">
                         {partner.whatsapp}
@@ -533,13 +582,14 @@ export function AdminPartnersPage() {
                         <span
                           className={cn(
                             'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium',
-                            partner.active ? 'bg-sneat-green/10 text-sneat-green' : 'bg-sneat-tint text-sneat-faint',
+                            partner.active ? 'bg-sneat-green/10 text-sneat-green' : isWaiting(partner) ? 'bg-sneat-gold/15 text-sneat-gold' : 'bg-sneat-tint text-sneat-faint',
                           )}
                         >
-                          {partner.active ? t('admin.partners.active') : t('admin.partners.inactive')}
+                          {partner.active ? t('admin.partners.active') : isWaiting(partner) ? say('Waiting for approval') : t('admin.partners.inactive')}
                         </span>
                       </td>
                       <td className="whitespace-nowrap py-3 text-end">
+                        <PartnerFile partner={partner} />
                         <PartnerEdit partner={partner} onSaved={() => void load(false)} />
                         <button
                           type="button"
@@ -547,7 +597,7 @@ export function AdminPartnersPage() {
                           disabled={togglingId === partner.id || busy}
                           className={`${BTN_OUTLINE} h-8`}
                         >
-                          {partner.active ? t('admin.partners.deactivate') : t('admin.partners.activate')}
+                          {partner.active ? t('admin.partners.deactivate') : isWaiting(partner) ? say('Approve') : t('admin.partners.activate')}
                         </button>
                       </td>
                     </tr>
@@ -563,16 +613,16 @@ export function AdminPartnersPage() {
                     <div className="min-w-0">
                       <p className="font-medium text-sneat-ink">{partner.name}</p>
                       <p className="mt-0.5 text-xs text-sneat-faint">
-                        {t(`types.${partner.type}` as DashKey)} · {partner.city}
+                        {kindName(partner)} · {partner.city}
                       </p>
                     </div>
                     <span
                       className={cn(
                         'inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium',
-                        partner.active ? 'bg-sneat-green/10 text-sneat-green' : 'bg-sneat-tint text-sneat-faint',
+                        partner.active ? 'bg-sneat-green/10 text-sneat-green' : isWaiting(partner) ? 'bg-sneat-gold/15 text-sneat-gold' : 'bg-sneat-tint text-sneat-faint',
                       )}
                     >
-                      {partner.active ? t('admin.partners.active') : t('admin.partners.inactive')}
+                      {partner.active ? t('admin.partners.active') : isWaiting(partner) ? say('Waiting for approval') : t('admin.partners.inactive')}
                     </span>
                   </div>
                   <div className="mt-3 space-y-1 text-xs text-sneat-muted">
@@ -597,14 +647,15 @@ export function AdminPartnersPage() {
                     {partner.notes ? <p className="whitespace-pre-line text-sneat-faint">{partner.notes}</p> : null}
                   </div>
                   <div className="mt-3">
-                  <PartnerEdit partner={partner} onSaved={() => void load(false)} />
+                  <PartnerFile partner={partner} />
+                        <PartnerEdit partner={partner} onSaved={() => void load(false)} />
                   <button
                     type="button"
                     onClick={() => void togglePartner(partner)}
                     disabled={togglingId === partner.id || busy}
                     className={`${BTN_OUTLINE} h-8`}
                   >
-                    {partner.active ? t('admin.partners.deactivate') : t('admin.partners.activate')}
+                    {partner.active ? t('admin.partners.deactivate') : isWaiting(partner) ? say('Approve') : t('admin.partners.activate')}
                   </button>
                   </div>
                 </article>

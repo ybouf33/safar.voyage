@@ -1,0 +1,85 @@
+import { useState } from 'react'
+import { AMENITIES, manySpecialties, moduleOf, NEW_TARIFF, ONBOARD, PARTNER_KINDS, PICKUPS, ROADS, SPECIALTIES, SPOKEN, USUAL_SEATS, type PartnerDetails, type PartnerKind, type ServiceType, type Specialty } from '@safar/shared'
+import type { Spot } from '@/components/places/use-spots'
+
+/**
+ * A business as it is asked on the landing page and at the partner sign-up: the same questions,
+ * kept as typed and read on sending. The rest is asked at the first sign-in.
+ */
+export type Texts = 'rooms' | 'bedrooms' | 'salons' | 'baths' | 'guests' | 'from' | 'car' | 'year' | 'seats' | 'start' | 'perKm' | 'cars' | 'address' | 'minAge' | 'licence' | 'years' | 'team'
+export type Facts = Record<Texts, string> & {
+  /** The pin on the map. */
+  place: Spot | null
+  specialties: Specialty[]
+  stars: '0' | '1' | '2' | '3' | '4' | '5'
+  amenities: (typeof AMENITIES)[number][]
+  onboard: (typeof ONBOARD)[number][]
+  roads: (typeof ROADS)[number][]
+  pickups: (typeof PICKUPS)[number][]
+  languages: (typeof SPOKEN)[number][]
+}
+const NO_FACTS: Facts = { place: null, rooms: '', bedrooms: '', salons: '', baths: '', guests: '', from: '', car: '', year: '', seats: '4', start: '5', perKm: '0.60', cars: '', address: '', minAge: '21', licence: '', years: '', team: '', specialties: ['traditional_riad'], stars: '0', amenities: ['wifi'], onboard: ['water'], roads: ['airport', 'city', 'between_cities'], pickups: ['agency'], languages: ['ar', 'fr'] }
+
+export type Draft = { type: ServiceType; kind: PartnerKind; facts: Facts; name: string; city: string; phone: string; email: string; notes: string }
+const EMPTY: Draft = { type: 'stay', kind: 'riad', facts: NO_FACTS, name: '', city: '', phone: '', email: '', notes: '' }
+
+const number = (text: string) => {
+  const value = Number(text.replace(',', '.'))
+  return text.trim() && Number.isFinite(value) && value >= 0 ? value : undefined
+}
+const whole = (text: string, min: number, max: number) => {
+  const value = number(text)
+  return value === undefined ? undefined : Math.min(max, Math.max(min, Math.round(value)))
+}
+const cents = (text: string) => {
+  const value = number(text)
+  return value === undefined ? undefined : Math.min(10_000_000, Math.round(value * 100))
+}
+function detailsOf({ type, kind, facts }: Draft): PartnerDetails {
+  const module = moduleOf({ type, kind })
+  const shared = { specialties: facts.specialties, licence: facts.licence.trim() || undefined }
+  const address = facts.address.trim() || undefined
+  const place = facts.place ?? undefined
+  if (module === 'stay') {
+    const house = { ...shared, address, place, fromCents: cents(facts.from), amenities: facts.amenities }
+    if (kind === 'villa') return { ...house, home: { bedrooms: whole(facts.bedrooms, 1, 500), salons: whole(facts.salons, 0, 100), bathrooms: whole(facts.baths, 1, 500), guests: whole(facts.guests, 1, 5000) } }
+    const rooms = whole(facts.rooms, 1, 500)
+    return { ...house, roomCount: rooms, home: { bedrooms: rooms, guests: whole(facts.guests, 1, 5000), stars: Number(facts.stars) } }
+  }
+  if (module === 'activity') return { ...shared, languages: facts.languages, fromCents: cents(facts.from), years: whole(facts.years, 0, 80), teamSize: kind === 'company' ? whole(facts.team, 1, 1000) : undefined }
+  if (module === 'rental') return { ...shared, address, place, fleetCount: whole(facts.cars, 1, 5000), fromCents: cents(facts.from), minAge: whole(facts.minAge, 18, 99), pickups: facts.pickups }
+  const [make = '', ...model] = facts.car.trim().split(/\s+/)
+  return {
+    ...shared,
+    languages: facts.languages,
+    roads: facts.roads,
+    vehicle: { ...(make ? { make } : {}), ...(model.length ? { model: model.join(' ') } : {}), year: whole(facts.year, 1980, 2100), seats: whole(facts.seats, 1, 60), onboard: facts.onboard },
+    tariff: { ...NEW_TARIFF, baseCents: cents(facts.start) ?? NEW_TARIFF.baseCents, perKmCents: cents(facts.perKm) ?? NEW_TARIFF.perKmCents },
+  }
+}
+
+/** What the API reads (partnerApplicationSchema). */
+export const businessInput = (draft: Draft) => ({
+  name: draft.name.trim(),
+  type: draft.type,
+  kind: draft.kind,
+  details: detailsOf(draft),
+  city: draft.city.trim(),
+  phone: draft.phone.trim(),
+  whatsapp: draft.phone.trim(),
+  email: draft.email.trim() || undefined,
+  notes: draft.notes.trim() || undefined,
+})
+
+export function useBusiness() {
+  const [draft, setDraft] = useState<Draft>(EMPTY)
+  const set = (next: Partial<Omit<Draft, 'facts' | 'type' | 'kind'>>) => setDraft((now) => ({ ...now, ...next }))
+  const setFacts = (next: Partial<Facts>) => setDraft((now) => ({ ...now, facts: { ...now.facts, ...next } }))
+  /** Each kind starts with its own sort: a riad is a riad, a fleet or a team says what it has. */
+  const pickKind = (kind: PartnerKind, type?: ServiceType) => {
+    const [first] = SPECIALTIES[kind]
+    setDraft((now) => ({ ...now, type: type ?? now.type, kind, facts: { ...now.facts, specialties: manySpecialties(kind) ? [] : [first], seats: String(USUAL_SEATS[first] ?? now.facts.seats) } }))
+  }
+  return { draft, set, setFacts, pickKind, pickType: (type: ServiceType) => pickKind(PARTNER_KINDS[type][0], type), reset: () => setDraft(EMPTY) }
+}
+export type Business = ReturnType<typeof useBusiness>

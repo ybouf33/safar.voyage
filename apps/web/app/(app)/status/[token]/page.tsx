@@ -82,7 +82,7 @@ export default function StatusPage() {
           {items.map((item) => (
             <div key={item.id} className="flex items-center justify-between gap-4 rounded-lg border p-3 text-sm">
               <span>{item.service ? cleanServiceTitle(item.service.title) : st('Catalogue item')}</span>
-              <span className="font-medium">{st(ITEM_LABEL[item.status] ?? item.status)}</span>
+              <span className="font-medium">{st(item.status === 'sent' && item.offeredPriceCents !== null ? 'New price: accept or refuse' : (ITEM_LABEL[item.status] ?? item.status))}</span>
             </div>
           ))}
         </CardContent>

@@ -3,6 +3,8 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, Building2, Compass } from 'lucide-react'
+import { CITY_PHOTOS } from '@safar/shared'
+import { Logo } from '@/components/brand/logo'
 import { DashLanguageSwitch } from '@/components/dash/i18n'
 import { StarMark } from '@/components/landing/bits'
 import { useSi } from './sign-in-i18n'
@@ -43,7 +45,7 @@ export function LoginChooser() {
         aria-hidden="true"
       >
         <Image
-          src="/media/destinations/marrakech.jpg"
+          src={CITY_PHOTOS.marrakech.src}
           alt=""
           fill
           priority
@@ -55,14 +57,7 @@ export function LoginChooser() {
 
       <header className="relative z-10 mx-auto flex max-w-6xl items-center justify-between px-5 pt-6 sm:px-8 sm:pt-8">
         <Link href="/" className="inline-flex items-center">
-          <Image
-            src="/logo-safar.png"
-            alt="Safar"
-            width={140}
-            height={46}
-            priority
-            className="h-10 w-auto object-contain mix-blend-multiply"
-          />
+          <Logo className="h-9 w-auto text-[#1e2139]" />
         </Link>
         <div className="flex items-center gap-4">
           <Link href="/" className="hidden text-xs font-semibold text-[#6c5b50] transition-colors hover:text-safar-orangeInk sm:block">

@@ -12,6 +12,7 @@ export declare const servicesQuerySchema: z.ZodObject<{
         transport: "transport";
     }>>;
     people: z.ZodOptional<z.ZodCoercedNumber<unknown>>;
+    nights: z.ZodDefault<z.ZodCoercedNumber<unknown>>;
     date: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export type ServicesQuery = z.infer<typeof servicesQuerySchema>;

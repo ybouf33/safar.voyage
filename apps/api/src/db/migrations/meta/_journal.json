@@ -169,6 +169,20 @@
       "when": 1798059646836,
       "tag": "0023_plan_children",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1798070000000,
+      "tag": "0024_partner_modules",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1798156800000,
+      "tag": "0025_price_offers",
+      "breakpoints": true
     }
   ]
 }

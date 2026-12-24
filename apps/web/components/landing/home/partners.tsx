@@ -17,11 +17,11 @@ export function Partners({ backdrop }: { backdrop: Backdrop | null }) {
   const paint = usePainter(section)
   useScene(section, null, (p) => paint({ '--s': p * 0.9 }))
   return (
-    <section ref={section} id="partners" className="hm-partners" data-tone="dark">
+    <section ref={section} id="partners" className="hm-partners" data-tone="dark" data-cta="on">
       <i className="hm-lip" aria-hidden="true" />
       <div className="hm-partners-photo" aria-hidden="true">
         <div className="hm-stage">
-          <div className="hm-scene hm-scene--still" style={{ '--fx': backdrop?.focus } as CSSProperties}>
+          <div className="hm-scene" style={{ '--fx': backdrop?.focus } as CSSProperties}>
             {backdrop ? <Layers photo={backdrop.photo} lazy /> : null}
           </div>
         </div>

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import dynamic from 'next/dynamic'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react'
 import { AIRPORTS, cleanServiceTitle, type Airport, type HeroSlideDto, type ServiceDto } from '@safar/shared'
+import { Logo, LogoMark } from '@/components/brand/logo'
 import type { Destination } from '../destinations-data'
 import { placeKey, placeName, placeTagline } from '../home/names'
 import { useLanguage } from '../language'
@@ -171,7 +171,8 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           {!plan.embedded && (
             <header className="pl-top" inert={layered} data-logo={scene === 'photo' ? 'dark' : mapTone}>
               <Link href="/" className="pl-logo" aria-label={st('Back to safar.voyage')}>
-                <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+                <LogoMark label="" />
+                <Logo label="" />
               </Link>
               <div className="pl-rail-box" inert={layered}>
                 <Rail />
@@ -357,7 +358,7 @@ function Panel({
       </button>
       {!plan.embedded && (
         <Link href="/" className="pl-logo pl-logo--panel" aria-label={st('Back to safar.voyage')}>
-          <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+          <Logo label="" />
         </Link>
       )}
       <div ref={headBox} className="pl-head-box">
@@ -607,7 +608,7 @@ function usePins(): Pin[] {
     const chosenBed = draft.stayMode === 'booked' ? draft.stayPlace?.id : draft.stayId
     const service = (one: ServiceDto): Pin => {
       const chosen = one.id === chosenBed
-      const price = priceOf(one.priceCents)
+      const price = priceOf(plan.nightly(one))
       const title = cleanServiceTitle(one.title)
       const kind = one.stayKind ? st(KIND_LABEL[one.stayKind]) : undefined
       const fit = capOf(one.capacity)
@@ -684,7 +685,7 @@ function usePins(): Pin[] {
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town)]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, plan.stay, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, locale, st])
+  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, plan.stay, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
 }
 
 /** The drive from the airport to where he sleeps, from the moment he has chosen it. */

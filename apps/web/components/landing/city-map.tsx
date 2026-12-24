@@ -8,6 +8,7 @@ import { Box, LocateFixed, Minus, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Destination } from './start-trip-page'
 import { distanceKm, type Airport } from './airports'
+import { addPlaces } from '@/components/places/map-places'
 import { loadMapSettings, resolveMapStyle, type MapProvider } from './map-style'
 import { useSt } from './start-i18n'
 
@@ -337,7 +338,10 @@ export function CityMap({
         routeRef.current()
       })
       // A provider switch reloads the style and takes the source with it: draw it again once.
-      live.on('style.load', () => routeRef.current())
+      live.on('style.load', () => {
+        addPlaces(live)
+        routeRef.current()
+      })
       // Quota reached or key revoked while browsing: move to the other provider once.
       live.on('error', (event) => {
         const status = (event.error as { status?: number } | undefined)?.status

@@ -1,16 +1,16 @@
 import { z } from 'zod';
 /** Languages of the WhatsApp messages sent to travellers. */
 export declare const tripLocaleSchema: z.ZodEnum<{
-    en: "en";
-    fr: "fr";
     ar: "ar";
+    fr: "fr";
+    en: "en";
     es: "es";
 }>;
 export declare const planLocaleSchema: z.ZodObject<{
     locale: z.ZodEnum<{
-        en: "en";
-        fr: "fr";
         ar: "ar";
+        fr: "fr";
+        en: "en";
         es: "es";
     }>;
 }, z.core.$strip>;
@@ -57,6 +57,12 @@ export declare const createPlanSchema: z.ZodObject<{
     }>>;
     stayServiceId: z.ZodOptional<z.ZodString>;
     stayName: z.ZodOptional<z.ZodString>;
+    transportMode: z.ZodDefault<z.ZodEnum<{
+        driver: "driver";
+        rental: "rental";
+        none: "none";
+    }>>;
+    carServiceId: z.ZodOptional<z.ZodString>;
     level: z.ZodDefault<z.ZodEnum<{
         essential: "essential";
         comfort: "comfort";
@@ -69,9 +75,9 @@ export declare const createPlanSchema: z.ZodObject<{
     budgetCents: z.ZodOptional<z.ZodNumber>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
     locale: z.ZodDefault<z.ZodEnum<{
-        en: "en";
-        fr: "fr";
         ar: "ar";
+        fr: "fr";
+        en: "en";
         es: "es";
     }>>;
 }, z.core.$strip>;
@@ -83,6 +89,7 @@ export declare const estimatePlanSchema: z.ZodObject<{
     people: z.ZodNumber;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
+    arrivalClock: z.ZodOptional<z.ZodString>;
     interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
         culture: "culture";
         food: "food";
@@ -97,6 +104,16 @@ export declare const estimatePlanSchema: z.ZodObject<{
         recommend: "recommend";
         booked: "booked";
     }>>;
+    transportMode: z.ZodDefault<z.ZodEnum<{
+        driver: "driver";
+        rental: "rental";
+        none: "none";
+    }>>;
+    stayKind: z.ZodOptional<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+    }>>;
     pace: z.ZodDefault<z.ZodEnum<{
         relaxed: "relaxed";
         balanced: "balanced";
@@ -107,12 +124,8 @@ export declare const estimatePlanSchema: z.ZodObject<{
         afternoon: "afternoon";
         evening: "evening";
     }>>;
-    stayKind: z.ZodOptional<z.ZodEnum<{
-        riad: "riad";
-        hotel: "hotel";
-        villa: "villa";
-    }>>;
     stayServiceId: z.ZodOptional<z.ZodString>;
+    carServiceId: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 export declare const updatePlanSchema: z.ZodObject<{
     items: z.ZodOptional<z.ZodArray<z.ZodObject<{

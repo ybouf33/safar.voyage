@@ -1,4 +1,4 @@
-import { BedDouble, ClipboardCheck, Compass, Gem, MapPin, PlaneLanding, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
+import { BedDouble, Car, ClipboardCheck, Compass, Gem, MapPin, PlaneLanding, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
 import {
   addDaysIso,
   AIRPORTS,
@@ -11,6 +11,7 @@ import {
   type Pace,
   type StayKind,
   type StayMode,
+  type TransportMode,
   type UserDto,
 } from '@safar/shared'
 import type { Destination } from '../destinations-data'
@@ -27,7 +28,7 @@ export type TripPrefill = {
   interests?: Interest[]
 }
 
-export const STEP_IDS = ['arrival', 'city', 'guests', 'stay', 'interests', 'level', 'details', 'review'] as const
+export const STEP_IDS = ['arrival', 'city', 'guests', 'stay', 'transport', 'interests', 'level', 'details', 'review'] as const
 export type StepId = (typeof STEP_IDS)[number]
 
 export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon }> = {
@@ -35,6 +36,7 @@ export const STEP_INFO: Record<StepId, { label: string; title: string; hint: str
   city: { label: 'City', title: 'Which city do you want to visit?', hint: 'We open each city once local partners can deliver it.', Icon: MapPin },
   guests: { label: 'Nights & guests', title: 'How long, and who is coming?', hint: 'We only show places that fit your whole group.', Icon: UsersRound },
   stay: { label: 'Your stay', title: 'Where will you sleep?', hint: 'Leave it to us, pick one, or tell us what you booked.', Icon: BedDouble },
+  transport: { label: 'Transport', title: 'How will you get around?', hint: 'With a driver, in a car you drive yourself, or on your own.', Icon: Car },
   interests: { label: 'Interests', title: 'What do you love?', hint: 'Choose one or more. We fill every day around them.', Icon: Compass },
   level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Real prices for this trip, service fee included.', Icon: Gem },
   details: { label: 'Your details', title: 'Where do we send your plan?', hint: 'One message with your trip link. No account needed.', Icon: UserRound },
@@ -63,6 +65,10 @@ export type Draft = {
   /** The place he chose, kept after the card closes so its pin keeps its colour. */
   stayName: string
   stayPlace: Place | null
+  transportMode: TransportMode
+  /** The rental agency he looks at, and the car he picked there; null leaves the car to us. */
+  agencyId: string | null
+  carId: string | null
   interests: Interest[]
   pace: Pace
   level: Level
@@ -89,7 +95,7 @@ export function withPrefill(draft: Draft, destinations: Destination[], prefill: 
   const wanted = prefill.city ? openCities(destinations).find((dest) => placeKey(dest.name) === placeKey(prefill.city!)) : undefined
   return {
     ...draft,
-    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, stayId: null, stayName: '', stayPlace: null } : {}),
+    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null } : {}),
     ...(prefill.start ? { startDate: prefill.start } : {}),
     ...(prefill.nights ? { nights: prefill.nights } : {}),
     // A link only knows how many travel, not their ages.
@@ -121,6 +127,9 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
       stayId: null,
       stayName: '',
       stayPlace: null,
+      transportMode: 'driver',
+      agencyId: null,
+      carId: null,
       interests: [],
       pace: 'balanced',
       level: 'comfort',
@@ -163,6 +172,9 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     stayId: isText(saved.stayId) ? saved.stayId : null,
     stayName: isText(saved.stayName) ? saved.stayName : '',
     stayPlace: place && isText(place.name) && typeof place.lat === 'number' && typeof place.lon === 'number' ? (place as Place) : null,
+    transportMode: oneOf(['driver', 'rental', 'none'] as const, saved.transportMode) ? saved.transportMode : fresh.transportMode,
+    agencyId: isText(saved.agencyId) ? saved.agencyId : null,
+    carId: isText(saved.carId) ? saved.carId : null,
     interests: Array.isArray(saved.interests) ? INTERESTS.filter((interest) => (saved.interests as unknown[]).includes(interest)) : [],
     pace: oneOf(['relaxed', 'balanced', 'full'] as const, saved.pace) ? saved.pace : fresh.pace,
     level: oneOf(['essential', 'comfort', 'vip'] as const, saved.level) ? saved.level : fresh.level,
@@ -255,6 +267,8 @@ export const STEP_OF_INPUT: Record<string, StepId> = {
   stayName: 'stay',
   stayKind: 'stay',
   stayServiceId: 'stay',
+  transportMode: 'transport',
+  carServiceId: 'transport',
   interests: 'interests',
   pace: 'interests',
   level: 'level',

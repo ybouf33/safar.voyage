@@ -1,6 +1,5 @@
 'use client'
 
-import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
@@ -25,13 +24,14 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import type { UserDto } from '@safar/shared'
+import { Logo } from '@/components/brand/logo'
 import { ADMIN_THEME_KEY, AdminThemeProvider, useAdminTheme } from '@/components/admin/theme'
 import { LanguageMenu, ThemeToggle } from '@/components/admin/topbar-tools'
 import { LOCALE_NAME, LOCALE_SHORT } from '@/components/landing/dictionary'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { loadPrefs, USER_CHANGED_EVENT } from '@/lib/prefs'
 import { DashLanguageProvider, useDash } from '../i18n'
-import { homeFor, loginFor } from '../roles'
+import { loginFor } from '../roles'
 import { MailLink, NotesMenu } from './notes'
 import { titleOf, TYPE_ICON, tripHref, useDates, usePop } from './parts'
 import { MeProvider, useMe } from './store'
@@ -58,10 +58,10 @@ async function leave(router: ReturnType<typeof useRouter>) {
   router.refresh()
 }
 
-function Logo() {
+function HomeLink() {
   return (
     <Link href="/me" className="sd-logo" aria-label="Safar">
-      <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+      <Logo label="" />
     </Link>
   )
 }
@@ -217,7 +217,7 @@ function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
     <dialog ref={ref} className="sd-drawer" aria-label={w('Dashboard')} onClose={onClose} onClick={(event) => event.target === event.currentTarget && onClose()}>
       <div>
         <header>
-          <Logo />
+          <HomeLink />
           <button type="button" className="sd-icon" aria-label={w('Close')} onClick={onClose}><X size={21} aria-hidden="true" /></button>
         </header>
         <SideMenu onGo={onClose} />
@@ -277,14 +277,14 @@ function Screen({ children }: { children: ReactNode }) {
     <div className="sd" data-narrow={narrow || undefined} data-full={path === '/me/new' || undefined}>
       <aside className="sd-bar">
         <header>
-          <Logo />
+          <HomeLink />
           <button type="button" className="sd-icon" aria-label={w(narrow ? 'Make the menu wide' : 'Make the menu narrow')} aria-expanded={!narrow} onClick={resize}><PanelLeft size={18} strokeWidth={1.7} className="rtl:-scale-x-100" aria-hidden="true" /></button>
         </header>
         <SideMenu />
       </aside>
       <header className="sd-top">
         <button type="button" className="sd-icon sd-burger" aria-label={w('Open the menu')} aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={22} aria-hidden="true" /></button>
-        <span className="sd-top-logo"><Logo /></span>
+        <span className="sd-top-logo"><HomeLink /></span>
         <SearchBox />
         <div className="sd-tools">
           <button type="button" className="sd-icon sd-find" aria-label={w('Search')} aria-expanded={searching} onClick={() => setSearching(!searching)}><Search size={21} strokeWidth={1.7} aria-hidden="true" /></button>
@@ -336,7 +336,7 @@ function Gate({ children }: { children: ReactNode }) {
       .then(async (me) => {
         if (gone) return
         // Another role goes to its own dashboard, never to an error page.
-        if (me.role !== 'traveller') return router.replace(homeFor(me.role))
+        if (me.role !== 'traveller') return router.replace(`${loginFor('traveller')}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`)
         await loadPrefs(me.id)
         if (!gone) setUser(me)
       })

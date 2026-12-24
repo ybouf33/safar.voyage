@@ -1,10 +1,12 @@
-import type { PlanDto, PlanItemDto, TotalsDto } from '@safar/shared'
+import type { PartnerDetails, PartnerKind, PlanDto, PlanItemDto, TotalsDto } from '@safar/shared'
 
 export type AdminPartner = {
   id: string
   userId: string | null
   name: string
   type: string
+  kind: PartnerKind | null
+  details: PartnerDetails | null
   city: string
   phone: string
   whatsapp: string

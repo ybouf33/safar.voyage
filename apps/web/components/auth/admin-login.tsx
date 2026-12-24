@@ -1,11 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { UserDto } from '@safar/shared'
 import { AlertTriangle, ArrowRight, Check, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react'
+import { Logo } from '@/components/brand/logo'
 import { apiFetch, apiPath } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { useDash } from '@/components/dash/i18n'
@@ -120,14 +120,7 @@ function LoginInner() {
       {/* Top bar */}
       <header className="relative z-10 flex items-center justify-between px-5 pt-4 sm:px-8">
         <Link href="/" className="al-rise inline-flex" style={{ animationDelay: '60ms' }}>
-          <Image
-            src="/logo-safar.png"
-            alt="Safar"
-            width={160}
-            height={52}
-            priority
-            className={cn('h-10 w-auto object-contain sm:h-11', theme === 'dark' ? 'brightness-0 invert' : 'brightness-0')}
-          />
+          <Logo className={cn('h-9 w-auto sm:h-10', theme === 'dark' ? 'text-white' : 'text-[#1e2139]')} />
         </Link>
         <div className="al-rise flex items-center gap-1" style={{ animationDelay: '120ms' }}>
           <LanguageMenu />

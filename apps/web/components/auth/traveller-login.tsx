@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import type { UserDto } from '@safar/shared'
 import { PASSWORD_MIN_LENGTH } from '@safar/shared'
 import { AlertCircle, ArrowRight, BellRing, Eye, EyeOff, LoaderCircle, Lock, Mail, Map as MapIcon, PencilLine, ShieldCheck, UserRound, type LucideIcon } from 'lucide-react'
+import { Logo } from '@/components/brand/logo'
 import { ADMIN_THEME_KEY } from '@/components/admin/theme'
 import { apiFetch, apiPath } from '@/lib/api'
 import { safeNextFor } from '@/components/dash/roles'
@@ -155,7 +156,7 @@ export function TravellerLogin() {
           {backdrop && <Image src={backdrop.image} alt="" fill priority sizes="(min-width: 960px) 520px, 100vw" style={{ objectPosition: backdrop.focus || 'center' }} />}
           <header>
             <Link href="/" aria-label={si('Back to home')}>
-              <Image src="/logo-safar-trim.png" alt="Safar" width={222} height={100} priority />
+              <Logo label="" />
             </Link>
             <DashLanguageSwitch tone="glass" />
           </header>

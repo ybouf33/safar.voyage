@@ -1,16 +1,14 @@
-import { and, asc, count, eq, gte, isNull, ne, or } from 'drizzle-orm'
+import { and, asc, count, eq, gte, inArray, isNull, ne, or } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
-import { servicesQuerySchema, type CatalogCityDto } from '@safar/shared'
+import { isHighSeason, servicesQuerySchema, type CatalogCityDto } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { bookable } from '../../lib/availability.js'
-import { cities, categories, heroCopy, heroSlides, services } from '../../db/schema.js'
+import { cities, categories, heroCopy, heroSlides, partners, services } from '../../db/schema.js'
 import { getMapSettings } from '../../lib/map-settings.js'
-import { serializeHeroCopy, serializeHeroSlide, serializeService, toCatalogCategory, toCatalogCity } from '../serialize.js'
+import { placeNamed } from '../../lib/places.js'
+import { serializeHeroCopy, serializeHeroSlide, serializeOffer, toCatalogCategory, toCatalogCity } from '../serialize.js'
 
-export function isHighSeason(date: string): boolean {
-  const month = Number(date.slice(5, 7))
-  return month >= 6 && month <= 9
-}
+export { isHighSeason }
 
 function citySlug(name: string): string {
   const slug = name
@@ -43,6 +41,7 @@ export async function catalogModule(app: FastifyInstance): Promise<void> {
 
     for (const row of countRows) {
       if (known.has(row.city)) continue
+      const point = placeNamed(row.city)
       result.push({
         city: row.city,
         serviceCount: Number(row.serviceCount),
@@ -53,8 +52,8 @@ export async function catalogModule(app: FastifyInstance): Promise<void> {
         focus: '50% 50%',
         rating: 0,
         reviews: '',
-        lat: 0,
-        lon: 0,
+        lat: point?.lat ?? 0,
+        lon: point?.lon ?? 0,
         description: '',
         comingSoon: false,
       })
@@ -119,6 +118,9 @@ export async function catalogModule(app: FastifyInstance): Promise<void> {
       .from(services)
       .where(and(...conditions))
       .orderBy(asc(services.priceCents))
-    return (await bookable(rows, query.date)).map(serializeService)
+    const open = await bookable(rows, query.date, query.nights)
+    const ids = [...new Set(open.map((row) => row.partnerId))]
+    const hosts = new Map((ids.length > 0 ? await db.select().from(partners).where(inArray(partners.id, ids)) : []).map((row) => [row.id, row]))
+    return open.map((row) => serializeOffer(row, hosts.get(row.partnerId)))
   })
 }

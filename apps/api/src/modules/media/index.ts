@@ -1,14 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import { createReadStream, existsSync } from 'node:fs'
-import { mkdir, readdir, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, rmdir, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { count, eq, or } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
-import { mediaUploadSchema } from '@safar/shared'
+import { mediaUploadSchema, partnerMediaSchema } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { heroSlides } from '../../db/schema.js'
+import { heroSlides, services, type PartnerRow } from '../../db/schema.js'
 import { guard } from '../../plugins/auth-guard.js'
+import { partnerFor } from '../partner/own.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -17,6 +18,7 @@ const here = path.dirname(fileURLToPath(import.meta.url))
  *   storage/media/hero/<slide-slug>-<slide-id>/<slide-slug>-card.jpg
  *   storage/media/hero/<slide-slug>-<slide-id>/<slide-slug>-slider.jpg
  *   storage/media/destinations/  bundled destination photos used across the site
+ *   storage/media/partners/<partner-id>/<photo-id>.jpg
  * Every hero slide owns a folder named after the slide plus its id and keeps
  * its card image and its full-bleed slider image together inside it.
  * The web app reaches media through a /media/* rewrite to /v1/media/*.
@@ -25,7 +27,7 @@ export const MEDIA_ROOT = process.env.MEDIA_DIR
   ? path.resolve(process.env.MEDIA_DIR)
   : path.resolve(here, '../../../storage/media')
 
-const FOLDERS = ['hero', 'destinations'] as const
+const FOLDERS = ['hero', 'destinations', 'partners'] as const
 type MediaFolder = (typeof FOLDERS)[number]
 
 const MIME_BY_EXT: Record<string, string> = {
@@ -104,6 +106,28 @@ export async function deleteHeroMediaIfUnused(urls: string[]): Promise<void> {
   }
 }
 
+/** Most photos kept for one partner, those of his offers included. */
+const MAX_PARTNER_FILES = 400
+const DAY_MS = 86_400_000
+
+/**
+ * Removes photos of a partner that nothing shows any more. Fresh uploads are left alone: he may
+ * still be filling in the form they belong to.
+ */
+export async function sweepPartnerMedia(partner: PartnerRow): Promise<void> {
+  const dir = path.join(MEDIA_ROOT, 'partners', partner.id)
+  const names = await readdir(dir).catch(() => [] as string[])
+  if (names.length === 0) return
+  const offers = await db.select({ imageUrl: services.imageUrl, details: services.details }).from(services).where(eq(services.partnerId, partner.id))
+  const used = new Set([...(partner.details?.photos ?? []), ...offers.flatMap((one) => [one.imageUrl ?? '', ...(one.details?.photos ?? [])])])
+  for (const name of names) {
+    if (!SAFE_NAME.test(name) || used.has(`/media/partners/${partner.id}/${name}`)) continue
+    const file = path.join(dir, name)
+    const info = await stat(file).catch(() => null)
+    if (info?.isFile() && Date.now() - info.mtimeMs > DAY_MS) await unlink(file).catch(() => undefined)
+  }
+}
+
 export async function mediaModule(app: FastifyInstance): Promise<void> {
   // Public: serve a stored image. Flat files (`/media/hero/name.jpg`) and slide
   // folders (`/media/hero/<slug>-<id>/<slug>-card.jpg`) are both supported.
@@ -137,6 +161,22 @@ export async function mediaModule(app: FastifyInstance): Promise<void> {
       .header('Cache-Control', 'public, max-age=31536000, immutable')
       .header('X-Content-Type-Options', 'nosniff')
       .send(createReadStream(full))
+  })
+
+  // Partner: one photo of his house, car or activity, compressed in his browser.
+  app.post('/partner/media', { preHandler: guard('POST /v1/partner/media'), bodyLimit: UPLOAD_BODY_LIMIT }, async (request, reply) => {
+    const { dataUrl } = partnerMediaSchema.parse(request.body)
+    const partner = await partnerFor(request)
+    const buffer = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
+    if (buffer.length > MAX_UPLOAD_BYTES) return reply.status(413).send({ error: 'PayloadTooLarge', message: 'Images must be 8 MB or smaller.' })
+    const detected = detectImage(buffer)
+    if (!detected) return reply.status(400).send({ error: 'ValidationError', message: 'The file is not a valid JPEG, PNG, WebP or AVIF image.' })
+    const dir = path.join(MEDIA_ROOT, 'partners', partner.id)
+    await mkdir(dir, { recursive: true })
+    if ((await readdir(dir)).length >= MAX_PARTNER_FILES) return reply.status(409).send({ error: 'Conflict', message: 'You have reached the limit of photos. Remove some first.' })
+    const name = `${randomUUID()}.${detected.ext}`
+    await writeFile(path.join(dir, name), buffer)
+    return reply.status(201).send({ url: `/media/partners/${partner.id}/${name}` })
   })
 
   // Admin: upload an image. The browser compresses the file and sends it as a data URL,

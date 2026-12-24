@@ -301,4 +301,6 @@ export const FR: Record<string, string> = {
   "{title}: no answer in time": "{title} : pas de réponse à temps",
   "New message from Safar": "Nouveau message de Safar",
   "Partner answers about your trips appear here.": "Les réponses des partenaires sur vos voyages apparaissent ici.",
+  'New partner registration': 'Nouvelle inscription de partenaire',
+  'Partners': 'Partenaires',
 }

@@ -36,3 +36,6 @@ Thumbs.db
 
 # WhatsApp linked-device credentials (never commit)
 apps/api/.wa-auth/
+
+# Photos partners upload
+apps/api/storage/media/partners/

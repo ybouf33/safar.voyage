@@ -12,6 +12,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
     "create-admin": "tsx src/db/create-admin.ts",
+    "db:photos": "tsx src/db/city-photos.ts",
     "db:seed:marrakech": "tsx src/db/seed-marrakech.ts",
     "db:studio": "drizzle-kit studio",
     "test": "node --import tsx --test src/tests/security.test.ts",

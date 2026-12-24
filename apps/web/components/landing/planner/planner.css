@@ -260,9 +260,14 @@
 .pl-top { position: absolute; inset-inline: 0; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: calc(10px + env(safe-area-inset-top)) 12px 6px; pointer-events: none; }
 .pl-top > * { pointer-events: auto; }
 .pl-logo { display: inline-flex; flex: none; align-items: center; }
-.pl-logo img { height: 24px; width: auto; filter: brightness(0) invert(1) drop-shadow(0 1px 3px rgba(11, 16, 36, 0.26)); transition: filter 0.4s; }
+.pl-logo { position: relative; color: #fff; transition: color 0.4s; }
+.pl-logo::after { content: ''; position: absolute; inset: -6px -8px; }
+.pl-logo svg { height: 34px; width: auto; filter: drop-shadow(0 1px 3px rgba(11, 16, 36, 0.26)); }
+/* a phone gives the row to the steps: the sign alone stands for the name */
+.pl-top .pl-logo svg + svg { display: none; }
 /* over pale ground the mark goes back to its own navy */
-.pl-top[data-logo='light'] .pl-logo img { filter: brightness(0); }
+.pl-top[data-logo='light'] .pl-logo { color: #1e2139; }
+.pl-top[data-logo='light'] .pl-logo svg { filter: none; }
 .pl-lang { z-index: 45; flex: none; border-radius: 999px; background: rgba(255, 255, 255, 0.82); -webkit-backdrop-filter: blur(14px) saturate(180%); backdrop-filter: blur(14px) saturate(180%); box-shadow: inset 0 1px 0.5px #fff, 0 4px 14px -6px rgba(11, 16, 36, 0.4); }
 .pl-lang, .pl-lang * { color: #1e2139; }
 .pl-lang .lg-chip { height: 34px; padding-inline: 10px; gap: 4px; font-size: 12px; }
@@ -288,6 +293,8 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-rail li[data-state='next'] .pl-bubble svg { width: 12px; height: 12px; }
 .pl-rail li[data-state='now'] .pl-bubble { background: #fff; color: #1e2139; scale: 1.12; }
 .pl-rail-label { display: none; }
+/* nine steps between the two buttons of a small phone */
+@media (max-width: 374px) { .pl-bubble { height: 18px; width: 18px; } }
 .pl-drop { position: absolute; top: 5px; bottom: 5px; z-index: -1; border-radius: 999px; background: rgba(255, 255, 255, 0.5); pointer-events: none; }
 .pl-ripple { position: absolute; inset: 0; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.5); animation: pl-ripple 0.8s ease-out forwards; pointer-events: none; }
 @keyframes pl-ripple { from { opacity: 0.9; scale: 0.92; } to { opacity: 0; scale: 1.06; } }
@@ -521,6 +528,21 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-stay-top small, .pl-stay > small { font-size: 12px; color: var(--ink-2); }
 .pl-stay strong { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 14.5px; font-weight: 600; line-height: 1.25; }
 .pl-stay .pl-city-go { margin-top: 8px; height: 34px; }
+/* a car of a rental agency, and what the partner asks for */
+.pl-car { width: 214px; grid-template-rows: auto auto auto 1fr auto auto; }
+.pl-car-photo { position: relative; display: grid; height: 96px; place-items: center; overflow: hidden; margin-bottom: 6px; border-radius: 16px; background: var(--well); color: var(--note); }
+.pl-car-photo img { position: absolute; inset: 0; height: 100%; width: 100%; object-fit: cover; }
+.pl-car-photo em { position: absolute; top: 7px; inset-inline-start: 7px; padding: 3px 9px; border-radius: 99px; background: rgba(11, 16, 36, 0.72); font-size: 11.5px; font-style: normal; font-weight: 600; color: #fff; }
+.pl-car-facts { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 12px; color: var(--ink-2); }
+.pl-car-facts span { display: inline-flex; align-items: center; gap: 4px; }
+.pl-car-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 4px; margin-top: 4px; }
+.pl-car-price b { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+.pl-car-price small { font-size: 12px; color: var(--ink-2); }
+.pl-car-price small:last-child { margin-inline-start: auto; }
+.pl-agency { width: 196px; }
+.pl-terms { margin-top: 12px; }
+.pl-terms:empty { display: none; }
+.pl-terms .tm { padding: 15px 16px; border-radius: 22px; background: var(--well); color: var(--ink); }
 .pl-way { display: flex; align-items: center; gap: 10px; margin: 8px 0 0; padding: 10px 13px; border-radius: 18px; background: rgba(30, 144, 255, 0.13); color: var(--ink); font-size: 14px; animation: pl-pop-near 0.6s var(--spring); }
 .pl-way > svg { flex: none; color: #0b62c9; }
 .pl-way b { font-weight: 700; }
@@ -753,7 +775,8 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   .pl-stage { --mode: side; --gap: 20px; --bars: 78px; --under: 0px; --side: 452px; }
   .pl-top { justify-content: flex-start; gap: 18px; padding: 18px 24px 0; }
   .pl-top .pl-logo { width: calc(var(--side) - 22px); }
-  .pl-top .pl-logo img { height: 34px; }
+  .pl-top .pl-logo svg { display: none; }
+  .pl-top .pl-logo svg + svg { display: block; height: 38px; }
   .pl-top .pl-lang { display: flex; margin-inline-start: auto; }
   .pl-top .pl-lang .lg-chip { height: 40px; padding-inline: 13px; font-size: 13px; }
   .pl-handle { display: none; }
@@ -802,7 +825,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 @media (max-width: 999px) and (max-height: 760px) {
   .pl-stage { --bars: 62px; }
   .pl-top { padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 0; }
-  .pl-top .pl-logo img { height: 22px; }
+  .pl-top .pl-logo svg { height: 30px; }
   .pl-rail ol { padding: 2px 5px; }
   .pl-rail button { padding: 2px 0; }
   .pl-handle { height: 15px; }
@@ -824,6 +847,8 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   .pl-deck .pl-stay-top b { font-size: 14px; }
   .pl-deck .pl-stay strong { -webkit-line-clamp: 1; font-size: 13px; }
   .pl-deck .pl-stay .pl-city-go { height: 28px; margin-top: 4px; font-size: 12px; }
+  .pl-deck .pl-car { width: 184px; }
+  .pl-deck .pl-car-photo { height: 58px; margin-bottom: 3px; }
   .pl-actions { padding: 4px 12px 8px; }
   /* a shorter window scrolls more often: a deeper fade says there is more below */
   .pl-body { -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }

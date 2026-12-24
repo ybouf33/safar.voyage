@@ -5,6 +5,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight, ArrowUpRight, BadgeCheck, Bus, Check, Compass, Hotel, Menu, Minus, Plus, X } from 'lucide-react'
 import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
+import { Logo } from '@/components/brand/logo'
 import { cn } from '@/lib/utils'
 import { useLanguage } from './language'
 import type { Locale } from './dictionary'
@@ -397,7 +398,7 @@ function FloatingNav() {
       {/* Phone: the menu button is always there (the hero nav is hidden on phones) */}
       <div className={cn('ms-float', (shown || open) && 'is-shown')}>
         <a href="#top" aria-label={t.nav.home} className={cn('ms-float__logo', FOCUS)} dir="ltr">
-          <Image src="/logo-safar-trim.png" alt="Safar" width={180} height={60} className="h-7 w-auto" />
+          <Logo className="h-7 w-auto" label="" />
         </a>
         <ul className="ms-float__links">
           {links.map((link) => (
@@ -424,7 +425,7 @@ function FloatingNav() {
 
       <div className={cn('ms-sheet', open && 'is-open')} role="dialog" aria-modal="true" aria-label={t.nav.menu} hidden={!open}>
         <div className="ms-sheet__top">
-          <Image src="/logo-safar-trim.png" alt="Safar" width={180} height={60} className="h-8 w-auto" />
+          <Logo className="h-8 w-auto" />
           <button type="button" onClick={() => setOpen(false)} aria-label={copy.menuClose} className={cn('ms-icon-btn', FOCUS)}>
             <X className="h-5 w-5" aria-hidden="true" />
           </button>

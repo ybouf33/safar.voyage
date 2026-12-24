@@ -2,8 +2,9 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
+import { keepLocale, useStartLocale } from '@/lib/locale'
 import { syncAccountLocale, syncTripLocale } from '@/lib/prefs'
-import { dictionaries, isLocale, type Dictionary, type Locale } from './dictionary'
+import { dictionaries, type Dictionary, type Locale } from './dictionary'
 
 const STORAGE_KEY = 'safar-locale'
 
@@ -17,32 +18,7 @@ type LanguageContextValue = {
 const LanguageContext = createContext<LanguageContextValue | null>(null)
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>('en')
-
-  useEffect(() => {
-    try {
-      const saved = window.localStorage.getItem(STORAGE_KEY)
-      if (isLocale(saved)) {
-        setLocaleState(saved)
-        return
-      }
-    } catch {
-      // Storage can be blocked; fall through to the cookie / English.
-    }
-    // First visit from a /fr-style link: the proxy stored the language in a cookie.
-    const fromCookie = document.cookie
-      .split('; ')
-      .find((row) => row.startsWith(`${STORAGE_KEY}=`))
-      ?.slice(STORAGE_KEY.length + 1) ?? null
-    if (isLocale(fromCookie)) {
-      setLocaleState(fromCookie)
-      try {
-        window.localStorage.setItem(STORAGE_KEY, fromCookie)
-      } catch {
-        // Ignore storage failures.
-      }
-    }
-  }, [])
+  const [locale, setLocaleState] = useState<Locale>(useStartLocale())
 
   useEffect(() => {
     document.documentElement.lang = locale
@@ -60,6 +36,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const setLocale = useCallback((next: Locale) => {
+    keepLocale(next)
     const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown }
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     if (doc.startViewTransition && !reduce && next !== document.documentElement.lang) {

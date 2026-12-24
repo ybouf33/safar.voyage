@@ -1,0 +1,74 @@
+/* The partner's door: the frame of the traveller's sign-in (traveller-login.css) in Majorelle blue,
+   with the pass. Champagne is kept for the foil on the pass, like the pots against Majorelle's walls. */
+.pd { --foil: #ecdcae; }
+.pd .tl-side { background: radial-gradient(90% 60% at 82% 0%, rgb(92 122 255 / 0.75), transparent 70%), linear-gradient(165deg, #2546d0, #14227a 58%, #0c1444); }
+.pd .tl-side::before { background: linear-gradient(to bottom, transparent 60%, rgb(9 14 48 / 0.55)); }
+.pd-tiles { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; color: rgb(255 255 255 / 0.075); }
+
+/* ---------- The pass ---------- */
+.pd-stage { display: grid; flex: 1; place-items: center; padding-block: 14px 10px; perspective: 1100px; }
+.pd-pass { --x: 0; --y: 0; position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; width: min(290px, 78vw); aspect-ratio: 1.6; overflow: hidden; padding: 20px 20px 17px; border-radius: 22px; background: linear-gradient(135deg, #1b2768, #0b1030 52%, #1a2560); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--foil) 42%, transparent), inset 0 1px 0 1px rgb(255 255 255 / 0.14), 0 34px 60px -26px rgb(4 7 26 / 0.85); color: #fff; transform: rotateY(calc(var(--x) * 22deg)) rotateX(calc(var(--y) * -16deg)); transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1); animation: pd-deal 1s var(--spring); }
+@keyframes pd-deal { from { opacity: 0; translate: 0 60px; rotate: -7deg; } }
+/* light runs over it as it turns */
+.pd-pass::after { content: ''; position: absolute; inset: -40%; z-index: 1; background: linear-gradient(105deg, transparent 42%, rgb(255 255 255 / 0.17) 49%, rgb(236 220 174 / 0.2) 52%, transparent 59%); translate: calc(var(--x) * 90%) 0; transition: translate 0.5s cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+.pd-pass .pd-tiles { color: rgb(236 220 174 / 0.1); }
+.pd-pass p { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin: 0; }
+.pd-pass p:last-child { align-items: flex-end; }
+.pd-pass b { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 20px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.22; overflow-wrap: anywhere; }
+.pd-pass svg:not(.pd-tiles) { --logo-dot: var(--foil); flex: none; width: auto; height: 42px; color: #fff; }
+.pd-pass span { min-width: 0; font-size: 14px; font-weight: 500; line-height: 1.35; color: rgb(255 255 255 / 0.86); overflow-wrap: anywhere; }
+.pd-pass i { flex: none; font-style: normal; font-size: 13.5px; font-weight: 650; color: var(--foil); }
+.pd-pass[data-open] { animation: pd-open 1.5s cubic-bezier(0.5, 0, 0.1, 1) infinite; }
+@keyframes pd-open { from { transform: rotateY(0); } to { transform: rotateY(360deg); } }
+
+/* ---------- The words beside it ---------- */
+.pd .tl-say { margin-top: 0; }
+.pd .tl-say p { max-width: 13em; }
+.pd .tl-say li { position: relative; padding-inline-start: 26px; line-height: 1.4; }
+.pd .tl-say li::before { content: ''; position: absolute; inset-inline-start: 2px; top: 0.42em; width: 10px; height: 10px; border-radius: 3px; background: var(--foil); rotate: 45deg; }
+
+/* ---------- The form ---------- */
+.pd .tl-go > i { background: var(--go-ink); color: var(--go); }
+.pd .tl-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 7px; margin-top: 16px; font-size: 14.5px; color: var(--ink-2); }
+.pd .tl-row a { min-height: 44px; align-content: center; font-weight: 650; color: var(--accent); }
+.pd :is(.cs-title + p b) { color: var(--ink); }
+.pd .pa { --pa-ink: var(--ink); --pa-soft: var(--ink-2); --pa-card: var(--card); --pa-mist: rgb(var(--r-bg)); --pa-go: var(--go); --pa-go-ink: var(--go-ink); --pa-dot: var(--go); --pa-bad: rgb(var(--r-bad)); --pa-bad-bg: rgb(var(--r-bad-soft)); flex: 1; margin-top: 0; animation: none; }
+.pd .pa-next i { background: var(--go-ink); color: var(--go); }
+.pd .tl-field label, .pd .pa label { color: var(--ink); }
+.pd .pa .pa-kinds--named label:has(input:checked), .pd .pa .pa-kinds label:has(input:checked) { color: #fff; }
+/* the list of languages, in blue as well */
+.pd header [role='listbox'] { border-color: #dfe3f2; }
+.pd header [role='listbox'] button:hover { background: #f1f3fb; }
+.pd header [role='listbox'] [aria-selected='true'] { background: #e9edfd; }
+.pd header [role='listbox'] [aria-selected='true'] > span:first-child { background: #2546d0; }
+.pd header [role='listbox'] [aria-selected='true'] :is(span:nth-child(2), svg) { color: #2340b8; }
+.pd header [role='listbox'] button:not([aria-selected='true']) > span:first-child { background: #eef0f7; }
+
+:root:not([data-admin-theme='light']) .pd .pa { --kind-ink: color-mix(in srgb, var(--kind) 45%, #fff); }
+:root:not([data-admin-theme='light']) .pd .pa-kinds--named label, :root:not([data-admin-theme='light']) .pd .pa-chips button { background: color-mix(in srgb, var(--kind) 26%, var(--card)); }
+:root:not([data-admin-theme='light']) .pd .pa-kinds--named label:has(input:checked), :root:not([data-admin-theme='light']) .pd .pa-chips button[aria-pressed='true'] { background: var(--kind); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.55); }
+:root:not([data-admin-theme='light']) .pd .pa-kinds:not(.pa-kinds--named) label:has(input:checked) { color: var(--go-ink); }
+
+/* ---------- On a phone the sign-up needs the room: the pass looks out from behind the sheet ---------- */
+@media (max-width: 959px) {
+  .pd .tl-say { display: none; }
+  .pd .tl-side { min-height: 0; padding-bottom: 50px; }
+  .pd[data-page='join'] .tl-side { height: calc(148px + env(safe-area-inset-top)); padding-bottom: 0; }
+  .pd[data-page='join'] .pd-stage { align-items: start; padding-top: 5px; }
+  .pd[data-page='join'] .pa-step { min-height: clamp(300px, 100dvh - 394px, 418px); }
+  .pd[data-page='join'] .pd-pass { width: min(330px, 86vw); padding-top: 17px; }
+  .pd[data-page='join'] .pd-pass svg:not(.pd-tiles) { height: 34px; }
+  .pd[data-page='join'] .tl-main { padding-top: 22px; }
+}
+@media (min-width: 960px) {
+  .pd .tl-say p { font-size: 34px; }
+  .pd-pass { width: min(372px, 88%); padding: 26px 26px 22px; border-radius: 26px; }
+  .pd-pass b { font-size: 25px; }
+  .pd-pass svg:not(.pd-tiles) { height: 54px; }
+  .pd-pass span, .pd-pass i { font-size: 15px; }
+  .pd[data-page='join'] .tl-main { justify-content: flex-start; padding-top: 30px; }
+}
+@media (min-width: 960px) and (max-height: 700px) { .pd .tl-say ul { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pd-pass { transform: none; } .pd-pass[data-open] { animation: none; } }
+.pd-steps { display: flex; flex: 1; flex-direction: column; }
+.pd-steps[hidden] { display: none; }

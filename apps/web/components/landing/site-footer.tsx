@@ -4,7 +4,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
+import { CITY_PHOTOS } from '@safar/shared'
 import { ArrowRight, Mail, UserRound } from 'lucide-react'
+import { Logo } from '@/components/brand/logo'
 import { fill } from './format'
 import { LanguageSwitch } from './language-switch'
 import { useLanguage } from './language'
@@ -43,7 +45,7 @@ export function SiteFooter() {
     <footer className="relative mt-10 overflow-hidden rounded-t-[32px] bg-[#24130D] text-white sm:rounded-t-[48px]">
       {/* The sunset over the city sinks into the footer colour */}
       <div className="absolute inset-x-0 top-0 h-[460px] sm:h-[540px]" aria-hidden="true">
-        <Image src="/media/destinations/marrakech.jpg" alt="" fill sizes="100vw" className="object-cover object-[center_35%]" />
+        <Image src={CITY_PHOTOS.marrakech.src} alt="" fill sizes="100vw" className="object-cover object-[center_35%]" />
         <div className="absolute inset-0 bg-gradient-to-b from-[#24130D]/35 via-[#24130D]/65 to-[#24130D]" />
       </div>
 
@@ -65,7 +67,7 @@ export function SiteFooter() {
         <div className="grid grid-cols-2 gap-x-6 gap-y-10 pt-4 lg:grid-cols-12 lg:gap-8" data-reveal>
           <div className="relative z-10 col-span-2 flex items-center justify-between gap-6 lg:col-span-3 lg:flex-col lg:items-start lg:justify-start">
             <a href={`${home}#top`} dir="ltr" aria-label={t.nav.home} className={`inline-flex rounded-xl ${FOCUS}`}>
-              <Image src="/logo-safar-trim.png" alt="Safar" width={1108} height={500} className="h-14 w-auto object-contain brightness-0 invert sm:h-16" />
+              <Logo className="h-12 w-auto text-white sm:h-14" label="" />
             </a>
             <LanguageSwitch tone="onDark" />
           </div>

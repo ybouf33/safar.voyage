@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 
 /**
- * The app serves every page from one URL and switches language on the client
- * (localStorage "safar-locale"). Old links, and browsers that cached an earlier
+ * The app serves every page from one URL, in the language of the "safar-locale" cookie
+ * (app/layout.tsx). Old links, and browsers that cached an earlier
  * locale redirect, still ask for /fr, /en, /ar or /es and used to get a 404.
  * Strip the prefix, remember the choice in a cookie and send the visitor to the
  * real page.

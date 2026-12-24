@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, CheckCircle2, Clock3, Mail, MessageCircle, Pencil, RefreshCw, Send, Sparkles, XCircle, type LucideIcon } from 'lucide-react'
+import { Bell, CheckCircle2, Clock3, Mail, MessageCircle, Pencil, RefreshCw, Send, Sparkles, Tag, XCircle, type LucideIcon } from 'lucide-react'
 import type { TravellerNoteDto } from '@safar/shared'
 import { useAgo } from '@/components/admin/wa-i18n'
 import { usePop, type Tone } from './parts'
@@ -12,6 +12,7 @@ const LOOK: Record<TravellerNoteDto['kind'], [LucideIcon, Tone]> = {
   accepted: [CheckCircle2, 'mint'],
   declined: [XCircle, 'rose'],
   expired: [Clock3, 'peach'],
+  price: [Tag, 'sun'],
   replacement: [RefreshCw, 'sky'],
   message: [MessageCircle, 'sun'],
   created: [Sparkles, 'sun'],

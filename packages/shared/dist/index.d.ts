@@ -13,3 +13,6 @@ export * from './schemas/ops.js';
 export * from './timeline.js';
 export * from './interests.js';
 export * from './airports.js';
+export * from './modules.js';
+export * from './characteristics.js';
+export * from './city-photos.js';

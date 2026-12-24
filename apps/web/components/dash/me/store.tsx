@@ -81,6 +81,7 @@ export function useNoteText() {
         accepted: '{title} is confirmed',
         declined: '{title} was declined',
         expired: '{title}: no answer in time',
+        price: 'New price for {title}: accept or refuse',
         replacement: 'We suggest {title} instead',
         message: 'New message from Safar',
         created: 'Your trip to {city} was created',

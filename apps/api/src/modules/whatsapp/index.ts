@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, isNull } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { whatsappWebhookSchema } from '@safar/shared'
 import { env } from '../../env.js'
@@ -43,7 +43,7 @@ export async function whatsappModule(app: FastifyInstance): Promise<void> {
     const sent = await db
       .select()
       .from(planItems)
-      .where(and(eq(planItems.partnerId, partner.id), eq(planItems.status, 'sent')))
+      .where(and(eq(planItems.partnerId, partner.id), eq(planItems.status, 'sent'), isNull(planItems.offeredPriceCents)))
       .orderBy(desc(planItems.sentAt))
       .limit(1)
     const item = sent[0]

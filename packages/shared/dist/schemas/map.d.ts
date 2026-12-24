@@ -9,10 +9,10 @@ export declare const mapSettingsSchema: z.ZodObject<{
     }>;
     maptilerKey: z.ZodString;
     maptilerStyle: z.ZodEnum<{
+        hybrid: "hybrid";
         "streets-v2": "streets-v2";
         "bright-v2": "bright-v2";
         "outdoor-v2": "outdoor-v2";
-        hybrid: "hybrid";
     }>;
     freeStyle: z.ZodEnum<{
         liberty: "liberty";

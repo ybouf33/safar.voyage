@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { distanceKm, type GeoPlaceInfoDto, type GeoRouteDto } from '@safar/shared'
 import { getGeocoderKey } from '../../lib/geocoder-settings.js'
 import { findPlace, LANGS, type Lang } from './place.js'
+import { spotsModule } from './spots.js'
 
 /**
  * Free-text place search for the stay step.
@@ -168,13 +169,22 @@ async function findRoute(from: Point, to: Point): Promise<GeoRouteDto | null> {
   const wait = Math.max(0, lastOsrmAt + 1_000 - Date.now())
   lastOsrmAt = Date.now() + wait
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
-  return toRoute(await fetchJson(`https://router.project-osrm.org/route/v1/driving/${path}`, { headers: { 'User-Agent': 'trip-planner/1.0', Accept: 'application/json' } }))
+  return toRoute(await ask(`https://router.project-osrm.org/route/v1/driving/${path}`))
 }
 
 const placesKnown = new Map<string, { at: number; place: GeoPlaceInfoDto }>()
 const placesInFlight = new Map<string, ReturnType<typeof findPlace>>()
 
+const OPEN = { headers: { 'User-Agent': 'trip-planner/1.0', Accept: 'application/json' } }
+const ask = (url: string) => fetchJson(url, OPEN)
+const askNominatim = async (url: string) => {
+  await respectNominatimRate()
+  return ask(url)
+}
+
 export async function geoModule(app: FastifyInstance): Promise<void> {
+  await spotsModule(app, { ask, askNominatim, readPoint })
+
   app.get('/geo/place', async (request, reply) => {
     const params = (request.query ?? {}) as { name?: unknown; at?: unknown; kind?: unknown; lang?: unknown }
     const at = readPoint(params.at)
@@ -189,10 +199,7 @@ export async function geoModule(app: FastifyInstance): Promise<void> {
     let pending = placesInFlight.get(key)
     if (!pending) {
       if (placesInFlight.size >= 8) return { place: null }
-      pending = findPlace({ name, lat: at[0], lon: at[1], kind, lang }, async (url) => {
-        await respectNominatimRate()
-        return fetchJson(url, { headers: { 'User-Agent': 'trip-planner/1.0', Accept: 'application/json' } })
-      }).finally(() => placesInFlight.delete(key))
+      pending = findPlace({ name, lat: at[0], lon: at[1], kind, lang }, askNominatim).finally(() => placesInFlight.delete(key))
       placesInFlight.set(key, pending)
     }
     const { place, complete } = await pending

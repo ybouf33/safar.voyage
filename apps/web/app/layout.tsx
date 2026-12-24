@@ -1,5 +1,8 @@
 import type { Metadata } from 'next'
 import { Cairo, Fraunces, Instrument_Sans, Public_Sans } from 'next/font/google'
+import { cookies } from 'next/headers'
+import { isLocale } from '@/components/landing/dictionary'
+import { LocaleStart } from '@/lib/locale'
 import './globals.css'
 
 // Display serif for the editorial headlines (landing hero, section titles) and a
@@ -47,25 +50,37 @@ export const metadata: Metadata = {
 // layout's <head> (server-rendered once) so it runs on every hard load without React ever
 // creating a script element during client-side navigation. The DOM attribute it sets is not
 // owned by React.
-// The landing splash is markup that JavaScript removes, so with scripts blocked it would
-// cover the page for ever. It is display:none until this runs; it runs before first paint,
-// and it only turns the splash on when this visitor has not seen it this session.
+// The language is read from a cookie on the server, so a page is written in it from the first byte.
+// Browsers that chose one before the cookie existed only have it in localStorage: they get the cookie
+// and ask for the page once more, before anything is painted. Otherwise the two are kept the same.
+const PRE_PAINT_LOCALE =
+  "try{var k='safar-locale',s=localStorage.getItem(k),c=(document.cookie.match(/(?:^|; )safar-locale=(en|fr|ar|es)(?:;|$)/)||[])[1];if(c){if(c!==s)localStorage.setItem(k,c)}else if(/^(en|fr|ar|es)$/.test(s||'')){document.cookie=k+'='+s+'; path=/; max-age=31536000; samesite=lax';if(s!=='en'&&document.cookie.indexOf(k+'='+s)>-1){window.__again=1;document.documentElement.style.visibility='hidden';location.hash?location.reload():location.replace(location.href)}}}catch(e){}"
+
+// The landing splash plays once per visit, when the visitor arrives on the home page by its
+// address: not on a reload, not when he comes back from another page. It is display:none until
+// this runs, it runs before first paint, and it takes itself away even if the page's own script
+// never arrives.
 const PRE_PAINT_INTRO =
-  "try{if(!sessionStorage.getItem('safar-intro-seen'))document.documentElement.dataset.intro='on'}catch(e){document.documentElement.dataset.intro='on'}"
+  "try{if(!window.__again&&location.pathname==='/'){var d=document.documentElement,n=performance.getEntriesByType('navigation')[0];if(!sessionStorage.getItem('safar-intro-seen')&&!location.hash&&(!n||n.type==='navigate')&&!matchMedia('(prefers-reduced-motion: reduce)').matches){d.dataset.intro='on';setTimeout(function(){delete d.dataset.intro},9000)}sessionStorage.setItem('safar-intro-seen','1')}}catch(e){}"
 
 const PRE_PAINT_THEME =
-  "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner|login\\/traveller)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
+  "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner|login\\/(traveller|partner)|register\\/partner)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const saved = (await cookies()).get('safar-locale')?.value ?? null
+  const locale = isLocale(saved) ? saved : 'en'
   return (
     // suppressHydrationWarning only covers this element's attributes: the pre-paint script sets
     // data-admin-theme on <html> before React hydrates, which is intentional.
-    <html lang="en" suppressHydrationWarning className={`${display.variable} ${landing.variable} ${sans.variable} ${arabic.variable}`}>
+    <html lang={locale} dir={locale === 'ar' ? 'rtl' : 'ltr'} suppressHydrationWarning className={`${display.variable} ${landing.variable} ${sans.variable} ${arabic.variable}`}>
       <head>
+        <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_LOCALE }} />
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_INTRO }} />
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_THEME }} />
       </head>
-      <body className="min-h-screen antialiased">{children}</body>
+      <body className="min-h-screen antialiased">
+        <LocaleStart locale={locale}>{children}</LocaleStart>
+      </body>
     </html>
   )
 }

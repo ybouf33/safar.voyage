@@ -1,0 +1,51 @@
+/* ============================================================================
+   The city field and the map picker, used in the landing form and the partner
+   dashboard. Each side lends its own colours; the fallbacks are the light ones.
+   ========================================================================== */
+.cf { position: relative; min-width: 0; }
+.cf > input { padding-inline-end: 46px !important; text-overflow: ellipsis; }
+/* The open list stands above the cards after it. */
+:is(.sd-card, .pm-fieldset, .pro-field, .pro-groups):has(.cf[data-open]) { position: relative; z-index: 6; overflow: visible; }
+.cf-key { position: absolute; inset-block-start: 50%; inset-inline-end: 15px; margin-block-start: -10px; color: rgb(var(--r-muted, 84 90 118)); pointer-events: none; }
+.cf-drop { position: absolute; z-index: 40; inset-inline: 0; top: calc(100% + 6px); max-height: 296px; overflow-y: auto; overscroll-behavior: contain; padding: 6px; border-radius: 22px; background: rgb(var(--r-card, 255 255 255)); color: rgb(var(--r-ink, 30 33 57)); scrollbar-width: thin; scrollbar-color: rgb(var(--r-ink, 30 33 57) / 0.24) transparent; box-shadow: 0 0 0 1px rgb(var(--r-ink, 30 33 57) / 0.08), 0 22px 44px -18px rgb(11 16 36 / 0.42); animation: cf-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.1); transform-origin: top; }
+@keyframes cf-in { from { opacity: 0; transform: translateY(-6px) scale(0.985); } }
+.cf-drop p { padding: 11px 12px; font-size: 14.5px; line-height: 1.45; color: rgb(var(--r-muted, 84 90 118)); }
+.cf-drop ul { display: grid; margin: 0; padding: 0; list-style: none; }
+.cf-drop li { display: flex; align-items: center; gap: 11px; min-height: 46px; padding: 7px 12px; border-radius: 16px; font-size: 15px; text-align: start; cursor: pointer; }
+.cf-drop li[data-at] { background: rgb(var(--r-ink, 30 33 57) / 0.07); }
+.cf-drop li > svg { flex: none; color: rgb(var(--r-muted, 84 90 118)); }
+.cf-drop li > svg:last-child:not(:first-child) { color: rgb(var(--r-brand, 30 33 57)); }
+.cf-drop li > b { flex: 1; min-width: 0; font-weight: 550; overflow-wrap: anywhere; }
+.cf-drop li[aria-selected='true'] > b { font-weight: 700; }
+.cf-drop li > span { display: grid; min-width: 0; line-height: 1.35; }
+.cf-drop li span b { font-weight: 600; overflow-wrap: anywhere; }
+.cf-drop li small { font-size: 13px; color: rgb(var(--r-muted, 84 90 118)); }
+
+.pk { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.pk-map { position: relative; isolation: isolate; height: clamp(260px, 42vh, 340px); overflow: hidden; border-radius: 22px; background: #e4ebee; color: #1e2139; }
+.pk-map > [role='application'] { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; }
+.pk-map[data-ready] > [role='application'] { opacity: 1; }
+.pk-map .maplibregl-canvas { cursor: crosshair; outline-offset: -3px; }
+.pk-map .maplibregl-ctrl-attrib { font-size: 11px; }
+.pk-pin { cursor: grab; filter: drop-shadow(0 5px 5px rgb(11 16 36 / 0.32)); }
+.pk-pin:active { cursor: grabbing; }
+.pk-pin svg { display: block; animation: pk-fall 0.55s cubic-bezier(0.3, 1.5, 0.5, 1); transform-origin: bottom; }
+@keyframes pk-fall { from { opacity: 0; transform: translateY(-26px) scale(0.8); } }
+.pk-keys { position: absolute; z-index: 2; top: 12px; inset-inline-end: 12px; display: grid; gap: 8px; }
+.pk-keys button { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: rgb(255 255 255 / 0.94); color: #1e2139; box-shadow: 0 6px 16px -8px rgb(11 16 36 / 0.55); transition: scale 0.4s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.pk-keys button:active { scale: 0.9; }
+.pk-keys button[data-busy] svg { animation: pk-seek 0.9s ease-in-out infinite alternate; }
+@keyframes pk-seek { to { opacity: 0.3; } }
+.pk-tip { position: absolute; z-index: 2; bottom: 14px; left: 50%; translate: -50% 0; width: max-content; max-width: calc(100% - 28px); padding: 9px 16px; border-radius: 999px; background: #1e2139; color: #fff; font-size: 14px; font-weight: 550; text-align: center; pointer-events: none; }
+.pk-open { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; width: 100%; padding-inline: 18px; border-radius: 18px; background: var(--pk-soft, rgb(var(--r-ink, 30 33 57) / 0.07)); color: var(--pk-ink, var(--ink, #1e2139)); font-size: 15px; font-weight: 600; transition: background-color 0.25s, scale 0.4s cubic-bezier(0.3, 1.5, 0.5, 1); }
+.pk-open:active { scale: 0.98; }
+.pk-state { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 6px 4px 14px; border-radius: 18px; background: rgb(var(--r-ink, 30 33 57) / 0.055); color: var(--ink, #1e2139); font-size: 14.5px; line-height: 1.35; }
+[dir='rtl'] .pk-state { padding: 4px 14px 4px 6px; }
+.pk-state > svg { flex: none; color: #ea4335; }
+.pk-state > span { flex: 1; min-width: 0; }
+.pk-state button { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: rgb(var(--r-muted, 84 90 118)); }
+.pk-state button:hover { background: rgb(var(--r-ink, 30 33 57) / 0.08); }
+.pk-note { display: flex; align-items: flex-start; gap: 9px; margin: 0; padding: 11px 14px; border-radius: 18px; background: rgb(var(--r-ink, 30 33 57) / 0.055); color: var(--ink, #1e2139); font-size: 14.5px; line-height: 1.45; }
+.pk-note[data-warn] { background: rgb(var(--r-warn, 201 138 43) / 0.16); }
+.pk-note > svg { flex: none; margin-top: 2px; }
+@media (prefers-reduced-motion: reduce) { .cf-drop, .pk-pin svg, .pk-keys button[data-busy] svg { animation: none; } }

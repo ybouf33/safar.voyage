@@ -139,6 +139,10 @@ li[data-tone='sun'] > .hq-stop > i { background: #1e2139; }
 
 .hq--none { min-height: 460px; align-items: end; overflow: hidden; border-radius: 34px; padding: 14px; }
 .hq--none > img { z-index: -1; object-fit: cover; }
+/* A house and an agency do not move: the same panel, without a map. */
+.hq[data-plain] .hq-panel { margin: 0; padding: 20px; box-shadow: var(--shade); }
+.hq[data-plain] .hq-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 4px 14px; }
+.hq[data-plain] .hq-panel > footer .sd-main { flex: 0 1 320px; }
 .hq--none .hq-panel { gap: 8px; max-width: 430px; margin: 0; padding: 24px; background: var(--glass); -webkit-backdrop-filter: blur(26px) saturate(190%); backdrop-filter: blur(26px) saturate(190%); box-shadow: inset 0 0 0 1px var(--rim), var(--lift); }
 .hq--none .hq-panel > svg { color: var(--dot); }
 .hq--none p { font-size: 15px; line-height: 1.5; color: var(--ink-2); }

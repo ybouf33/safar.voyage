@@ -51,6 +51,7 @@ const STEP_KIND: Record<string, TravellerNoteDto['kind']> = {
   plan_sent: 'sent',
   plan_cancelled: 'cancelled',
   replacement_proposed: 'replacement',
+  price_offered: 'price',
 }
 const today = () => new Date().toISOString().slice(0, 10)
 
@@ -230,8 +231,8 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
     ])
 
     // A replacement names the service that was proposed instead.
-    const payloadOf = (payload: unknown) => (payload ?? {}) as { serviceId?: string; replacementItemId?: string }
-    const serviceIds = [...new Set(steps.filter(({ event }) => event.type === 'replacement_proposed').flatMap(({ event }) => payloadOf(event.payload).serviceId ?? []))]
+    const payloadOf = (payload: unknown) => (payload ?? {}) as { serviceId?: string; replacementItemId?: string; itemId?: string; priceCents?: number }
+    const serviceIds = [...new Set(steps.flatMap(({ event }) => payloadOf(event.payload).serviceId ?? []))]
     const titles = new Map(
       serviceIds.length > 0
         ? (await db.select({ id: services.id, title: services.title }).from(services).where(inArray(services.id, serviceIds))).map((row) => [row.id, row.title])
@@ -260,15 +261,15 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
         at: message.createdAt.toISOString(),
       })),
       ...steps.map(({ event, city }) => {
-        const { serviceId, replacementItemId } = payloadOf(event.payload)
+        const { serviceId, replacementItemId, itemId, priceCents } = payloadOf(event.payload)
         return {
           id: `event-${event.id}`,
           planId: event.planId,
-          itemId: replacementItemId ?? null,
+          itemId: replacementItemId ?? itemId ?? null,
           city,
           kind: STEP_KIND[event.type]!,
           title: serviceId ? cleanServiceTitle(titles.get(serviceId)) : '',
-          detail: '',
+          detail: event.type === 'price_offered' && priceCents ? `€${(priceCents / 100).toFixed(2)}` : '',
           at: event.createdAt.toISOString(),
         }
       }),

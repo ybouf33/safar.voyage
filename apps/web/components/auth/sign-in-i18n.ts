@@ -1,5 +1,6 @@
 'use client'
 
+import { moduleWord } from '@/lib/module-words'
 import { useCallback } from 'react'
 import { useDash } from '@/components/dash/i18n'
 
@@ -7,8 +8,6 @@ import { useDash } from '@/components/dash/i18n'
 const TEXT: Record<string, [string, string, string]> = {
   'Full name': ['Nom complet', 'الاسم الكامل', 'Nombre completo'],
   'Please enter your full name.': ['Veuillez saisir votre nom complet.', 'يُرجى إدخال اسمك الكامل.', 'Introduzca su nombre completo.'],
-  'Enter your WhatsApp number with its country code.': ['Saisissez votre numéro WhatsApp avec l’indicatif du pays.', 'أدخل رقم واتساب مع رمز البلد.', 'Introduzca su número de WhatsApp con el prefijo del país.'],
-  'We will send a verification code to this number on WhatsApp.': ['Nous enverrons un code de vérification à ce numéro sur WhatsApp.', 'سنرسل رمز تحقق إلى هذا الرقم عبر واتساب.', 'Enviaremos un código de verificación a este número por WhatsApp.'],
   'Accounts open with the WhatsApp confirmation we send to your number. Your trips appear here after your first plan, and the trip link works without an account: we send it on WhatsApp, so you can open your plan from there.': [
     'Les comptes s’ouvrent avec la confirmation WhatsApp que nous envoyons à votre numéro. Vos voyages apparaissent ici après votre premier plan, et le lien du voyage fonctionne sans compte : nous l’envoyons sur WhatsApp, vous pouvez donc ouvrir votre plan depuis là.',
     'تُفتح الحسابات بتأكيد واتساب الذي نرسله إلى رقمك. تظهر رحلاتك هنا بعد أول خطة لك، ورابط الرحلة يعمل دون حساب: نرسله على واتساب، ويمكنك فتح خطتك من هناك.',
@@ -19,8 +18,6 @@ const TEXT: Record<string, [string, string, string]> = {
     'يمكنك مع ذلك تخطيط رحلة وفتحها من الرابط الذي نرسله على واتساب.',
     'Aún puedes planificar un viaje y abrirlo desde el enlace que enviamos por WhatsApp.',
   ],
-  'Search a country or code': ['Rechercher un pays ou un indicatif', 'ابحث عن بلد أو رمز', 'Buscar un país o prefijo'],
-  'No country found': ['Aucun pays trouvé', 'لم يتم العثور على أي بلد', 'No se encontró ningún país'],
   'Sending the code…': ['Envoi du code…', 'جارٍ إرسال الرمز…', 'Enviando el código…'],
   'Send the WhatsApp code': ['Recevoir le code WhatsApp', 'أرسل رمز واتساب', 'Enviar el código por WhatsApp'],
   'Check your WhatsApp': ['Consultez votre WhatsApp', 'تحقق من واتساب', 'Revise su WhatsApp'],
@@ -61,9 +58,6 @@ const TEXT: Record<string, [string, string, string]> = {
   'Start planning your Morocco trip': ['Commencez à planifier votre voyage au Maroc', 'ابدأ التخطيط لرحلتك إلى المغرب', 'Empieza a planificar tu viaje a Marruecos'],
   'Full name (optional)': ['Nom complet (facultatif)', 'الاسم الكامل (اختياري)', 'Nombre completo (opcional)'],
   'Email address': ['Adresse e-mail', 'البريد الإلكتروني', 'Correo electrónico'],
-  Password: ['Mot de passe', 'كلمة المرور', 'Contraseña'],
-  'Hide password': ['Masquer le mot de passe', 'إخفاء كلمة المرور', 'Ocultar la contraseña'],
-  'Show password': ['Afficher le mot de passe', 'إظهار كلمة المرور', 'Mostrar la contraseña'],
   'Remember me': ['Se souvenir de moi', 'تذكّرني', 'Recordarme'],
   'Forgot password?': ['Mot de passe oublié ?', 'نسيت كلمة المرور؟', '¿Olvidaste la contraseña?'],
   'Signing in…': ['Connexion…', 'جارٍ تسجيل الدخول…', 'Iniciando sesión…'],
@@ -81,7 +75,6 @@ const TEXT: Record<string, [string, string, string]> = {
   'Traveller login': ['Connexion voyageur', 'دخول المسافرين', 'Acceso de viajeros'],
   'Your data is secure with us': ['Vos données sont en sécurité', 'بياناتك آمنة معنا', 'Tus datos están seguros con nosotros'],
   'We use industry-standard security to protect your information.': ['Nous protégeons vos informations avec des mesures de sécurité reconnues.', 'نحمي معلوماتك وفق معايير الأمان المعتمدة.', 'Protegemos tu información con medidas de seguridad estándar.'],
-  'Password must be at least {n} characters.': ['Le mot de passe doit contenir au moins {n} caractères.', 'يجب أن تتكون كلمة المرور من {n} أحرف على الأقل.', 'La contraseña debe tener al menos {n} caracteres.'],
   'Could not sign in. Please check your credentials.': ['Connexion impossible. Vérifiez vos identifiants.', 'تعذّر تسجيل الدخول. تحقق من بياناتك.', 'No se pudo iniciar sesión. Revisa tus datos.'],
   'Social sign-in is coming soon. Please use email and password.': ['La connexion Google arrive bientôt. Utilisez l’e-mail et le mot de passe.', 'الدخول عبر Google قريبًا. استخدم البريد وكلمة المرور.', 'El acceso con Google llegará pronto. Usa el correo y la contraseña.'],
   'Apple sign-in is coming soon. Please use email and password.': ['La connexion Apple arrive bientôt. Utilisez l’e-mail et le mot de passe.', 'الدخول عبر Apple قريبًا. استخدم البريد وكلمة المرور.', 'El acceso con Apple llegará pronto. Usa el correo y la contraseña.'],
@@ -98,6 +91,26 @@ const TEXT: Record<string, [string, string, string]> = {
   Staff: ['Équipe', 'فريق العمل', 'Equipo'],
   'Admin console': ['Console d’administration', 'لوحة الإدارة', 'Consola de administración'],
   'Authorized Safar staff only: catalogue, partner approvals and active plans.': ['Réservé à l’équipe Safar : catalogue, validation des partenaires et voyages en cours.', 'لفريق سفر المصرّح له فقط: الكتالوج، واعتماد الشركاء، والرحلات النشطة.', 'Solo para el equipo de Safar: catálogo, aprobación de socios y planes activos.'],
+  // The partner's door
+  'Safar partner': ['Partenaire Safar', 'شريك سفر', 'Socio de Safar'],
+  'Your private entrance to Safar': ['Votre entrée privée chez Safar', 'مدخلك الخاص إلى سفر', 'Tu entrada privada a Safar'],
+  'Your business': ['Votre activité', 'نشاطك', 'Tu negocio'],
+  'Requests, calendar and offer': ['Demandes, calendrier et offre', 'الطلبات والتقويم والعروض', 'Solicitudes, calendario y oferta'],
+  'Every request with its dates, guests and price': ['Chaque demande avec ses dates, ses voyageurs et son prix', 'كل طلب مع تواريخه وضيوفه وسعره', 'Cada solicitud con sus fechas, viajeros y precio'],
+  'Your answer reaches the traveller at once': ['Votre réponse parvient aussitôt au voyageur', 'يصل ردك إلى المسافر فورًا', 'Tu respuesta llega al viajero al momento'],
+  'Your calendar and your offer in one place': ['Votre calendrier et votre offre au même endroit', 'تقويمك وعروضك في مكان واحد', 'Tu calendario y tu oferta en un solo lugar'],
+  'Sign in to your partner space': ['Connectez-vous à votre espace partenaire', 'سجّل الدخول إلى فضاء الشركاء', 'Inicia sesión en tu espacio de socio'],
+  'Write your email address and your password.': ['Écrivez votre adresse e-mail et votre mot de passe.', 'اكتب بريدك الإلكتروني وكلمة المرور.', 'Escribe tu correo electrónico y tu contraseña.'],
+  'Your password': ['Votre mot de passe', 'كلمة المرور', 'Tu contraseña'],
+  'Opening your space…': ['Ouverture de votre espace…', 'جارٍ فتح فضائك…', 'Abriendo tu espacio…'],
+  'Not a partner yet?': ['Pas encore partenaire ?', 'لست شريكًا بعد؟', '¿Aún no eres socio?'],
+  'Become a partner': ['Devenir partenaire', 'كن شريكًا', 'Hazte socio'],
+  'Tell us what you offer, step by step': ['Dites-nous ce que vous proposez, étape par étape', 'أخبرنا بما تقدمه خطوة بخطوة', 'Cuéntanos lo que ofreces, paso a paso'],
+  'Safar checks your business and approves it': ['Safar vérifie votre activité et la valide', 'يراجع فريق سفر نشاطك ويوافق عليه', 'Safar revisa tu negocio y lo aprueba'],
+  'Then you add your photos and your prices': ['Vous ajoutez ensuite vos photos et vos prix', 'ثم تضيف صورك وأسعارك', 'Después añades tus fotos y tus precios'],
+  'Email or password is incorrect.': ['E-mail ou mot de passe incorrect.', 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', 'El correo o la contraseña no son correctos.'],
+  'Too many sign-in attempts. Try again in 15 minutes.': ['Trop de tentatives de connexion. Réessayez dans 15 minutes.', 'محاولات دخول كثيرة. حاول مجددًا بعد 15 دقيقة.', 'Demasiados intentos. Vuelve a intentarlo en 15 minutos.'],
+  'This account is blocked. Contact Safar.': ['Ce compte est bloqué. Contactez Safar.', 'هذا الحساب محظور. تواصل مع سفر.', 'Esta cuenta está bloqueada. Contacta con Safar.'],
 }
 
 const COLUMN: Record<string, number> = { fr: 0, ar: 1, es: 2 }
@@ -106,7 +119,7 @@ const COLUMN: Record<string, number> = { fr: 0, ar: 1, es: 2 }
 export function useSi() {
   const { locale } = useDash()
   return useCallback((text: string, vars?: Record<string, string | number>) => {
-    let out = TEXT[text]?.[COLUMN[locale] ?? -1] ?? text
+    let out = TEXT[text]?.[COLUMN[locale] ?? -1] ?? moduleWord(locale, text) ?? text
     if (vars) for (const [k, v] of Object.entries(vars)) out = out.replaceAll(`{${k}}`, String(v))
     return out
   }, [locale])

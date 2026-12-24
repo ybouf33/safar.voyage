@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Bell, CalendarPlus, CalendarRange, CheckCheck, Luggage, MessageCircle, Plus, Star } from 'lucide-react'
+import { isOffer } from '@/components/landing/trip/model'
 import type { ReviewDto } from '@safar/shared'
 import { moroccoToday } from '@/components/landing/planner/model'
 import { apiFetch, apiPath } from '@/lib/api'
@@ -95,8 +96,8 @@ export function MeBookings() {
     .sort((a, b) => Number(isLive(b.trip)) - Number(isLive(a.trip)) || a.trip.plan.startDate.localeCompare(b.trip.plan.startDate) || a.trip.plan.id.localeCompare(b.trip.plan.id) || a.item.dayIndex - b.item.dayIndex)
   const fits: Record<Filter, (one: Booking) => boolean> = {
     all: () => true,
-    todo: ({ item, trip }) => isLive(trip) && ['proposed', 'declined', 'expired'].includes(item.status),
-    sent: ({ item, trip }) => isLive(trip) && item.status === 'sent',
+    todo: ({ item, trip }) => isLive(trip) && (isOffer(item) || ['proposed', 'declined', 'expired'].includes(item.status)),
+    sent: ({ item, trip }) => isLive(trip) && item.status === 'sent' && !isOffer(item),
     accepted: ({ item, trip }) => trip.plan.status !== 'cancelled' && item.status === 'accepted',
   }
   const list = all.filter(fits[filter])

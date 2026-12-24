@@ -6,6 +6,7 @@ import {
   changePasswordSchema,
   forgotPasswordSchema,
   loginSchema,
+  partnerRegisterSchema,
   phoneCodeRequestSchema,
   registerSchema,
   resetPasswordSchema,
@@ -30,6 +31,7 @@ import {
   setSessionCookie,
   type SessionUser,
 } from '../../plugins/session.js'
+import { newBusiness } from '../partner/own.js'
 import { serializeUser } from '../serialize.js'
 import { sendWhatsappMessage } from '../whatsapp/openwa.js'
 
@@ -214,19 +216,27 @@ async function handleRegister(
   role: 'traveller' | 'partner',
 ) {
   const input = registerSchema.parse(request.body)
+  // Read before the code is used up: a wrong city or kind must not cost him a new code.
+  const userId = randomUUID()
+  const { business } = role === 'partner' ? partnerRegisterSchema.parse(request.body) : {}
   const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
   if (existing[0]) {
     return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
   }
 
+  // The number he proves is the one of the business, and the account's email is how Safar writes to it.
+  const company = business ? await newBusiness({ ...business, phone: input.phone, whatsapp: input.phone, email: input.email }, userId) : null
+
   const codeProblem = await checkPhoneCode(input.phone, input.code)
   if (codeProblem) return reply.status(400).send({ error: 'BadRequest', message: codeProblem })
 
   const passwordHash = await hashPassword(input.password)
-  const userId = randomUUID()
-  await db
-    .insert(users)
-    .values({ id: userId, email: input.email, name: input.name, phone: input.phone, passwordHash, role, lastLoginAt: new Date() })
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(users)
+      .values({ id: userId, email: input.email, name: input.name, phone: input.phone, passwordHash, role, lastLoginAt: new Date() })
+    if (company) await tx.insert(partners).values(company)
+  })
   const user = (await db.select().from(users).where(eq(users.id, userId)).limit(1))[0]!
 
   const ua = typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : undefined

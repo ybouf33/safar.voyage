@@ -7,8 +7,11 @@ import {
   Building2,
   CalendarDays,
   Car,
+  CarFront,
   Check,
   Crown,
+  Footprints,
+  Fuel,
   Gem,
   Home,
   Info,
@@ -19,12 +22,18 @@ import {
   Plane,
   PlaneLanding,
   Search,
+  Settings2,
   Sparkles,
+  Store,
   UserRound,
   UsersRound,
+  Warehouse,
   type LucideIcon,
 } from 'lucide-react'
-import { AIRPORTS, INTERESTS, LEVELS, PACES, addDaysIso, airportsForCity, arrivalTimeOf, cleanServiceTitle, distanceKm, type Level, type Pace, type StayKind } from '@safar/shared'
+import { AIRPORTS, INTERESTS, LEVELS, PACES, addDaysIso, airportsForCity, arrivalTimeOf, cleanServiceTitle, distanceKm, type Level, type Pace, type ServiceDto, type StayKind, type TransportMode } from '@safar/shared'
+import { FUEL, GEARBOX } from '@/components/modules/labels'
+import { Terms } from '@/components/modules/terms'
+import { moduleSay } from '@/lib/module-words'
 import { cn } from '@/lib/utils'
 import type { Destination } from '../destinations-data'
 import { placeName, placeTagline } from '../home/names'
@@ -294,7 +303,7 @@ function StayStep() {
               <CardRow chosen={plan.focus ?? draft.stayId} label={st('Stays')} className="pl-cards--stays" onSettle={plan.setPeek}>
                 {plan.stays.map((one) => {
                   const on = one.id === draft.stayId
-                  const price = priceOf(one.priceCents)
+                  const price = priceOf(plan.nightly(one))
                   const Icon = one.stayKind ? KIND_ICON[one.stayKind] : BedDouble
                   const kind = KINDS.find((row) => row.value === one.stayKind)?.label ?? 'Stay'
                   return (
@@ -319,7 +328,10 @@ function StayStep() {
           )}
           </Deck>
           {plan.stay ? (
-            <DriveLine />
+            <>
+              <DriveLine />
+              <Conditions of={plan.stay} />
+            </>
           ) : (
             <p className="pl-hint">
               {plan.services !== null && plan.allStays.length === 0
@@ -364,7 +376,176 @@ function StayStep() {
   )
 }
 
-/* ---------- 5. Interests and pace ---------- */
+/** What the partner asks for, before anything is booked: hours, documents, rules. */
+function Conditions({ of }: { of: ServiceDto }) {
+  const plan = usePlan()
+  const { locale } = useLanguage()
+  const say = moduleSay(locale)
+  return (
+    <div className="pl-terms">
+      <Terms terms={of.terms} offer={of.details} type={of.type} say={say} money={plan.exact} title={say('Before you book')} />
+    </div>
+  )
+}
+
+/* ---------- 5. Transport ---------- */
+
+const RIDES: Record<TransportMode, { label: string; hint: string; Icon: LucideIcon }> = {
+  driver: { label: 'Private driver', hint: 'Airport and outings, with a driver', Icon: Car },
+  rental: { label: 'Rent a car', hint: 'You drive, from day one to the last', Icon: CarFront },
+  none: { label: 'No transport', hint: 'You get around on your own', Icon: Footprints },
+}
+
+function TransportStep() {
+  const plan = usePlan()
+  const st = useSt()
+  const { draft, cars } = plan
+  const [level, setLevel] = useState<Level | null>(null)
+  const agencies = [...new Set((cars ?? []).map((one) => one.partnerId))].map((id) => {
+    const fleet = cars!.filter((one) => one.partnerId === id)
+    return { id, fleet, terms: fleet[0]!.terms, from: Math.min(...fleet.map((one) => plan.carPrice(one).day)) }
+  })
+  // With a single agency there is nothing to choose first: its cars are shown at once.
+  const agency = agencies.find((one) => one.id === (plan.car?.partnerId ?? draft.agencyId)) ?? (agencies.length === 1 ? agencies[0] : undefined)
+  const shown = (agency?.fleet ?? [])
+    .filter((one) => level === null || one.level === level)
+    .sort((a, b) => Number(b.level === draft.level) - Number(a.level === draft.level) || a.priceCents - b.priceCents)
+  return (
+    <>
+      <div className="pl-levels" role="group" aria-label={st('How will you get around?')}>
+        {(Object.keys(RIDES) as TransportMode[]).map((mode) => {
+          const { label, hint, Icon } = RIDES[mode]
+          return (
+            <Opt key={mode} on={draft.transportMode === mode} className="pl-level" onPick={() => plan.set({ transportMode: mode })}>
+              <Icon size={24} aria-hidden="true" />
+              <span>
+                <strong>{st(label)}</strong>
+                <small>{st(hint)}</small>
+              </span>
+            </Opt>
+          )
+        })}
+      </div>
+      {draft.transportMode === 'driver' && <p className="pl-hint">{st('We book a local driver for the airport and for the outings out of town. The price follows the kilometres.')}</p>}
+      {draft.transportMode === 'none' && <p className="pl-hint">{st('We then plan only what you can reach on foot or by taxi.')}</p>}
+      {draft.transportMode === 'rental' &&
+        (cars === null ? (
+          <Deck>
+            <div className="pl-cards pl-cards--stays" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="pl-bone" />
+              ))}
+            </div>
+          </Deck>
+        ) : agencies.length === 0 ? (
+          <p className="pl-hint">{st('No rental car is free in {city} for your dates and group. Continue with a driver, or change your dates.', { city: plan.cityName })}</p>
+        ) : !agency ? (
+          <>
+            <p className="pl-hint">{st('Choose an agency to see its cars.')}</p>
+            <Deck key="agencies">
+              <CardRow chosen={null} label={st('Rental agencies')} className="pl-cards--stays">
+                {agencies.map((one) => (
+                  <button key={one.id} type="button" className="pl-stay pl-agency" onClick={() => plan.set({ agencyId: one.id })}>
+                    <span className="pl-stay-top">
+                      <i>
+                        <Warehouse size={19} aria-hidden="true" />
+                      </i>
+                      <span>
+                        <b>{plan.money(one.from)}</b>
+                        <small>{st('a day, from')}</small>
+                      </span>
+                    </span>
+                    <strong dir="auto">{one.terms?.name}</strong>
+                    <small>{[st('Free cars: {n}', { n: one.fleet.length }), one.terms?.address].filter(Boolean).join(' · ')}</small>
+                    <span className="pl-city-go">{st('See the cars')}</span>
+                  </button>
+                ))}
+              </CardRow>
+            </Deck>
+          </>
+        ) : (
+          <>
+            {agencies.length > 1 && (
+              <div className="pl-booked">
+                <i>
+                  <Store size={20} aria-hidden="true" />
+                </i>
+                <span>
+                  <b dir="auto">{agency.terms?.name}</b>
+                  <small dir="auto">{agency.terms?.address || plan.cityName}</small>
+                </span>
+                <button type="button" className="pl-round" aria-label={st('Change agency')} onClick={() => plan.set({ agencyId: null, carId: null })}>
+                  <PencilLine size={17} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            <div className="pl-kinds" role="group" aria-label={st('Level of service')}>
+              {([null, ...LEVELS] as const).map((one) => (
+                <Opt key={one ?? 'all'} on={level === one} disabled={one !== null && !agency.fleet.some((row) => row.level === one)} className="pl-kind" onPick={() => setLevel(one)}>
+                  <span>{one === null ? st('All cars') : st(LEVEL_LABEL[one])}</span>
+                </Opt>
+              ))}
+            </div>
+            <Deck key={agency.id}>
+              <CardRow chosen={draft.carId} label={st('Cars')} className="pl-cards--stays">
+                {shown.map((one) => (
+                  <CarCard key={one.id} one={one} />
+                ))}
+              </CardRow>
+            </Deck>
+            {plan.car ? <Conditions of={plan.car} /> : <p className="pl-hint">{st('No preference? Continue, and we choose the car that fits your group and budget.')}</p>}
+          </>
+        ))}
+    </>
+  )
+}
+
+function CarCard({ one }: { one: ServiceDto }) {
+  const plan = usePlan()
+  const st = useSt()
+  const { locale } = useLanguage()
+  const say = moduleSay(locale)
+  const [broken, setBroken] = useState(false)
+  const on = one.id === plan.draft.carId
+  const car = one.details!.car!
+  const price = plan.carPrice(one)
+  return (
+    <button type="button" data-card-id={one.id} className="pl-stay pl-car" data-on={on || undefined} aria-pressed={on} onClick={() => plan.set({ carId: on ? null : one.id, agencyId: one.partnerId })}>
+      <span className="pl-car-photo">
+        {one.imageUrl && !broken ? (
+          // eslint-disable-next-line @next/next/no-img-element -- the agency's own photo, on its own site
+          <img src={one.imageUrl} alt="" loading="lazy" onError={() => setBroken(true)} />
+        ) : (
+          <CarFront size={40} strokeWidth={1.4} aria-hidden="true" />
+        )}
+        {one.level && <em>{st(LEVEL_LABEL[one.level])}</em>}
+      </span>
+      <strong dir="auto">{cleanServiceTitle(one.title)}</strong>
+      <span className="pl-car-facts">
+        <span>
+          <UsersRound size={13} aria-hidden="true" />
+          {one.capacity}
+        </span>
+        <span>
+          <Settings2 size={13} aria-hidden="true" />
+          {say(GEARBOX[car.gearbox])}
+        </span>
+        <span>
+          <Fuel size={13} aria-hidden="true" />
+          {say(FUEL[car.fuel])}
+        </span>
+      </span>
+      <span className="pl-car-price">
+        <b>{plan.money(price.day)}</b> <small>{st('a day')}</small>
+        <small>{st('{price} in all', { price: plan.money(price.total) })}</small>
+      </span>
+      <small>{[car.kmPerDay > 0 ? st('{n} km a day', { n: car.kmPerDay }) : st('Unlimited kilometres'), car.depositCents > 0 && st('Deposit {price}', { price: plan.money(car.depositCents) })].filter(Boolean).join(' · ')}</small>
+      <span className="pl-city-go">{on ? <><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</> : st('Choose')}</span>
+    </button>
+  )
+}
+
+/* ---------- 6. Interests and pace ---------- */
 
 const PACE_INFO: Record<Pace, { label: string; hint: string }> = {
   relaxed: { label: 'Relaxed', hint: '1 activity a day' },
@@ -420,7 +601,7 @@ function InterestsStep() {
   )
 }
 
-/* ---------- 6. Comfort and budget ---------- */
+/* ---------- 7. Comfort and budget ---------- */
 
 const LEVEL_INFO: Record<Level, { hint: string; Icon: LucideIcon }> = {
   essential: { hint: 'Simple and clean, best prices', Icon: Leaf },
@@ -506,7 +687,7 @@ function LevelStep() {
   )
 }
 
-/* ---------- 7. Details ---------- */
+/* ---------- 8. Details ---------- */
 
 function DetailsStep() {
   const plan = usePlan()
@@ -560,7 +741,7 @@ function DetailsStep() {
   )
 }
 
-/* ---------- 8. Review ---------- */
+/* ---------- 9. Review ---------- */
 
 function ReviewStep() {
   const plan = usePlan()
@@ -615,8 +796,16 @@ function ReviewStep() {
           {draft.stayMode === 'booked'
             ? row('stay', BedDouble, 'Your stay', 'Change stay', draft.stayName, [st('Already booked by you'), drive].filter(Boolean).join(' · '))
             : plan.stay
-              ? row('stay', BedDouble, 'Your stay', 'Change stay', cleanServiceTitle(plan.stay.title), [priceOf(plan.stay.priceCents) !== null ? `${plan.money(plan.stay.priceCents)} ${st('per night')}` : st('Price on request'), drive].filter(Boolean).join(' · '))
+              ? row('stay', BedDouble, 'Your stay', 'Change stay', cleanServiceTitle(plan.stay.title), [priceOf(plan.stay.priceCents) !== null ? `${plan.money(plan.nightly(plan.stay))} ${st('per night')}` : st('Price on request'), drive].filter(Boolean).join(' · '))
               : row('stay', kind.Icon, 'Your stay', 'Change stay', draft.stayKind ? st(kind.label) : st('We choose it for you'), st('We confirm your riad or hotel with our local partner before you pay.'))}
+          {row(
+            'transport',
+            RIDES[draft.transportMode].Icon,
+            'Transport',
+            'Change transport',
+            plan.car ? cleanServiceTitle(plan.car.title) : st(RIDES[draft.transportMode].label),
+            plan.car ? [plan.car.terms?.name, plan.money(plan.carPrice(plan.car).total)].filter(Boolean).join(' · ') : draft.transportMode === 'rental' ? st('We choose the car for you') : st(RIDES[draft.transportMode].hint),
+          )}
           {row(
             'interests',
             Sparkles,
@@ -645,6 +834,7 @@ const VIEWS: Record<StepId, () => ReactNode> = {
   city: CityStep,
   guests: GuestsStep,
   stay: StayStep,
+  transport: TransportStep,
   interests: InterestsStep,
   level: LevelStep,
   details: DetailsStep,

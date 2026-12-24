@@ -2,11 +2,11 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ArrowRight, BedDouble, Check, CircleCheck, Clock3, MessageCircle, Repeat, Send, Star, Sun, X, type LucideIcon } from 'lucide-react'
+import { ArrowRight, BedDouble, Check, CircleCheck, Clock3, MessageCircle, Repeat, Send, Star, Sun, Tag, X, type LucideIcon } from 'lucide-react'
 import { addDaysIso, buildTimeline, type ReviewDto, type ServiceType } from '@safar/shared'
 import { useAgo } from '@/components/admin/wa-i18n'
 import { INTL_TAG } from '@/components/landing/format'
-import { isOff } from '@/components/landing/trip/model'
+import { isOff, isOffer } from '@/components/landing/trip/model'
 import { apiFetch, apiPath } from '@/lib/api'
 import { useDash } from '../i18n'
 import type { Agenda } from './agenda'
@@ -23,6 +23,7 @@ export function NextSteps() {
   const w = useW()
   const ago = useAgo()
   const { trips, upcoming, messages, nameOf, unreadIn } = useMe()
+  const { money } = useDash()
   const { show } = useDates()
   const share = useShare()
   const past = (trips ?? []).flatMap((trip) => trip.items.map((item): Booking => ({ item, trip }))).filter(canRate)
@@ -43,6 +44,10 @@ export function NextSteps() {
     if (first && lost.length === 1) steps.push({ key: first.id, tone: 'rose', Icon: Repeat, title: w(first.status === 'declined' ? '{title} was declined' : '{title}: no answer in time', { title: titleOf(first) }), note: where, go: w('Choose another'), href: tripHref(trip, `?do=swap&item=${first.id}`) })
     else if (first) steps.push({ key: first.id, tone: 'rose', Icon: Repeat, title: w('{n} bookings need another choice', { n: lost.length }), note: where, go: w('Choose others'), href: tripHref(trip) })
   }
+  for (const trip of upcoming) {
+    for (const item of trip.items.filter(isOffer))
+      steps.push({ key: `price-${item.id}`, tone: 'sun', Icon: Tag, title: w('New price for {title}', { title: titleOf(item) }), note: `${item.proposedTotalCents ? `${money(item.proposedTotalCents)} → ` : ''}${money(item.offeredPriceCents ?? 0)} · ${nameOf(trip.plan)}`, go: w('Accept or refuse'), href: tripHref(trip, `?do=item&item=${item.id}`) })
+  }
   for (const trip of trips) {
     const count = unreadIn(trip.plan.id)
     const last = messages.find((one) => one.planId === trip.plan.id && one.author === 'admin')
@@ -56,7 +61,7 @@ export function NextSteps() {
     if (plan.stayMode !== 'booked' && !items.some((item) => item.service?.type === 'stay' && isOpen(item))) steps.push({ key: `bed-${plan.id}`, tone: 'sun', Icon: BedDouble, title: w('Choose where you sleep'), note: where, go: w('Open the trip'), href: tripHref(trip) })
     const gap = buildTimeline(items, plan.startDate, plan.nights).find((day) => day.kind === 'day' && !day.entries.some(({ item }) => isOpen(item)))
     if (gap) steps.push({ key: `gap-${plan.id}`, tone: 'peach', Icon: Sun, title: w('{day} is still free', { day: show(gap.date, { weekday: 'long', day: 'numeric', month: 'long' }) }), note: where, go: w('Add something'), href: tripHref(trip, `?do=add&day=${gap.dayIndex}`) })
-    const waiting = items.filter((item) => item.status === 'sent')
+    const waiting = items.filter((item) => item.status === 'sent' && !isOffer(item))
     const since = waiting.map((item) => item.sentAt).filter((one) => one !== null).sort()[0]
     if (waiting.length > 0) steps.push({ key: `wait-${plan.id}`, tone: 'peach', Icon: Clock3, title: w('Partners are answering'), note: `${where} · ${since ? w('sent {ago}', { ago: ago(since) }) : w('Waiting')}`, go: w('See who'), href: '/me/bookings?status=sent' })
   }
@@ -103,7 +108,7 @@ const KIND_OF: Record<ServiceType, Kind> = { stay: 'stay', activity: 'activity',
 function costByDay({ plan, items }: Trip) {
   const days = Array.from({ length: plan.nights + 1 }, () => ({ stay: 0, activity: 0, ride: 0, fee: 0 }))
   for (const item of items) {
-    const cents = item.proposedTotalCents
+    const cents = item.confirmedPriceCents ?? item.proposedTotalCents
     if (!isOpen(item) || !item.service || !cents) continue
     const kind = KIND_OF[item.service.type]
     const nights = kind === 'stay' ? Math.max(1, plan.nights - item.dayIndex) : 1
@@ -131,7 +136,7 @@ export function MoneyCard({ agenda }: { agenda: Agenda }) {
   const days = costByDay(trip)
   const top = Math.max(1, ...days.map(sumOf))
   const most = Math.max(1, ...upcoming.map((one) => one.totals.totalCents))
-  const open = trip.items.filter((item) => isOpen(item) && !item.proposedTotalCents).length
+  const open = trip.items.filter((item) => isOpen(item) && !(item.confirmedPriceCents ?? item.proposedTotalCents)).length
   const point = (key: string) => ({ onPointerEnter: () => setHot(key), onPointerLeave: () => setHot(null), onFocus: () => setHot(key), onBlur: () => setHot(null) })
   const dayText = (index: number) => show(addDaysIso(plan.startDate, index), { weekday: 'long', day: 'numeric', month: 'short' })
   const views = [
@@ -233,6 +238,7 @@ export function MoneyCard({ agenda }: { agenda: Agenda }) {
 const ANSWERS: { id: string; label: string; tone: Tone; Icon: LucideIcon; is: string[]; status: string }[] = [
   { id: 'yes', label: 'Confirmed', tone: 'mint', Icon: Check, is: ['accepted'], status: 'accepted' },
   { id: 'wait', label: 'Waiting', tone: 'peach', Icon: Clock3, is: ['sent'], status: 'sent' },
+  { id: 'price', label: 'New price', tone: 'sun', Icon: Tag, is: ['offer'], status: 'todo' },
   { id: 'send', label: 'To send', tone: 'grey', Icon: Send, is: ['proposed'], status: 'todo' },
   { id: 'no', label: 'Said no or no answer', tone: 'rose', Icon: X, is: ['declined', 'expired'], status: 'todo' },
 ]
@@ -244,13 +250,13 @@ export function AnswersCard({ agenda }: { agenda: Agenda }) {
   const { trips } = useMe()
   const { trip } = agenda
   if (!trip) return null
-  const parts = ANSWERS.map((one) => ({ ...one, value: trip.items.filter((item) => one.is.includes(item.status)).length }))
+  const parts = ANSWERS.map((one) => ({ ...one, value: trip.items.filter((item) => one.is.includes(isOffer(item) ? 'offer' : item.status)).length }))
   const total = trip.items.length
   const yes = parts[0]!.value
   const times = (trips ?? []).flatMap(({ items }) => items).flatMap((item) => (item.sentAt && item.answeredAt && item.status !== 'expired' ? [Date.parse(item.answeredAt) - Date.parse(item.sentAt)] : [])).filter((ms) => ms >= 0).sort((a, b) => a - b)
   const usual = times.length > 0 ? times[Math.floor(times.length / 2)]! / 60_000 : null
   const long = usual === null ? '' : usual < 60 ? w('{n} min', { n: Math.max(1, Math.round(usual)) }) : usual < 2880 ? w('{n} h', { n: Math.round(usual / 60) }) : w('{n} days', { n: Math.round(usual / 1440) })
-  const waiting = trip.items.filter((item) => item.status === 'sent').slice(0, 3)
+  const waiting = trip.items.filter((item) => item.status === 'sent' && !isOffer(item)).slice(0, 3)
   return (
     <section className="sd-card hq-answers">
       <header><h2>{w('Partner answers')}</h2></header>

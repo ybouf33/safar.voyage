@@ -1,29 +1,25 @@
 import { randomUUID } from 'node:crypto'
 import { and, desc, eq } from 'drizzle-orm'
-import type { FastifyInstance, FastifyRequest } from 'fastify'
+import type { FastifyInstance } from 'fastify'
 import {
   acceptItemSchema,
   declineItemSchema,
   partnerItemsQuerySchema,
   serviceInputSchema,
 } from '@safar/shared'
-import type { ServiceInput } from '@safar/shared'
+import type { PartnerItemRow, ServiceInput } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { partners, planItems, plans, services, type PartnerRow } from '../../db/schema.js'
+import { planItems, plans, services } from '../../db/schema.js'
 import { assertKnownCity } from '../../lib/city.js'
 import { httpError } from '../../lib/http-error.js'
 import { guard } from '../../plugins/auth-guard.js'
-import { acceptItem, declineItem, expireStaleItems } from '../plans/planner.js'
+import { answerWithPrice, declineItem, expireStaleItems } from '../plans/planner.js'
 import { serializeItem, serializePlan, serializeService, toPublicPlan } from '../serialize.js'
+import { partnerFor, shapeOffer } from './own.js'
+import { roadsOf } from './roads.js'
+import { partnerModulesModule } from './rentals.js'
 
 const NEW_ITEM_WINDOW_MS = 24 * 60 * 60 * 1000
-
-async function partnerFor(request: FastifyRequest): Promise<PartnerRow> {
-  const user = request.user!
-  const found = await db.select().from(partners).where(eq(partners.userId, user.id)).limit(1)
-  if (!found[0]) throw httpError(404, 'NotFound', 'No partner profile for this account.')
-  return found[0]
-}
 
 async function ownItem(partnerId: string, itemId: string) {
   const found = await db.select().from(planItems).where(eq(planItems.id, itemId)).limit(1)
@@ -34,6 +30,8 @@ async function ownItem(partnerId: string, itemId: string) {
 }
 
 export async function partnerModule(app: FastifyInstance): Promise<void> {
+  await partnerModulesModule(app)
+
   app.get('/partner/summary', { preHandler: guard('GET /v1/partner/summary') }, async (request) => {
     const partner = await partnerFor(request)
     await expireStaleItems()
@@ -55,7 +53,7 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
     return {
       // Items that reached this partner in the last 24 hours (whatever their current status).
       newItems: rows.filter((item) => item.sentAt && now - item.sentAt.getTime() <= NEW_ITEM_WINDOW_MS).length,
-      awaitingAnswer: rows.filter((item) => item.status === 'sent').length,
+      awaitingAnswer: rows.filter((item) => item.status === 'sent' && item.offeredPriceCents === null).length,
       accepted: rows.filter((item) => item.status === 'accepted').length,
       declined: rows.filter((item) => item.status === 'declined').length,
       averageResponseMinutes,
@@ -78,11 +76,18 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
       .where(and(...conditions))
       .orderBy(desc(planItems.sentAt))
 
-    return rows.map((row) => ({
-      item: serializeItem(row.item, row.service),
-      plan: toPublicPlan(serializePlan(row.plan)),
-      service: serializeService(row.service),
-    }))
+    const roads = await roadsOf(rows)
+    return rows.map((row): PartnerItemRow => {
+      // He gets the traveller's number and hotel with the booking, not with the question.
+      const booked = row.item.status === 'accepted' && row.plan.status !== 'cancelled'
+      return {
+        item: serializeItem(row.item, row.service),
+        plan: toPublicPlan(serializePlan(row.plan)),
+        service: serializeService(row.service),
+        road: roads.get(row.item.id) ?? null,
+        contact: booked ? { phone: row.plan.whatsapp || row.plan.travellerContact || null, stay: row.plan.stayName || null } : null,
+      }
+    })
   })
 
   app.post('/partner/items/:id/accept', { preHandler: guard('POST /v1/partner/items/:id/accept') }, async (request, reply) => {
@@ -94,11 +99,11 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
       return reply.status(409).send({ error: 'Conflict', message: 'This item is not awaiting an answer.' })
     }
 
-    const updated = await acceptItem(id, input.confirmedPriceCents, input.message)
-    if (!updated) {
+    const state = await answerWithPrice(item, input.confirmedPriceCents, input.message)
+    if (!state) {
       return reply.status(409).send({ error: 'Conflict', message: 'This item is not awaiting an answer.' })
     }
-    return reply.send({ ok: true, itemId: id })
+    return reply.send({ ok: true, itemId: id, state })
   })
 
   app.post('/partner/items/:id/decline', { preHandler: guard('POST /v1/partner/items/:id/decline') }, async (request, reply) => {
@@ -124,8 +129,9 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
   })
 
   app.post('/partner/services', { preHandler: guard('POST /v1/partner/services') }, async (request, reply) => {
-    const input = serviceInputSchema.parse(request.body)
+    const sent = serviceInputSchema.parse(request.body)
     const partner = await partnerFor(request)
+    const input = { ...sent, ...shapeOffer(partner, sent) }
     await assertKnownCity(input.city)
     const serviceId = randomUUID()
     await db.insert(services).values({
@@ -148,6 +154,8 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
       interests: input.interests ?? [],
       stayKind: input.type === 'stay' ? (input.stayKind ?? null) : null,
       level: input.level ?? null,
+      details: input.details ?? null,
+      imageUrl: input.imageUrl ?? null,
     })
     const inserted = await db.select().from(services).where(eq(services.id, serviceId)).limit(1)
     return reply.status(201).send(serializeService(inserted[0]!))
@@ -157,15 +165,18 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string }
     // The schema fills defaults for missing fields; keep only what was sent so other values are not reset.
     const sent = request.body as Record<string, unknown>
-    const input = Object.fromEntries(
+    const asked = Object.fromEntries(
       Object.entries(serviceInputSchema.partial().parse(sent)).filter(([key]) => key in sent),
     ) as Partial<ServiceInput>
     const partner = await partnerFor(request)
+    const [before] = await db.select().from(services).where(and(eq(services.id, id), eq(services.partnerId, partner.id))).limit(1)
+    if (!before) return reply.status(404).send({ error: 'NotFound', message: 'Service not found.' })
+    // The offers made from a driver's tariff change with it; here they are only paused or resumed.
+    const input: Partial<ServiceInput> = before.details?.ride ? { active: asked.active ?? before.active } : shapeOffer(partner, asked, before)
     if (input.city !== undefined) await assertKnownCity(input.city)
     await db
       .update(services)
       .set({
-        type: input.type,
         title: input.title,
         city: input.city,
         description: input.description === undefined ? undefined : input.description ?? null,
@@ -182,6 +193,8 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
         interests: input.interests,
         stayKind: input.stayKind,
         level: input.level,
+        details: input.details,
+        imageUrl: input.imageUrl,
       })
       .where(and(eq(services.id, id), eq(services.partnerId, partner.id)))
     const updated = await db

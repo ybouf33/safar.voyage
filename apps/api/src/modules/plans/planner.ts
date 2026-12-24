@@ -1,16 +1,19 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { and, asc, eq, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import type { Interest, PlanDto, PlanResponse, ServiceType, TotalsDto } from '@safar/shared'
-import { ANSWER_TARGET_DISCLAIMER, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto, type UpdatePlanInput } from '@safar/shared'
+import { AIRPORTS, ANSWER_TARGET_DISCLAIMER, addDaysIso, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto, type UpdatePlanInput, weekdayOf } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { bookable } from '../../lib/availability.js'
-import { cities, events, partners, planItems, plans, services } from '../../db/schema.js'
+import { priceLine, ROAD_FACTOR, type PriceLine, type TripFacts } from '../../lib/offer-price.js'
+import { events, partners, planItems, plans, services } from '../../db/schema.js'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
+import { httpError } from '../../lib/http-error.js'
+import { cityPoint } from '../../lib/places.js'
 import { isHighSeason } from '../catalog/index.js'
-import { notifyPartnerAnswer } from './notify.js'
+import { notifyPartnerAnswer, notifyPriceOffer } from './notify.js'
 import { publicLink } from '../../lib/public-link.js'
 import { enqueueWhatsapp } from '../whatsapp/outbox.js'
-import { serializeEvent, serializeItem, serializePlan, toPublicPlan } from '../serialize.js'
+import { serializeEvent, serializeItem, serializeOffer, serializePlan, toPublicPlan } from '../serialize.js'
 
 const SERVICE_FEE_RATE = 0.15
 /** A stay above this share of the budget is only taken when nothing cheaper exists. */
@@ -80,8 +83,6 @@ function serviceMatchesRequest(service: ServiceRow, requested: string[]): boolea
   })
 }
 
-const costFor = (service: PricedService, people: number) => service.priceCents * (service.unit === 'person' ? people : 1)
-
 /** Kilometres between two services, or null when one has no map position. */
 function kmBetween(a: ServiceRow | undefined, b: ServiceRow | undefined): number | null {
   if (a?.lat == null || a.lon == null || b?.lat == null || b.lon == null) return null
@@ -96,6 +97,29 @@ const levelGap = (service: ServiceRow, wanted: Level) =>
 const keyWords = (title: string) =>
   (title.toLowerCase().match(/\p{L}{6,}/gu) ?? []).filter((word) => !['private', 'luxury', 'traditional'].includes(word))
 
+/** The tariffs of the drivers behind these services, which price a road by its kilometres. */
+async function tariffsOf(rows: ServiceRow[]): Promise<TripFacts['tariffs']> {
+  const ids = [...new Set(rows.filter((row) => row.details?.ride === 'fare').map((row) => row.partnerId))]
+  if (ids.length === 0) return new Map()
+  const found = await db.select({ id: partners.id, details: partners.details }).from(partners).where(inArray(partners.id, ids))
+  return new Map(found.flatMap((row) => (row.details?.tariff ? [[row.id, row.details.tariff] as const] : [])))
+}
+
+/** Kilometres by road, roughly, from the airport to a place or else to the city itself. */
+async function roadFromAirport(airport: string | null | undefined, city: string, place?: ServiceRow | null): Promise<number | null> {
+  const from = AIRPORTS.find((one) => one.code === airport)
+  if (!from) return null
+  if (place?.lat != null && place.lon != null) return distanceKm(from.lat, from.lon, place.lat, place.lon) * ROAD_FACTOR
+  const row = await cityPoint(city)
+  return row ? distanceKm(from.lat, from.lon, row.lat, row.lon) * ROAD_FACTOR : null
+}
+
+/** What every price of a saved trip depends on. */
+async function factsOf(plan: Pick<PlanRow, 'startDate' | 'nights' | 'people' | 'city' | 'arrivalAirport' | 'arrivalClock'>, rows: ServiceRow[], bed?: ServiceRow | null): Promise<TripFacts> {
+  const [tariffs, km] = await Promise.all([tariffsOf(rows), roadFromAirport(plan.arrivalAirport, plan.city, bed)])
+  return { startDate: plan.startDate, nights: plan.nights, people: plan.people, clock: plan.arrivalClock, km, tariffs }
+}
+
 type PlannerInput = EstimatePlanInput & Pick<CreatePlanInput, 'level' | 'budgetMode' | 'budgetCents'>
 
 type DayPlan = { index: number; daytime: number; evening: number; picks: PricedService[]; fullDay: boolean }
@@ -103,7 +127,7 @@ type DayPlan = { index: number; daytime: number; evening: number; picks: PricedS
 /** False when the traveller lands at an airport that does not serve the city, where its transfer cannot collect them. */
 async function landsNearby(airport: string | undefined, city: string): Promise<boolean> {
   if (!airport) return true
-  const [row] = await db.select({ lat: cities.lat, lon: cities.lon }).from(cities).where(eq(cities.name, city)).limit(1)
+  const row = await cityPoint(city)
   return !row || airportServes(airport, city, row.lat, row.lon)
 }
 
@@ -125,14 +149,18 @@ export async function generatePlan(input: PlannerInput) {
   let left = auto ? Number.MAX_SAFE_INTEGER : Math.floor((input.budgetCents ?? 0) / (1 + SERVICE_FEE_RATE))
   const chosen: PricedService[] = []
   const drafts: DraftItem[] = []
-  const add = (service: PricedService, dayIndex: number, quantity: number) => {
-    const amount = service.priceCents * quantity
+  const facts = await factsOf({ ...input, arrivalAirport: input.arrivalAirport ?? null, arrivalClock: input.arrivalClock ?? null }, rows)
+  const lineOf = (service: PricedService, going?: 'there' | 'back') => priceLine(service, facts, going)
+  const costOf = (service: PricedService, going?: 'there' | 'back') => lineOf(service, going).proposedTotalCents ?? service.priceCents
+  const add = (service: PricedService, dayIndex: number, going?: 'there' | 'back') => {
+    const amount = costOf(service, going)
+    const { quantity, unitPriceCents } = lineOf(service, going)
     drafts.push({
       serviceId: service.id,
       partnerId: service.partnerId,
       dayIndex,
       quantity,
-      unitPriceCents: service.priceCents,
+      unitPriceCents: unitPriceCents ?? service.priceCents,
       proposedTotalCents: amount,
       kind: service.type,
       title: service.title,
@@ -146,7 +174,7 @@ export async function generatePlan(input: PlannerInput) {
   let stay: PricedService | undefined
   let picked: PricedService | undefined
   if (input.stayMode === 'recommend') {
-    const stayCost = (s: PricedService) => s.priceCents * Math.max(input.nights, s.minNights)
+    const stayCost = (s: PricedService) => costOf(s)
     const affordable = ofType('stay').filter((s) => stayCost(s) <= left)
     // Right kind first, then stays that leave money for activities, then the wanted level, then the price.
     const comfortable = left * STAY_BUDGET_SHARE
@@ -164,7 +192,10 @@ export async function generatePlan(input: PlannerInput) {
     })[0]
     if (stay) {
       nights = Math.max(input.nights, stay.minNights)
-      add(stay, 0, nights)
+      facts.nights = nights
+      add(stay, 0)
+      // The road is known better once the place is.
+      facts.km = (await roadFromAirport(input.arrivalAirport, input.city, stay)) ?? facts.km
       if (input.stayServiceId && !picked) {
         messages.push('The stay you chose does not fit your dates, group or budget, so we suggest another one.')
       } else if (!picked && kindGap(stay) > 0) {
@@ -177,23 +208,38 @@ export async function generatePlan(input: PlannerInput) {
 
   // Airport to stay on day one, and back on the last day, when that airport is the city's own.
   const nearby = await landsNearby(input.arrivalAirport, input.city)
-  const transport = ofType('transport')
+  const transport = ofType('transport').filter((s) => !s.details?.car)
+  // A car of his own: the one he picked, or the closest to his level that is free.
+  const cars = input.transportMode === 'rental' ? ofType('transport').filter((s) => s.details?.car && costOf(s) <= left) : []
+  const pickedCar = cars.find((s) => s.id === input.carServiceId)
+  const car = pickedCar ?? cars.sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || costOf(a) - costOf(b))[0]
+  if (car) {
+    add(car, 0)
+    if (input.carServiceId && !pickedCar) messages.push('The car you chose is not free for your dates, group or budget, so we suggest another one.')
+  } else if (input.transportMode === 'rental') {
+    messages.push('No rental car is free for your dates, group and budget, so a driver takes you instead.')
+  }
+  const driven = input.transportMode === 'driver' || (input.transportMode === 'rental' && !car)
   const transfers = transport
-    .filter((s) => /transfer|airport/i.test(`${s.title} ${s.description ?? ''}`))
-    .sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || a.priceCents - b.priceCents)
+    // A driver who is paid by the kilometre also goes to the airport of another city.
+    .filter((s) => s.details?.ride === 'fare' || (nearby && !s.details?.ride && /transfer|airport/i.test(`${s.title} ${s.description ?? ''}`)))
+    .sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || costOf(a) - costOf(b))
   // Best level that fits both ways within a quarter of what is left, otherwise the cheapest.
-  const transfer = nearby
-    ? (transfers.find((s) => s.priceCents * 2 <= left * 0.25) ?? [...transfers].sort((a, b) => (a.priceCents ?? Number.MAX_SAFE_INTEGER) - (b.priceCents ?? Number.MAX_SAFE_INTEGER))[0])
-    : undefined
-  const canArrive = transfer !== undefined && transfer.priceCents <= left
-  if (transfer && canArrive) add(transfer, 0, 1)
-  const canLeave = transfer !== undefined && canArrive && transfer.priceCents <= left
-  if (transfer && canLeave) add(transfer, nights, 1)
-  if (!nearby) messages.push('You land at an airport of another city, so the journey between the two is not in this plan.')
+  const transfer = driven ? (transfers.find((s) => costOf(s) * 2 <= left * 0.25) ?? [...transfers].sort((a, b) => costOf(a) - costOf(b))[0]) : undefined
+  const canArrive = transfer !== undefined && costOf(transfer) <= left
+  if (transfer && canArrive) add(transfer, 0)
+  const canLeave = transfer !== undefined && canArrive && costOf(transfer, 'back') <= left
+  if (transfer && canLeave) add(transfer, nights, 'back')
+  if (!driven) {
+    // He drives himself, or told us he manages: nothing is missing.
+  } else if (!nearby && !transfer) messages.push('You land at an airport of another city, so the journey between the two is not in this plan.')
   else if (!canLeave) messages.push('An airport transfer is missing because none fits your group and budget.')
 
   // Activities.
-  const vehicle = transport.find((s) => s.unit === 'day' && !transfers.includes(s))
+  const vehicle = driven ? transport.find((s) => s.unit === 'day' && !transfers.includes(s)) : undefined
+  /** Out of town he needs wheels: his own, or a car with a driver. */
+  const reach = car !== undefined || vehicle !== undefined
+  const ridesTo = (service: ServiceRow) => isOutsideCentre(service) && car === undefined
   const interests = new Set<Interest>(input.interests)
   const requested = input.activities
   const daytimeSlots = input.pace === 'relaxed' ? 1 : 2
@@ -213,6 +259,11 @@ export async function generatePlan(input: PlannerInput) {
   const matches = (service: ServiceRow) => (service.interests ?? []).filter((interest) => interests.has(interest))
   const fits = (service: ServiceRow, day: (typeof days)[number]) => {
     if (day.picks.length >= day.total) return false
+    const open = service.details?.weekdays
+    if (open?.length && !open.includes(weekdayOf(addDaysIso(input.startDate, day.index)))) return false
+    if ((service.details?.minPeople ?? 0) > input.people) return false
+    // Too late to join: every activity says how long before it closes its list.
+    if (service.details?.cutoffHours && Date.parse(`${addDaysIso(input.startDate, day.index)}T09:00:00Z`) - Date.now() < service.details.cutoffHours * 3_600_000) return false
     // After a full-day trip the evening stays free, unless the traveller asked for full days.
     if (isEveningTitle(service.title)) return day.evening === 0 && (!day.fullDay || input.pace === 'full')
     if (isFullDayTitle(service.title)) return day.index > 0 && day.daytime === 0 && day.daytimeSlots > 0
@@ -224,8 +275,8 @@ export async function generatePlan(input: PlannerInput) {
     let best: { service: PricedService; score: number } | undefined
     for (const service of ofType('activity')) {
       if (used.has(service.id) || !fits(service, day)) continue
-      if (isOutsideCentre(service) && !vehicle) continue
-      const cost = costFor(service, input.people) + (isOutsideCentre(service) ? (vehicle?.priceCents ?? 0) : 0)
+      if (isOutsideCentre(service) && !reach) continue
+      const cost = costOf(service) + (ridesTo(service) ? (vehicle?.priceCents ?? 0) : 0)
       if (cost > ceiling) continue
       const matched = matches(service)
       const asked = requested.length > 0 && serviceMatchesRequest(service, requested)
@@ -252,8 +303,8 @@ export async function generatePlan(input: PlannerInput) {
   }
 
   function place(service: PricedService, day: (typeof days)[number]) {
-    add(service, day.index, service.unit === 'person' ? input.people : 1)
-    if (isOutsideCentre(service) && vehicle) add(vehicle, day.index, 1)
+    add(service, day.index)
+    if (ridesTo(service) && vehicle) add(vehicle, day.index)
     used.add(service.id)
     keyWords(service.title).forEach((word) => usedWords.add(word))
     day.picks.push(service)
@@ -291,7 +342,7 @@ export async function generatePlan(input: PlannerInput) {
     messages.push('Some days are free: nothing else in the catalogue fits your group and budget.')
   }
 
-  if (chosen.some((service) => service !== picked && levelGap(service, input.level) > 0)) {
+  if (chosen.some((service) => service !== picked && service !== pickedCar && levelGap(service, input.level) > 0)) {
     messages.push('Some services are from another level: the one you chose has no option there for your group or budget.')
   }
 
@@ -336,6 +387,7 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       arrivalClock: input.arrivalClock ?? null,
       interests: input.interests,
       stayMode: input.stayMode,
+      transportMode: input.transportMode,
       stayName: input.stayMode === 'booked' ? input.stayName || null : null,
       locale: input.locale,
       status: 'planned',
@@ -442,13 +494,12 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
   const ids = [...new Set([...current.map((row) => row.serviceId), ...(input.items ?? []).map((row) => row.serviceId), ...(input.addItems ?? []).map((row) => row.serviceId)])]
   const rows = ids.length > 0 ? await db.select().from(services).where(inArray(services.id, ids)) : []
   const byId = new Map(rows.map((row) => [row.id, row]))
-  const quantityOf = (service: ServiceRow) => (service.unit === 'person' ? people : service.unit === 'night' ? Math.max(nights, service.minNights) : 1)
-  const line = (service: ServiceRow) => ({
+  const bed = rows.find((row) => row.type === 'stay')
+  const facts = await factsOf({ ...plan, startDate, nights, people }, rows, bed)
+  const line = (service: ServiceRow, dayIndex: number): PriceLine & { serviceId: string; partnerId: string } => ({
     serviceId: service.id,
     partnerId: service.partnerId,
-    quantity: quantityOf(service),
-    unitPriceCents: service.priceCents,
-    proposedTotalCents: service.priceCents === null ? null : service.priceCents * quantityOf(service),
+    ...priceLine(service, facts, dayIndex === nights ? 'back' : 'there'),
   })
   const tooSmall = (service: ServiceRow) => service.capacity !== null && service.capacity < people
   const bookableHere = (service: ServiceRow | undefined): service is ServiceRow => Boolean(service?.active && service.city === plan.city)
@@ -486,12 +537,14 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
     if (swapped && !bookableHere(service)) return GONE
     if ((swapped || people !== plan.people) && tooSmall(service)) return FULL
     if (!swapped && !moved && !reshaped) continue
-    const resized = quantityOf(service) !== item.quantity
+    const fresh = line(service, dayIndex)
+    // Other nights can have other prices, even when their number stays the same.
+    const resized = fresh.quantity !== item.quantity || (service.type === 'stay' && startDate !== plan.startDate)
     change.push({
       id: item.id,
       set: {
         dayIndex,
-        ...(swapped || resized ? line(service) : {}),
+        ...(swapped || resized ? fresh : {}),
         // A new choice is a new question for its partner.
         ...(swapped ? { status: 'proposed' as const, confirmedPriceCents: null, declineReason: null, sentAt: null, answeredAt: null } : {}),
       },
@@ -504,7 +557,7 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
     if (!bookableHere(service)) return GONE
     if (tooSmall(service)) return FULL
     if (ask.dayIndex > nights) return 'This trip has changed. Reload the page and try again.'
-    extra.push({ planId: plan.id, dayIndex: ask.dayIndex, status: 'proposed', ...line(service) })
+    extra.push({ planId: plan.id, dayIndex: ask.dayIndex, status: 'proposed', ...line(service, ask.dayIndex) })
   }
 
   await db.transaction(async (tx) => {
@@ -556,7 +609,7 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
   const wanted = new Set(plan.interests ?? [])
   const interestCount = (service: ServiceRow) => (service.interests ?? []).filter((interest) => wanted.has(interest)).length
   const candidate = priced(await bookable(candidates, plan.startDate, plan.nights))
-    .filter((service) => !taken.has(service.id) && (service.type === 'activity' || service.unit === currentService.unit))
+    .filter((service) => !taken.has(service.id) && (service.type === 'activity' || service.unit === currentService.unit) && Boolean(service.details?.car) === Boolean(currentService.details?.car))
     .sort((a, b) => interestCount(b) - interestCount(a) || levelGap(a, plan.level) - levelGap(b, plan.level) || a.priceCents - b.priceCents)[0]
   if (!candidate) {
     await addEvent(plan.id, 'replacement_unavailable', {
@@ -569,16 +622,14 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
   }
 
   const itemId = randomUUID()
-  const quantity = candidate.unit === 'person' ? plan.people : candidate.unit === 'night' ? plan.nights : 1
+  const price = priceLine(candidate, await factsOf(plan, [candidate]), item.dayIndex === plan.nights ? 'back' : 'there')
   await db.insert(planItems).values({
     id: itemId,
     planId: plan.id,
     serviceId: candidate.id,
     partnerId: candidate.partnerId,
     dayIndex: item.dayIndex,
-    quantity,
-    unitPriceCents: candidate.priceCents,
-    proposedTotalCents: candidate.priceCents === null ? null : candidate.priceCents * quantity,
+    ...price,
     status: 'proposed',
   })
   const inserted = await db.select().from(planItems).where(eq(planItems.id, itemId)).limit(1)
@@ -593,9 +644,12 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
   return inserted[0]!
 }
 
+const NO_OFFER = { offeredPriceCents: null, offerNote: null, offeredAt: null }
+
 export async function expireStaleItems(planId?: string): Promise<void> {
   const cutoff = new Date(Date.now() - ANSWER_WINDOW_MS)
-  const conditions = [eq(planItems.status, 'sent'), lt(planItems.sentAt, cutoff)]
+  // A new price gives the traveller his own 24 hours to answer.
+  const conditions = [eq(planItems.status, 'sent'), or(and(isNull(planItems.offeredAt), lt(planItems.sentAt, cutoff)), lt(planItems.offeredAt, cutoff))!]
   const stale = await db
     .select()
     .from(planItems)
@@ -607,7 +661,8 @@ export async function expireStaleItems(planId?: string): Promise<void> {
       .set({
         status: 'expired',
         answeredAt: new Date(),
-        declineReason: 'No answer within the 24 hour target.',
+        declineReason: item.offeredPriceCents === null ? 'No answer within the 24 hour target.' : 'The new price was not answered in time.',
+        ...NO_OFFER,
       })
       .where(eq(planItems.id, item.id))
     await addEvent(item.planId, 'item_expired', {
@@ -662,7 +717,13 @@ async function queuePartnerRequests(planId: string, items: PlanItemRow[]): Promi
     const serviceIds = [...new Set(items.map((item) => item.serviceId))]
     const partnerRows = await db.select().from(partners).where(inArray(partners.id, partnerIds))
     const serviceRows = serviceIds.length ? await db.select().from(services).where(inArray(services.id, serviceIds)) : []
-    const titleOf = new Map(serviceRows.map((row) => [row.id, row.title]))
+    const byId = new Map(serviceRows.map((row) => [row.id, row]))
+    /** "3 nuits", "3 jours", "x2": what is asked for, in the words of that business. */
+    const amount = (item: PlanItemRow) => {
+      const service = byId.get(item.serviceId)
+      const many = item.quantity > 1 ? 's' : ''
+      return service?.unit === 'night' ? `${item.quantity} nuit${many}` : service?.details?.car ? `${item.quantity} jour${many} de location` : `x${item.quantity}`
+    }
 
     for (const partner of partnerRows) {
       const number = partner.whatsapp || partner.phone
@@ -672,7 +733,7 @@ async function queuePartnerRequests(planId: string, items: PlanItemRow[]): Promi
         .sort((a, b) => a.dayIndex - b.dayIndex)
       const lines = mine.map(
         (item) =>
-          `• ${dayDate(plan.startDate, item.dayIndex)} — ${titleOf.get(item.serviceId) ?? 'Service'} — x${item.quantity} — ${item.proposedTotalCents === null ? 'prix sur demande' : euros(item.proposedTotalCents)}`,
+          `• ${dayDate(plan.startDate, item.dayIndex)} — ${byId.get(item.serviceId)?.title ?? 'Service'} — ${amount(item)} — ${item.proposedTotalCents === null ? 'prix sur demande' : euros(item.proposedTotalCents)}`,
       )
       const total = mine.reduce((sum, item) => sum + (item.proposedTotalCents ?? 0), 0)
       const contactLine = plan.travellerContact && plan.travellerContact !== plan.whatsapp ? plan.travellerContact : null
@@ -718,7 +779,7 @@ export async function acceptItem(itemId: string, confirmedPriceCents: number | n
 
   await db
     .update(planItems)
-    .set({ status: 'accepted', confirmedPriceCents, answeredAt: new Date(), declineReason: null })
+    .set({ status: 'accepted', confirmedPriceCents, answeredAt: new Date(), declineReason: null, ...NO_OFFER })
     .where(eq(planItems.id, itemId))
   await addEvent(item.planId, 'item_accepted', {
     itemId,
@@ -738,13 +799,73 @@ export async function declineItem(itemId: string, reason: string) {
 
   await db
     .update(planItems)
-    .set({ status: 'declined', answeredAt: new Date(), declineReason: reason })
+    .set({ status: 'declined', answeredAt: new Date(), declineReason: reason, ...NO_OFFER })
     .where(eq(planItems.id, itemId))
   await addEvent(item.planId, 'item_declined', { itemId, reason })
   const replacement = await proposeReplacement(item)
   await recomputePlanStatus(item.planId)
   void notifyPartnerAnswer(item.planId, itemId, 'declined', reason, replacement !== null)
   return item
+}
+
+/**
+ * The partner's yes. At the price the traveller already read it confirms the booking; any other
+ * price is only an offer, and the booking waits until the traveller has said yes or no to it.
+ */
+export async function answerWithPrice(item: PlanItemRow, priceCents: number, message?: string | null): Promise<'accepted' | 'offered' | null> {
+  if (priceCents === item.proposedTotalCents) return (await acceptItem(item.id, priceCents, message)) ? 'accepted' : null
+  if (item.status !== 'sent') return null
+  const [result] = await db
+    .update(planItems)
+    .set({ offeredPriceCents: priceCents, offerNote: message?.trim() || null, offeredAt: new Date() })
+    .where(and(eq(planItems.id, item.id), eq(planItems.status, 'sent')))
+  if (!result.affectedRows) return null
+  await addEvent(item.planId, 'price_offered', { itemId: item.id, serviceId: item.serviceId, priceCents, insteadOf: item.proposedTotalCents, message: message ?? null })
+  void notifyPriceOffer(item.planId, item.id)
+  return 'offered'
+}
+
+/** The traveller's answer to that offer. A no looks for another service, like a refusal of the partner. */
+export async function answerPriceOffer(planId: string, itemId: string, accept: boolean, priceCents: number): Promise<void> {
+  const [item] = await db.select().from(planItems).where(and(eq(planItems.id, itemId), eq(planItems.planId, planId))).limit(1)
+  if (!item) throw httpError(404, 'NotFound', 'Item not found.')
+  if (item.status !== 'sent' || item.offeredPriceCents === null) throw httpError(409, 'Conflict', 'This price is no longer waiting for an answer.')
+  if (item.offeredPriceCents !== priceCents) throw httpError(409, 'Conflict', 'The partner has just changed the price. Check it again.')
+  if (accept) {
+    if (!(await acceptItem(itemId, priceCents, item.offerNote))) throw httpError(409, 'Conflict', 'This price is no longer waiting for an answer.')
+  } else {
+    await db
+      .update(planItems)
+      .set({ status: 'declined', answeredAt: new Date(), declineReason: 'You did not accept the new price.', ...NO_OFFER })
+      .where(and(eq(planItems.id, itemId), eq(planItems.status, 'sent')))
+    await addEvent(planId, 'offer_refused', { itemId, priceCents })
+    await proposeReplacement(item)
+    await recomputePlanStatus(planId)
+  }
+  await tellPartner(item, accept, priceCents)
+}
+
+/** The partner reads the traveller's answer on WhatsApp, in line behind the other messages. */
+async function tellPartner(item: PlanItemRow, accepted: boolean, priceCents: number): Promise<void> {
+  try {
+    const [row] = await db
+      .select({ title: services.title, start: plans.startDate, phone: partners.phone, whatsapp: partners.whatsapp })
+      .from(planItems)
+      .innerJoin(services, eq(planItems.serviceId, services.id))
+      .innerJoin(partners, eq(planItems.partnerId, partners.id))
+      .innerJoin(plans, eq(planItems.planId, plans.id))
+      .where(eq(planItems.id, item.id))
+      .limit(1)
+    const toNumber = row?.whatsapp || row?.phone
+    if (!row || !toNumber) return
+    const about = `*${row.title}* · ${dayDate(row.start, item.dayIndex)}`
+    const message = accepted
+      ? `✅ Le voyageur a accepté votre prix de *${euros(priceCents)}*.\n${about}\n\nLa réservation est confirmée :\n${publicLink('/partner/inbox')}`
+      : `❌ Le voyageur n’a pas accepté votre prix de *${euros(priceCents)}*.\n${about}\n\nLa demande est fermée.`
+    await enqueueWhatsapp({ toNumber, message, kind: 'partner', planId: item.planId, partnerId: item.partnerId })
+  } catch (error) {
+    console.error('partner price answer could not be queued', error)
+  }
 }
 
 export function totalsFromJoined(
@@ -763,7 +884,7 @@ export function totalsFromJoined(
   }
   const lines = rows
     .filter((row) => row.item.status !== 'declined' && row.item.status !== 'expired')
-    .map((row) => ({ kind: row.service.type, amount: row.item.proposedTotalCents }))
+    .map((row) => ({ kind: row.service.type, amount: row.item.confirmedPriceCents ?? row.item.proposedTotalCents }))
   // An automatic budget follows the plan when items are added or removed.
   const budgetCents = plan.budgetMode === 'auto' ? computeTotals(lines, 0).totalCents : plan.budgetCents
   return computeTotals(lines, budgetCents, dropped, messages)
@@ -778,6 +899,8 @@ export async function buildPlanResponse(planId: string, isPublic = false): Promi
   const rows = await getItemsWithServices(planId)
   const eventRows = await getEvents(planId)
   const serializedPlan = serializePlan(plan)
+  const partnerIds = [...new Set(rows.map((row) => row.item.partnerId))]
+  const hosts = new Map((partnerIds.length > 0 ? await db.select().from(partners).where(inArray(partners.id, partnerIds)) : []).map((row) => [row.id, row]))
   const totals = totalsFromJoined(rows, plan)
 
   const creation = eventRows.find((event) => event.type === 'plan_created')
@@ -786,7 +909,7 @@ export async function buildPlanResponse(planId: string, isPublic = false): Promi
 
   return {
     plan: isPublic ? (toPublicPlan(serializedPlan) as PlanDto) : serializedPlan,
-    items: rows.map((row) => serializeItem(row.item, row.service)),
+    items: rows.map((row) => ({ ...serializeItem(row.item, row.service), service: serializeOffer(row.service, hosts.get(row.item.partnerId)) })),
     totals,
     events: eventRows.map(serializeEvent),
   }

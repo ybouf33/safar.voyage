@@ -9,14 +9,15 @@ import { cn } from '@/lib/utils'
 import { IconBell } from './icons'
 import { TOP_ICON } from './styles'
 import { useAgo, useTx } from './wa-i18n'
-import type { AdminPlan } from './types'
+import type { AdminPartner, AdminPlan } from './types'
+import { isWaiting, tellWaiting } from './waiting-partners'
 import { useWhatsappLive, useWhatsappRead, type WhatsappConfirmationDto, type WhatsappMessageDto } from './whatsapp-live'
 
-type Category = 'trip' | 'whatsapp'
+type Category = 'trip' | 'partner' | 'whatsapp'
 type Note = {
   id: string
   category: Category
-  kind: 'new-trip' | 'trip-confirmed' | 'trip-cancelled' | 'trip-sent' | 'wa-message' | 'wa-confirmed' | 'wa-declined'
+  kind: 'new-trip' | 'new-partner' | 'trip-confirmed' | 'trip-cancelled' | 'trip-sent' | 'wa-message' | 'wa-confirmed' | 'wa-declined'
   title: string
   body: string
   at: string
@@ -40,11 +41,13 @@ function loadDismissed(): Set<string> {
 const TABS: { key: 'all' | Category; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'trip', label: 'Trips' },
+  { key: 'partner', label: 'Partners' },
   { key: 'whatsapp', label: 'WhatsApp' },
 ]
 
 const KIND_STYLE: Record<Note['kind'], { tile: string; icon: string }> = {
   'new-trip': { tile: 'bg-[rgb(var(--admin-teal-rgb)/0.16)] text-sneat-teal', icon: 'M3 12h4l3-8 4 16 3-8h4' },
+  'new-partner': { tile: 'bg-sneat-gold/15 text-sneat-gold', icon: 'M3 21h18M5 21V8l7-5 7 5v13M10 21v-6h4v6' },
   'trip-sent': { tile: 'bg-sneat-gold/15 text-sneat-gold', icon: 'M22 2 11 13M22 2l-7 20-4-9-9-4 20-7Z' },
   'trip-confirmed': { tile: 'bg-sneat-green/15 text-sneat-green', icon: 'M20 6 9 17l-5-5' },
   'trip-cancelled': { tile: 'bg-sneat-red/15 text-sneat-red', icon: 'M18 6 6 18M6 6l12 12' },
@@ -93,6 +96,18 @@ function fromPlan({ plan }: AdminPlan): Note {
   return { ...base, id: `p-${plan.id}-n`, kind: 'new-trip', title: 'New travel request', body: who }
 }
 
+function fromPartner(partner: AdminPartner): Note {
+  return {
+    id: `np-${partner.id}`,
+    category: 'partner',
+    kind: 'new-partner',
+    title: 'New partner registration',
+    body: `${partner.name} · ${partner.city}`,
+    at: partner.createdAt,
+    href: '/admin/partners',
+  }
+}
+
 function fromTripMessage(message: AdminTripMessageDto): Note {
   return {
     id: `tm-${message.id}`,
@@ -138,10 +153,11 @@ export function NotificationsMenu() {
   }, [])
 
   const load = useCallback(async () => {
-    const [wa, plans, messages] = await Promise.allSettled([
+    const [wa, plans, messages, partners] = await Promise.allSettled([
       apiFetch<{ messages: WhatsappMessageDto[]; confirmations?: WhatsappConfirmationDto[] }>(apiPath('/admin/whatsapp')),
       apiFetch<AdminPlan[]>(apiPath('/admin/plans')),
       apiFetch<AdminTripMessageDto[]>(apiPath('/admin/messages')),
+      apiFetch<AdminPartner[]>(apiPath('/admin/partners')),
     ])
     const next: Note[] = []
     if (wa.status === 'fulfilled') {
@@ -153,6 +169,12 @@ export function NotificationsMenu() {
     }
     if (plans.status === 'fulfilled') next.push(...plans.value.slice(0, 30).map(fromPlan))
     if (messages.status === 'fulfilled') next.push(...messages.value.map(fromTripMessage))
+    if (partners.status === 'fulfilled') {
+      tellWaiting(partners.value)
+      next.push(...partners.value.filter(isWaiting).map(fromPartner))
+      // Approved in the meantime: there is nothing left to do about it.
+      setNotes((current) => current.filter((n) => n.category !== 'partner'))
+    }
     merge(next)
     setLoaded(true)
   }, [merge])
@@ -160,8 +182,13 @@ export function NotificationsMenu() {
   useEffect(() => {
     setSeenAt(Number(window.localStorage.getItem(SEEN_KEY) || 0))
     void load()
-    const timer = window.setInterval(() => void load(), 60_000)
-    return () => window.clearInterval(timer)
+    const again = () => void load()
+    const timer = window.setInterval(again, 60_000)
+    window.addEventListener('focus', again)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', again)
+    }
   }, [load])
 
   useWhatsappLive((event) => {
@@ -325,7 +352,7 @@ export function NotificationsMenu() {
                         </span>
                         <span className="mt-0.5 line-clamp-2 text-xs text-sneat-muted">{n.body}</span>
                         <span className="mt-1 inline-block rounded bg-sneat-tint px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-sneat-faint">
-                          {tx(n.category === 'trip' ? 'Trip' : 'WhatsApp')}
+                          {tx(n.category === 'trip' ? 'Trip' : n.category === 'partner' ? 'Partner' : 'WhatsApp')}
                         </span>
                       </span>
                       <span

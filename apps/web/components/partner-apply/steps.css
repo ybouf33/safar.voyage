@@ -1,0 +1,120 @@
+/* ============================================================================
+   The questions to a new partner, step by step: on the landing page and at the
+   partner sign-up. The place around them lends its colours (--pa-*); the ones
+   below are the landing page's.
+   ========================================================================== */
+.pa {
+  --pa-ink: #1e2139;
+  --pa-soft: #545a76;
+  --pa-card: #fff;
+  --pa-mist: #f3f4f7;
+  --pa-go: #1e2139;
+  --pa-go-ink: #fff;
+  --pa-dot: #e56720;
+  --pa-bad: #a51d12;
+  /* the sub-types and what follows from them: one green, apart from the navy or blue of the types */
+  --kind: #0f7050;
+  --kind-ink: var(--kind);
+  --pa-bad-bg: #fdecec;
+  --pa-spring: linear(0, 0.05, 0.1662, 0.3103, 0.4575, 0.5931, 0.7093, 0.8037, 0.8768, 0.9306, 0.9683, 0.9932, 1.0084, 1.0164, 1.0196, 1.0197, 1.0179, 1.0152, 1.0123, 1.0094, 1.0069, 1.0048, 1.0031, 1.0019, 1.001, 1.0004, 1);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--pa-ink);
+  text-align: start;
+}
+
+/* ---------- Where he is ---------- */
+.pa > header p { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--pa-soft); }
+.pa > header p span:last-child { flex: none; font-variant-numeric: tabular-nums; }
+.pa-bar { display: flex; gap: 5px; margin-top: 11px; }
+.pa-bar i { position: relative; flex: 1; height: 5px; overflow: hidden; border-radius: 9px; background: color-mix(in srgb, var(--pa-ink) 13%, transparent); }
+.pa-bar i::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--pa-dot); transform: scaleX(0); transform-origin: left; transition: transform 0.6s var(--pa-spring); }
+[dir='rtl'] .pa-bar i::after { transform-origin: right; }
+.pa-bar i[data-on]::after { transform: none; }
+.pa > header :is(h1, h3) { margin: 18px 0 0; font-size: clamp(24px, 2.2vw, 31px); font-weight: 680; letter-spacing: -0.02em; line-height: 1.16; text-wrap: balance; color: inherit; outline: none; }
+[dir='rtl'] .pa > header :is(h1, h3) { letter-spacing: 0; }
+
+/* ---------- One screen of questions. The height holds still from one step to the next. ---------- */
+.pa-step { display: grid; flex: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 16px 12px; min-height: 436px; margin-top: 18px; animation: pa-in 0.62s var(--pa-spring); }
+@keyframes pa-in { from { opacity: 0; transform: translateX(calc(38px * var(--way, 1))); } }
+[dir='rtl'] .pa-step { animation-name: pa-in-rtl; }
+@keyframes pa-in-rtl { from { opacity: 0; transform: translateX(calc(-38px * var(--way, 1))); } }
+.pa-wide { grid-column: 1 / -1; min-width: 0; }
+.pa-intro { margin: -8px 0 0; font-size: 15.5px; line-height: 1.5; color: var(--pa-soft); }
+.pa-step :is(label, .pa-label, legend) { display: block; margin-bottom: 7px; padding: 0; font-size: 14.5px; font-weight: 600; line-height: 1.35; }
+.pa-step small { font-size: 13.5px; font-weight: 400; color: var(--pa-soft); }
+.pa-step > div > small { display: block; margin-top: 6px; line-height: 1.4; }
+.pa-input { height: 52px; width: 100%; border: 1.5px solid transparent; border-radius: 18px; background: var(--pa-mist); padding-inline: 17px; font-size: 16px; font-weight: 450; text-align: start; color: var(--pa-ink); outline: none; transition: border-color 0.2s, background-color 0.2s; }
+.pa-input::placeholder { color: color-mix(in srgb, var(--pa-soft) 92%, transparent); }
+.pa-input:focus { border-color: var(--pa-go); background: var(--pa-card); }
+textarea.pa-input { display: block; height: auto; min-height: 78px; padding-block: 13px; resize: none; }
+/* two numbers side by side: long names wrap above, the fields stay on one line */
+.pa-step > div:not(.pa-wide) { display: flex; flex-direction: column; justify-content: flex-end; }
+
+/* ---------- Choices ---------- */
+.pa-sorts { margin: 0; border: 0; padding: 0; animation: pa-sort 0.45s var(--pa-spring); }
+@keyframes pa-sort { from { opacity: 0; transform: translateY(10px); } }
+.pa-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pa-kinds--named[data-n='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pa-kinds label { position: relative; display: grid; min-height: 84px; margin: 0; cursor: pointer; place-content: center; justify-items: center; gap: 7px; border-radius: 20px; background: var(--pa-mist); padding: 10px 8px; font-size: 15px; font-weight: 550; text-align: center; transition: background-color 0.3s, color 0.3s, scale 0.45s var(--pa-spring); }
+.pa-kinds label:active { scale: 0.97; }
+.pa-kinds label:hover { background: color-mix(in srgb, var(--pa-ink) 8%, var(--pa-mist)); }
+.pa-kinds input { position: absolute; inset: 0; cursor: pointer; opacity: 0; }
+.pa-kinds svg { height: 25px; width: 25px; }
+.pa-kinds label:has(input:checked) { background: var(--pa-go); color: var(--pa-go-ink); }
+.pa-kinds label:has(input:focus-visible) { outline: 3px solid var(--pa-dot); outline-offset: 2px; }
+.pa-kinds--named label { align-content: center; place-content: center stretch; background: color-mix(in srgb, var(--kind) 9%, var(--pa-card)); }
+.pa-kinds--named label:hover { background: color-mix(in srgb, var(--kind) 16%, var(--pa-card)); }
+.pa-kinds--named label > span { display: grid; gap: 2px; line-height: 1.28; }
+.pa-kinds--named b { font-weight: 600; }
+.pa-kinds--named svg { color: var(--kind-ink); }
+.pa-kinds--named label:has(input:checked) { background: var(--kind); color: #fff; }
+.pa-kinds--named label:has(input:checked) :is(svg, small) { color: inherit; }
+.pa-lock { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 14px; line-height: 1.45; color: var(--pa-soft); }
+.pa-lock svg { flex: none; width: 16px; height: 16px; margin-top: 2px; }
+.pa-chips { display: flex; flex-wrap: wrap; gap: 7px; }
+.pa-chips button { min-height: 44px; border-radius: 999px; background: color-mix(in srgb, var(--kind) 9%, var(--pa-card)); padding-inline: 15px; font-size: 15px; font-weight: 500; transition: background-color 0.25s, color 0.25s, scale 0.45s var(--pa-spring); }
+.pa-chips button:hover { background: color-mix(in srgb, var(--kind) 16%, var(--pa-card)); }
+.pa-chips button:active { scale: 0.95; }
+.pa-chips button[aria-pressed='true'] { background: var(--kind); color: #fff; }
+
+/* ---------- Fields made of parts ---------- */
+.pa-phone { --pf-card: #fff; --pf-ink: #1e2139; --pf-soft: #545a76; --pf-line: #e5e7ef; --pf-tint: #f1f2f7; }
+.pa .pa-phone button.pa-input { width: auto; flex: none; color: var(--pa-ink); }
+.pa .pa-phone > input { min-width: 0; }
+.pa-secret { position: relative; }
+.pa-secret input { padding-inline-end: 56px; }
+.pa-secret button { position: absolute; inset-block: 4px; inset-inline-end: 5px; display: grid; width: 44px; place-items: center; border-radius: 50%; color: var(--pa-soft); }
+.pa-secret button:hover { background: color-mix(in srgb, var(--pa-ink) 8%, transparent); }
+.pa-secret svg { width: 19px; height: 19px; }
+.pa .pk { --pk-soft: var(--pa-mist); --pk-ink: var(--pa-ink); }
+.pa-step > div:has(.cf[data-open]) { position: relative; z-index: 6; }
+
+/* ---------- The way on ---------- */
+.pa > footer { margin-top: 16px; }
+.pa > footer > div { display: flex; gap: 8px; }
+.pa-error { margin: 0 0 12px; border-radius: 18px; background: var(--pa-bad-bg); padding: 12px 16px; font-size: 14.5px; font-weight: 550; line-height: 1.45; color: var(--pa-bad); animation: pa-sort 0.4s var(--pa-spring); }
+.pa-next, .pa-back { min-height: 56px; border-radius: 999px; font-size: 16px; font-weight: 600; transition: scale 0.5s var(--pa-spring), background-color 0.25s, opacity 0.2s; }
+.pa-next { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; padding-inline: 25px 7px; background: var(--pa-go); color: var(--pa-go-ink); text-align: start; }
+.pa-next i { display: grid; flex: none; width: 42px; height: 42px; place-items: center; border-radius: 50%; background: var(--pa-dot); color: #fff; }
+.pa-next svg, .pa-back svg { width: 19px; height: 19px; }
+.pa-back { display: flex; flex: none; align-items: center; gap: 8px; padding-inline: 18px 22px; background: var(--pa-mist); }
+.pa-back:hover { background: color-mix(in srgb, var(--pa-ink) 8%, var(--pa-mist)); }
+:is(.pa-next, .pa-back):active { scale: 0.975; }
+:is(.pa-next, .pa-back):disabled { opacity: 0.6; }
+
+@media (max-width: 639px) {
+  .pa-step { min-height: clamp(320px, 100dvh - 330px, 418px); gap: 14px 10px; }
+  .pa-back { width: 56px; justify-content: center; padding: 0; }
+  .pa-back span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* the open map leaves room for the buttons under it */
+  .pa .pk-map { height: 236px; }
+}
+@media (max-width: 480px) {
+  .pa-kinds--named small { display: none; }
+  .pa-kinds label { padding-inline: 4px; font-size: 14px; letter-spacing: -0.01em; }
+  [dir='rtl'] .pa-kinds label { letter-spacing: 0; }
+  .pa-chips button { padding-inline: 13px; font-size: 14.5px; }
+}
+@media (prefers-reduced-motion: reduce) { .pa, .pa * { animation: none !important; transition-duration: 0.01ms !important; } }

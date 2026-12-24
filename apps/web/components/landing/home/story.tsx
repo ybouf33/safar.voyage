@@ -1,41 +1,41 @@
 'use client'
 
-import { useRef, useState, type CSSProperties } from 'react'
-import { BedDouble, CalendarDays, Car, Check, ChevronLeft, Compass, Landmark, MapPin, Mountain, Plane, PlaneLanding, Users, Wallet } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
+import { BedDouble, Plane } from 'lucide-react'
 import { fill } from '../format'
 import { useLanguage } from '../language'
 import { SAMPLE_PLAN, SERVICE_FEE_RATE, sampleTotals } from '../sample'
+import type { CityRow } from '../types'
 import { useCopy } from './copy'
 import { euros } from './money'
-import { ease, easeOut, seg, usePainter, useScene } from './motion'
+import { ease, easeOut, mix, seg, settle, usePainter, useScene } from './motion'
+import { PartnerPhone, TravellerPhone } from './phones'
+import './phones.css'
 
-const REQUEST_ICONS = [MapPin, CalendarDays, Users, Compass, Wallet]
-const LINE_ICONS = [PlaneLanding, BedDouble, Landmark, Mountain, Car]
-/** Where each line of the plan comes from before it lands: across and down (em), and its turn. */
-const FLIGHTS = [
-  [-24, -3, -10],
-  [25, -6, 9],
-  [-27, 4, 8],
-  [24, 2, -9],
-  [-22, 8, -7],
-] as const
+/** The part of the scroll in which the hero is still closing into the phone. */
+const START = 0.16
 /** The riad answers first: it is the one we just watched. */
 const ANSWERS = [1, 0, 2, 4, 3]
-/** Scroll positions where each step has finished playing. */
-const STOPS = [0.185, 0.485, 0.775, 1]
+/** Where each step has finished playing, in the story's own time. */
+const STOPS = [0.2, 0.495, 0.775, 1]
+const place = (stop: number) => START + (1 - START) * stop
+/** Up and back down again: a finger on a key. */
+const tap = (q: number, at: number) => seg(q, at, at + 0.009) - seg(q, at + 0.013, at + 0.024)
 
 /**
- * How Safar works, told by one trip. The request is filled in, the plan arrives line by line
- * at partner prices, one line goes to its partner on WhatsApp, and the answers come back.
- * All amounts are the planner's own output for the sample request (sample.ts).
+ * How Safar works, told by one trip on one phone. The hero closes into the phone, the planner is
+ * filled in, the trip page arrives line by line at partner prices, one line goes to its partner on
+ * WhatsApp, and the answers come back. The screens are the app's own (phones.tsx); all amounts are
+ * the planner's own output for the sample request (sample.ts).
  */
-export function Story({ photo }: { photo: string | null }) {
+export function Story({ cities }: { cities: CityRow[] }) {
   const { t, locale } = useLanguage()
   const copy = useCopy()
   const s = copy.story
   const [step, setStep] = useState(0)
   const section = useRef<HTMLElement>(null)
   const pin = useRef<HTMLDivElement>(null)
+  const panes = useRef<HTMLDivElement>(null)
   const sum = useRef<HTMLElement>(null)
   const fee = useRef<HTMLElement>(null)
   const total = useRef<HTMLElement>(null)
@@ -43,43 +43,81 @@ export function Story({ photo }: { photo: string | null }) {
   const paint = usePainter(pin)
   const totals = sampleTotals()
 
+  // The sheet is as tall as its words, and every language has its own.
+  const heights = useRef([332, 206, 446])
+  const measure = useCallback(() => {
+    const found = [...(panes.current?.children ?? [])].map((pane) => (pane as HTMLElement).offsetHeight)
+    if (found.length === 3 && found.every(Boolean)) heights.current = found
+  }, [])
+  useEffect(() => {
+    measure()
+    void document.fonts?.ready.then(measure)
+  }, [measure, locale])
+
   useScene(section, pin, (p) => {
+    const q = seg(p, START, 1)
     const values: Record<string, number> = {}
     let landed = 0
     let answered = 0
     for (let i = 0; i < 5; i++) {
-      values[`--r${i}`] = easeOut(seg(p, 0.03 + i * 0.028, 0.072 + i * 0.028))
-      const line = easeOut(seg(p, 0.255 + i * 0.032, 0.335 + i * 0.032))
-      values[`--l${i}`] = line
-      landed += SAMPLE_PLAN.items[i]!.totalCents * line
-      const answer = seg(p, 0.835 + i * 0.024, 0.858 + i * 0.024)
+      values[`--r${i}`] = easeOut(seg(q, 0.148 + i * 0.009, 0.174 + i * 0.009))
+      const line = seg(q, 0.335 + i * 0.024, 0.395 + i * 0.024)
+      values[`--l${i}`] = settle(line)
+      landed += SAMPLE_PLAN.items[i]!.totalCents * easeOut(line)
+      const answer = seg(q, 0.835 + i * 0.024, 0.858 + i * 0.024)
       values[`--c${ANSWERS[i]}`] = easeOut(answer)
       if (answer > 0.5) answered++
     }
-    const side = ease(seg(p, 0.5, 0.58)) - ease(seg(p, 0.79, 0.86))
-    const fly = ease(seg(p, 0.55, 0.62))
+    const side = ease(seg(q, 0.5, 0.58)) - ease(seg(q, 0.79, 0.86))
+    const fly = ease(seg(q, 0.545, 0.615))
+    // Arrival, city, review: the pane, the sheet's height, the map and the rail move as one.
+    const city = ease(seg(q, 0.076, 0.104))
+    const review = ease(seg(q, 0.136, 0.162))
+    const trip = ease(seg(q, 0.228, 0.275))
+    const [arrivalTall, cityTall, reviewTall] = heights.current as [number, number, number]
     paint({
       ...values,
-      '--press': seg(p, 0.19, 0.205) - seg(p, 0.212, 0.228),
-      '--swap': ease(seg(p, 0.22, 0.28)),
-      '--tot': easeOut(seg(p, 0.27, 0.32)),
-      '--fee': easeOut(seg(p, 0.42, 0.475)),
+      '--in': easeOut(seg(p, START * 0.55, START)),
+      '--up': settle(seg(p, START * 0.9, START * 1.3)),
+      '--pins': seg(p, START * 0.92, START * 1.4),
+      '--pick': tap(q, 0.026),
+      '--rak': settle(seg(q, 0.03, 0.055)),
+      '--d0': easeOut(seg(q, 0.044, 0.056)),
+      '--d1': easeOut(seg(q, 0.053, 0.065)),
+      '--t0': tap(q, 0.062),
+      '--st': city + review,
+      '--sh': mix(mix(arrivalTall, cityTall, city), reviewTall, review),
+      '--mz': city,
+      '--rail': city + review * 6,
+      '--run': Math.sin(Math.PI * city) + Math.sin(Math.PI * review),
+      '--deck': easeOut(seg(q, 0.08, 0.122)),
+      '--sel': easeOut(seg(q, 0.112, 0.122)),
+      '--t1': tap(q, 0.122),
+      '--press': tap(q, 0.21),
+      '--trip': trip,
+      '--road': ease(seg(q, 0.262, 0.325)),
+      '--bed': settle(seg(q, 0.305, 0.345)),
+      '--sc': ease(seg(q, 0.315, 0.385)),
+      '--tot': settle(seg(q, 0.33, 0.39)),
+      '--fee': ease(seg(q, 0.44, 0.475)) - ease(seg(q, 0.505, 0.53)),
       '--side': side,
-      '--sent': seg(p, 0.53, 0.56),
+      '--lean': Math.sin(Math.PI * seg(q, 0.02, 0.5)) * 7,
       '--fly': fly,
       '--arc': Math.sin(Math.PI * fly),
-      '--poll': easeOut(seg(p, 0.63, 0.665)),
-      '--tap': seg(p, 0.678, 0.692) - seg(p, 0.704, 0.72),
-      '--bar': ease(seg(p, 0.698, 0.74)),
-      '--thx': easeOut(seg(p, 0.745, 0.775)),
-      '--win': easeOut(seg(p, 0.955, 0.99)),
-      '--day': p,
-      '--arch': Math.sin(Math.PI * (0.12 + p * 0.78)),
-      '--dusk': seg(p, 0.4, 1),
-      '--q0': seg(p, 0, 0.23),
-      '--q1': seg(p, 0.23, 0.5),
-      '--q2': seg(p, 0.5, 0.79),
-      '--q3': seg(p, 0.79, 0.98),
+      '--ask': settle(seg(q, 0.595, 0.64)),
+      '--poll': settle(seg(q, 0.635, 0.675)),
+      '--press2': tap(q, 0.69),
+      '--bar': ease(seg(q, 0.698, 0.73)),
+      '--thx': settle(seg(q, 0.738, 0.772)),
+      '--all': seg(q, 0.945, 0.965),
+      '--win': settle(seg(q, 0.958, 0.998)),
+      '--day': q,
+      '--arch': Math.sin(Math.PI * (0.12 + q * 0.78)),
+      '--dusk': seg(q, 0.4, 1),
+      '--q0': seg(q, 0, 0.23),
+      '--q1': seg(q, 0.23, 0.5),
+      '--q2': seg(q, 0.5, 0.79),
+      '--q3': seg(q, 0.79, 0.98),
     })
     // The sums follow the lines as they land, in whole euros until the last one is in.
     const base = landed >= totals.baseCents ? totals.baseCents : Math.round(landed / 100) * 100
@@ -88,7 +126,7 @@ export function Story({ photo }: { photo: string | null }) {
     write(fee.current, euros(cut, locale))
     write(total.current, euros(base + cut, locale))
     write(count.current, fill(s.done.count, { n: answered }))
-    const now = p < 0.235 ? 0 : p < 0.505 ? 1 : p < 0.79 ? 2 : 3
+    const now = q < 0.235 ? 0 : q < 0.505 ? 1 : q < 0.79 ? 2 : 3
     if (now !== step) setStep(now)
   })
 
@@ -96,13 +134,14 @@ export function Story({ photo }: { photo: string | null }) {
     const node = section.current
     if (!node || !pin.current) return
     const top = node.getBoundingClientRect().top + window.scrollY
-    window.scrollTo({ top: top + STOPS[index]! * (node.offsetHeight - pin.current.offsetHeight), behavior: 'smooth' })
+    window.scrollTo({ top: top + place(STOPS[index]!) * (node.offsetHeight - pin.current.offsetHeight), behavior: 'smooth' })
   }
 
   return (
-    <section ref={section} id="how" className="hm-story hm-over" data-tone="light">
-      <i className="hm-lip" aria-hidden="true" />
-      <span id="plan" className="hm-anchor" style={{ '--at': STOPS[1] } as CSSProperties} />
+    <section ref={section} className="hm-story">
+      <span className="hm-story-tone" data-tone="light" data-cta="on" aria-hidden="true" />
+      <span id="how" className="hm-anchor" style={{ '--at': place(0.02) } as CSSProperties} />
+      <span id="plan" className="hm-anchor" style={{ '--at': place(STOPS[1]!) } as CSSProperties} />
       <div ref={pin} className="hm-pin hm-story-pin">
         <div className="hm-story-dusk" aria-hidden="true" />
         <div className="hm-story-sun" aria-hidden="true" />
@@ -131,134 +170,16 @@ export function Story({ photo }: { photo: string | null }) {
           </div>
 
           <div className="hm-story-stage" role="img" aria-label={s.phone}>
-            <div className="hm-ph hm-ph--me" aria-hidden="true">
-              <div className="hm-ph-screen">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photo ?? '/photos/marrakech.jpg'} alt="" className="hm-ph-photo" loading="lazy" />
-                <div className="hm-ph-head hm-ph-head--a">
-                  <b>{s.request.title}</b>
-                </div>
-                <div className="hm-ph-head hm-ph-head--b">
-                  <b>{s.plan.title}</b>
-                  <em ref={count}>{fill(s.done.count, { n: 5 })}</em>
-                  <small>{s.plan.meta}</small>
-                </div>
-                <div className="hm-ph-sheet">
-                  <div className="hm-ask">
-                    {s.request.rows.map((row, i) => {
-                      const Icon = REQUEST_ICONS[i]!
-                      return (
-                        <div key={row.label} className="hm-ask-row" style={{ '--r': `var(--r${i}, 1)` } as CSSProperties}>
-                          <span className="hm-tile">
-                            <Icon />
-                          </span>
-                          <span className="hm-ask-label">{row.label}</span>
-                          <span className="hm-ask-value">
-                            <b>{row.value}</b>
-                          </span>
-                        </div>
-                      )
-                    })}
-                    <span className="hm-ask-go">{s.request.action}</span>
-                  </div>
-                  <div className="hm-sums">
-                    <p>
-                      <span>{s.plan.partners}</span>
-                      <b ref={sum}>{euros(totals.baseCents, locale)}</b>
-                    </p>
-                    <p className="hm-sums-fee">
-                      <span>{s.plan.fee}</span>
-                      <b ref={fee}>{euros(totals.serviceFeeCents, locale)}</b>
-                    </p>
-                    <p className="hm-sums-total">
-                      <span>{s.plan.total}</span>
-                      <b ref={total}>{euros(totals.totalCents, locale)}</b>
-                    </p>
-                  </div>
-                </div>
-              </div>
-              {/* The lines land from outside the phone, so they live above its screen. */}
-              <div className="hm-lines">
-                {s.plan.items.map((item, i) => {
-                  const Icon = LINE_ICONS[i]!
-                  const [fx, fy, turn] = FLIGHTS[i]!
-                  return (
-                    <div
-                      key={i}
-                      className="hm-line"
-                      style={{ '--i': i, '--l': `var(--l${i}, 1)`, '--c': `var(--c${i}, 1)`, '--fx': `${fx}em`, '--fy': `${fy}em`, '--turn': `${turn}deg` } as CSSProperties}
-                    >
-                      <span className="hm-tile">
-                        <Icon />
-                        <i>
-                          <Check strokeWidth={3.4} />
-                        </i>
-                      </span>
-                      <span className="hm-line-text">
-                        <b>{item.title}</b>
-                        <small>{item.meta}</small>
-                      </span>
-                      <span className="hm-line-side">
-                        <b>{euros(SAMPLE_PLAN.items[i]!.totalCents, locale)}</b>
-                        <small>
-                          <span>{s.waiting}</span>
-                          <span>{s.confirmed}</span>
-                        </small>
-                      </span>
-                    </div>
-                  )
-                })}
-              </div>
-              <div className="hm-win">
-                <span>
-                  <Check strokeWidth={3} />
-                </span>
-                <p>
-                  <b>{s.done.title}</b>
-                  <small>{s.done.body}</small>
-                </p>
-              </div>
-            </div>
-
-            <div className="hm-ph hm-ph--partner" aria-hidden="true">
-              <div className="hm-ph-screen hm-chat">
-                <div className="hm-chat-head">
-                  <ChevronLeft className="rtl:-scale-x-100" />
-                  <span className="hm-chat-face">S</span>
-                  <span>
-                    <b>Safar</b>
-                    <small>{s.chat.online}</small>
-                  </span>
-                </div>
-              </div>
-              <div className="hm-chat-body">
-                <div className="hm-bubble hm-bubble--ask">
-                  <b>{s.chat.intro}</b>
-                  {s.chat.rows.map(([label, value]) => (
-                    <p key={label}>
-                      <span>{label}</span>
-                      <span>{value}</span>
-                    </p>
-                  ))}
-                </div>
-                <div className="hm-bubble hm-bubble--poll">
-                  <b>{s.chat.ask}</b>
-                  <p className="hm-poll hm-poll--yes">
-                    <i>
-                      <Check strokeWidth={4} />
-                    </i>
-                    <span>{s.chat.yes}</span>
-                    <u />
-                  </p>
-                  <p className="hm-poll">
-                    <i />
-                    <span>{s.chat.no}</span>
-                    <u />
-                  </p>
-                </div>
-                <div className="hm-bubble hm-bubble--thx">{s.chat.thanks}</div>
-              </div>
+            <TravellerPhone cities={cities} refs={{ panes, sum, fee, total, count }} />
+            <PartnerPhone />
+            <div className="hm-fly" aria-hidden="true">
+              <i>
+                <BedDouble size={21} />
+              </i>
+              <span>
+                <b>{s.plan.items[1]!.title}</b>
+                <small>{s.plan.items[1]!.meta} · {euros(SAMPLE_PLAN.items[1]!.totalCents, locale)}</small>
+              </span>
             </div>
           </div>
         </div>

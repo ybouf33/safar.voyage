@@ -43,7 +43,7 @@ export function Home({ cities, slides, heroCopy, activities }: HomeProps) {
       <Nav />
       <main id="main">
         <Hero slides={slides} heroCopy={heroCopy} cities={cities} />
-        <Story photo={live?.image ?? null} />
+        <Story cities={cities} />
         <Pricing />
         <Faq />
         <Journey cities={cities} />

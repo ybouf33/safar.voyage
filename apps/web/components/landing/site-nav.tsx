@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
+import { Logo } from '@/components/brand/logo'
 import { cn } from '@/lib/utils'
 import { LanguageDropdown, LanguageSwitch } from './language-switch'
 import { useLanguage } from './language'
@@ -106,18 +106,7 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
             className="lg-press group relative z-[1] inline-flex min-h-[2.75rem] shrink-0 items-center justify-self-start"
             onClick={() => setOpen(false)}
           >
-            <Image
-              src="/logo-safar-trim.png"
-              alt="Safar"
-              width={1108}
-              height={500}
-              priority
-              className={cn(
-                'w-auto object-contain transition-all duration-300',
-                floating ? 'h-9 sm:h-10' : 'h-10 sm:h-11',
-                lightPill ? 'mix-blend-multiply' : 'brightness-0 invert',
-              )}
-            />
+            <Logo className={cn('w-auto transition-all duration-300', floating ? 'h-8 sm:h-9' : 'h-9 sm:h-10', lightPill ? 'text-[#1e2139]' : 'text-white')} label="" />
           </Link>
 
           <nav aria-label={t.nav.menu} onPointerLeave={() => moveLens(null)} className="relative z-[1] hidden items-center gap-6 justify-self-center lg:flex xl:gap-10">

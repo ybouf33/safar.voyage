@@ -27,7 +27,7 @@ const { hashPassword } = await import('../lib/password.js')
 const { sha256Hex } = await import('../lib/crypto.js')
 const { resetLoginRateLimit } = await import('../plugins/rate-limit.js')
 
-const { users, partners, services, plans, planItems, events, sessions, invites, passwordResets } = schema
+const { users, partners, services, plans, planItems, events, sessions, invites, passwordResets, phoneVerifications } = schema
 
 const TEST_PASSWORD = 'test-password-123'
 let app: FastifyInstance
@@ -61,6 +61,7 @@ beforeEach(async () => {
       'sessions',
       'invites',
       'password_resets',
+      'phone_verifications',
       'users',
     ]) {
       await conn.query(`TRUNCATE TABLE \`${table}\``)
@@ -125,6 +126,12 @@ async function createUser(email: string, role: 'traveller' | 'partner' | 'admin'
   const id = randomUUID()
   await db.insert(users).values({ id, email, name, role, passwordHash })
   return (await db.select().from(users).where(eq(users.id, id)).limit(1))[0]!
+}
+
+/** What the WhatsApp code leaves in the database, without sending one. */
+async function giveCode(phone: string, code = '123456') {
+  await db.insert(phoneVerifications).values({ id: randomUUID(), phone, codeHash: sha256Hex(`${process.env.SESSION_SECRET}:phone:${phone}:${code}`), ip: '127.0.0.1', expiresAt: new Date(Date.now() + 600_000) })
+  return { phone, code }
 }
 
 async function loginAs(email: string, password = TEST_PASSWORD): Promise<Client> {
@@ -267,12 +274,53 @@ test('a partner cannot accept an item that was not sent to them', async () => {
   assert.equal(tooEarly.statusCode, 409)
 
   // The owner accepts the item that was sent to them.
-  const ok = await ownerClient.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 21000 })
+  const ok = await ownerClient.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 22500 })
   assert.equal(ok.statusCode, 200)
   const accepted = await db.select().from(planItems).where(eq(planItems.id, item.id)).limit(1)
   assert.equal(accepted[0]!.status, 'accepted')
-  assert.equal(accepted[0]!.confirmedPriceCents, 21000)
+  assert.equal(accepted[0]!.confirmedPriceCents, 22500)
   void intruderPartner
+})
+
+test('another price is only booked when the traveller accepts it', async () => {
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const intruder = await createUser('intruder@test.local', 'partner', 'Intruder')
+  const ownerPartner = await createPartnerRow(owner.id, 'Owner Riad')
+  await createPartnerRow(intruder.id, 'Intruder Riad')
+  const service = await createServiceRow(ownerPartner.id, 'Owner Room')
+  const plan = await createPlanRow(null)
+  const read = async (id: string) => (await db.select().from(planItems).where(eq(planItems.id, id)).limit(1))[0]!
+  const ownerClient = await loginAs('owner@test.local')
+  const traveller = makeClient()
+  await traveller.req('GET', '/v1/auth/csrf')
+
+  // The older address of the same answer checks the owner too.
+  const item = await createItemRow(plan.id, service.id, ownerPartner.id, 'sent')
+  const intruderClient = await loginAs('intruder@test.local')
+  const foreign = await intruderClient.req('POST', `/v1/partners/me/items/${item.id}/accept`, { confirmedPriceCents: 22500 })
+  assert.ok([403, 404].includes(foreign.statusCode), `expected 403/404, got ${foreign.statusCode}`)
+  assert.equal((await read(item.id)).status, 'sent')
+
+  // Another price waits for the traveller.
+  const asked = await ownerClient.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 25000, message: 'High season' })
+  assert.equal(asked.statusCode, 200)
+  assert.equal(asked.json().state, 'offered')
+  const waiting = await read(item.id)
+  assert.deepEqual([waiting.status, waiting.offeredPriceCents, waiting.confirmedPriceCents], ['sent', 25000, null])
+
+  // He can only answer the price that counts now.
+  const answer = (id: string, accept: boolean, priceCents: number) => traveller.req('POST', `/v1/plans/${plan.id}/items/${id}/price`, { accept, priceCents })
+  assert.equal((await answer(item.id, true, 22500)).statusCode, 409)
+  assert.equal((await answer(item.id, true, 25000)).statusCode, 200)
+  const booked = await read(item.id)
+  assert.deepEqual([booked.status, booked.offeredPriceCents, booked.confirmedPriceCents], ['accepted', null, 25000])
+  assert.equal((await answer(item.id, true, 25000)).statusCode, 409)
+
+  // A refusal frees the place in his trip.
+  const other = await createItemRow(plan.id, service.id, ownerPartner.id, 'sent')
+  await ownerClient.req('POST', `/v1/partner/items/${other.id}/accept`, { confirmedPriceCents: 30000 })
+  assert.equal((await answer(other.id, false, 30000)).statusCode, 200)
+  assert.equal((await read(other.id)).status, 'declined')
 })
 
 test('an admin route rejects a partner', async () => {
@@ -420,10 +468,18 @@ test('registration always creates a traveller and enforces the 10 character mini
   })
   assert.equal(short.statusCode, 400)
 
+  // Nobody gets in without the code of his own number.
+  const account = { email: 'new@test.local', password: 'long-enough-password', name: 'New Traveller' }
+  assert.equal((await client.req('POST', '/v1/auth/register', account)).statusCode, 400)
+  const proof = await giveCode('+212600000009')
+  assert.equal((await client.req('POST', '/v1/auth/register', { ...account, ...proof, code: '654321' })).statusCode, 400)
+  assert.equal((await client.req('POST', '/v1/auth/register', { ...account, ...proof, phone: '+212600000008' })).statusCode, 400)
+
   const created = await client.req('POST', '/v1/auth/register', {
     email: 'new@test.local',
     password: 'long-enough-password',
     name: 'New Traveller',
+    ...proof,
     role: 'admin', // must be ignored
   })
   assert.equal(created.statusCode, 201)
@@ -506,8 +562,38 @@ test('state-changing requests require the CSRF double-submit token', async () =>
     email: 'csrf3@test.local',
     password: 'long-enough-password',
     name: 'With Token',
+    ...(await giveCode('+212600000010')),
   })
   assert.equal(ok.statusCode, 201)
+})
+
+test('a partner signs up with his business, which waits for an admin', async () => {
+  const client = makeClient()
+  await client.req('GET', '/v1/auth/csrf')
+  const account = { email: 'villa@test.local', password: 'long-enough-password', name: 'Villa Test' }
+  const business = { name: 'Villa Test', type: 'stay', kind: 'villa', city: 'Marrakech', phone: '+212600000099', details: { home: { bedrooms: 4 }, fromCents: 18000 }, notes: 'Pool' }
+  const proof = await giveCode('+212600000021')
+
+  // A kind that does not belong to the type is refused, and the code stays good for the next try.
+  assert.equal((await client.req('POST', '/v1/auth/partner/register', { ...account, ...proof, business: { ...business, kind: 'driver' } })).statusCode, 400)
+  const created = await client.req('POST', '/v1/auth/partner/register', { ...account, ...proof, business: { ...business, active: true } })
+  assert.equal(created.statusCode, 201, created.body)
+  assert.equal(created.json().role, 'partner')
+
+  const [row] = await db.select().from(partners).where(eq(partners.userId, created.json().id)).limit(1)
+  assert.equal(created.json().partnerId, row!.id)
+  assert.equal(row!.active, false)
+  assert.equal(row!.kind, 'villa')
+  assert.equal(row!.phone, '+212600000021', 'the number he proved, not the one he wrote')
+  assert.equal(row!.details!.home!.bedrooms, 4)
+  assert.equal(row!.details!.email, 'villa@test.local')
+
+  // A traveller who sends a business gets none.
+  const other = makeClient()
+  await other.req('GET', '/v1/auth/csrf')
+  const traveller = await other.req('POST', '/v1/auth/traveller/register', { ...account, email: 'trav-biz@test.local', ...(await giveCode('+212600000022')), business })
+  assert.equal(traveller.statusCode, 201, traveller.body)
+  assert.equal(traveller.json().partnerId ?? null, null)
 })
 
 test('logout clears the session row and logout-all revokes every session', async () => {
@@ -615,7 +701,7 @@ test('partner summary is honest: zeros when empty, counted from items', async ()
   assert.equal(after.json().awaitingAnswer, 1)
   assert.equal(after.json().declined, 1)
 
-  const accepted = await client.req('POST', `/v1/partner/items/${sent.id}/accept`, { confirmedPriceCents: 20000 })
+  const accepted = await client.req('POST', `/v1/partner/items/${sent.id}/accept`, { confirmedPriceCents: 22500 })
   assert.equal(accepted.statusCode, 200)
   const final = await client.req('GET', '/v1/partner/summary')
   assert.equal(final.json().awaitingAnswer, 0)
@@ -1030,7 +1116,7 @@ test('the traveller dashboard hears about answers, messages and trip steps, and 
   const partnerClient = await loginAs('owner@test.local')
   const adminClient = await loginAs('admin@test.local')
 
-  assert.equal((await partnerClient.req('POST', `/v1/partner/items/${yes.id}/accept`, { confirmedPriceCents: 20000 })).statusCode, 200)
+  assert.equal((await partnerClient.req('POST', `/v1/partner/items/${yes.id}/accept`, { confirmedPriceCents: 22500 })).statusCode, 200)
   assert.equal((await partnerClient.req('POST', `/v1/partner/items/${no.id}/decline`, { reason: 'Full that week' })).statusCode, 200)
   assert.equal((await aliceClient.req('POST', `/v1/me/plans/${plan.id}/messages`, { body: 'Is breakfast included?' })).statusCode, 200)
   assert.equal((await adminClient.req('POST', `/v1/admin/plans/${plan.id}/messages`, { body: 'Yes, every day.' })).statusCode, 200)

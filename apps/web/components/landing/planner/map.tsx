@@ -6,6 +6,7 @@ import type { Map as MlMap, Marker } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { LocateFixed, Minus, Moon, Plus, Sun } from 'lucide-react'
 import { distanceKm } from '@safar/shared'
+import { addPlaces } from '@/components/places/map-places'
 import { loadMapSettings, PLANNER_DARK_STYLE_URL, PLANNER_STYLE_URL, resolveMapStyle, resolvePlannerStyle, type MapProvider } from '../map-style'
 import { useSt } from '../start-i18n'
 import { cardShift, closeCard, createPin, openCard, placeCard, settlePins, updatePin, type Box, type MapPin } from './pins'
@@ -322,6 +323,7 @@ export function PlannerMap({
       made.on('moveend', () => settle.current())
       made.on('style.load', () => {
         hideTownNames(made)
+        addPlaces(made, latest.current.dark)
         setStyles((n) => n + 1)
       })
       setMade(true)

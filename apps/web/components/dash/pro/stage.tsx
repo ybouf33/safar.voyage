@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ArrowRight, CalendarOff, CheckCircle2, ChevronRight, Plus, type LucideIcon } from 'lucide-react'
-import { addDaysIso, cleanServiceTitle, type ServiceDto } from '@safar/shared'
+import { addDaysIso, cleanServiceTitle, moduleOf, type ServiceDto } from '@safar/shared'
 import { LanguageProvider } from '@/components/landing/language'
 import type { Cover, Pin, Shot } from '@/components/landing/planner/map'
 import { moroccoToday } from '@/components/landing/planner/model'
@@ -18,6 +18,7 @@ import { useDash } from '../i18n'
 import { Lens, Ring, TYPE_ICON, TYPE_TONE, useDates, type Tone } from '../me/parts'
 import { useW } from '../me/words'
 import { useClock, useLeft, useRowSpan } from './parts'
+import { useRoad, useRoadText } from './road-map'
 import { covers, firstDay, isClosed, lastDay, nameOfRow, usePro, type Row } from './store'
 import '@/components/landing/planner/planner.css'
 import '@/components/landing/trip/trip.css'
@@ -48,6 +49,12 @@ function Desk() {
   const left = useLeft()
   const now = useClock()
   const place = usePlace()
+  const roadText = useRoadText()
+  const module = profile ? moduleOf(profile) : 'stay'
+  /** A house and an agency do not move: their day needs no map. */
+  const plain = module === 'stay' || module === 'rental'
+  const drives = module === 'driver'
+  const markOf = (row: Row) => (drives ? row.item.id : row.service.id)
   const today = moroccoToday()
   const days = useMemo(() => Array.from({ length: DAYS }, (_, index) => addDaysIso(today, index)), [today])
   /** Null shows what waits for an answer. */
@@ -58,7 +65,8 @@ function Desk() {
 
   const root = useRef<HTMLElement>(null)
   const rail = useRef<HTMLDivElement>(null)
-  const [roomy, setRoomy] = useState(false)
+  const [broad, setRoomy] = useState(false)
+  const roomy = broad && !plain
   useLayoutEffect(() => {
     const node = root.current
     if (!node) return
@@ -112,6 +120,10 @@ function Desk() {
     if (only) return { kind: 'spot', lat: only[1], lon: only[0], zoom: points.length ? 13.6 : 11, pitch: 30, bearing: 0 }
     return points.length ? { kind: 'way', id: `${points.join('|')}|${roomy}`, points } : { kind: 'all' }
   }, [placed, home?.lat, home?.lon, roomy]) // eslint-disable-line react-hooks/exhaustive-deps -- its numbers are what counts
+  // ---- a driver sees the road of the order he looks at, or of the next one
+  const orders = [...waiting, ...ahead].filter((row) => row.road && row.road.length > 1)
+  const order = drives ? (orders.find((row) => row.item.id === lit) ?? orders.find((row) => day !== null && covers(row, day)) ?? orders[0]) : undefined
+  const drive = useRoad(order?.road ?? [])
   const next = ahead.slice(0, 8)
   const many = next.length > 0
   const cover = useMemo<Cover>(() => {
@@ -131,9 +143,9 @@ function Desk() {
         Icon: TYPE_ICON[row.service.type],
         when: w(momentOf(row, day)),
         title: `${row.plan.travellerName} · ${unit('person', row.plan.people)}`,
-        note: nameOfRow(row),
+        note: roadText(row.road) ?? nameOfRow(row),
         href: `/partner/inbox?item=${row.item.id}`,
-        pin: row.service.id,
+        pin: markOf(row),
       }))
     const shut = blocks
       .filter((block) => isClosed(block, day))
@@ -147,7 +159,7 @@ function Desk() {
         href: `/partner/calendar?day=${day}`,
       }))
     return [...own, ...shut]
-  }, [day, ahead, blocks, unit, w])
+  }, [day, ahead, blocks, unit, w]) // eslint-disable-line react-hooks/exhaustive-deps -- the module of a business never changes
 
   const answered = (summary?.accepted ?? 0) + (summary?.declined ?? 0)
   const all = answered + waiting.length
@@ -160,15 +172,16 @@ function Desk() {
 
   return (
     <>
-      <section ref={root} className="hq" data-roomy={roomy || undefined} data-deck={many || undefined} aria-label={profile?.name ?? t('partner.workspace')}>
+      <section ref={root} className="hq" data-plain={plain || undefined} data-roomy={roomy || undefined} data-deck={(many && !plain) || undefined} aria-label={profile?.name ?? t('partner.workspace')}>
+        {!plain && (
         <div className="hq-scene tp-map">
           {photo && <Image src={photo} alt="" fill sizes="(max-width: 720px) 100vw, 1200px" priority />}
           {works !== false && pins.length > 0 && (
             <div className="tp-map-in" data-ready={works || undefined} style={{ '--cover-t': `${cover.top}px`, '--cover-b': `${cover.bottom}px` } as CSSProperties}>
               <PlannerMap
-                pins={pins}
-                road={null}
-                shot={shot}
+                pins={order ? drive.pins : pins}
+                road={order ? drive.road : null}
+                shot={order ? drive.shot : shot}
                 cover={cover}
                 shown
                 calm
@@ -186,13 +199,14 @@ function Desk() {
             </div>
           )}
         </div>
+        )}
 
-        {many && (
+        {many && !plain && (
           <ul className="hq-deck" aria-label={w('Next bookings')}>
             {next.map((row) => {
               const image = photoOf(row.plan.city)
               return (
-                <li key={row.item.id} onPointerEnter={() => setLit(row.service.id)} onPointerLeave={() => setLit(null)}>
+                <li key={row.item.id} onPointerEnter={() => setLit(markOf(row))} onFocus={() => setLit(markOf(row))} onPointerLeave={() => setLit(null)}>
                   <button type="button" aria-pressed={day !== null && covers(row, day)} onClick={() => pick(row)}>
                     <span className="hq-deck-photo">{image && <Image src={image} alt="" fill sizes="56px" />}</span>
                     <span className="sd-two"><b>{row.plan.travellerName}</b><small>{span(row)}</small></span>
@@ -247,11 +261,11 @@ function Desk() {
                     const Icon = TYPE_ICON[row.service.type]
                     const time = left(row, now)
                     return (
-                      <li key={row.item.id} onPointerEnter={() => setLit(row.service.id)} onPointerLeave={() => setLit(null)}>
+                      <li key={row.item.id} onPointerEnter={() => setLit(markOf(row))} onFocus={() => setLit(markOf(row))} onPointerLeave={() => setLit(null)}>
                         <Link href={`/partner/inbox?status=sent&item=${row.item.id}`} className="pro-ask">
                           <span className="sd-chip" data-tone={TYPE_TONE[row.service.type]}><Icon size={18} aria-hidden="true" /></span>
                           <span className="sd-two">
-                            <b>{nameOfRow(row)}</b>
+                            <b>{(drives && roadText(row.road)) || nameOfRow(row)}</b>
                             <small>{span(row)} · {unit('person', row.plan.people)}</small>
                             {time && <small className="pro-left" data-tone={time.tone}>{time.text}</small>}
                           </span>
@@ -287,7 +301,7 @@ function Desk() {
               <span>{day === null ? t('partner.openInbox') : w('Open the calendar')}</span>
               <i><ArrowRight size={18} className="rtl:rotate-180" aria-hidden="true" /></i>
             </Link>
-            <Link href="/partner/services?new=1" className="hq-round" aria-label={t('partner.addService')} title={t('partner.addService')}><Plus size={20} aria-hidden="true" /></Link>
+            {profile?.kind !== 'villa' && <Link href="/partner/services?new=1" className="hq-round" aria-label={t('partner.addService')} title={t('partner.addService')}><Plus size={20} aria-hidden="true" /></Link>}
             <Link href="/partner/calendar" className="hq-round" aria-label={w('Close dates')} title={w('Close dates')}><CalendarOff size={18} aria-hidden="true" /></Link>
           </footer>
         </div>
@@ -297,7 +311,7 @@ function Desk() {
   )
 }
 
-/** His business on its map, with what waits for an answer and the next two weeks on glass beside it. */
+/** What waits for an answer and the next two weeks; for a driver and a guide, beside the map of where they go. */
 export function DeskStage() {
   const { locale } = useDash()
   const { rows, services } = usePro()

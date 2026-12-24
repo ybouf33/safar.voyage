@@ -1,9 +1,9 @@
 'use client'
 
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, Minus, Plus } from 'lucide-react'
+import { Logo } from '@/components/brand/logo'
 import { LOCALES, LOCALE_NAME } from '../dictionary'
 import { fill } from '../format'
 import { useLanguage } from '../language'
@@ -107,7 +107,7 @@ export function Footer() {
       <div className="hm-wrap">
         <div className="hm-foot-top">
           <div>
-            <Image src="/logo-safar-trim.png" alt="Safar" width={1108} height={500} className="hm-foot-logo" />
+            <Logo className="hm-foot-logo" />
             <p>{copy.close.line}</p>
           </div>
           <nav aria-label={f.explore}>

@@ -13,7 +13,7 @@ export type HomeCopy = {
     phone: string
     request: { title: string; rows: { label: string; value: string }[]; action: string }
     plan: { title: string; meta: string; items: { title: string; meta: string }[]; partners: string; fee: string; total: string }
-    chat: { partner: string; online: string; intro: string; rows: [string, string][]; ask: string; yes: string; no: string; thanks: string }
+    chat: { partner: string; online: string; intro: string; rows: [string, string][]; ask: string; yes: string; no: string; thanks: string; live: string; today: string; one: string; votes: string }
     done: { title: string; body: string; count: string }
     waiting: string
     confirmed: string
@@ -86,6 +86,10 @@ const en: HomeCopy = {
       yes: 'Confirm',
       no: 'Decline',
       thanks: 'Thank you. The traveller sees your answer now.',
+      live: 'online',
+      today: 'Today',
+      one: 'Select one',
+      votes: 'View votes',
     },
     done: { title: 'Trip confirmed', body: 'All 5 partners said yes.', count: '{n} of 5 confirmed' },
     waiting: 'Waiting',
@@ -184,6 +188,10 @@ const fr: HomeCopy = {
       yes: 'Confirmer',
       no: 'Refuser',
       thanks: 'Merci. Le voyageur voit votre réponse.',
+      live: 'en ligne',
+      today: 'Aujourd’hui',
+      one: 'Sélectionnez une option',
+      votes: 'Voir les votes',
     },
     done: { title: 'Voyage confirmé', body: 'Les 5 partenaires ont dit oui.', count: '{n} sur 5 confirmés' },
     waiting: 'En attente',
@@ -282,6 +290,10 @@ const es: HomeCopy = {
       yes: 'Confirmar',
       no: 'Rechazar',
       thanks: 'Gracias. El viajero ya ve tu respuesta.',
+      live: 'en línea',
+      today: 'Hoy',
+      one: 'Selecciona una opción',
+      votes: 'Ver votos',
     },
     done: { title: 'Viaje confirmado', body: 'Los 5 socios han dicho que sí.', count: '{n} de 5 confirmados' },
     waiting: 'En espera',
@@ -380,6 +392,10 @@ const ar: HomeCopy = {
       yes: 'تأكيد',
       no: 'اعتذار',
       thanks: 'شكراً. المسافر يرى ردّك الآن.',
+      live: 'متصل الآن',
+      today: 'اليوم',
+      one: 'اختر خياراً واحداً',
+      votes: 'عرض الأصوات',
     },
     done: { title: 'رحلتك مؤكدة', body: 'وافق الشركاء الخمسة.', count: '{n} من 5 مؤكدة' },
     waiting: 'بانتظار الرد',

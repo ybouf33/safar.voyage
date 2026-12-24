@@ -1,5 +1,6 @@
 'use client'
 
+import { moduleWord } from '@/lib/module-words'
 import { useCallback } from 'react'
 import { useLanguage } from './language'
 import { START_ES } from './locales/start-es'
@@ -569,7 +570,7 @@ const TABLES: Record<string, Table> = {
 }
 
 export function translateSt(locale: string, text: string, vars?: Record<string, string | number>): string {
-  let out = TABLES[locale]?.[text] ?? text
+  let out = TABLES[locale]?.[text] ?? moduleWord(locale, text) ?? text
   if (vars) for (const [k, v] of Object.entries(vars)) out = out.split(`{${k}}`).join(String(v))
   return out
 }

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, count, desc, eq, gte, max, sql, type SQL } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import {
+  NEW_SETUP,
   adminPlansQuerySchema,
   adminServicesQuerySchema,
   categoryInputSchema,
@@ -27,6 +28,7 @@ import { clearGeocoderKey, getGeocoderKeyState, saveGeocoderKey } from '../../li
 import { getMapSettings, saveMapSettings } from '../../lib/map-settings.js'
 import { httpError } from '../../lib/http-error.js'
 import { hashPassword } from '../../lib/password.js'
+import { assertKind, syncDriver, syncPlace } from '../partner/own.js'
 import { guard } from '../../plugins/auth-guard.js'
 import { createInvite } from '../auth/index.js'
 import {
@@ -78,6 +80,8 @@ function serializePartner(row: typeof partners.$inferSelect) {
     userId: row.userId,
     name: row.name,
     type: row.type,
+    kind: row.kind ?? null,
+    details: row.details ?? null,
     city: row.city,
     phone: row.phone,
     whatsapp: row.whatsapp,
@@ -251,6 +255,9 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
         userId,
         name: input.name,
         type: input.type,
+        kind: input.kind ?? null,
+        // He fills in his photos, rooms, cars or outings the first time he signs in.
+        details: { setup: NEW_SETUP },
         city: input.city,
         phone: input.phone,
         whatsapp: input.whatsapp,
@@ -264,20 +271,27 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
   })
 
   app.get('/admin/partners', { preHandler: guard('GET /v1/admin/partners') }, async () => {
-    const rows = await db.select().from(partners).orderBy(asc(partners.createdAt))
-    return rows.map(serializePartner)
+    const rows = await db.select().from(partners).orderBy(desc(partners.createdAt))
+    return rows.map((row) => ({ ...serializePartner(row), createdAt: row.createdAt.toISOString() }))
   })
 
   app.patch('/admin/partners/:id', { preHandler: guard('PATCH /v1/admin/partners/:id') }, async (request, reply) => {
     const { id } = request.params as { id: string }
     const input = updatePartnerSchema.parse(request.body)
     if (input.city !== undefined) await assertKnownCity(input.city)
+    const [before] = await db.select().from(partners).where(eq(partners.id, id)).limit(1)
+    if (before) assertKind(input.type ?? before.type, input.kind)
+    // Corrected to another type, a business chooses its kind again.
+    if (before && input.type && input.type !== before.type && !input.kind) input.kind = null
     await db
       .update(partners)
       .set({ ...input, notes: input.notes === undefined ? undefined : input.notes ?? null })
       .where(eq(partners.id, id))
     const updated = await db.select().from(partners).where(eq(partners.id, id)).limit(1)
     if (!updated[0]) return reply.status(404).send({ error: 'NotFound', message: 'Partner not found.' })
+    // An approved driver can be booked with the tariff he sent in his application.
+    await syncDriver(updated[0])
+    if (before && before.city !== updated[0].city) await syncPlace(updated[0])
     return serializePartner(updated[0])
   })
 
