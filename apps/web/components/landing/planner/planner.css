@@ -53,13 +53,14 @@
   position: absolute;
   inset-inline-end: 12px;
   /* in the part of the map the sheet leaves free: centred there, never under the bars or the sheet */
-  --keys-h: 158px;
+  --keys-h: 76px;
   top: clamp(
     calc(var(--cover-t, 0px) + 18px),
     calc(var(--cover-t, 0px) + (100% - var(--cover-t, 0px) - var(--cover-b, 0px) - var(--keys-h)) / 2),
     calc(100% - var(--cover-b, 0px) - var(--keys-h) - 6px)
   );
-  z-index: 30;
+  /* The cards and the sheet are the surface here: where they reach it, they pass over these. */
+  z-index: 18;
   display: grid;
   gap: 6px;
   transition: top 0.5s var(--rise), opacity 0.25s;
@@ -84,15 +85,31 @@
 .pl-mapkey::after { content: ''; position: absolute; inset: -5px; border-radius: inherit; }
 /* an open card needs the whole band: the map's own buttons step aside */
 @media (max-width: 999px) { .pl-map:has(.pl-gcard:not([data-leaving])) .pl-map-keys, .pl-stage:has(.pl-gcard:not([data-leaving])) .pl-search-fab { opacity: 0; pointer-events: none; } }
-.pl-stage[data-keys='compact'] .pl-map-keys { --keys-h: 76px; }
-.pl-stage[data-keys='compact'] .pl-mapkey--zoom, .pl-stage[data-keys='none'] .pl-map-keys { display: none; }
+.pl-stage[data-keys='none'] .pl-map-keys { display: none; }
+/* The search button holds the top of that corner: the column starts under it, never over it. */
+.pl-stage[data-keys='full']:has(.pl-search-fab) .pl-map-keys {
+  top: clamp(
+    calc(56px + env(safe-area-inset-top) + 52px),
+    calc(var(--cover-t, 0px) + (100% - var(--cover-t, 0px) - var(--cover-b, 0px) - var(--keys-h)) / 2),
+    calc(100% - var(--cover-b, 0px) - var(--keys-h) - 6px)
+  );
+}
+/* A band too short for the column: the same buttons lie in one row above the cards,
+   on the side the search button leaves free, so nothing is clipped or pushed off. */
+.pl-stage[data-keys='row'] .pl-map-keys {
+  display: flex;
+  flex-direction: row;
+  inset-inline-start: 12px;
+  inset-inline-end: auto;
+  top: auto;
+  bottom: calc(var(--cover-b, 0px) + 8px);
+  --keys-h: 35px;
+}
 .pl-mapkey--theme[data-mode='auto'] { color: #545a76; }
 .pl-mapkey--frame { opacity: 0; pointer-events: none; }
 .pl-map[data-moved] .pl-mapkey--frame { opacity: 1; pointer-events: auto; }
 .pl-map .maplibregl-ctrl-bottom-right { bottom: calc(var(--cover-b, 0px) - 2px); transition: bottom 0.5s var(--rise); }
 .pl-map .maplibregl-ctrl-attrib { font-size: 10px; opacity: 0.75; }
-/* on a short phone two fingers zoom, and the search keeps its corner */
-@media (max-width: 719px) and (max-height: 720px) { .pl-mapkey--zoom { display: none; } }
 
 /* ---------- Pins ---------- */
 .pl-g { --c: #d93025; width: 0; height: 0; font-family: var(--font-landing), var(--font-cairo), sans-serif; }
@@ -335,7 +352,8 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-head { padding: 0 20px 12px; }
 .pl-count { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .pl-count b { color: var(--note); font-variant-numeric: tabular-nums; }
-.pl-head h2 { margin: 2px 0 3px; font-size: 23px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.12; outline: none; }
+/* the panel keeps its own title scale: the landing .hm h2 clamp (38px+) would otherwise win */
+.pl-panel .pl-head h2 { margin: 2px 0 3px; font-size: 24px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.12; outline: none; }
 .pl-head h2:focus, .pl-head h2:focus-visible { outline: none; }
 .pl-head-hint { margin: 0; font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
 .pl-body {
@@ -347,7 +365,9 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   -webkit-overflow-scrolling: touch;
   padding: 0 20px;
   scrollbar-width: none;
-  /* what runs under the action bar fades instead of being cut */
+}
+/* what runs under the action bar fades instead of being cut, only when something does run under it */
+.pl-body[data-more] {
   -webkit-mask-image: linear-gradient(to top, transparent, #000 14px);
   mask-image: linear-gradient(to top, transparent, #000 14px);
 }
@@ -463,11 +483,17 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-note > svg { flex: none; }
 .pl-note p { margin: 0; }
 .pl-note button { display: block; margin-top: 6px; color: var(--note); font-weight: 600; text-decoration: underline; }
+/* the info button: a small mark in the corner the step count leaves free */
+.pl-info { position: absolute; top: 0; inset-inline-end: 20px; display: grid; place-items: center; height: 24px; width: 24px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); cursor: pointer; transition: background-color 0.2s, scale 0.4s var(--press); }
+.pl-info:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.pl-info:active { scale: 0.9; }
+.pl-link { display: inline-flex; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--note); font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
 /* ---------- 2. City: tall cards he swipes ---------- */
 .pl-city { position: relative; width: 154px; }
-.pl-city-pick { display: grid; width: 100%; height: 100%; grid-template-rows: auto 1fr auto; gap: 9px; padding: 7px 7px 9px; border-radius: 26px; background: var(--card); color: var(--ink); text-align: start; box-shadow: inset 0 0 0 1px var(--hair); transition: box-shadow 0.25s, scale 0.5s var(--press); }
-.pl-city-pick:active { scale: 0.96; }
+.pl-city-pick { display: grid; width: 100%; height: 100%; grid-template-rows: 1fr auto; gap: 9px; padding: 7px 7px 9px; border-radius: 26px; background: var(--card); color: var(--ink); text-align: start; box-shadow: inset 0 0 0 1px var(--hair); transition: box-shadow 0.25s, scale 0.5s var(--press); }
+.pl-city-look { display: grid; grid-template-rows: auto 1fr; gap: 9px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pl-city-pick:active, .pl-city:has(.pl-city-look:active, .pl-city-go:active) .pl-city-pick { scale: 0.96; }
 .pl-city[data-on] .pl-city-pick { box-shadow: inset 0 0 0 2px var(--pick); }
 .pl-city-pick img { display: block; height: 92px; width: 100%; border-radius: 20px; object-fit: cover; }
 .pl-city[data-soon] img { filter: saturate(0.35) brightness(1.04); }
@@ -476,6 +502,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-city-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.3; color: var(--ink-2); }
 .pl-city-text em { margin-top: 5px; padding-top: 7px; border-top: 1px solid var(--hair); font-size: 12px; font-style: normal; color: var(--ink-2); }
 .pl-city-text em b { color: var(--ink); font-size: 13.5px; font-weight: 650; }
+button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: inherit; cursor: pointer; }
 .pl-city-go { display: flex; height: 36px; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; background: var(--well); color: var(--ink); font-size: 13.5px; font-weight: 600; transition: background-color 0.25s, color 0.25s; }
 :is(.pl-city, .pl-stay)[data-on] .pl-city-go { background: var(--pick); color: var(--pick-ink); }
 .pl-city[data-soon] .pl-city-go { background: none; color: var(--ink-2); font-weight: 500; }
@@ -667,14 +694,36 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-daysky:has(input:focus-visible) .pl-daysky-orb { box-shadow: 0 0 0 3px #fff, 0 0 18px 6px rgba(255, 214, 150, 0.7); }
 .pl-daysky-orb svg { display: block; height: 100%; width: 100%; }
 .pl-orb-rays { fill: none; stroke: var(--glow, #ffd69a); stroke-width: 1.5; stroke-linecap: round; }
-.pl-clock-now { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.pl-clock-grid, .pl-clock-mins { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-.pl-clock-mins { grid-template-columns: repeat(4, 1fr); margin-top: 10px; }
-:is(.pl-clock-grid, .pl-clock-mins) button { height: 42px; border-radius: 14px; background: var(--well); color: var(--ink); font-size: 14.5px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color 0.2s, color 0.2s, scale 0.5s var(--press); }
-:is(.pl-clock-grid, .pl-clock-mins) button:active { scale: 0.9; }
-:is(.pl-clock-grid, .pl-clock-mins) button[data-on] { background: var(--pick); color: var(--pick-ink); }
-/* an hour that has already gone by today */
-:is(.pl-clock-grid, .pl-clock-mins) button:disabled { opacity: 0.32; cursor: not-allowed; }
+/* the time itself, big, with the sun or the moon beside it */
+.pl-clock-face { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 2px 0 14px; }
+.pl-clock-face > b { font-size: 42px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.pl-clock-face .pl-daysky-orb { position: static; inset: auto; height: 32px; width: 32px; transform: none; }
+/* the hours most flights land at: one tap each */
+.pl-clock-presets { display: flex; gap: 7px; margin: 0 -20px 12px; padding: 2px 20px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.pl-clock-presets::-webkit-scrollbar { display: none; }
+.pl-clock-presets button { display: grid; flex: none; gap: 1px; min-width: 74px; padding: 8px 12px; border-radius: 16px; background: var(--well); color: var(--ink); text-align: start; transition: background-color 0.2s, color 0.2s, scale 0.5s var(--press); }
+.pl-clock-presets button small { font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+.pl-clock-presets button b { font-size: 14.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.pl-clock-presets button[data-on] { background: var(--pick); color: var(--pick-ink); }
+.pl-clock-presets button[data-on] small { color: color-mix(in srgb, var(--pick-ink) 70%, transparent); }
+.pl-clock-presets button:active { scale: 0.94; }
+.pl-clock-presets button:disabled { opacity: 0.32; cursor: not-allowed; }
+/* two wheels: the hour and the minutes, the chosen one under the middle */
+.pl-clock-wheels { display: flex; gap: 10px; }
+.pl-wheel { display: grid; flex: 1; min-width: 0; gap: 6px; }
+.pl-wheel-key { font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; }
+.pl-wheel-frame { position: relative; border-radius: 20px; background: var(--well); }
+/* The chosen row keeps its place: the numbers run under it while the thumb drags. */
+.pl-wheel-band { position: absolute; inset-inline: 0; top: calc(50% - 23px); height: 46px; border-radius: 14px; background: var(--pick); pointer-events: none; }
+.pl-wheel-box { position: relative; display: flex; height: 230px; flex-direction: column; padding: 92px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; border-radius: 20px; }
+.pl-wheel-box::-webkit-scrollbar { display: none; }
+.pl-wheel-box:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--pick); }
+.pl-wheel-item { flex: none; height: 46px; background: none; color: color-mix(in srgb, var(--ink-2) 74%, transparent); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; scroll-snap-align: center; transition: color 0.18s, font-size 0.18s; }
+/* Under the band: bigger and in the theme's own colour, so the eye lands on it. */
+.pl-wheel-item[data-on] { color: var(--pick-ink); font-size: 21px; font-weight: 750; letter-spacing: -0.01em; }
+.pl-wheel-item:disabled { opacity: 0.3; cursor: not-allowed; }
+/* the one way on */
+.pl-pop-foot:has(.pl-clock-done) { justify-content: flex-end; }
 
 /* ---------- Calendar (also on the trip page) ---------- */
 .pl-cal-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
@@ -730,6 +779,11 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-search-fab svg { width: 20px; height: 20px; }
 .pl-search-fab:active { scale: 0.86; }
 .pl-search-fab:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
+/* The destination step shows the field itself, full width and pinned above the city cards, so the
+   cards can scroll under it and the search is never the thing he has to hunt for. */
+.pl-search-fab--wide { inset-inline: 12px; width: auto; height: 48px; border-radius: 26px; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding-inline: 16px; font-size: 16px; font-weight: 500; }
+.pl-search-fab--wide svg { flex: none; }
+.pl-search-fab--wide span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.78; }
 .pl-search--float { position: absolute; inset-inline: 12px; top: calc(56px + env(safe-area-inset-top)); z-index: 38; margin: 0; }
 .pl-search--float .pl-search-bar { padding: 2px 8px 2px 5px; overflow: hidden; border-radius: 26px; }
 .pl-search--float .pl-search-bar input { height: 48px; font-weight: 500; color: inherit; animation: pl-ink-in 0.4s 0.12s both; }
@@ -785,6 +839,8 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 @keyframes pl-pop-near { from { transform: translateY(12px) scale(0.92); opacity: 0; } }
 .pl-pop-card[data-tall] { max-height: min(88%, 720px); }
 .pl-pop-card:focus, .pl-pop-card:focus-visible { outline: none; }
+/* the dialog takes the focus for the keyboard, it must not wear the page's orange ring */
+.pl-pop .pl-pop-card:focus, .pl-pop .pl-pop-card:focus-visible { outline: none !important; }
 .pl-pop-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 14px 10px 20px; padding-inline: 20px 14px; }
 .pl-pop-head h3 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -0.02em; }
 .pl-pop-head .pl-round { height: 36px; width: 36px; background: var(--well); box-shadow: none; }
@@ -825,7 +881,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-stage:not([data-enter]) .pl-panel { transform: translateX(calc(-100% - 40px)); }
   [dir='rtl'] .pl-stage:not([data-enter]) .pl-panel { transform: translateX(calc(100% + 40px)); }
   .pl-head { padding: 22px 22px 14px; }
-  .pl-head h2 { font-size: 27px; }
+  .pl-panel .pl-head h2 { font-size: 27px; }
   .pl-head-hint { font-size: 14.5px; }
   .pl-body { padding-inline: 22px; min-height: 0; }
   .pl-row { margin-inline: -22px; }
@@ -852,6 +908,37 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 [dir='rtl'] .pl-panel :is(h1, h2, h3, p) { unicode-bidi: plaintext; }
 [dir='rtl'] .pl-panel :is(h2, .pl-head-hint, .pl-hint) { text-align: right; }
 
+/* ---------- A phone, the long step: the sheet is the screen, the map lives behind its glass ----------
+   Only the day-by-day programme asks for the whole screen; every other step is a sheet the
+   height of its own content, sitting on the bottom edge with the map above it. */
+@media (max-width: 999px) {
+  .pl-stage[data-full] { --full: 1; }
+  /* one surface, edge to edge: no top edge left to drag, so no handle either */
+  .pl-stage[data-full] .pl-panel {
+    inset: 0;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    padding-top: var(--band, calc(var(--bars) + 10px));
+    /* no blur and nothing showing through: the programme sits on its own solid surface */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(var(--glass), var(--glass)), var(--solid, #fafbfd);
+  }
+  .pl-stage[data-full] .pl-handle { display: none; }
+  /* the step takes the room between the head and the bar, and scrolls in it */
+  .pl-stage[data-full] .pl-body { flex: 1 1 auto; min-height: 0; height: auto !important; }
+  .pl-stage[data-full] .pl-actions { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  /* the map buttons stay in the strip, in front of the glass so they still work */
+  .pl-stage[data-full] .pl-map-keys { z-index: 30; }
+  .pl-stage[data-full] .pl-deck { display: none; }
+  /* over the sheet pale glass the mark is navy, not white */
+  .pl-stage[data-full] .pl-top .pl-logo { color: #1e2139; }
+  /* the programme keeps no map theme switch: the map behind it is the sheet's own surface */
+  .pl-stage[data-full] .pl-mapkey--theme { display: none; }
+  .pl-stage[data-full] .pl-top .pl-logo svg { filter: none; }
+}
+
 /* ---------- A short phone: the map keeps its strip ---------- */
 @media (max-width: 999px) and (max-height: 760px) {
   .pl-stage { --bars: 62px; }
@@ -861,11 +948,12 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-rail button { padding: 2px 0; }
   .pl-handle { height: 15px; }
   .pl-head { padding: 0 18px 8px; }
-  .pl-head h2 { margin: 1px 0 2px; font-size: 20px; }
+  .pl-panel .pl-head h2 { margin: 1px 0 2px; }
   .pl-head-hint { display: none; }
   .pl-deck .pl-cards { padding: 2px 12px 10px; scroll-padding-inline: 12px; }
   .pl-deck .pl-city { width: 142px; }
   .pl-deck .pl-city-pick { gap: 5px; padding: 5px 5px 6px; border-radius: 20px; }
+  .pl-deck .pl-city-look { gap: 5px; }
   .pl-deck .pl-city-pick img { height: 50px; border-radius: 15px; }
   .pl-deck .pl-city-text { padding-inline: 4px; }
   .pl-deck .pl-city-text > b { font-size: 14px; }
@@ -882,7 +970,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-deck .pl-car-photo { height: 58px; margin-bottom: 3px; }
   .pl-actions { padding: 4px 12px 8px; }
   /* a shorter window scrolls more often: a deeper fade says there is more below */
-  .pl-body { -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }
+  .pl-body[data-more] { -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }
 }
 
 @media (max-width: 639px) {
@@ -892,6 +980,16 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
      and a name on a pin at the edge of a short strip only ends up cut in half */
   .pl-map .pl-g-name { display: none; }
 }
+/* ---------- The sheet on a phone ----------
+   It sits on the bottom edge of the visible screen, as tall as its step until the step needs
+   more than the phone has: then the step scrolls inside the sheet and the action bar under it
+   stays where it is, on screen. */
+@media (max-width: 999px) {
+  /* The planner is the visible screen, not the layout viewport: a phone's browser bar sits
+     below the bottom edge of the sheet instead of over the last line of it. */
+  .hm.pl { height: 100dvh; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pl *, .pl *::before, .pl *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

@@ -39,3 +39,6 @@ apps/api/.wa-auth/
 
 # Photos partners upload
 apps/api/storage/media/partners/
+
+# WhatsApp linked-device credentials at the repo root (never commit)
+.wa-auth/

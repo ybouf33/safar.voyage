@@ -1,6 +1,7 @@
 import type { AdminPartner, AdminPlan, AdminService } from './types'
 
-export const FEE_RATE = 0.15
+// The service fee is gone from the product; admin revenue figures carry no fee any more.
+export const FEE_RATE = 0
 
 export type SeriesPoint = { label: string; value: number }
 

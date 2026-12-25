@@ -62,7 +62,7 @@ export function TripPage({ id }: { id: string }) {
   ]
 
   return (
-    <div className="ad-stack">
+    <div className="adm-stack">
       <div>
         {back}
         <div className="sd-head">
@@ -84,7 +84,7 @@ export function TripPage({ id }: { id: string }) {
       </div>
 
       <div className="ad-pair">
-        <div className="ad-stack">
+        <div className="adm-stack">
           <section className="sd-card">
             <div className="sd-title"><h2>{a('Bookings')}</h2>{rows && <small>{a('{done} of {n} confirmed', { done: rows.filter((one) => one.status === 'accepted').length, n: rows.length })}</small>}</div>
             {!rows && (bookings.failed ? <Failed onRetry={() => void bookings.load()} /> : <Wait rows={3} />)}
@@ -94,7 +94,7 @@ export function TripPage({ id }: { id: string }) {
                 const Icon = TYPE_ICON[one.type]
                 const said = one.offeredPriceCents !== null && one.status === 'sent' ? [[a('Asks for {price}', { price: money(one.offeredPriceCents) }), one.offeredTitle, one.offeredDay && show(one.offeredDay)].filter(Boolean).join(' · '), one.offerNote].filter(Boolean).join(': ') : one.status === 'declined' ? one.declineReason : null
                 return (
-                  <li key={one.id} className="ad-item">
+                  <li key={one.id} className="adm-item">
                     <div>
                       <span className="sd-chip" data-tone={TYPE_TONE[one.type]}><Icon size={18} aria-hidden="true" /></span>
                       <p className="sd-two"><b>{one.title}</b><small><Link href={`/admin/partners/${one.partnerId}`} className="underline-offset-2 hover:underline">{one.partnerName}</Link> · {show(one.day)}{one.sentAt && ` · ${a('Asked {when}', { when: ago(one.sentAt) })}`}</small></p>
@@ -115,7 +115,7 @@ export function TripPage({ id }: { id: string }) {
           {hasAccount ? <TripChat planId={plan.id} as="admin" /> : <p className="pro-note" data-tone="grey"><MessageCircle size={19} aria-hidden="true" />{a('This trip was made without an account, so use WhatsApp to reach the traveller.')}</p>}
         </div>
 
-        <div className="ad-stack">
+        <div className="adm-stack">
           <section className="sd-card">
             <div className="sd-title"><h2>{a('Traveller')}</h2><button type="button" className="sd-soft" onClick={() => setEditing(true)}><PenLine size={16} aria-hidden="true" />{t('common.edit')}</button></div>
             <dl className="ad-facts">
@@ -131,7 +131,6 @@ export function TripPage({ id }: { id: string }) {
               <div><dt>{t('types.stay' as DashKey)}</dt><dd>{money(totals.stayCents)}</dd></div>
               <div><dt>{t('types.activity' as DashKey)}</dt><dd>{money(totals.activitiesCents)}</dd></div>
               <div><dt>{t('types.transport' as DashKey)}</dt><dd>{money(totals.transportCents)}</dd></div>
-              <div><dt>{a('Safar fee')}</dt><dd>{money(totals.serviceFeeCents)}</dd></div>
               <div data-sum=""><dt>{a('Total')}</dt><dd>{money(totals.totalCents)}</dd></div>
               <div><dt>{a('Budget')}</dt><dd>{money(plan.budgetCents)}</dd></div>
             </dl>
@@ -169,7 +168,7 @@ function Notes({ id, saved, onSaved }: { id: string; saved: string; onSaved: () 
   return (
     <section className="sd-card">
       <div className="sd-title"><h2>{a('Private notes')}</h2></div>
-      <div className="ad-stack" style={{ gap: 12 }}>
+      <div className="adm-stack" style={{ gap: 12 }}>
         <textarea className="pro-input" rows={4} maxLength={4000} aria-label={a('Private notes')} placeholder={a('Only administrators read this')} value={text} onChange={(event) => setText(event.target.value)} />
         <div className="ad-acts"><button type="button" className="sd-main" disabled={busy !== null || text === saved} onClick={async () => { if (await act('notes', `/admin/plans/${id}`, { method: 'PATCH', body: { adminNotes: text } }, a('Notes saved.'))) onSaved() }}>{t('common.save')}</button></div>
       </div>

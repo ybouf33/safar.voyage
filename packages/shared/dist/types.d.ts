@@ -1,4 +1,4 @@
-import type { BudgetMode, Interest, Level, StayKind, StayMode } from './interests.js';
+import type { BudgetMode, Level, StayKind, StayMode } from './interests.js';
 import type { PartnerDetails, PartnerKind, PartnerTerms, ServiceDetails, TransportMode } from './modules.js';
 export declare const ROLES: readonly ["traveller", "partner", "admin"];
 export declare const SERVICE_TYPES: readonly ["stay", "activity", "transport"];
@@ -122,14 +122,17 @@ export type InviteLookDto = {
 export type ApplicationDto = {
     ok: true;
     ticket: string;
-    phone: string;
+    phone: string; /** The link to open his account, so the page can show it when WhatsApp did not take it. */
+    link?: string; /** False when WhatsApp is not linked or the message could not be queued: nothing left the server. */
+    sent?: boolean; /** Why it did not go out, for the admin and the logs. */
+    reason?: string;
 };
 export type ServiceDto = {
     /** Address or area shown to travellers. */
     location: string | null;
     lat: number | null;
     lon: number | null;
-    interests: Interest[];
+    interests: string[];
     stayKind: StayKind | null;
     /** Null when the service suits every level. */
     level: Level | null;
@@ -177,7 +180,7 @@ export type PlanDto = {
     arrivalClock: string | null;
     level: Level;
     budgetMode: BudgetMode;
-    interests: Interest[];
+    interests: string[];
     stayMode: StayMode;
     transportMode?: TransportMode;
     /** Name or address of a place the traveller booked. Hidden on the shared page. */

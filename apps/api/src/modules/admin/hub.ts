@@ -38,6 +38,7 @@ import {
 import { assertKnownCity } from '../../lib/city.js'
 import { getGeocoderKeyState } from '../../lib/geocoder-settings.js'
 import { httpError } from '../../lib/http-error.js'
+import { assertKnownInterests } from '../../lib/interests.js'
 import { publicWebOrigin } from '../../lib/public-link.js'
 import { guard } from '../../plugins/auth-guard.js'
 import { revokeAllSessions } from '../../plugins/session.js'
@@ -381,10 +382,12 @@ export async function adminHubModule(app: FastifyInstance): Promise<void> {
     const [partner] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1)
     if (!partner) throw httpError(404, 'NotFound', 'Partner not found.')
     if (moduleOf(partner) === 'driver') throw httpError(409, 'Conflict', 'The rides of a driver come from his tariff.')
+    await assertKnownInterests(sent.interests)
     const input = { ...sent, ...shapeOffer(partner, { ...sent, type: partner.type }) }
     await assertKnownCity(input.city)
     const id = randomUUID()
-    await db.insert(services).values({ ...input, id, partnerId, interests: input.interests ?? [] })
+    // A new service starts from the partner's default interests; the service's own value wins once set.
+    await db.insert(services).values({ ...input, id, partnerId, interests: input.interests ?? partner.defaultInterests ?? [] })
     request.about = input.title
     const [row] = await db.select().from(services).where(eq(services.id, id)).limit(1)
     return reply.status(201).send(serializeService(row!))

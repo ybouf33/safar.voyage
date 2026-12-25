@@ -15,7 +15,9 @@ import { notifyPartnerAnswer, notifyPlanCancelled } from './notify.js'
 import { askedPartners, askPartners, tellPartners, type Proposal } from '../partner/notify.js'
 import { serializeEvent, serializeItem, serializeOffer, serializePlan, toPublicPlan } from '../serialize.js'
 
-export const SERVICE_FEE_RATE = 0.15
+// The service fee is gone from the product. The rate stays at 0 so every total keeps its shape
+// (base + fee = total) and still adds up, and nothing downstream divides by it.
+export const SERVICE_FEE_RATE = 0
 /** A stay above this share of the budget is only taken when nothing cheaper exists. */
 const STAY_BUDGET_SHARE = 0.6
 export const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000
@@ -240,7 +242,7 @@ export async function generatePlan(input: PlannerInput) {
   /** Out of town he needs wheels: his own, or a car with a driver. */
   const reach = car !== undefined || vehicle !== undefined
   const ridesTo = (service: ServiceRow) => isOutsideCentre(service) && car === undefined
-  const interests = new Set<Interest>(input.interests)
+  const interests = new Set<string>(input.interests)
   const requested = input.activities
   const daytimeSlots = input.pace === 'relaxed' ? 1 : 2
   const dayTotal = input.pace === 'full' ? 3 : daytimeSlots
@@ -255,7 +257,7 @@ export async function generatePlan(input: PlannerInput) {
 
   const used = new Set<string>()
   const usedWords = new Set<string>()
-  const interestUses = new Map<Interest, number>()
+  const interestUses = new Map<string, number>()
   const matches = (service: ServiceRow) => (service.interests ?? []).filter((interest) => interests.has(interest))
   const fits = (service: ServiceRow, day: (typeof days)[number]) => {
     if (day.picks.length >= day.total) return false

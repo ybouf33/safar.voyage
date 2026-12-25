@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { isHighSeason, servicesQuerySchema, type CatalogCityDto } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { bookable } from '../../lib/availability.js'
-import { cities, categories, heroCopy, heroSlides, partners, services } from '../../db/schema.js'
+import { cities, categories, heroCopy, heroSlides, interests, partners, services } from '../../db/schema.js'
 import { getMapSettings } from '../../lib/map-settings.js'
 import { placeNamed } from '../../lib/places.js'
 import { serializeHeroCopy, serializeHeroSlide, serializeOffer, toCatalogCategory, toCatalogCity } from '../serialize.js'
@@ -79,6 +79,29 @@ export async function catalogModule(app: FastifyInstance): Promise<void> {
     ])
     const counts = new Map(cityRows.map((row) => [row.category, Number(row.value)]))
     return categoryRows.map((row) => toCatalogCategory(row, counts.get(row.slug) ?? 0))
+  })
+
+  // What a traveller can ask for, in the order the admin arranged it.
+  app.get('/catalog/interests', async () => {
+    const rows = await db
+      .select()
+      .from(interests)
+      .where(eq(interests.active, true))
+      .orderBy(asc(interests.sortOrder), asc(interests.key))
+    return rows.map((row) => ({
+      key: row.key,
+      labelEn: row.labelEn,
+      labelFr: row.labelFr,
+      labelEs: row.labelEs,
+      labelAr: row.labelAr,
+      hintEn: row.hintEn,
+      hintFr: row.hintFr,
+      hintEs: row.hintEs,
+      hintAr: row.hintAr,
+      icon: row.icon,
+      sortOrder: row.sortOrder,
+      active: row.active,
+    }))
   })
 
   // Global hero headline/subtitle per locale, seeded from the current copy.

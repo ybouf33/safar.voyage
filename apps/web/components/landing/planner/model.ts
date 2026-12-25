@@ -25,7 +25,7 @@ export type TripPrefill = {
   nights?: number
   people?: number
   budget?: number
-  interests?: Interest[]
+  interests?: string[]
 }
 
 export const STEP_IDS = ['arrival', 'city', 'guests', 'stay', 'transport', 'interests', 'level', 'review', 'details'] as const
@@ -50,8 +50,10 @@ export type Place = { id: string; name: string; address: string; lat: number; lo
 export type Draft = {
   /** Code of the airport the traveller lands at. */
   airport: string | null
-  /** Key of the city to visit. */
+  /** Key of the city to visit: the first of `cities`, and where the stay and the car are planned. */
   city: string | null
+  /** Every city he chose, in the order he chose them. */
+  cities: string[]
   startDate: string
   clock: string
   nights: number
@@ -69,7 +71,7 @@ export type Draft = {
   /** The rental agency he looks at, and the car he picked there; null leaves the car to us. */
   agencyId: string | null
   carId: string | null
-  interests: Interest[]
+  interests: string[]
   pace: Pace
   level: Level
   budgetMode: BudgetMode
@@ -95,6 +97,7 @@ export function withPrefill(draft: Draft, destinations: Destination[], prefill: 
   const wanted = prefill.city ? openCities(destinations).find((dest) => placeKey(dest.name) === placeKey(prefill.city!)) : undefined
   return {
     ...draft,
+    ...(wanted ? { cities: [wanted.key, ...draft.cities.filter((key) => key !== wanted.key)] } : {}),
     ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null } : {}),
     ...(prefill.start ? { startDate: prefill.start } : {}),
     ...(prefill.nights ? { nights: prefill.nights } : {}),
@@ -117,6 +120,7 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
     {
       airport: airportFor(start)?.code ?? null,
       city: start?.key ?? null,
+      cities: start ? [start.key] : [],
       startDate: '',
       clock: '14:00',
       nights: 3,
@@ -157,11 +161,17 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
   // A draft that never got as far as a city has no choices worth keeping: it opens on the fresh
   // default, the way a first visit does.
   const unstarted = saved.city === undefined || saved.city === null
+  // The whole set, in his order. A draft saved before cities could be several holds the one city.
+  const kept = Array.isArray(saved.cities) ? (saved.cities as unknown[]).filter(isText) : []
+  const list = kept.map((key) => openCities(destinations).find((dest) => dest.key === key)?.key).filter((key): key is string => Boolean(key))
+  const first = list[0] ?? (city ? city.key : unstarted ? fresh.city : null)
+  const held = first ? [first, ...list.filter((key) => key !== first)] : []
   const group = whole(saved.adults, 1, MAX_PEOPLE) && whole(saved.children, 0, MAX_PEOPLE - 1) && (saved.adults as number) + (saved.children as number) <= MAX_PEOPLE
   return {
     airport: city && AIRPORTS.some((airport) => airport.code === saved.airport) ? (saved.airport as string) : fresh.airport,
     // A city that has closed since is asked again, never swapped for another one.
-    city: city ? city.key : unstarted ? fresh.city : null,
+    city: first,
+    cities: held,
     startDate: isText(saved.startDate) && isDay(saved.startDate) ? saved.startDate : fresh.startDate,
     clock: isText(saved.clock) && isClock(saved.clock) ? saved.clock : fresh.clock,
     nights: whole(saved.nights, 1, MAX_NIGHTS) ? (saved.nights as number) : fresh.nights,
@@ -175,7 +185,8 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     transportMode: oneOf(['driver', 'rental', 'none'] as const, saved.transportMode) ? saved.transportMode : fresh.transportMode,
     agencyId: isText(saved.agencyId) ? saved.agencyId : null,
     carId: isText(saved.carId) ? saved.carId : null,
-    interests: Array.isArray(saved.interests) ? INTERESTS.filter((interest) => (saved.interests as unknown[]).includes(interest)) : [],
+    // The list lives in the admin now, so a saved key is kept even when the code list does not know it.
+    interests: Array.isArray(saved.interests) ? (saved.interests as unknown[]).filter((one): one is Interest => typeof one === 'string' && one.length > 0 && one.length <= 40) : [],
     pace: oneOf(['relaxed', 'balanced', 'full'] as const, saved.pace) ? saved.pace : fresh.pace,
     level: oneOf(['essential', 'comfort', 'vip'] as const, saved.level) ? saved.level : fresh.level,
     budgetMode: oneOf(['auto', 'set'] as const, saved.budgetMode) ? saved.budgetMode : fresh.budgetMode,

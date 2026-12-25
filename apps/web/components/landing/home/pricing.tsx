@@ -2,7 +2,7 @@
 
 import { useRef, useState, type CSSProperties } from 'react'
 import { useLanguage } from '../language'
-import { SERVICE_FEE_RATE, sampleTotals } from '../sample'
+import { sampleTotals } from '../sample'
 import { useCopy } from './copy'
 import { euros } from './money'
 import { easeOut, seg, usePainter, useScene } from './motion'
@@ -25,7 +25,6 @@ export function Pricing() {
   useScene(section, null, (at) => paint({ '--grow': easeOut(seg(at, 0.16, 0.42)) }))
 
   const cents = amount * 100
-  const fee = Math.round(cents * SERVICE_FEE_RATE)
   const share = (amount - LEAST) / (MOST - LEAST)
 
   return (
@@ -43,20 +42,15 @@ export function Pricing() {
               <span>{copy.pricing.partners}</span>
               <b>{euros(cents, locale)}</b>
             </p>
-            <p className="hm-meter-fee">
-              <span>{copy.pricing.fee}</span>
-              <b>{euros(fee, locale)}</b>
-            </p>
             <p className="hm-meter-total">
               <span>{copy.pricing.total}</span>
-              <b>{euros(cents + fee, locale)}</b>
+              <b>{euros(cents, locale)}</b>
             </p>
           </div>
           <div className="hm-meter-bar">
             <i className="hm-meter-base" aria-hidden="true">
               <u />
             </i>
-            <i className="hm-meter-cut" aria-hidden="true" />
             <input
               type="range"
               min={LEAST}
@@ -65,7 +59,7 @@ export function Pricing() {
               value={amount}
               onChange={(event) => setAmount(Number(event.target.value))}
               aria-label={copy.pricing.drag}
-              aria-valuetext={`${copy.pricing.partners} ${euros(cents, locale)}, ${copy.pricing.fee} ${euros(fee, locale)}, ${copy.pricing.total} ${euros(cents + fee, locale)}`}
+              aria-valuetext={`${copy.pricing.partners} ${euros(cents, locale)}, ${copy.pricing.total} ${euros(cents, locale)}`}
             />
           </div>
           <p className="hm-meter-hint">{copy.pricing.drag}</p>

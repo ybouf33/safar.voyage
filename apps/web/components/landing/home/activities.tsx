@@ -84,8 +84,8 @@ function Ticket({ item }: { item: ActivityCard }) {
   const { locale } = useLanguage()
   const copy = useCopy()
   const theme = item.interests[0]
-  const Icon = theme ? INTEREST_INFO[theme].Icon : ANY_ICON
-  const [top, middle, low, sun] = SKIES[theme ?? 'any']
+  const Icon = theme ? (INTEREST_INFO[theme]?.Icon ?? ANY_ICON) : ANY_ICON
+  const [top, middle, low, sun] = SKIES[(theme ?? 'any') as keyof typeof SKIES]
   const title = item.title.replace(/^DEMO\s+/, '')
   const link = `/start?city=${encodeURIComponent(item.city)}${item.interests.length ? `&interests=${item.interests.join(',')}` : ''}`
   return (

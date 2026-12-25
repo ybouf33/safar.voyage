@@ -42,7 +42,7 @@ const en: HomeCopy = {
   story: {
     steps: [
       { title: 'Tell us the trip.', body: 'City, dates, travellers, what you like and your budget. It takes a minute and needs no account.' },
-      { title: 'See every line.', body: 'A day-by-day plan with each partner’s own price. Our 15% fee sits on its own line.' },
+      { title: 'See every line.', body: 'A day-by-day plan with each partner’s own price, with nothing added on top.' },
       { title: 'Partners answer.', body: 'Each line goes to its partner on WhatsApp. They confirm or decline with one tap.' },
       { title: 'Confirmed, line by line.', body: 'You watch every answer arrive. If someone declines, we propose a replacement.' },
     ],
@@ -69,7 +69,7 @@ const en: HomeCopy = {
         { title: 'Driver for the day', meta: 'Day 2' },
       ],
       partners: 'Partner prices',
-      fee: 'Safar fee · 15%',
+      fee: 'Safar fee',
       total: 'Total',
     },
     chat: {
@@ -96,7 +96,7 @@ const en: HomeCopy = {
     confirmed: 'Confirmed',
     sample: 'Sample trip from the demo catalogue',
   },
-  pricing: { drag: 'Try your own amount', partners: 'Partner prices', fee: 'Safar fee, 15%', total: 'You pay' },
+  pricing: { drag: 'Try your own amount', partners: 'Partner prices', fee: 'Safar fee', total: 'You pay' },
   journey: {
     title: 'A city opens when its partners can say yes.',
     body: '{live} is open today. The others are on the way.',
@@ -144,7 +144,7 @@ const fr: HomeCopy = {
   story: {
     steps: [
       { title: 'Racontez votre voyage.', body: 'Ville, dates, voyageurs, envies et budget. Une minute suffit, sans créer de compte.' },
-      { title: 'Voyez chaque ligne.', body: 'Un programme jour par jour, au prix de chaque partenaire. Nos 15 % sont sur leur propre ligne.' },
+      { title: 'Voyez chaque ligne.', body: 'Un programme jour par jour, au prix de chaque partenaire, sans rien ajouté par-dessus.' },
       { title: 'Les partenaires répondent.', body: 'Chaque ligne part à son partenaire sur WhatsApp. Il confirme ou refuse d’un geste.' },
       { title: 'Confirmé, ligne par ligne.', body: 'Vous voyez arriver chaque réponse. En cas de refus, nous proposons un remplacement.' },
     ],
@@ -171,7 +171,7 @@ const fr: HomeCopy = {
         { title: 'Chauffeur à la journée', meta: 'Jour 2' },
       ],
       partners: 'Prix partenaires',
-      fee: 'Frais Safar · 15 %',
+      fee: 'Frais Safar',
       total: 'Total',
     },
     chat: {
@@ -198,7 +198,7 @@ const fr: HomeCopy = {
     confirmed: 'Confirmé',
     sample: 'Exemple tiré du catalogue de démonstration',
   },
-  pricing: { drag: 'Essayez votre montant', partners: 'Prix partenaires', fee: 'Frais Safar, 15 %', total: 'Vous payez' },
+  pricing: { drag: 'Essayez votre montant', partners: 'Prix partenaires', fee: 'Frais Safar', total: 'Vous payez' },
   journey: {
     title: 'Une ville ouvre quand ses partenaires peuvent dire oui.',
     body: '{live} est ouverte aujourd’hui. Les autres arrivent.',
@@ -246,7 +246,7 @@ const es: HomeCopy = {
   story: {
     steps: [
       { title: 'Cuéntanos el viaje.', body: 'Ciudad, fechas, viajeros, gustos y presupuesto. Se tarda un minuto y no hace falta cuenta.' },
-      { title: 'Mira cada línea.', body: 'Un plan día a día con el precio de cada socio. Nuestra comisión del 15 % va en su propia línea.' },
+      { title: 'Mira cada línea.', body: 'Un plan día a día con el precio de cada socio, sin nada añadido encima.' },
       { title: 'Los socios responden.', body: 'Cada línea llega a su socio por WhatsApp. Confirma o rechaza con un toque.' },
       { title: 'Confirmado, línea a línea.', body: 'Ves llegar cada respuesta. Si alguien rechaza, te proponemos un sustituto.' },
     ],
@@ -273,7 +273,7 @@ const es: HomeCopy = {
         { title: 'Chófer para el día', meta: 'Día 2' },
       ],
       partners: 'Precios de socios',
-      fee: 'Comisión Safar · 15 %',
+      fee: 'Comisión Safar',
       total: 'Total',
     },
     chat: {
@@ -300,7 +300,7 @@ const es: HomeCopy = {
     confirmed: 'Confirmado',
     sample: 'Ejemplo del catálogo de demostración',
   },
-  pricing: { drag: 'Prueba con tu importe', partners: 'Precios de socios', fee: 'Comisión Safar, 15 %', total: 'Pagas' },
+  pricing: { drag: 'Prueba con tu importe', partners: 'Precios de socios', fee: 'Comisión Safar', total: 'Pagas' },
   journey: {
     title: 'Una ciudad abre cuando sus socios pueden decir que sí.',
     body: '{live} está abierta hoy. Las demás vienen en camino.',
@@ -348,7 +348,7 @@ const ar: HomeCopy = {
   story: {
     steps: [
       { title: 'أخبرنا برحلتك.', body: 'المدينة والتواريخ وعدد المسافرين وما تحبه وميزانيتك. دقيقة واحدة تكفي، ومن دون حساب.' },
-      { title: 'اطّلع على كل بند.', body: 'برنامج يوماً بيوم بسعر كل شريك. ورسومنا البالغة 15% في بند مستقل.' },
+      { title: 'اطّلع على كل بند.', body: 'برنامج يوماً بيوم بسعر كل شريك، ولا نضيف أي رسوم فوقه.' },
       { title: 'الشركاء يجيبون.', body: 'يصل كل بند إلى شريكه عبر واتساب، فيؤكد أو يعتذر بلمسة واحدة.' },
       { title: 'مؤكدة، بنداً ببند.', body: 'تتابع كل رد لحظة وصوله. وإن اعتذر شريك، نقترح عليك بديلاً.' },
     ],
@@ -375,7 +375,7 @@ const ar: HomeCopy = {
         { title: 'سائق ليوم كامل', meta: 'اليوم 2' },
       ],
       partners: 'أسعار الشركاء',
-      fee: 'رسوم سفر · 15%',
+      fee: 'رسوم سفر',
       total: 'المجموع',
     },
     chat: {
@@ -402,7 +402,7 @@ const ar: HomeCopy = {
     confirmed: 'مؤكد',
     sample: 'مثال من الكتالوج التجريبي',
   },
-  pricing: { drag: 'جرّب المبلغ الذي يناسبك', partners: 'أسعار الشركاء', fee: 'رسوم سفر 15%', total: 'ما تدفعه' },
+  pricing: { drag: 'جرّب المبلغ الذي يناسبك', partners: 'أسعار الشركاء', fee: 'رسوم سفر', total: 'ما تدفعه' },
   journey: {
     title: 'نفتح المدينة حين يستطيع شركاؤها أن يقولوا نعم.',
     body: '{live} متاحة اليوم، والبقية في الطريق.',

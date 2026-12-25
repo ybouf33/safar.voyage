@@ -84,7 +84,7 @@ export const es: Dictionary = {
       },
       {
         title: 'Creamos el plan con socios con los que trabajamos',
-        body: 'Cada alojamiento, actividad y traslado procede de un servicio activo del catálogo. Los precios son los del socio y nuestra comisión del 15 % aparece en su propia línea. Si el catálogo no puede cubrir el presupuesto, el plan lo indica.',
+        body: 'Cada alojamiento, actividad y traslado procede de un servicio activo del catálogo. Los precios son los del socio, sin nada añadido encima. Si el catálogo no puede cubrir el presupuesto, el plan lo indica.',
       },
       {
         title: 'Los socios confirman cada elemento',
@@ -119,7 +119,7 @@ export const es: Dictionary = {
       activities: 'Actividades',
       transport: 'Transporte',
       subtotal: 'Subtotal',
-      fee: 'Comisión de servicio (15 %)',
+      fee: 'Comisión de servicio',
       feeTag: 'nuestra comisión',
       total: 'Total',
       budget: 'Tu presupuesto',
@@ -184,13 +184,13 @@ export const es: Dictionary = {
   },
   pricing: {
     eyebrow: 'Precios',
-    title: 'Una sola comisión, en su propia línea.',
+    title: 'Ninguna comisión sobre los precios de los socios.',
     intro:
-      'Safar cobra una comisión de servicio del 15 % sobre el subtotal de los socios. Aparece en todos los planes, se calcula siempre igual y nunca se esconde en el precio de un socio.',
+      'Pagas los precios de los socios. Safar no añade nada encima y nada se esconde en el precio de un socio.',
     feeTitle: 'La comisión de servicio',
-    feeRate: '15 %',
+    feeRate: '',
     feeRateNote: 'del subtotal de los socios',
-    feeFormula: 'Subtotal de los socios × 15 % = comisión de servicio',
+    feeFormula: '',
     coversTitle: 'Qué cubre la comisión',
     covers: [
       'Crear tu plan con el catálogo activo y dentro de tu presupuesto',
@@ -204,7 +204,7 @@ export const es: Dictionary = {
       { when: 'Al enviar una solicitud', pay: 'Nada. Crear y modificar un plan es gratis.' },
       {
         when: 'Cuando todos los elementos están confirmados',
-        pay: 'Los precios confirmados por los socios, más la comisión de servicio del 15 % sobre esos precios.',
+        pay: 'Los precios confirmados por los socios, sin nada añadido encima.',
       },
       {
         when: 'Si un socio rechaza o no responde',
@@ -213,7 +213,7 @@ export const es: Dictionary = {
     ],
     paymentTitle: 'Cómo funciona el pago',
     paymentBody:
-      'Pagas directamente a cada socio el precio que ha confirmado. Safar no acepta pagos con tarjeta en línea en la V1: cuando tu plan esté confirmado, te enviamos el total y acordamos la comisión contigo.',
+      'Pagas directamente a cada socio el precio que ha confirmado. Safar no acepta pagos con tarjeta en línea en la V1: cuando tu plan esté confirmado, te enviamos el total y acordamos el pago contigo.',
     exampleTitle: 'Ejemplo práctico',
     exampleNote: 'Las mismas cifras que el plan de ejemplo anterior.',
     neverTitle: 'Lo que nunca pagas',
@@ -223,7 +223,7 @@ export const es: Dictionary = {
       'Sin suscripción',
       'Sin coste por una solicitud que el catálogo no pueda cubrir',
     ],
-    closing: 'Los precios son de los socios. La comisión es nuestra. Ambos, en la misma pantalla.',
+    closing: 'Los precios son de los socios. Nada se añade encima. Ambos, en la misma pantalla.',
   },
   partners: {
     eyebrow: 'Para socios',
@@ -272,7 +272,7 @@ export const es: Dictionary = {
     items: [
       {
         q: '¿Pago por enviar una solicitud?',
-        a: 'No. Enviar una solicitud y modificar el plan es gratis. Solo pagas cuando cada elemento del plan ha sido confirmado por su socio: los precios confirmados más la comisión de servicio del 15 %.',
+        a: 'No. Enviar una solicitud y modificar el plan es gratis. Solo pagas cuando cada elemento del plan ha sido confirmado por su socio: los precios confirmados, sin comisión añadida.',
       },
       {
         q: '¿Cuánto tardan en responderme?',
@@ -284,7 +284,7 @@ export const es: Dictionary = {
       },
       {
         q: '¿El precio es definitivo?',
-        a: 'Cada socio confirma un precio final para su elemento. Ese precio sustituye al propuesto en tu plan, y la comisión de servicio del 15 % se calcula sobre los precios confirmados.',
+        a: 'Cada socio confirma un precio final para su elemento. Ese precio sustituye al propuesto en tu plan, y nada se añade sobre los precios confirmados.',
       },
       {
         q: '¿Puedo cambiar las fechas?',
@@ -302,7 +302,7 @@ export const es: Dictionary = {
     button: 'Empezar un viaje',
   },
   footer: {
-    tagline: 'Viajes por Marruecos creados con servicios de socios con los que trabajamos y con nuestra comisión en su propia línea.',
+    tagline: 'Viajes por Marruecos creados con servicios de socios con los que trabajamos y sin comisión añadida.',
     explore: 'Explorar',
     how: 'Cómo funciona',
     destinations: 'Destinos',

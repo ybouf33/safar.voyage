@@ -140,7 +140,7 @@ function EditUser({ user, onClose, onSaved }: { user: AdminUserDto; onClose: () 
       <form className="ad-form" onSubmit={submit}>
         <Field label={a('Name')} wide><input className="pro-input" required minLength={2} maxLength={120} placeholder={a('First and last name')} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></Field>
         <Field label={a('Email')} wide><input className="pro-input" type="email" dir="ltr" required placeholder="name@example.com" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} /></Field>
-        <div className="ad-field" data-wide=""><label htmlFor="user-phone">{a('Phone')}</label><PhoneField id="user-phone" value={form.phone} onChange={(phone) => setForm((now) => ({ ...now, phone }))} locale={locale} searchLabel={a('Search a country or code')} noResults={a('No country found')} inputClassName="pro-input" look="pro-phone" /></div>
+        <div className="adm-field" data-wide=""><label htmlFor="user-phone">{a('Phone')}</label><PhoneField id="user-phone" value={form.phone} onChange={(phone) => setForm((now) => ({ ...now, phone }))} locale={locale} searchLabel={a('Search a country or code')} noResults={a('No country found')} inputClassName="pro-input" look="pro-phone" /></div>
         <footer>
           <button type="button" className="sd-soft" onClick={onClose}>{t('common.cancel')}</button>
           <button type="submit" className="sd-main" disabled={busy !== null}>{t('common.save')}</button>

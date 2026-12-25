@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, Marker } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { LocateFixed, Minus, Moon, Plus, Sun } from 'lucide-react'
+import { LocateFixed, Moon, Sun } from 'lucide-react'
 import { distanceKm } from '@safar/shared'
 import { addPlaces } from '@/components/places/map-places'
 import { loadMapSettings, PLANNER_DARK_STYLE_URL, PLANNER_STYLE_URL, resolveMapStyle, resolvePlannerStyle, type MapProvider } from '../map-style'
@@ -562,12 +562,6 @@ export function PlannerMap({
     <div className="pl-map" data-moved={moved || undefined} data-theme={dark ? 'dark' : 'light'}>
       <div ref={box} className="pl-map-box" />
       <div className="pl-map-keys">
-        <button type="button" className="pl-mapkey pl-mapkey--zoom" aria-label={st('Zoom in')} onClick={() => map.current?.zoomIn()}>
-          <Plus size={18} aria-hidden="true" />
-        </button>
-        <button type="button" className="pl-mapkey pl-mapkey--zoom" aria-label={st('Zoom out')} onClick={() => map.current?.zoomOut()}>
-          <Minus size={18} aria-hidden="true" />
-        </button>
         <button
           type="button"
           className="pl-mapkey pl-mapkey--theme"

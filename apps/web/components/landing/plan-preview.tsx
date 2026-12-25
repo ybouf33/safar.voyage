@@ -188,7 +188,6 @@ export function PlanPreview() {
     { key: 'stay', label: b.stay, value: totals.stayCents, color: '#38bdf8' },
     { key: 'activities', label: b.activities, value: totals.activitiesCents, color: '#fb923c' },
     { key: 'transport', label: b.transport, value: totals.transportCents, color: '#4ade80' },
-    { key: 'fee', label: b.fee, value: totals.serviceFeeCents, color: '#a78bfa' },
   ]
   let cumulative = 0
   const arcs = slices.map((slice) => {

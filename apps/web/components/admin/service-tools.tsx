@@ -11,6 +11,7 @@ import { FUEL, GEARBOX } from '@/components/modules/labels'
 import { CityField } from '@/components/places/city-field'
 import { moduleSay } from '@/lib/module-words'
 import { Dialog, Field, useAct, useHub } from './kit'
+import { InterestChips, InterestIcons } from './interest-picker'
 import type { AdminPartner, AdminService } from './types'
 import { useA } from './words'
 
@@ -45,7 +46,7 @@ export function ServiceRows({ rows, partners, onDone }: { rows: AdminService[]; 
       <ul className="ad-lines">
         {rows.map((one) => (
           <li key={one.id}>
-            <p className="sd-two"><b>{one.title}</b><small>{one.city} · {money(one.priceCents)} / {t(`unit.${one.unit}.one` as DashKey)}</small></p>
+            <p className="sd-two"><b>{one.title}</b><small>{one.city} · {money(one.priceCents)} / {t(`unit.${one.unit}.one` as DashKey)}</small><InterestIcons keys={one.interests} /></p>
             <Switch on={one.active} label={a('In the planner')} disabled={tools.busy !== null} onChange={() => void tools.flip(one)} />
             <Dots label={a('Actions')} actions={[{ label: t('common.edit'), Icon: PenLine, run: () => setEditing(one) }, { label: t('common.delete'), Icon: Trash2, bad: true, run: () => void tools.remove(one) }]} />
           </li>
@@ -71,6 +72,8 @@ export function ServiceForm({ service, partners, onClose, onSaved }: { service?:
   const [partnerId, setPartnerId] = useState(service?.partnerId ?? (choices.length === 1 ? choices[0]!.id : ''))
   const [form, setForm] = useState({ title: service?.title ?? '', description: service?.description ?? '', city: service?.city ?? '', price: service ? String(service.priceCents / 100) : '', unit: service?.unit ?? 'night', capacity: String(service?.capacity ?? 2), minNights: String(service?.minNights ?? 1), season: service?.season ?? 'all', active: service?.active ?? true })
   const [car, setCar] = useState(CAR)
+  // A new service starts from the partner's default interests; a saved one keeps its own.
+  const [interests, setInterests] = useState<string[]>(service?.interests ?? (choices.length === 1 ? choices[0]!.defaultInterests ?? [] : []))
   const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }))
   const partner = partners.find((one) => one.id === partnerId)
   const module = partner ? moduleOf({ type: partner.type as ServiceType, kind: partner.kind }) : null
@@ -93,6 +96,7 @@ export function ServiceForm({ service, partners, onClose, onSaved }: { service?:
       minNights: Number(form.minNights),
       season: form.season,
       active: form.active,
+      interests,
       ...(service ? {} : { partnerId, type: partner?.type }),
       ...(rental ? { details: { car: { make: car.make.trim(), model: car.model.trim(), year: Number(car.year), plate: car.plate.trim(), gearbox: car.gearbox, fuel: car.fuel, doors: Number(car.doors), bags: Number(car.bags), ac: car.ac, kmPerDay: Number(car.kmPerDay), extraKmCents: cents(car.extraKm), depositCents: cents(car.deposit), weekPercent: Number(car.weekPercent) } } } : {}),
     }
@@ -108,7 +112,7 @@ export function ServiceForm({ service, partners, onClose, onSaved }: { service?:
       <form className="ad-form" onSubmit={submit}>
         {!service && (
           <Field label={a('Company')} wide>
-            <select className="pro-input" required value={partnerId} onChange={(event) => setPartnerId(event.target.value)}>
+            <select className="pro-input" required value={partnerId} onChange={(event) => { setPartnerId(event.target.value); if (!service) setInterests(choices.find((one) => one.id === event.target.value)?.defaultInterests ?? []) }}>
               <option value="">{a('Choose a company')}</option>
               {choices.map((one) => <option key={one.id} value={one.id}>{one.name} · {one.city}</option>)}
             </select>
@@ -137,9 +141,10 @@ export function ServiceForm({ service, partners, onClose, onSaved }: { service?:
         <Field label={a(module === 'rental' ? 'Seats' : 'People at most')}><input className="pro-input" type="number" required min={1} value={form.capacity} onChange={(event) => set({ capacity: event.target.value })} /></Field>
         {module === 'stay' && <Field label={a('Minimum nights')}><input className="pro-input" type="number" required min={1} value={form.minNights} onChange={(event) => set({ minNights: event.target.value })} /></Field>}
         <Field label={a('Season')}><select className="pro-input" value={form.season} onChange={(event) => set({ season: event.target.value })}>{SEASONS.map((one) => <option key={one} value={one}>{t(`seasons.${one}` as DashKey)}</option>)}</select></Field>
-        <div className="ad-field" data-wide=""><label htmlFor="service-city">{a('City')}</label><CityField id="service-city" value={form.city || partner?.city || ''} onChange={(city) => set({ city })} locale={locale} inputClass="pro-input" /></div>
+        <div className="adm-field" data-wide=""><label htmlFor="service-city">{a('City')}</label><CityField id="service-city" value={form.city || partner?.city || ''} onChange={(city) => set({ city })} locale={locale} inputClass="pro-input" /></div>
         <Field label={a('Description')} wide><textarea className="pro-input" rows={3} maxLength={2000} placeholder={a('What travellers should know')} value={form.description} onChange={(event) => set({ description: event.target.value })} /></Field>
-        <div className="ad-field" data-wide=""><span>{a('In the planner')}</span><Switch on={form.active} label={a('In the planner')} onChange={() => set({ active: !form.active })} /></div>
+        <div className="adm-field" data-wide=""><span>{a('What it is good for')}</span><InterestChips value={interests} onChange={setInterests} /></div>
+        <div className="adm-field" data-wide=""><span>{a('In the planner')}</span><Switch on={form.active} label={a('In the planner')} onChange={() => set({ active: !form.active })} /></div>
         <footer>
           <button type="button" className="sd-soft" onClick={onClose}>{t('common.cancel')}</button>
           <button type="submit" className="sd-main" disabled={busy !== null}>{t('common.save')}</button>

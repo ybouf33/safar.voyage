@@ -89,9 +89,9 @@ export async function apply(draft: Draft, locale: string, ticket?: string): Prom
 }
 
 /** The link once more, to the same number. */
-export async function askLinkAgain(ticket: string, locale: string): Promise<void> {
+export async function askLinkAgain(ticket: string, locale: string): Promise<ApplicationDto> {
   try {
-    await apiFetch(apiPath('/partners/apply/link'), { method: 'POST', body: JSON.stringify({ ticket, locale }) })
+    return await apiFetch<ApplicationDto>(apiPath('/partners/apply/link'), { method: 'POST', body: JSON.stringify({ ticket, locale }) })
   } catch (caught) {
     throw explained(caught, locale)
   }

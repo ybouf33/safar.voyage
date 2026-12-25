@@ -13,7 +13,7 @@ export function ReviewItem({ review, onDelete }: { review: ReviewDto; onDelete?:
   const a = useA()
   const { date } = useDash()
   return (
-    <li className="ad-item">
+    <li className="adm-item">
       <div>
         <p className="sd-two"><b>{review.serviceTitle}</b><small>{review.travellerName} · {review.partnerName} · {review.city} · {date(review.createdAt)}</small></p>
         <Stars value={review.rating} />

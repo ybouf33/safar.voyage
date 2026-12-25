@@ -47,8 +47,7 @@ import {
   type PlanItemDto,
   type PlanResponse,
   type ServiceDto,
-  type ServiceType,
-} from '@safar/shared'
+  type ServiceType, type Interest } from '@safar/shared'
 import { Terms } from '@/components/modules/terms'
 import { apiFetch, apiPath } from '@/lib/api'
 import { moduleSay } from '@/lib/module-words'
@@ -733,7 +732,6 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     { label: 'Stay', cents: totals.stayCents, tone: 'stay' },
     { label: 'Activities', cents: totals.activitiesCents, tone: 'activity' },
     { label: 'Transport', cents: totals.transportCents, tone: 'transport' },
-    { label: 'Service fee (15%)', cents: totals.serviceFeeCents, tone: 'fee' },
   ]
   const breakdown = (
     <>
@@ -1089,7 +1087,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
         <section className="tp-card">
           <h2>{st('Made for you')}</h2>
           <ul className="tp-likes">
-            {[st(LEVEL_LABEL[plan.level]), ...plan.interests.map((one) => st(INTEREST_INFO[one].label))].map((one) => (
+            {[st(LEVEL_LABEL[plan.level]), ...plan.interests.map((one) => st(INTEREST_INFO[one as Interest]?.label ?? one))].map((one) => (
               <li key={one}>{one}</li>
             ))}
           </ul>

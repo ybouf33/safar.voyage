@@ -58,7 +58,7 @@ const en = {
       nights: 'Nights',
       people: 'Travellers',
       budget: 'Budget (EUR, total)',
-      budgetHint: 'Including the service fee',
+      budgetHint: 'Including everything',
       submit: 'Start a trip',
       errors: {
         city: 'Choose a city with active partners.',
@@ -96,7 +96,7 @@ const en = {
       },
       {
         title: 'We build the plan from partners we work with',
-        body: 'Every stay, activity and transfer comes from an active partner service in the catalogue. Prices stay partner prices and our 15% fee sits on its own line. If the catalogue cannot fill the budget, the plan says so.',
+        body: 'Every stay, activity and transfer comes from an active partner service in the catalogue. Prices stay partner prices, with nothing added on top. If the catalogue cannot fill the budget, the plan says so.',
       },
       {
         title: 'Partners confirm each item',
@@ -131,7 +131,7 @@ const en = {
       activities: 'Activities',
       transport: 'Transport',
       subtotal: 'Subtotal',
-      fee: 'Service fee (15%)',
+      fee: 'Service fee',
       feeTag: 'our fee',
       total: 'Total',
       budget: 'Your budget',
@@ -196,13 +196,13 @@ const en = {
   },
   pricing: {
     eyebrow: 'Pricing',
-    title: 'One fee, on its own line.',
+    title: 'No fee on top of partner prices.',
     intro:
-      'Safar is paid a service fee of 15% on the partner subtotal. It is shown in every plan, calculated the same way, and never buried inside a partner price.',
+      'You pay the partner prices. Safar adds nothing on top, and nothing is buried inside a partner price.',
     feeTitle: 'The service fee',
-    feeRate: '15%',
+    feeRate: '',
     feeRateNote: 'of the partner subtotal',
-    feeFormula: 'Partner subtotal × 15% = service fee',
+    feeFormula: '',
     coversTitle: 'What the fee covers',
     covers: [
       'Building your plan from the active catalogue within your budget',
@@ -216,7 +216,7 @@ const en = {
       { when: 'Sending a request', pay: 'Nothing. Building and editing a plan is free.' },
       {
         when: 'When every item is confirmed',
-        pay: 'The confirmed partner prices, plus the 15% service fee on those confirmed prices.',
+        pay: 'The confirmed partner prices, with nothing added on top.',
       },
       {
         when: 'If a partner declines or does not answer',
@@ -225,7 +225,7 @@ const en = {
     ],
     paymentTitle: 'How payment works',
     paymentBody:
-      'You pay each partner directly at the price they confirmed. Safar does not take card payments online in V1: once your plan is confirmed, we send the total and arrange the fee with you directly.',
+      'You pay each partner directly at the price they confirmed. Safar does not take card payments online in V1: once your plan is confirmed, we send the total and arrange payment with you directly.',
     exampleTitle: 'Worked example',
     exampleNote: 'The same numbers as the sample plan above.',
     neverTitle: 'What you never pay',
@@ -235,7 +235,7 @@ const en = {
       'No subscription',
       'No charge for a request the catalogue cannot fill',
     ],
-    closing: 'Prices come from partners. The fee is ours. Both are on the same screen.',
+    closing: 'Prices come from partners. Nothing is added on top. Both are on the same screen.',
   },
   partners: {
     eyebrow: 'For partners',
@@ -284,7 +284,7 @@ const en = {
     items: [
       {
         q: 'Do I pay to send a request?',
-        a: 'No. Sending a request and editing the plan are free. You only pay when every item in the plan has been confirmed by its partner: the confirmed partner prices plus the 15% service fee.',
+        a: 'No. Sending a request and editing the plan are free. You only pay when every item in the plan has been confirmed by its partner: the confirmed partner prices, with no fee on top.',
       },
       {
         q: 'How fast do I hear back?',
@@ -296,7 +296,7 @@ const en = {
       },
       {
         q: 'Is the price final?',
-        a: 'Each partner confirms a final price for their item. That confirmed price replaces the proposed price on your plan, and the 15% service fee is calculated on the confirmed prices.',
+        a: 'Each partner confirms a final price for their item. That confirmed price replaces the proposed price on your plan, and nothing is added on top of the confirmed prices.',
       },
       {
         q: 'Can I change dates?',
@@ -314,7 +314,7 @@ const en = {
     button: 'Start a trip',
   },
   footer: {
-    tagline: 'Morocco trips planned from partner services we work with, with our fee on its own line.',
+    tagline: 'Morocco trips planned from partner services we work with, with no fee added on top.',
     explore: 'Explore',
     how: 'How it works',
     destinations: 'Destinations',
@@ -429,7 +429,7 @@ const fr: Dictionary = {
       },
       {
         title: 'Nous construisons le plan avec nos partenaires',
-        body: 'Chaque hébergement, activité et transfert provient d’un service partenaire actif du catalogue. Les prix restent ceux des partenaires et nos 15 % apparaissent sur une ligne séparée. Si le catalogue ne peut pas remplir le budget, le plan le dit.',
+        body: 'Chaque hébergement, activité et transfert provient d’un service partenaire actif du catalogue. Les prix restent ceux des partenaires, sans rien ajouté par-dessus. Si le catalogue ne peut pas remplir le budget, le plan le dit.',
       },
       {
         title: 'Les partenaires confirment chaque ligne',
@@ -464,7 +464,7 @@ const fr: Dictionary = {
       activities: 'Activités',
       transport: 'Transport',
       subtotal: 'Sous-total',
-      fee: 'Frais de service (15 %)',
+      fee: 'Frais de service',
       feeTag: 'nos frais',
       total: 'Total',
       budget: 'Votre budget',
@@ -529,13 +529,13 @@ const fr: Dictionary = {
   },
   pricing: {
     eyebrow: 'Tarifs',
-    title: 'Des frais uniques, sur leur propre ligne.',
+    title: 'Aucun frais ajouté aux prix partenaires.',
     intro:
-      'Safar est rémunéré par des frais de service de 15 % sur le sous-total partenaires. Ils figurent dans chaque plan, sont calculés de la même façon, et ne sont jamais cachés dans le prix d’un partenaire.',
+      'Vous payez les prix des partenaires. Safar n’ajoute rien par-dessus, et rien n’est caché dans le prix d’un partenaire.',
     feeTitle: 'Les frais de service',
-    feeRate: '15 %',
+    feeRate: '',
     feeRateNote: 'du sous-total partenaires',
-    feeFormula: 'Sous-total partenaires × 15 % = frais de service',
+    feeFormula: '',
     coversTitle: 'Ce que couvrent les frais',
     covers: [
       'Construire votre plan à partir du catalogue actif dans votre budget',
@@ -549,7 +549,7 @@ const fr: Dictionary = {
       { when: 'Envoyer une demande', pay: 'Rien. Construire et modifier un plan est gratuit.' },
       {
         when: 'Quand toutes les lignes sont confirmées',
-        pay: 'Les prix partenaires confirmés, plus 15 % de frais de service sur ces prix confirmés.',
+        pay: 'Les prix partenaires confirmés, sans rien ajouté par-dessus.',
       },
       {
         when: 'Si un partenaire refuse ou ne répond pas',
@@ -558,7 +558,7 @@ const fr: Dictionary = {
     ],
     paymentTitle: 'Comment se passe le paiement',
     paymentBody:
-      'Vous payez chaque partenaire directement au prix qu’il a confirmé. Safar n’encaisse pas de paiement par carte en ligne en V1 : une fois votre plan confirmé, nous vous envoyons le total et convenons des frais directement avec vous.',
+      'Vous payez chaque partenaire directement au prix qu’il a confirmé. Safar n’encaisse pas de paiement par carte en ligne en V1 : une fois votre plan confirmé, nous vous envoyons le total et convenons du paiement directement avec vous.',
     exampleTitle: 'Exemple chiffré',
     exampleNote: 'Les mêmes chiffres que le plan exemple ci-dessus.',
     neverTitle: 'Ce que vous ne payez jamais',
@@ -568,7 +568,7 @@ const fr: Dictionary = {
       'Pas d’abonnement',
       'Rien pour une demande que le catalogue ne peut pas remplir',
     ],
-    closing: 'Les prix viennent des partenaires. Les frais sont les nôtres. Les deux sont sur le même écran.',
+    closing: 'Les prix viennent des partenaires. Rien n’est ajouté par-dessus. Les deux sont sur le même écran.',
   },
   partners: {
     eyebrow: 'Pour les partenaires',
@@ -617,7 +617,7 @@ const fr: Dictionary = {
     items: [
       {
         q: 'Est-ce que je paie pour envoyer une demande ?',
-        a: 'Non. Envoyer une demande et modifier le plan sont gratuits. Vous ne payez que lorsque chaque ligne du plan a été confirmée par son partenaire : les prix partenaires confirmés plus 15 % de frais de service.',
+        a: 'Non. Envoyer une demande et modifier le plan sont gratuits. Vous ne payez que lorsque chaque ligne du plan a été confirmée par son partenaire : les prix partenaires confirmés, sans frais ajoutés.',
       },
       {
         q: 'Sous combien de temps ai-je une réponse ?',
@@ -629,7 +629,7 @@ const fr: Dictionary = {
       },
       {
         q: 'Le prix est-il définitif ?',
-        a: 'Chaque partenaire confirme un prix final pour sa ligne. Ce prix confirmé remplace le prix proposé sur votre plan, et les 15 % de frais de service sont calculés sur les prix confirmés.',
+        a: 'Chaque partenaire confirme un prix final pour sa ligne. Ce prix confirmé remplace le prix proposé sur votre plan, et rien n’est ajouté aux prix confirmés.',
       },
       {
         q: 'Puis-je changer les dates ?',
@@ -647,7 +647,7 @@ const fr: Dictionary = {
     button: 'Commencer un voyage',
   },
   footer: {
-    tagline: 'Voyages au Maroc planifiés à partir de services partenaires avec qui nous travaillons, frais affichés sur leur propre ligne.',
+    tagline: 'Voyages au Maroc planifiés à partir de services partenaires avec qui nous travaillons, sans frais ajoutés.',
     explore: 'Explorer',
     how: 'Comment ça marche',
     destinations: 'Destinations',
@@ -756,7 +756,7 @@ const ar: Dictionary = {
       },
       {
         title: 'نبني الخطة من شركاء نعمل معهم',
-        body: 'كل إقامة ونشاط وتنقّل يأتي من خدمة شريك نشطة في الكتالوج. الأسعار تبقى أسعار الشركاء، ورسمنا البالغ 15% يظهر في سطر مستقل. وإذا لم يستطع الكتالوج ملء الميزانية، تقول الخطة ذلك بصراحة.',
+        body: 'كل إقامة ونشاط وتنقّل يأتي من خدمة شريك نشطة في الكتالوج. الأسعار تبقى أسعار الشركاء، ولا نضيف أي رسوم فوقها. وإذا لم يستطع الكتالوج ملء الميزانية، تقول الخطة ذلك بصراحة.',
       },
       {
         title: 'الشركاء يؤكدون كل بند',
@@ -791,7 +791,7 @@ const ar: Dictionary = {
       activities: 'الأنشطة',
       transport: 'التنقّل',
       subtotal: 'المجموع الفرعي',
-      fee: 'رسم الخدمة (15%)',
+      fee: 'رسم الخدمة',
       feeTag: 'رسمنا',
       total: 'الإجمالي',
       budget: 'ميزانيتك',
@@ -856,13 +856,13 @@ const ar: Dictionary = {
   },
   pricing: {
     eyebrow: 'الأسعار',
-    title: 'رسم واحد، في سطر مستقل.',
+    title: 'لا رسوم فوق أسعار الشركاء.',
     intro:
-      'يتقاضى سفر رسم خدمة قدره 15% على المجموع الفرعي للشركاء. يظهر في كل خطة، ويُحسب بالطريقة نفسها، ولا يُخفى أبدًا داخل سعر الشريك.',
+      'تدفع أسعار الشركاء كما هي. لا يضيف سفر شيئًا فوقها، ولا شيء مخفي داخل سعر الشريك.',
     feeTitle: 'رسم الخدمة',
-    feeRate: '15%',
+    feeRate: '',
     feeRateNote: 'من المجموع الفرعي للشركاء',
-    feeFormula: 'المجموع الفرعي للشركاء × 15% = رسم الخدمة',
+    feeFormula: '',
     coversTitle: 'ماذا يغطي الرسم',
     covers: [
       'بناء خطتك من الكتالوج النشط ضمن ميزانيتك',
@@ -876,7 +876,7 @@ const ar: Dictionary = {
       { when: 'إرسال الطلب', pay: 'لا شيء. بناء الخطة وتعديلها مجانيان.' },
       {
         when: 'عند تأكيد كل البنود',
-        pay: 'أسعار الشركاء المؤكدة، زائد 15% رسم خدمة على تلك الأسعار.',
+        pay: 'أسعار الشركاء المؤكدة، بلا أي رسوم فوقها.',
       },
       {
         when: 'إذا اعتذر شريك أو لم يجب',
@@ -938,7 +938,7 @@ const ar: Dictionary = {
     items: [
       {
         q: 'هل أدفع مقابل إرسال الطلب؟',
-        a: 'لا. إرسال الطلب وتعديل الخطة مجانيان. لا تدفع إلا بعد تأكيد كل بند من شريكه: أسعار الشركاء المؤكدة زائد 15% رسم خدمة.',
+        a: 'لا. إرسال الطلب وتعديل الخطة مجانيان. لا تدفع إلا بعد تأكيد كل بند من شريكه: أسعار الشركاء المؤكدة بلا رسوم.',
       },
       {
         q: 'متى أتلقى ردًا؟',
@@ -950,7 +950,7 @@ const ar: Dictionary = {
       },
       {
         q: 'هل السعر نهائي؟',
-        a: 'يؤكد كل شريك سعرًا نهائيًا لبنده. يحل السعر المؤكد محل السعر المقترح في خطتك، ويُحسب رسم الخدمة البالغ 15% على الأسعار المؤكدة.',
+        a: 'يؤكد كل شريك سعرًا نهائيًا لبنده. يحل السعر المؤكد محل السعر المقترح في خطتك، ولا يُضاف شيء فوق الأسعار المؤكدة.',
       },
       {
         q: 'هل يمكنني تغيير التواريخ؟',

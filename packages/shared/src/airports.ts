@@ -11,7 +11,6 @@ export const AIRPORTS: Airport[] = [
   { code: 'AGA', name: 'Agadir Al Massira', city: 'Agadir', lat: 30.325, lon: -9.4131 },
   { code: 'ESU', name: 'Essaouira Mogador', city: 'Essaouira', lat: 31.3975, lon: -9.6817 },
   { code: 'OZZ', name: 'Ouarzazate', city: 'Ouarzazate', lat: 30.9391, lon: -6.9094 },
-  { code: 'OZG', name: 'Zagora', city: 'Zagora', lat: 30.3203, lon: -5.8667 },
   { code: 'ERH', name: 'Errachidia Moulay Ali Cherif', city: 'Errachidia', lat: 31.9475, lon: -4.3983 },
   { code: 'NDR', name: 'Nador Al Aroui', city: 'Nador', lat: 34.9888, lon: -3.0282 },
   { code: 'OUD', name: 'Oujda Angads', city: 'Oujda', lat: 34.7872, lon: -1.924 },
@@ -20,9 +19,6 @@ export const AIRPORTS: Airport[] = [
   { code: 'AHU', name: 'Al Hoceima Cherif Al Idrissi', city: 'Al Hoceima', lat: 35.1771, lon: -3.8395 },
   { code: 'BEM', name: 'Béni Mellal', city: 'Béni Mellal', lat: 32.4019, lon: -6.3159 },
   { code: 'GLN', name: 'Guelmim', city: 'Guelmim', lat: 29.0267, lon: -10.0503 },
-  { code: 'TTA', name: 'Tan-Tan Plage Blanche', city: 'Tan-Tan', lat: 28.4482, lon: -11.1613 },
-  { code: 'UAR', name: 'Bouarfa', city: 'Bouarfa', lat: 32.5143, lon: -1.9831 },
-  { code: 'SMW', name: 'Smara', city: 'Smara', lat: 26.7318, lon: -11.6847 },
 ]
 
 /** Great-circle distance in km. */

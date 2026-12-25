@@ -10,6 +10,7 @@ import { Dots, Empty, TYPE_ICON, TYPE_TONE } from '@/components/dash/me/parts'
 import { Switch, Tabs } from '@/components/dash/pro/parts'
 import { CsvButton, euros, FindBox, fits, Listed, PageHead, Pick, Refresh, saveCsv, Table, useChoices, useFilters, useLoad, useMore, useTyped } from './kit'
 import { ServiceForm, useServiceTools } from './service-tools'
+import { InterestIcons } from './interest-picker'
 import type { AdminPartner, AdminService } from './types'
 import { useA } from './words'
 
@@ -55,7 +56,7 @@ export function AdminCataloguePage() {
                     const Icon = TYPE_ICON[one.type as keyof typeof TYPE_ICON]
                     return (
                       <tr key={one.id} data-off={!live(one) || undefined}>
-                        <td><span className="ad-who"><span className="sd-chip" data-tone={TYPE_TONE[one.type as keyof typeof TYPE_TONE]}><Icon size={18} aria-hidden="true" /></span><span className="sd-two"><b>{one.title}</b><small>{t(`types.${one.type}` as DashKey)}</small></span></span></td>
+                        <td><span className="ad-who"><span className="sd-chip" data-tone={TYPE_TONE[one.type as keyof typeof TYPE_TONE]}><Icon size={18} aria-hidden="true" /></span><span className="sd-two"><b>{one.title}</b><small>{t(`types.${one.type}` as DashKey)}</small><InterestIcons keys={one.interests} /></span></span></td>
                         <td data-label={a('Partner')}><Link href={`/admin/partners/${one.partnerId}`} className="sd-two"><b>{one.partnerName}</b>{one.partnerActive === false && <small>{a('Switched off')}</small>}</Link></td>
                         <td data-label={a('City')}>{one.city}</td>
                         <td data-label={a('Price')} className="ad-num"><span className="sd-two"><b>{money(one.priceCents)}</b><small>/ {t(`unit.${one.unit}.one` as DashKey)}</small></span></td>

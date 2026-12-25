@@ -24,5 +24,5 @@ export type ActivityCard = {
   /** Where it starts, as the partner wrote it ("Souk Semmarine, Medina"). */
   location: string | null
   /** What the traveller would pick it for; the first one sets the look of its card. */
-  interests: Interest[]
+  interests: string[]
 }

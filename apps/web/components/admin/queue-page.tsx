@@ -42,12 +42,12 @@ export function QueuePage() {
               <section className="sd-card">
                 <ul>
                   {shown.map((one) => (
-                    <li key={one.id} className="ad-item">
+                    <li key={one.id} className="adm-item">
                       <div>
                         <p className="sd-two"><b dir={one.partnerName ? undefined : 'ltr'}>{one.partnerName ?? `+${one.toNumber}`}</b><small>{one.partnerName && <span dir="ltr">+{one.toNumber} · </span>}{when(one)}{one.attempts > 1 && ` · ${a('{n} tries', { n: one.attempts })}`}</small></p>
                         <Pill tone={STATE[one.status][1]}>{a(STATE[one.status][0])}</Pill>
                       </div>
-                      <p className="ad-code" dir="auto">{one.message}</p>
+                      <p className="adm-code" dir="auto">{one.message}</p>
                       {one.error && <p className="pro-error">{one.error}</p>}
                       <div className="ad-acts" style={{ paddingInlineStart: 0 }}>
                         {one.status === 'failed' && <button type="button" className="sd-soft" disabled={busy !== null} onClick={async () => { if (await act(one.id, `/admin/queue/${one.id}/retry`, {}, a('The message is in the queue again.'))) void list.load(true) }}><RotateCw size={15} aria-hidden="true" />{a('Send again')}</button>}

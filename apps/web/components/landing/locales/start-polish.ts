@@ -9,6 +9,8 @@
 type Table = Record<string, string>
 
 export const START_EN_POLISH: Table = {
+  'You chose {cities}. Your stay, car and days are planned in {city}, where you land.': 'You chose {cities}. Your stay, car and days are planned in {city}, where you land.',
+  'Remove {city}': 'Remove {city}',
   'Details': 'Details',
   '{km} km from {city}': '{km} km from {city}',
   'Choose': 'Choose',
@@ -70,6 +72,8 @@ export const START_EN_POLISH: Table = {
 }
 
 export const START_FR_POLISH: Table = {
+  'You chose {cities}. Your stay, car and days are planned in {city}, where you land.': 'Vous avez choisi {cities}. Le séjour, la voiture et les journées sont prévus à {city}, là où vous atterrissez.',
+  'Remove {city}': 'Retirer {city}',
   'Details': 'Détails',
   'Today, you can land from {time}.': 'Pour aujourd’hui, l’atterrissage est possible à partir de {time}.',
   '{km} km from {city}': 'à {km} km de {city}',
@@ -192,12 +196,19 @@ export const START_FR_POLISH: Table = {
   "Continue": "Continuer",
   "Drag to resize": "Faites glisser pour redimensionner",
   "Landing time": "Heure d’atterrissage",
+  "Morning": "Matin",
+  "Midday": "Midi",
+  "Afternoon": "Après-midi",
+  "Evening": "Soir",
+  "Night": "Nuit",
+  "Hour": "Heure",
+  "Minutes": "Minutes",
   "Nights": "Nuits",
   "No activities for this mix in {city} yet. You can still continue and our partner will confirm what is possible.": "Pas encore d’activités pour cette sélection à {city}. Vous pouvez continuer : notre partenaire confirmera ce qui est possible.",
   "No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.": "Aucun hébergement n’est encore cartographié à {city}. Nous confirmons un riad ou un hôtel avec notre partenaire local avant tout paiement.",
-  "Our 15% service fee is included in what you see, and charged only if you approve the plan.": "Nos frais de service de 15 % sont inclus dans ce que vous voyez et ne sont facturés que si vous approuvez le plan.",
+  "Nothing is added on top of the prices you see, and nothing is charged unless you approve the plan.": "Nos frais de service de  sont inclus dans ce que vous voyez et ne sont facturés que si vous approuvez le plan.",
   "Search this area": "Rechercher dans cette zone",
-  "Service fee 15%, charged only if you approve the plan.": "Frais de service 15 %, facturés seulement si vous approuvez le plan.",
+  "Nothing is charged unless you approve the plan.": "Frais de service , facturés seulement si vous approuvez le plan.",
   "Soon": "Bientôt",
   "Tell us how you like to sleep and we will confirm a riad or hotel with our local partner before you pay anything.": "Dites-nous comment vous aimez dormir : nous confirmerons un riad ou un hôtel avec notre partenaire local avant tout paiement.",
   "Travellers": "Voyageurs",
@@ -326,6 +337,11 @@ export const START_FR_POLISH: Table = {
 }
 
 export const START_ES_POLISH: Table = {
+  'Good to know': 'Bueno saberlo',
+  'e.g. Sara El Amrani': 'p. ej. Sara El Amrani',
+  'e.g. 3000': 'p. ej. 3000',
+  'You chose {cities}. Your stay, car and days are planned in {city}, where you land.': 'Has elegido {cities}. El alojamiento, el coche y los días se planifican en {city}, donde aterrizas.',
+  'Remove {city}': 'Quitar {city}',
   'Details': 'Detalles',
   'Today, you can land from {time}.': 'Hoy puedes aterrizar a partir de las {time}.',
   '{km} km from {city}': 'a {km} km de {city}',
@@ -374,8 +390,8 @@ export const START_ES_POLISH: Table = {
   'Ready to go?': '¿Todo listo para partir?',
   'Book your trip now and experience the magic of Morocco — every line confirmed by a partner before you pay.':
     'Reserva ahora y vive la magia de Marruecos: cada servicio lo confirma un proveedor local antes de que pagues.',
-  'Your 15% service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
-    'La comisión de servicio del 15 % se muestra por separado en el siguiente paso. Nada se confirma hasta que cada proveedor acepte tu solicitud.',
+  'Your service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
+    'La comisión de servicio del  se muestra por separado en el siguiente paso. Nada se confirma hasta que cada proveedor acepte tu solicitud.',
   'When, how many, how much?': 'Fechas, viajeros y presupuesto',
   'Dates & budget': 'Fechas, viajeros y presupuesto',
   'Calculated from your level': 'Calculado según tu nivel',
@@ -465,12 +481,19 @@ export const START_ES_POLISH: Table = {
   "Continue": "Continuar",
   "Drag to resize": "Arrastra para cambiar el tamaño",
   "Landing time": "Hora de llegada",
+  "Morning": "Mañana",
+  "Midday": "Mediodía",
+  "Afternoon": "Tarde",
+  "Evening": "Atardecer",
+  "Night": "Noche",
+  "Hour": "Hora",
+  "Minutes": "Minutos",
   "Nights": "Noches",
   "No activities for this mix in {city} yet. You can still continue and our partner will confirm what is possible.": "Aún no hay actividades para esta combinación en {city}. Puedes continuar y nuestro socio confirmará lo que sea posible.",
   "No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.": "Todavía no hay alojamientos en el mapa de {city}. Confirmamos un riad u hotel con nuestro socio local antes de que pagues nada.",
-  "Our 15% service fee is included in what you see, and charged only if you approve the plan.": "Nuestra comisión del 15 % está incluida en lo que ves y solo se cobra si apruebas el plan.",
+  "Nothing is added on top of the prices you see, and nothing is charged unless you approve the plan.": "Nuestra comisión del  está incluida en lo que ves y solo se cobra si apruebas el plan.",
   "Search this area": "Buscar en esta zona",
-  "Service fee 15%, charged only if you approve the plan.": "Comisión de servicio 15 %, solo se cobra si apruebas el plan.",
+  "Nothing is charged unless you approve the plan.": "Comisión de servicio , solo se cobra si apruebas el plan.",
   "Soon": "Pronto",
   "Tell us how you like to sleep and we will confirm a riad or hotel with our local partner before you pay anything.": "Cuéntanos cómo te gusta dormir y confirmaremos un riad u hotel con nuestro socio local antes de que pagues nada.",
   "Travellers": "Viajeros",
@@ -602,6 +625,8 @@ export const START_ES_POLISH: Table = {
 }
 
 export const START_AR_POLISH: Table = {
+  'You chose {cities}. Your stay, car and days are planned in {city}, where you land.': 'اخترت {cities}. الإقامة والسيارة والبرنامج مخطط لها في {city}، حيث تهبط.',
+  'Remove {city}': 'إزالة {city}',
   'Details': 'معلومات',
   'Today, you can land from {time}.': 'يمكنك الوصول اليوم ابتداءً من الساعة {time}.',
   '{km} km from {city}': 'على بُعد {km} كم من {city}',
@@ -737,12 +762,19 @@ export const START_AR_POLISH: Table = {
   "Continue": "متابعة",
   "Drag to resize": "اسحب لتغيير الحجم",
   "Landing time": "وقت الهبوط",
+  "Morning": "صباحًا",
+  "Midday": "ظهرًا",
+  "Afternoon": "بعد الزوال",
+  "Evening": "مساءً",
+  "Night": "ليلًا",
+  "Hour": "الساعة",
+  "Minutes": "الدقائق",
   "Nights": "الليالي",
   "No activities for this mix in {city} yet. You can still continue and our partner will confirm what is possible.": "لا توجد بعد أنشطة لهذا المزيج في {city}. يمكنك المتابعة وسيؤكد شريكنا ما هو ممكن.",
   "No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.": "لا توجد إقامات معروضة على الخريطة في {city} بعد. نؤكد رياضًا أو فندقًا مع شريكنا المحلي قبل أي دفع.",
-  "Our 15% service fee is included in what you see, and charged only if you approve the plan.": "رسوم خدمتنا 15% مشمولة فيما تراه، ولا تُحتسب إلا إذا وافقت على الخطة.",
+  "Nothing is added on top of the prices you see, and nothing is charged unless you approve the plan.": "رسوم خدمتنا مشمولة فيما تراه، ولا تُحتسب إلا إذا وافقت على الخطة.",
   "Search this area": "ابحث في هذه المنطقة",
-  "Service fee 15%, charged only if you approve the plan.": "رسوم الخدمة 15%، تُحتسب فقط إذا وافقت على الخطة.",
+  "Nothing is charged unless you approve the plan.": "رسوم الخدمة، تُحتسب فقط إذا وافقت على الخطة.",
   "Soon": "قريبًا",
   "Tell us how you like to sleep and we will confirm a riad or hotel with our local partner before you pay anything.": "أخبرنا كيف تحب أن تنام، وسنؤكد رياضًا أو فندقًا مع شريكنا المحلي قبل أي دفع.",
   "Travellers": "المسافرون",

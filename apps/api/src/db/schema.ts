@@ -50,6 +50,8 @@ export const partners = mysqlTable('partners', {
   notes: text('notes'),
   active: boolean('active').default(true).notNull(),
   responseTargetHours: int('response_target_hours').default(24).notNull(),
+  // What a new service of this partner starts tagged with; a service's own value wins once set.
+  defaultInterests: json('default_interests').$type<string[]>(),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
 
@@ -72,7 +74,8 @@ export const services = mysqlTable('services', {
   location: varchar('location', { length: 200 }),
   lat: double('lat'),
   lon: double('lon'),
-  interests: json('interests').$type<Interest[]>(),
+  // Interest keys from the interests table: the list is editable in the admin, so not a fixed union.
+  interests: json('interests').$type<string[]>(),
   stayKind: mysqlEnum('stay_kind', ['riad', 'hotel', 'villa']),
   level: mysqlEnum('level', ['essential', 'comfort', 'vip']),
   sourceUrl: varchar('source_url', { length: 500 }),
@@ -104,7 +107,8 @@ export const plans = mysqlTable('plans', {
   budgetCents: int('budget_cents').notNull(),
   arrivalAirport: varchar('arrival_airport', { length: 3 }),
   arrivalClock: varchar('arrival_clock', { length: 5 }),
-  interests: json('interests').$type<Interest[]>(),
+  // Interest keys from the interests table: the list is editable in the admin, so not a fixed union.
+  interests: json('interests').$type<string[]>(),
   stayMode: mysqlEnum('stay_mode', ['recommend', 'booked']).default('recommend').notNull(),
   stayName: varchar('stay_name', { length: 200 }),
   transportMode: varchar('transport_mode', { length: 10 }).$type<TransportMode>().default('driver').notNull(),
@@ -297,6 +301,26 @@ export const categories = mysqlTable('categories', {
   slug: varchar('slug', { length: 120 }).notNull().unique(),
   name: varchar('name', { length: 120 }).notNull().unique(),
   // Icon key mapped to a lucide icon on the landing pages.
+  icon: varchar('icon', { length: 40 }).notNull().default('compass'),
+  sortOrder: int('sort_order').notNull().default(0),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
+// What a traveller enjoys, managed from the admin panel. `key` is what services and plans store,
+// so it never changes once saved; the labels and hints are what people read, one column per language.
+export const interests = mysqlTable('interests', {
+  id: id(),
+  key: varchar('key', { length: 40 }).notNull().unique(),
+  labelEn: varchar('label_en', { length: 120 }).notNull(),
+  labelFr: varchar('label_fr', { length: 120 }).notNull().default(''),
+  labelEs: varchar('label_es', { length: 120 }).notNull().default(''),
+  labelAr: varchar('label_ar', { length: 120 }).notNull().default(''),
+  hintEn: varchar('hint_en', { length: 160 }).notNull().default(''),
+  hintFr: varchar('hint_fr', { length: 160 }).notNull().default(''),
+  hintEs: varchar('hint_es', { length: 160 }).notNull().default(''),
+  hintAr: varchar('hint_ar', { length: 160 }).notNull().default(''),
   icon: varchar('icon', { length: 40 }).notNull().default('compass'),
   sortOrder: int('sort_order').notNull().default(0),
   active: boolean('active').notNull().default(true),

@@ -10,6 +10,7 @@ import { KIND } from '@/components/modules/labels'
 import { CityField } from '@/components/places/city-field'
 import { moduleSay } from '@/lib/module-words'
 import { CopyLine, Dialog, Field, useAct, useHub, waLink } from './kit'
+import { InterestChips } from './interest-picker'
 import type { AdminPartner } from './types'
 import { useA } from './words'
 
@@ -110,7 +111,7 @@ export function InviteForm({ partners, role: fixed, onClose, onMade }: { partner
   )
 }
 
-const EMPTY = { name: '', type: 'stay', kind: null as PartnerKind | null, city: '', phone: '', whatsapp: '', notes: '', responseTargetHours: 24 }
+const EMPTY = { name: '', type: 'stay', kind: null as PartnerKind | null, city: '', phone: '', whatsapp: '', notes: '', responseTargetHours: 24, defaultInterests: [] as string[] }
 
 /** Adds a company, or changes one. */
 export function PartnerForm({ partner, onClose, onSaved }: { partner?: AdminPartner; onClose: () => void; onSaved: () => void }) {
@@ -124,13 +125,14 @@ export function PartnerForm({ partner, onClose, onSaved }: { partner?: AdminPart
   async function submit(event: FormEvent) {
     event.preventDefault()
     const { name, type, kind, city, phone, whatsapp, notes, responseTargetHours } = form
+    const defaultInterests = form.defaultInterests ?? []
     if (!city) return tell(a('Choose the city from the list.'), true)
     if (waLink(phone) === null || waLink(whatsapp) === null) return tell(a('Fill in both phone numbers.'), true)
-    const body = { name: name.trim(), type, kind: kind ?? undefined, city, phone, whatsapp, ...(partner ? { notes: notes.trim() || null, responseTargetHours } : {}) }
+    const body = { name: name.trim(), type, kind: kind ?? undefined, city, phone, whatsapp, defaultInterests, ...(partner ? { notes: notes.trim() || null, responseTargetHours } : {}) }
     if (await act('partner', partner ? `/admin/partners/${partner.id}` : '/admin/partners', { method: partner ? 'PATCH' : 'POST', body }, a('{name} is saved.', { name }))) onSaved()
   }
   const phone = (key: 'phone' | 'whatsapp', label: string) => (
-    <div className="ad-field">
+    <div className="adm-field">
       <label htmlFor={`company-${key}`}>{label}</label>
       <PhoneField id={`company-${key}`} value={form[key]} onChange={(value) => set({ [key]: value })} locale={locale} searchLabel={a('Search a country or code')} noResults={a('No country found')} inputClassName="pro-input" look="pro-phone" />
     </div>
@@ -148,9 +150,10 @@ export function PartnerForm({ partner, onClose, onSaved }: { partner?: AdminPart
             {(PARTNER_KINDS[form.type as ServiceType] as readonly PartnerKind[]).map((kind) => <option key={kind} value={kind}>{say(KIND[kind].label)}</option>)}
           </select>
         </Field>
-        <div className="ad-field" data-wide=""><label htmlFor="company-city">{a('City')}</label><CityField id="company-city" value={form.city} onChange={(city) => set({ city })} locale={locale} inputClass="pro-input" /></div>
+        <div className="adm-field" data-wide=""><label htmlFor="company-city">{a('City')}</label><CityField id="company-city" value={form.city} onChange={(city) => set({ city })} locale={locale} inputClass="pro-input" /></div>
         {phone('phone', a('Phone'))}
         {phone('whatsapp', 'WhatsApp')}
+        <div className="adm-field" data-wide=""><span>{a('What his services are usually for')}</span><InterestChips value={form.defaultInterests ?? []} onChange={(next) => set({ defaultInterests: next })} /></div>
         {partner && (
           <>
             <Field label={a('Answers within (hours)')} wide><input className="pro-input" type="number" min={1} max={168} required value={form.responseTargetHours} onChange={(event) => set({ responseTargetHours: Number(event.target.value) })} /></Field>

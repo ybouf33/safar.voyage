@@ -252,8 +252,8 @@ export function useMore<T>(rows: T[], key: string, step = 30) {
 export function Table({ columns, children, foot }: { columns: { label: string; num?: boolean; hidden?: boolean }[]; children: ReactNode; foot?: ReactNode }) {
   return (
     <div className="ad-sheet">
-      <div className="ad-scroll">
-        <table className="ad-table">
+      <div className="adm-scroll">
+        <table className="adm-table">
           <thead>
             <tr>
               {columns.map(({ label, num, hidden }) => (
@@ -305,7 +305,7 @@ export function Dialog({ title, body, small, onClose, children }: { title: strin
 
 export function Field({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <label className="ad-field" data-wide={wide || undefined}>
+    <label className="adm-field" data-wide={wide || undefined}>
       <span>{label}</span>
       {children}
     </label>

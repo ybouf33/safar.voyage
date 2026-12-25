@@ -1025,6 +1025,11 @@ export const MODULE_ROWS: [string, string, string, string][] = [
   ['It was used already, or its 7 days are over. If you have chosen your password, sign in. If not, apply again to get a new link.', 'Il a déjà servi, ou ses 7 jours sont passés. Si vous avez choisi votre mot de passe, connectez-vous. Sinon, refaites votre demande pour recevoir un nouveau lien.', 'لقد استُعمل من قبل أو انتهت أيامه السبعة. إذا اخترت كلمة المرور فسجّل الدخول، وإلا فأعد طلبك ليصلك رابط جديد.', 'Ya se usó o han pasado sus 7 días. Si ya elegiste tu contraseña, inicia sesión. Si no, vuelve a enviar tu solicitud para recibir otro enlace.'],
 
   ['The weather does not allow it', 'La météo ne le permet pas', 'الطقس لا يسمح بذلك', 'El tiempo no lo permite'],
+  ['WhatsApp did not take the message, so nothing has reached {phone} yet.', 'WhatsApp n’a pas pris le message : rien n’est encore arrivé au {phone}.', 'واتساب ما استقبلش الرسالة، يعني مازال ما وصل حتى شي حاجة لـ {phone}.', 'WhatsApp no aceptó el mensaje: todavía no le ha llegado nada al {phone}.'],
+  ['Copy this link and send it to him yourself. It opens his account and works once.', 'Copiez ce lien et envoyez-le-lui vous-même. Il ouvre son compte et ne sert qu’une fois.', 'انسخ هاد الرابط وصيفطو ليه بنفسك. كيحل حسابو وكيخدم غير مرة وحدة.', 'Copia este enlace y envíaselo tú mismo. Abre su cuenta y sirve una sola vez.'],
+  ['Copy the link', 'Copier le lien', 'نسخ الرابط', 'Copiar el enlace'],
+  ['Copied', 'Copié', 'تنسخ', 'Copiado'],
+  ['It still did not go out. Copy the link below and send it yourself.', 'Il n’est toujours pas parti. Copiez le lien ci-dessous et envoyez-le vous-même.', 'مازال ما مشاش. انسخ الرابط لتحت وصيفطو بنفسك.', 'Sigue sin salir. Copia el enlace de abajo y envíalo tú mismo.'],
 ]
 
 const AT: Record<string, 1 | 2 | 3> = { fr: 1, ar: 2, es: 3 }

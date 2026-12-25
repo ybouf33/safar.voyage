@@ -7,6 +7,8 @@ import {
   adminServicesQuerySchema,
   categoryInputSchema,
   categoryUpdateSchema,
+  interestInputSchema,
+  interestUpdateSchema,
   cityInputSchema,
   cityUpdateSchema,
   createPartnerCompanySchema,
@@ -21,7 +23,7 @@ import {
   type CreatePartnerInput,
 } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { categories, cities, heroSlides, invites, partners, planItems, plans, services, users, type InviteRow } from '../../db/schema.js'
+import { categories, cities, heroSlides, interests, invites, partners, planItems, plans, services, users, type InviteRow } from '../../db/schema.js'
 import { assertKnownCategory } from '../../lib/category.js'
 import { assertKnownCity } from '../../lib/city.js'
 import { clearGeocoderKey, getGeocoderKeyState, saveGeocoderKey } from '../../lib/geocoder-settings.js'
@@ -88,6 +90,7 @@ function serializePartner(row: typeof partners.$inferSelect) {
     city: row.city,
     phone: row.phone,
     whatsapp: row.whatsapp,
+    defaultInterests: row.defaultInterests ?? [],
     notes: row.notes,
     active: row.active,
     responseTargetHours: row.responseTargetHours,
@@ -268,6 +271,7 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
         notes: input.notes ?? null,
         active: true,
         responseTargetHours: input.responseTargetHours ?? 24,
+        defaultInterests: input.defaultInterests ?? [],
       })
       return (await tx.select().from(partners).where(eq(partners.id, partnerId)).limit(1))[0]!
     })
@@ -427,6 +431,61 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
     const [row] = await db.select({ value: count() }).from(cities).where(eq(cities.category, slug))
     return Number(row?.value ?? 0)
   }
+
+  /* ---------- Interests: what a traveller can ask for ---------- */
+
+  const interestRow = (row: typeof interests.$inferSelect) => ({
+    key: row.key,
+    labelEn: row.labelEn,
+    labelFr: row.labelFr,
+    labelEs: row.labelEs,
+    labelAr: row.labelAr,
+    hintEn: row.hintEn,
+    hintFr: row.hintFr,
+    hintEs: row.hintEs,
+    hintAr: row.hintAr,
+    icon: row.icon,
+    sortOrder: row.sortOrder,
+    active: row.active,
+    id: row.id,
+  })
+
+  app.get('/admin/interests', { preHandler: guard('GET /v1/admin/interests') }, async () => {
+    const rows = await db.select().from(interests).orderBy(asc(interests.sortOrder), asc(interests.key))
+    return rows.map(interestRow)
+  })
+
+  app.post('/admin/interests', { preHandler: guard('POST /v1/admin/interests') }, async (request, reply) => {
+    const input = interestInputSchema.parse(request.body)
+    const [clash] = await db.select({ id: interests.id }).from(interests).where(eq(interests.key, input.key)).limit(1)
+    if (clash) return reply.status(409).send({ error: 'Conflict', message: 'An interest with this key already exists.' })
+    const interestId = randomUUID()
+    await db.insert(interests).values({ id: interestId, ...input })
+    const [created] = await db.select().from(interests).where(eq(interests.id, interestId)).limit(1)
+    return reply.status(201).send(interestRow(created!))
+  })
+
+  app.patch('/admin/interests/:id', { preHandler: guard('PATCH /v1/admin/interests/:id') }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const input = interestUpdateSchema.parse(request.body)
+    const [existing] = await db.select().from(interests).where(eq(interests.id, id)).limit(1)
+    if (!existing) return reply.status(404).send({ error: 'NotFound', message: 'Interest not found.' })
+    if (input.key !== undefined && input.key !== existing.key) {
+      const [clash] = await db.select({ id: interests.id }).from(interests).where(eq(interests.key, input.key)).limit(1)
+      if (clash && clash.id !== id) return reply.status(409).send({ error: 'Conflict', message: 'An interest with this key already exists.' })
+    }
+    await db.update(interests).set(input).where(eq(interests.id, id))
+    const [saved] = await db.select().from(interests).where(eq(interests.id, id)).limit(1)
+    return interestRow(saved!)
+  })
+
+  app.delete('/admin/interests/:id', { preHandler: guard('DELETE /v1/admin/interests/:id') }, async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const [existing] = await db.select().from(interests).where(eq(interests.id, id)).limit(1)
+    if (!existing) return reply.status(404).send({ error: 'NotFound', message: 'Interest not found.' })
+    await db.delete(interests).where(eq(interests.id, id))
+    return { deleted: true }
+  })
 
   app.get('/admin/categories', { preHandler: guard('GET /v1/admin/categories') }, async () => {
     const [rows, cityRows] = await Promise.all([

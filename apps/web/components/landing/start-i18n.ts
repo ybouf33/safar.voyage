@@ -16,6 +16,9 @@ type Table = Record<string, string>
 
 const FR: Table = {
   'Plan your trip': 'Planifiez votre voyage',
+  'Good to know': 'Bon à savoir',
+  'e.g. Sara El Amrani': 'ex. Sara El Amrani',
+  'e.g. 3000': 'ex. 3000',
   'Your next adventure': 'Votre prochaine aventure',
   'Choose your destination, explore activities, and create your perfect trip in Morocco.':
     'Choisissez votre destination, explorez les activités et créez votre voyage idéal au Maroc.',
@@ -34,8 +37,8 @@ const FR: Table = {
   Nights: 'Nuits',
   Travellers: 'Voyageurs',
   'Budget (EUR)': 'Budget (EUR)',
-  'Your 15% service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
-    'Vos frais de service de 15 % apparaissent séparément à l’étape suivante. Rien n’est confirmé tant que chaque partenaire n’a pas accepté votre demande.',
+  'Your service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
+    'Vos frais de service de apparaissent séparément à l’étape suivante. Rien n’est confirmé tant que chaque partenaire n’a pas accepté votre demande.',
   'Your trip at a glance': 'Votre voyage en un coup d’œil',
   Budget: 'Budget',
   'Selected city:': 'Ville choisie :',
@@ -160,7 +163,7 @@ const FR: Table = {
   "Close": "Fermer",
   "Nothing else is available here.": "Rien d’autre n’est disponible ici.",
   "{amount} over your budget": "{amount} au-dessus de votre budget",
-  "Including {fee} service fee (15%)": "Dont {fee} de frais de service (15 %)",
+  "Including {fee} service fee ": "Dont {fee} de frais de service ",
   "Cancel trip": "Annuler le voyage",
   "Keep it": "Le garder",
   "Yes, cancel it": "Oui, annuler",
@@ -245,7 +248,7 @@ const FR: Table = {
   "Open in Maps": "Ouvrir dans Maps",
   "Remove": "Retirer",
   "Trip total": "Total du voyage",
-  "Service fee (15%)": "Frais de service (15 %)",
+  "Service fee ": "Frais de service ",
   "Where do you land?": "Où atterrissez-vous ?",
   "Arrival city": "Ville d’arrivée",
   "Choose a city...": "Choisir une ville…",
@@ -284,6 +287,9 @@ const FR: Table = {
 }
 
 const AR: Table = {
+  "Good to know": "من المفيد معرفته",
+  "e.g. Sara El Amrani": "مثال: Sara El Amrani",
+  "e.g. 3000": "مثال: 3000",
   'Plan your trip': 'خطّط لرحلتك',
   'Your next adventure': 'مغامرتك القادمة',
   'Choose your destination, explore activities, and create your perfect trip in Morocco.':
@@ -303,8 +309,8 @@ const AR: Table = {
   Nights: 'الليالي',
   Travellers: 'المسافرون',
   'Budget (EUR)': 'الميزانية (يورو)',
-  'Your 15% service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
-    'تظهر رسوم الخدمة 15٪ بشكل منفصل في الخطوة التالية. لا يُؤكَّد أي شيء حتى يقبل كل شريك طلبك.',
+  'Your service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
+    'تظهر رسوم الخدمة بشكل منفصل في الخطوة التالية. لا يُؤكَّد أي شيء حتى يقبل كل شريك طلبك.',
   'Your trip at a glance': 'رحلتك في لمحة',
   Budget: 'الميزانية',
   'Selected city:': 'المدينة المختارة:',
@@ -429,7 +435,7 @@ const AR: Table = {
   "Close": "إغلاق",
   "Nothing else is available here.": "لا يوجد شيء آخر متاح هنا.",
   "{amount} over your budget": "أعلى من ميزانيتك بـ {amount}",
-  "Including {fee} service fee (15%)": "شامل {fee} رسوم خدمة (15٪)",
+  "Including {fee} service fee ": "شامل {fee} رسوم خدمة ",
   "Cancel trip": "إلغاء الرحلة",
   "Keep it": "الاحتفاظ بها",
   "Yes, cancel it": "نعم، ألغِها",
@@ -514,7 +520,7 @@ const AR: Table = {
   "Open in Maps": "فتح في الخرائط",
   "Remove": "إزالة",
   "Trip total": "مجموع الرحلة",
-  "Service fee (15%)": "رسوم الخدمة (15٪)",
+  "Service fee ": "رسوم الخدمة ",
   "Where do you land?": "أين ستهبط؟",
   "Arrival city": "مدينة الوصول",
   "Choose a city...": "اختر مدينة…",

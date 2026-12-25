@@ -70,7 +70,7 @@ type Draft = {
   /** Both ends of a ride with a fixed price. */
   from: Town | null
   to: Town | null
-  interests: Interest[]
+  interests: string[]
   stayKind: StayKind | null
   level: Level | null
   /** A photo on his own site, from before he could upload. */

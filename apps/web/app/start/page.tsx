@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { INTERESTS, type HeroSlideDto } from '@safar/shared'
+import { INTERESTS, type HeroSlideDto, type InterestDto } from '@safar/shared'
 import { LanguageProvider } from '@/components/landing/language'
 import { TripPlanner } from '@/components/landing/planner/planner'
 import { buildDestinations } from '@/components/landing/destinations-data'
@@ -78,15 +78,27 @@ function readPrefill(params: Record<string, string | string[] | undefined>) {
   }
 }
 
+/** What a traveller can ask for, in the order the admin arranged it; empty falls back to the code list. */
+async function getInterests(): Promise<InterestDto[]> {
+  try {
+    const response = await fetch(`${API_BASE}/v1/catalog/interests`, { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+    if (!response.ok) return []
+    const rows = (await response.json()) as InterestDto[]
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return []
+  }
+}
+
 export default async function StartPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const [cities, slides, params] = await Promise.all([getCities(), getHeroSlides(), searchParams])
+  const [cities, slides, rows, params] = await Promise.all([getCities(), getHeroSlides(), getInterests(), searchParams])
   return (
     <LanguageProvider>
-      <TripPlanner destinations={buildDestinations(cities)} prefill={readPrefill(params)} photos={slides} />
+      <TripPlanner destinations={buildDestinations(cities)} prefill={readPrefill(params)} photos={slides} interests={rows} />
     </LanguageProvider>
   )
 }

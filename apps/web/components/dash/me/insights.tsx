@@ -100,7 +100,6 @@ const KINDS: { id: Kind; label: string }[] = [
   { id: 'stay', label: 'Stays' },
   { id: 'activity', label: 'Activities' },
   { id: 'ride', label: 'Rides' },
-  { id: 'fee', label: 'Service fee' },
 ]
 const KIND_OF: Record<ServiceType, Kind> = { stay: 'stay', activity: 'activity', transport: 'ride' }
 

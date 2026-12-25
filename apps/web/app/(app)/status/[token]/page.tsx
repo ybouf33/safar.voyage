@@ -95,7 +95,6 @@ export default function StatusPage() {
         </CardHeader>
         <CardContent className="space-y-1 text-sm">
           <div className="flex justify-between"><span>{st('Total')}</span><span>{formatCents(totals.totalCents)}</span></div>
-          <div className="flex justify-between"><span>{st('Service fee')}</span><span>{formatCents(totals.serviceFeeCents)}</span></div>
           <div className="flex justify-between"><span>{st('Budget')}</span><span>{formatCents(totals.budgetCents)}</span></div>
         </CardContent>
       </Card>

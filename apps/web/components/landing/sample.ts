@@ -76,7 +76,8 @@ export const SAMPLE_PLAN = {
 }
 
 /** Our service fee, on the partner subtotal only. */
-export const SERVICE_FEE_RATE = 0.15
+// The service fee is gone from the product; the sample trip totals carry no fee any more.
+export const SERVICE_FEE_RATE = 0
 
 /**
  * The sample's arithmetic, computed from its own line items instead of typed beside them:

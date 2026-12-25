@@ -41,7 +41,7 @@ type Copy = {
 const COPY: Record<Locale, Copy> = {
   en: {
     manifesto: {
-      text: 'Most trip sites sell you a promise. Safar sends every line of your trip to a real local partner, shows their price and our 15% fee side by side, and marks nothing confirmed until they say yes.',
+      text: 'Most trip sites sell you a promise. Safar sends every line of your trip to a real local partner, shows their price with nothing added on top, and marks nothing confirmed until they say yes.',
       highlights: ['real', 'local', 'partner,', 'yes.'],
     },
     stats: { cities: 'City live today', services: 'Partner services', fee: 'Our fee, on its own line', answer: 'Partner answer target' },
@@ -60,7 +60,7 @@ const COPY: Record<Locale, Copy> = {
   },
   fr: {
     manifesto: {
-      text: 'La plupart des sites de voyage vendent une promesse. Safar envoie chaque ligne de votre voyage à un vrai partenaire local, affiche son prix et nos 15 % côte à côte, et ne confirme rien tant qu’il n’a pas dit oui.',
+      text: 'La plupart des sites de voyage vendent une promesse. Safar envoie chaque ligne de votre voyage à un vrai partenaire local, affiche son prix sans rien ajouter par-dessus, et ne confirme rien tant qu’il n’a pas dit oui.',
       highlights: ['vrai', 'partenaire', 'local,', 'oui.'],
     },
     stats: { cities: 'Ville ouverte', services: 'Prestations partenaires', fee: 'Notre frais, sur sa propre ligne', answer: 'Délai de réponse visé' },
@@ -79,7 +79,7 @@ const COPY: Record<Locale, Copy> = {
   },
   es: {
     manifesto: {
-      text: 'La mayoría de webs de viajes venden una promesa. Safar envía cada línea de su viaje a un proveedor local real, muestra su precio y nuestro 15 % uno junto al otro, y no confirma nada hasta que dice que sí.',
+      text: 'La mayoría de webs de viajes venden una promesa. Safar envía cada línea de su viaje a un proveedor local real, muestra su precio sin nada añadido encima, y no confirma nada hasta que dice que sí.',
       highlights: ['proveedor', 'local', 'real,', 'sí.'],
     },
     stats: { cities: 'Ciudad activa', services: 'Servicios de proveedores', fee: 'Nuestra tarifa, en su propia línea', answer: 'Plazo de respuesta previsto' },
@@ -98,7 +98,7 @@ const COPY: Record<Locale, Copy> = {
   },
   ar: {
     manifesto: {
-      text: 'معظم مواقع السفر تبيعك وعدًا. أما سفر فيرسل كل سطر من رحلتك إلى شريك محلي حقيقي، ويعرض سعره وعمولتنا 15٪ جنبًا إلى جنب، ولا يؤكد شيئًا قبل أن يقول نعم.',
+      text: 'معظم مواقع السفر تبيعك وعدًا. أما سفر فيرسل كل سطر من رحلتك إلى شريك محلي حقيقي، ويعرض سعره بلا أي رسوم فوقه، ولا يؤكد شيئًا قبل أن يقول نعم.',
       highlights: ['شريك', 'محلي', 'حقيقي،', 'نعم.'],
     },
     stats: { cities: 'مدينة متاحة اليوم', services: 'خدمات الشركاء', fee: 'عمولتنا في سطر مستقل', answer: 'المهلة المستهدفة للرد' },
@@ -509,7 +509,6 @@ function Manifesto({ cities }: { cities: CityRow[] }) {
   const stats: { value: number | string; label: string; suffix?: string }[] = [
     { value: live.length, label: copy.stats.cities },
     { value: services, label: copy.stats.services },
-    { value: 15, suffix: '%', label: copy.stats.fee },
     { value: copy.answerValue, label: copy.stats.answer },
   ]
 
@@ -674,7 +673,7 @@ function PlanSample() {
   const activities = sum('activity')
   const transport = sum('transport')
   const subtotal = stay + activities + transport
-  const fee = Math.round(subtotal * 0.15)
+  const fee = 0
   const days = Array.from(new Set(plan.items.map((item) => item.dayIndex))).sort((a, b) => a - b)
 
   return (
@@ -733,18 +732,11 @@ function PlanSample() {
                 <dd>{money(value)}</dd>
               </div>
             ))}
-            <div className="is-fee">
-              <dt>
-                {p.budget.fee} <span>{p.budget.feeTag}</span>
-              </dt>
-              <dd>{money(fee)}</dd>
-            </div>
           </dl>
           <div className="ms-plan__total">
             <span>{p.budget.total}</span>
-            <strong>{money(subtotal + fee)}</strong>
+            <strong>{money(subtotal)}</strong>
           </div>
-          <p className="ms-plan__note">{p.budget.feeNote}</p>
         </aside>
       </div>
       <p className="ms-muted ms-small" data-ms>
@@ -766,11 +758,6 @@ function Pricing() {
       <div className="ms-section">
         <Head index="03" kicker={pr.eyebrow} title={pr.title} intro={pr.intro} tone="light" />
         <div className="ms-price">
-          <div className="ms-price__big" data-ms>
-            <span dir="ltr">{pr.feeRate}</span>
-            <p>{pr.feeRateNote}</p>
-            <code>{pr.feeFormula}</code>
-          </div>
           <div className="ms-price__cols">
             <ol className="ms-price__steps">
               <li className="ms-mini ms-mini--light" data-ms>

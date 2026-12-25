@@ -69,7 +69,7 @@ export function PartnerPage({ id }: { id: string }) {
   const filled = papers.filter(([, value]) => value)
 
   return (
-    <div className="ad-stack">
+    <div className="adm-stack">
       <div>
         {back}
         <div className="sd-head">
@@ -96,7 +96,7 @@ export function PartnerPage({ id }: { id: string }) {
       </ul>
 
       <div className="ad-pair">
-        <div className="ad-stack">
+        <div className="adm-stack">
           <section className="sd-card">
             <div className="sd-title">
               <h2>{a('Services')}</h2>
@@ -122,7 +122,7 @@ export function PartnerPage({ id }: { id: string }) {
           {reviews.length > 0 && <section className="sd-card"><div className="sd-title"><h2>{a('Reviews')}</h2></div><ul>{reviews.map((one) => <ReviewItem key={one.id} review={one} />)}</ul></section>}
         </div>
 
-        <div className="ad-stack">
+        <div className="adm-stack">
           <section className="sd-card">
             <div className="sd-title"><h2>{a('Contact')}</h2><button type="button" className="sd-soft" onClick={() => setOpen('edit')}><PenLine size={16} aria-hidden="true" />{t('common.edit')}</button></div>
             <dl className="ad-facts">

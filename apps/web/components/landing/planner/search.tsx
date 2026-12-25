@@ -244,11 +244,15 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
   const showRows = open && typed
   // Closed on the map: the search is one round glass button, and pressing it opens the field.
   if (floating && !open) {
+    // On the destination step the field itself is what he is looking for: it shows as the field,
+    // full width under the rail and above the city cards, instead of a lone glass button that the
+    // cards hide. Every other step keeps the one round button.
+    const wide = step === 'city'
     return (
       <button
         ref={fab}
         type="button"
-        className="pl-search-fab pl-liquid"
+        className={cn('pl-search-fab pl-liquid', wide && 'pl-search-fab--wide')}
         aria-label={st('Search')}
         onClick={() => {
           // An open card would sit under the results.
@@ -258,6 +262,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         }}
       >
         <Search size={18} strokeWidth={2.2} aria-hidden="true" />
+        {wide && <span>{st(PLACEHOLDER.city)}</span>}
       </button>
     )
   }

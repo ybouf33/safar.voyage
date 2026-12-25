@@ -13,6 +13,8 @@ export type AdminPartner = {
   notes: string | null
   active: boolean
   responseTargetHours: number
+  /** What a new service of this partner starts tagged with. */
+  defaultInterests?: string[]
   createdAt: string
 }
 
@@ -39,4 +41,6 @@ export type AdminService = {
   /** Only returned by GET /v1/admin/services. */
   partnerName?: string
   partnerActive?: boolean
+  /** The interest keys this service is good for. */
+  interests?: string[]
 }

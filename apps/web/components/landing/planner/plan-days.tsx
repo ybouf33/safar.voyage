@@ -109,7 +109,6 @@ export function PlanDays() {
     ['Your stay', totals.stayCents],
     ['Activities', totals.activitiesCents],
     ['Transport', totals.transportCents],
-    ['Service fee (15%)', totals.serviceFeeCents],
   ]
   return (
     <>

@@ -456,7 +456,7 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
           ) : !trimmed ? (
             <div className="grid gap-1 sm:grid-cols-2">
               {PAGES.map((page) => (
-                <button key={page.href} type="button" className="ad-link text-start" onClick={() => { onClose(); router.push(page.href) }}>
+                <button key={page.href} type="button" className="adm-link text-start" onClick={() => { onClose(); router.push(page.href) }}>
                   <span className="sd-chip" data-tone={page.tone}><page.Icon size={17} aria-hidden="true" /></span>
                   <span className="sd-two"><b>{a(page.label)}</b></span>
                 </button>
@@ -583,7 +583,7 @@ export function AdminTopTools() {
         >
           <IconSearch className="h-[19px] w-[19px]" />
         </button>
-        <div className="ad-wide flex"><LanguageMenu /><ThemeToggle /></div>
+        <div className="adm-wide flex"><LanguageMenu /><ThemeToggle /></div>
       </div>
       {searchOpen ? <SearchDialog onClose={closeSearch} /> : null}
     </>

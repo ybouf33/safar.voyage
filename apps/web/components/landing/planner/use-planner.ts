@@ -12,6 +12,7 @@ import {
   distanceKm,
   nightsCents,
   type GeoPlaceDto,
+  type InterestDto,
   type GeoRouteDto,
   type PlanEstimateDto,
   type PlanPreviewDto,
@@ -24,7 +25,7 @@ import { moduleSay } from '@/lib/module-words'
 import { rememberTrip } from '@/lib/prefs'
 import type { Destination } from '../destinations-data'
 import { INTL_TAG } from '../format'
-import { placeName } from '../home/names'
+import { placeKey, placeName } from '../home/names'
 import { useLanguage } from '../language'
 import { translateSt, useSt } from '../start-i18n'
 import {
@@ -37,6 +38,7 @@ import {
   isWhatsapp,
   minutesClock,
   newDraft,
+  openCities,
   order,
   problemsIn,
   readDraft,
@@ -62,7 +64,7 @@ const entry = () => ((window.history.state as { safarPlanner?: Entry } | null)?.
 const write = (how: 'pushState' | 'replaceState', next: Entry) => window.history[how]({ ...window.history.state, safarPlanner: next }, '')
 const newTrip = () => Math.random().toString(36).slice(2, 10)
 
-export function usePlanner({ destinations, prefill, embedded }: { destinations: Destination[]; prefill: TripPrefill; embedded: boolean }) {
+export function usePlanner({ destinations, prefill, interests: interestRows = [], embedded }: { destinations: Destination[]; prefill: TripPrefill; interests?: InterestDto[]; embedded: boolean }) {
   const st = useSt()
   const router = useRouter()
   const { locale } = useLanguage()
@@ -114,6 +116,22 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
 
   const city = destinations.find((dest) => dest.key === draft.city && !dest.comingSoon) ?? null
   const cityName = city ? placeName(city.name, locale) : ''
+  /** Every city he chose, in his order. The first is where he lands: stays, the car and the days are there. */
+  const cities = draft.cities
+    .map((key) => destinations.find((dest) => dest.key === key))
+    .filter((dest): dest is Destination => Boolean(dest && !dest.comingSoon))
+  const citiesName = cities.map((dest) => placeName(dest.name, locale)).join(' · ')
+  /** The interests the admin keeps, in their order; empty means the code list is still the source. */
+  const interestList = useMemo(() => {
+    const row = (one: InterestDto) =>
+      locale === 'ar' ? one.labelAr || one.labelEn : locale === 'fr' ? one.labelFr || one.labelEn : locale === 'es' ? one.labelEs || one.labelEn : one.labelEn
+    const hint = (one: InterestDto) =>
+      locale === 'ar' ? one.hintAr || one.hintEn : locale === 'fr' ? one.hintFr || one.hintEn : locale === 'es' ? one.hintEs || one.hintEn : one.hintEn
+    return interestRows
+      .filter((one) => one.active !== false)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.key.localeCompare(b.key))
+      .map((one) => ({ key: one.key, label: row(one) || one.key, hint: hint(one), icon: one.icon }))
+  }, [interestRows, locale])
   const airport = AIRPORTS.find((one) => one.code === draft.airport) ?? null
   /** Landing at an airport of another city: nothing in the plan covers the way between the two. */
   const far = Boolean(airport && city && !airportServes(airport.code, city.name, city.lat, city.lon))
@@ -637,11 +655,29 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
   /* ---------- Choices that touch more than one field ---------- */
 
   function pickAirport(code: string) {
+    const one = AIRPORTS.find((airport) => airport.code === code)
+    const open = openCities(destinations)
+    // The city he lands in comes with the airport, so step 2 opens with it already chosen.
+    const served = one ? open.find((dest) => placeKey(dest.name) === placeKey(one.city)) : undefined
+    // A city that is not open yet cannot be chosen: step 2 falls back on Marrakech, the city that is.
+    // Only if Marrakech itself is not open does the set stay empty, and Continue asks for a city.
+    const pick = served ?? open.find((dest) => placeKey(dest.name) === 'marrakech') ?? null
+    const changed = code !== draft.airport
     set({ airport: code })
     setFocus(code)
     setTried([])
+    if (!changed) return
+    setDraft((now) => {
+      // A new airport is a new arrival: the city set opens on one city, not on the one kept from
+      // last time. Picking the airport he already has leaves the cities he chose on step 2 alone.
+      if (!pick) return { ...now, cities: [], city: null, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }
+      return now.city === pick.key
+        ? { ...now, cities: [pick.key] }
+        : { ...now, cities: [pick.key], city: pick.key, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }
+    })
   }
 
+  /** A city's chip or pin: chosen it is taken out again, so several can be held and any can be dropped. */
   function pickCity(key: string) {
     const dest = destinations.find((one) => one.key === key)
     if (!dest) return
@@ -654,8 +690,28 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     setTried([])
     setFocus(dest.key)
     setPeek(null)
-    if (dest.key === draft.city) return
-    set({ city: dest.key, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null })
+    setDraft((now) => {
+      const next = now.cities.includes(dest.key) ? now.cities.filter((other) => other !== dest.key) : [...now.cities, dest.key]
+      const primary = next[0] ?? null
+      return primary === now.city
+        ? { ...now, cities: next, city: primary }
+        : { ...now, cities: next, city: primary, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }
+    })
+  }
+
+  /** Looking at a city on the map without choosing it: its pin opens, the choice stays as it was. */
+  function lookCity(key: string) {
+    const dest = destinations.find((one) => one.key === key)
+    if (!dest) return
+    setNotice(null)
+    setPeek(null)
+    setFocus(dest.key)
+  }
+
+  /** A city card the hand scrolled to: the map looks at it too, and no card of another city stays open. */
+  function peekCity(key: string) {
+    setPeek(key)
+    setFocus((now) => (now === key ? now : null))
   }
 
   function pickStay(id: string | null) {
@@ -746,6 +802,11 @@ export function usePlanner({ destinations, prefill, embedded }: { destinations: 
     edit,
     pickAirport,
     pickCity,
+    cities,
+    citiesName,
+    interestList,
+    lookCity,
+    peekCity,
     pickStay,
     pickPlace,
     focus,

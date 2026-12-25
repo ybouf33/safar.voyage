@@ -1,7 +1,7 @@
 'use client'
 
-import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { ArrowRight, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
 import { addDaysIso, arrivalTimeOf } from '@safar/shared'
 import { INTL_TAG } from '../format'
 import { useLanguage } from '../language'
@@ -72,7 +72,156 @@ const mixRgb = (a: number[], b: number[], t: number) => `rgb(${a.map((v, i) => M
 /** Only used before a city is picked: Marrakech's rough year-round average. */
 const FALLBACK_LIGHT = { sunrise: 6.6, sunset: 19.2 }
 
-/** Landing time: a field that opens a slider through the day and exact hours, instead of a raw input. */
+const WHEEL_ITEM = 46
+const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
+const MINUTES = Array.from({ length: 60 }, (_, minute) => minute)
+/** The hours most flights land at, one tap away. */
+const PRESETS = [
+  { hour: 9, label: 'Morning' },
+  { hour: 12, label: 'Midday' },
+  { hour: 15, label: 'Afternoon' },
+  { hour: 18, label: 'Evening' },
+  { hour: 21, label: 'Night' },
+] as const
+
+/**
+ * One column of the landing-time wheel: what is chosen sits in the middle, the hours around it
+ * wait above and below. A thumb drag settles on one of them, a tap picks it, the arrows step it.
+ */
+function ClockWheel({
+  label,
+  items,
+  value,
+  onPick,
+  blocked,
+}: {
+  label: string
+  items: readonly number[]
+  value: number
+  onPick: (item: number) => void
+  /** What cannot be picked any more today. */
+  blocked?: (item: number) => boolean
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  const quiet = useRef<number | null>(null)
+  /** The wheel is moving under his thumb: it is not to be pushed back to the value. */
+  const dragged = useRef(false)
+  /** A scroll we caused ourselves (a tap, a preset) must not be read back as a thumb drag. */
+  const mine = useRef(0)
+  /** Opening puts the value under the band at once, without a slide from the top. */
+  const placed = useRef(false)
+
+  // The value can come from a preset or a tap: put its item back under the middle.
+  useEffect(() => {
+    const node = box.current
+    if (!node) return
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
+    const index = Math.max(0, items.indexOf(value))
+    const top = index * WHEEL_ITEM
+    if (Math.abs(node.scrollTop - top) > 2) {
+      mine.current = Date.now() + 700
+      node.scrollTo({ top, behavior: placed.current ? 'smooth' : 'auto' })
+    }
+    placed.current = true
+  }, [value, items])
+
+  useEffect(() => () => {
+    if (quiet.current) window.clearTimeout(quiet.current)
+  }, [])
+
+  const at = (node: HTMLElement) => {
+    const index = Math.min(items.length - 1, Math.max(0, Math.round(node.scrollTop / WHEEL_ITEM)))
+    return items[index]
+  }
+
+  /** The wheel is moving: whatever sits under the band is the value, the moment it gets there. */
+  const follow = () => {
+    const node = box.current
+    if (!node || Date.now() < mine.current) return
+    const item = at(node)
+    if (item === undefined || item === value || blocked?.(item)) return
+    dragged.current = true
+    onPick(item)
+  }
+
+  /** Let go: settle on the row the band is over, and say it once more so nothing is left half way. */
+  const settle = () => {
+    const node = box.current
+    if (!node || Date.now() < mine.current) return
+    const item = at(node)
+    if (item === undefined) return
+    if (item !== value && !blocked?.(item)) {
+      dragged.current = true
+      onPick(item)
+    }
+  }
+
+  const step = (by: number) => {
+    const index = items.indexOf(value)
+    const next = items[Math.min(items.length - 1, Math.max(0, index + by))]
+    if (next === undefined || next === value || blocked?.(next)) return
+    onPick(next)
+  }
+
+  return (
+    <div className="pl-wheel">
+      <span className="pl-wheel-key" aria-hidden="true">{label}</span>
+      <div className="pl-wheel-frame">
+        {/* The band stays where it is; the numbers travel under it. */}
+        <span className="pl-wheel-band" aria-hidden="true" />
+        <div
+          ref={box}
+          className="pl-wheel-box"
+          role="group"
+          aria-label={label}
+          tabIndex={0}
+          onScroll={() => {
+            follow()
+            if (quiet.current) window.clearTimeout(quiet.current)
+            quiet.current = window.setTimeout(settle, 110)
+          }}
+          onKeyDown={(event) => {
+            const by = ({ ArrowUp: -1, ArrowDown: 1, PageUp: -1, PageDown: 1 } as Record<string, number>)[event.key]
+            if (by) {
+              event.preventDefault()
+              step(by)
+            }
+            if (event.key === 'Home') {
+              event.preventDefault()
+              onPick(items[0]!)
+            }
+            if (event.key === 'End') {
+              event.preventDefault()
+              onPick(items[items.length - 1]!)
+            }
+          }}
+        >
+          {items.map((item) => (
+            <button
+              key={item}
+              type="button"
+              className="pl-wheel-item"
+              aria-pressed={item === value}
+              data-on={item === value || undefined}
+              disabled={blocked?.(item)}
+              onClick={() => {
+                mine.current = Date.now() + 700
+                onPick(item)
+              }}
+            >
+              {String(item).padStart(2, '0')}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Landing time: the time in the middle, the common ones a tap away, and two wheels for the rest. */
 export function LandingTime({
   value,
   onChange,
@@ -96,9 +245,14 @@ export function LandingTime({
   const times = Number.isFinite(lat) && Number.isFinite(lon) ? sunTimes(lat, lon, iso) : FALLBACK_LIGHT
   const sun = sunShare(value, times.sunrise, times.sunset)
   const [open, setOpen] = useState(false)
+  const presets = useRef<HTMLDivElement>(null)
+  // The row of presets always starts at the first one, whichever way the page reads.
+  useEffect(() => {
+    if (open && presets.current) presets.current.scrollLeft = 0
+  }, [open])
   const hour = Math.floor(minutes / 60)
   const minute = minutes % 60
-  // Landing today: what has gone by cannot be picked, in the slider or in the list.
+  // Landing today: what has gone by cannot be picked, in a preset or in a wheel.
   const least = date ? Math.min(LAST_MINUTE, earliestMinute(date)) : 0
   const choose = (next: number) => onChange(minutesClock(Math.min(LAST_MINUTE, Math.max(least, next))))
   const pick = (h: number, m: number) => choose(h * 60 + m)
@@ -140,43 +294,33 @@ export function LandingTime({
         title={st('Landing time')}
         onClose={() => setOpen(false)}
         foot={
-          <>
-            <output className="pl-clock-now" dir="ltr">{value}</output>
-            <button type="button" className="pl-cta pl-cta--plain" onClick={() => setOpen(false)}>
-              {st('Done')}
-            </button>
-          </>
+          <button type="button" className="pl-cta pl-clock-done" onClick={() => setOpen(false)}>
+            <span>{st('Done')}</span>
+            <i aria-hidden="true"><Check size={18} /></i>
+          </button>
         }
       >
-        <div
-          className="pl-daysky"
-          style={{ '--t': minutes / LAST_MINUTE, '--sun': sun.toFixed(3), '--orb': mixRgb(MOON_FILL, SUN_FILL, sun), '--glow': mixRgb(MOON_GLOW, SUN_GLOW, sun) } as CSSProperties}
-        >
+        <div className="pl-clock-face" style={{ '--sun': sun.toFixed(3), '--orb': mixRgb(MOON_FILL, SUN_FILL, sun), '--glow': mixRgb(MOON_GLOW, SUN_GLOW, sun) } as CSSProperties}>
+          <b dir="ltr">{value}</b>
           {orb}
-          <input
-            type="range"
-            min={0}
-            max={LAST_MINUTE}
-            step={15}
-            value={Math.min(LAST_MINUTE, minutes)}
-            aria-label={st('Landing time')}
-            aria-valuetext={value}
-            onChange={(event) => choose(Number(event.target.value))}
-          />
         </div>
-        <div className="pl-clock-grid">
-          {Array.from({ length: 24 }, (_, h) => (
-            <button key={h} type="button" disabled={h * 60 + 45 < least} data-on={h === hour || undefined} onClick={() => pick(h, minute)}>
-              {String(h).padStart(2, '0')}
+        <div className="pl-clock-presets" ref={presets}>
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.hour}
+              type="button"
+              data-on={preset.hour === hour && minute === 0 ? true : undefined}
+              disabled={preset.hour * 60 < least}
+              onClick={() => pick(preset.hour, 0)}
+            >
+              <small>{st(preset.label)}</small>
+              <b dir="ltr">{String(preset.hour).padStart(2, '0')}:00</b>
             </button>
           ))}
         </div>
-        <div className="pl-clock-mins">
-          {[0, 15, 30, 45].map((m) => (
-            <button key={m} type="button" disabled={hour * 60 + m < least} data-on={m === minute || undefined} onClick={() => pick(hour, m)}>
-              :{String(m).padStart(2, '0')}
-            </button>
-          ))}
+        <div className="pl-clock-wheels">
+          <ClockWheel label={st('Hour')} items={HOURS} value={hour} onPick={(h) => pick(h, minute)} blocked={(h) => h * 60 + 59 < least} />
+          <ClockWheel label={st('Minutes')} items={MINUTES} value={minute} onPick={(m) => pick(hour, m)} blocked={(m) => hour * 60 + m < least} />
         </div>
         {hint}
       </Pop>

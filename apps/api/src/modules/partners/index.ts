@@ -66,8 +66,8 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
     } else {
       await db.insert(partners).values(business)
     }
-    await invitePartner({ ...business, id }, locale)
-    const answer: ApplicationDto = { ok: true, ticket: ticketFor(id), phone: business.phone }
+    const invite = await invitePartner({ ...business, id }, locale)
+    const answer: ApplicationDto = { ok: true, ticket: ticketFor(id), phone: business.phone, link: invite.link, sent: invite.sent, reason: invite.reason ?? undefined }
     return reply.status(201).send(answer)
   })
 
@@ -75,8 +75,9 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
     const { ticket, locale } = applicationLinkSchema.parse(request.body)
     const application = await applicationOf(ticket)
     if (!application) return reply.status(404).send({ error: 'NotFound', message: 'This account is already open. Sign in with your email.' })
-    await invitePartner(application, locale)
-    return { ok: true }
+    const invite = await invitePartner(application, locale)
+    // The truth about the send: the page must not say it is on its way when it is not.
+    return { ok: true, link: invite.link, sent: invite.sent, reason: invite.reason ?? undefined }
   })
 
   app.get('/partners/me', { preHandler: guard('GET /v1/partners/me') }, async (request, reply) => {

@@ -398,10 +398,12 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                   <span>{s.plan.partners}</span>
                   <b ref={refs.sum}>{euros(totals.baseCents, locale)}</b>
                 </p>
-                <p>
-                  <span>{s.plan.fee}</span>
-                  <b ref={refs.fee}>{euros(totals.serviceFeeCents, locale)}</b>
-                </p>
+                {totals.serviceFeeCents > 0 && (
+                  <p>
+                    <span>{s.plan.fee}</span>
+                    <b ref={refs.fee}>{euros(totals.serviceFeeCents, locale)}</b>
+                  </p>
+                )}
               </div>
               <p className="ap-total">
                 <span>

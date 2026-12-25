@@ -136,8 +136,8 @@ const planLink = (plan: PlanRow) => publicLink(`/plan/${plan.id}`)
 const head = (plan: PlanRow) => `*${plan.city}* · ${days(plan.startDate, plan.nights, localeOfPlan(plan))} · 👥 ${plan.people}`
 
 const inPlan = (item: PlanItemRow) => item.status !== 'declined' && item.status !== 'expired'
-/** Same total as on the site: the services, then the 15% fee. */
-const totalOf = (items: PlanItemRow[]) => Math.round(items.filter(inPlan).reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents ?? 0), 0) * 1.15)
+/** Same total as on the site: the services as their partners priced them, with no fee added on top. */
+const totalOf = (items: PlanItemRow[]) => Math.round(items.filter(inPlan).reduce((sum, item) => sum + (item.confirmedPriceCents ?? item.proposedTotalCents ?? 0), 0))
 
 async function loadPlan(planId: string) {
   const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1)

@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react'
 import { AIRPORTS, cleanServiceTitle, type Airport, type HeroSlideDto, type ServiceDto } from '@safar/shared'
 import { Logo, LogoMark } from '@/components/brand/logo'
+import type { InterestDto } from '@safar/shared'
 import type { Destination } from '../destinations-data'
 import { placeKey, placeName, placeTagline } from '../home/names'
 import { useLanguage } from '../language'
@@ -20,11 +21,12 @@ import { Pop } from './pop'
 import { Dots, Rail } from './rail'
 import { PhotoScene } from './scene'
 import { PlaceSearch, searchStep } from './search'
+import { airportPhoto } from './airport-photo'
 import { shortAddress } from './address'
 import { PlacePage, sharePlace, type PlaceSubject } from './place-page'
 import { StageContext, type Stage } from './stage'
 import { useStepPush } from './step-motion'
-import { LEVEL_LABEL, StepView } from './steps'
+import { LEVEL_LABEL, StepInfoBody, StepInfoButton, StepView } from './steps'
 import type { LonLat, Road } from './road'
 import { PlannerContext, usePlan, usePlanner } from './use-planner'
 import { CalendarPop, useDrive } from './when'
@@ -45,8 +47,8 @@ const NO_COVER: Cover = { top: 0, right: 0, bottom: 0, left: 0 }
  * with room beside the map it stands next to it. The city's photo only stands in for a map that
  * cannot load.
  */
-export function TripPlanner({ destinations, prefill, photos = [], embedded = false }: { destinations: Destination[]; prefill: TripPrefill; photos?: HeroPhoto[]; embedded?: boolean }) {
-  const plan = usePlanner({ destinations, prefill, embedded })
+export function TripPlanner({ destinations, prefill, photos = [], interests = [], embedded = false }: { destinations: Destination[]; prefill: TripPrefill; photos?: HeroPhoto[]; interests?: InterestDto[]; embedded?: boolean }) {
+  const plan = usePlanner({ destinations, prefill, interests, embedded })
   return (
     <PlannerContext.Provider value={plan}>
       <PlannerScreen photos={photos} />
@@ -149,7 +151,8 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
   /* The map keys need room between the top bar and the sheet. When a tall step leaves
      only a sliver of map, drop the zoom pair; when there is nothing left, step out. */
   const freeBand = (node?.clientHeight ?? 2000) - cover.top - cover.bottom
-  const keysFit = freeBand >= 158 ? 'full' : freeBand >= 44 ? 'compact' : 'none'
+  // The stack needs 94px of free map; a shorter band takes the same buttons in one row.
+  const keysFit = freeBand >= 94 ? 'full' : freeBand >= 46 ? 'row' : 'none'
   return (
     <StageContext.Provider value={stage}>
       <div ref={root} className="hm pl" data-embedded={plan.embedded || undefined} dir={dir} lang={locale}>
@@ -161,6 +164,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           data-enter={enter || undefined}
           data-low={plan.low || undefined}
           data-search={(plan.layer === 'search' && mode === 'sheet') || undefined}
+          data-full={(mode === 'sheet' && plan.step === 'review') || undefined}
           style={{ '--cover-t': `${cover.top}px`, '--cover-b': `${cover.bottom}px`, '--cover-l': `${cover.left}px`, '--cover-r': `${cover.right}px` } as CSSProperties}
         >
           <div className="pl-scene">
@@ -233,21 +237,15 @@ function Panel({
   useStepPush(inner, plan.step, plan.way, body)
   /** Height of the step's own part of the sheet, in pixels; null until it has been measured. */
   const [height, setHeight] = useState<number | null>(null)
-  /** True while the sheet has grown to the whole page because the step needs the room. */
-  const [full, setFull] = useState(false)
   /** True while the sheet's top edge sits at the top of the page, so its top corners read as part of the page. */
   const [flush, setFlush] = useState(false)
-  const isFull = useRef(false)
   /** Re-reads where the sheet's top edge sits; run after every render so it tracks a drag frame by frame. */
   const flushCheck = useRef<() => void>(() => {})
   useEffect(() => {
     const el = panel.current
     if (!el) return
     const check = () => {
-      const top = el.getBoundingClientRect().top
-      setFlush(top <= 1)
-      // The free band above the sheet, so the city name in the scene fits it whatever the step.
-      el.parentElement?.style.setProperty('--band', `${Math.round(top - (el.parentElement.getBoundingClientRect().top || 0))}px`)
+      setFlush(el.getBoundingClientRect().top <= 1)
     }
     flushCheck.current = check
     check()
@@ -263,8 +261,6 @@ function Panel({
     flushCheck.current()
   })
 
-  /** Room the floating step rail needs above the head of a full-height sheet. */
-  const RAIL_ROOM = 38
   const room = useRef(0)
   const { title: heading, hint, label } = STEP_INFO[plan.step]
   const layout = useRef(onLayout)
@@ -290,42 +286,91 @@ function Panel({
       layout.current('side', { top: rail ? Math.round(rail.height + px('--gap')) : 20, bottom: cards ? cards + 12 : 0, left: document.documentElement.dir === 'rtl' ? 0 : taken, right: document.documentElement.dir === 'rtl' ? taken : 0 })
       return
     }
+    // A phone gives the sheet the whole screen: the map and its buttons stay behind its glass,
+    // the top bar stays in front of it, and the step scrolls inside the sheet between the two.
+    if (style.getPropertyValue('--full').trim() === '1') {
+      // The content begins directly under the step rail: no blank band inside the sheet.
+      const pad = Math.round(px('--bars') + 10)
+      setHeight(null)
+      stage.style.setProperty('--band', `${pad}px`)
+      // The map keeps its own city framing: no cover padding, so it stays zoomed on Marrakech
+      // instead of pulling back to the whole country behind the glass.
+      layout.current('sheet', { top: 0, bottom: 0, left: 0, right: 0 })
+      return
+    }
     // Cards floating above the sheet take their part of the map too.
     const railTop = rail && rail.height > 0 ? Math.round(px('--bars')) : 0
-    // The chrome around the step (handle, head, action bar), without the rail room a full sheet adds.
-    const base = form.offsetHeight - body.current.offsetHeight - (isFull.current ? RAIL_ROOM : 0)
-    const natural = inner.current.offsetHeight
-    // The sheet floats: the gap under it is map too. A band of map stays in view above it on every
-    // step, and a longer step scrolls inside. Only a short page (a keyboard, a phone on its side)
-    // gives all of it to a step that needs it.
+    // The chrome around the step: the handle, the head and the action bar.
+    const base = form.offsetHeight - body.current.offsetHeight
+    // The step's own box is what the sheet has to hold: measured on the inner element, so the
+    // number does not follow the body's height (that would chase itself), and its scroll height
+    // counts the margins the offset height leaves out.
+    const natural = Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
     const float = px('--float')
-    const tight = all.height < 560
-    // A short phone keeps a strip of map: a step that no longer fits scrolls inside the sheet
-    // instead of taking the map away from the traveller.
-    const short = all.height < 760
-    const keep = Math.max(tight ? 0 : Math.round(all.height * 0.1), short ? Math.min(230, Math.max(150, Math.round(all.height * 0.3))) : 0)
-    const underRail = Math.max(short ? 96 : 120, all.height - railTop - base - float - cards - px('--under') - keep)
-    const needsFull = tight && natural > underRail
-    if (needsFull !== isFull.current) {
-      isFull.current = needsFull
-      setFull(needsFull)
-    }
-    const whole = Math.max(120, all.height - base - RAIL_ROOM)
-    room.current = needsFull ? whole : underRail
-    // a couple of pixels of slack: the content's own rounding must never leave a 2px scroll behind
-    const shown = needsFull ? whole : Math.min(Math.ceil(natural) + 2, room.current)
+    // The interests step is a grid of tiles, not a question with a hint: it keeps only a strip of
+    // map, so every interest in the list is on screen at once instead of the last row hiding below.
+    const listStep = screen.querySelector('[data-step]')?.getAttribute('data-step') === 'interests'
+    // The map keeps whatever the sheet leaves it, and never less than a strip under the rail.
+    const strip = Math.max(listStep ? 88 : 56, railTop + 8)
+    // The sheet is its content, and the action bar under it is always on screen: the step is the
+    // only thing that gives way, so a phone too short to hold a step scrolls that step inside the
+    // sheet, with the bar pinned below it, rather than hiding the way forward under the fold.
+    const space = Math.max(140, Math.floor(all.height - railTop - base - float - cards - strip))
+    const shown = Math.min(Math.ceil(natural) + 2, space)
     setHeight(shown)
-    const tall = base + (needsFull ? RAIL_ROOM : float) + (form.dataset.low ? 0 : shown) + cards
-    layout.current('sheet', { top: needsFull ? 0 : railTop, bottom: Math.round(tall), left: 0, right: 0 })
+    room.current = shown
+    // Where the sheet's top edge sits: the cards floating above it hang from this line.
+    const band = Math.max(strip, Math.floor(all.height - base - shown - float))
+    stage.style.setProperty('--band', `${band}px`)
+    // What the map keeps clear at its foot: the sheet, the cards floating above it and the gap.
+    const clear = Math.min(Math.round(all.height), Math.round(all.height - band + cards))
+    layout.current('sheet', { top: railTop, bottom: clear, left: 0, right: 0 })
   }, [root, panel])
+
+  // Content that arrives after the step is drawn (a hint, a price line, a list) still has to fit:
+  // the sheet is measured again whenever the step's own contents change.
+  useEffect(() => {
+    const el = body.current
+    if (!el) return
+    let queued = 0
+    const look = () => {
+      window.clearTimeout(queued)
+      queued = window.setTimeout(measure, 40)
+    }
+    const mo = new MutationObserver(look)
+    mo.observe(el, { childList: true, subtree: true, characterData: true })
+    return () => {
+      mo.disconnect()
+      window.clearTimeout(queued)
+    }
+  }, [measure])
 
   useLayout(() => {
     measure()
     const observer = new ResizeObserver(measure)
-    for (const one of [root.current, inner.current, panel.current?.querySelector('.pl-actions'), panel.current?.querySelector('.pl-head-box'), root.current?.querySelector('.pl-deck')]) if (one) observer.observe(one)
+    for (const one of [root.current, inner.current, body.current, panel.current, panel.current?.querySelector('.pl-actions'), panel.current?.querySelector('.pl-head-box'), root.current?.querySelector('.pl-deck')]) if (one) observer.observe(one)
     return () => observer.disconnect()
   }, [measure, root, panel])
   useLayout(measure, [measure, plan.step, low, mode, dir])
+
+  // The fade under the action bar only says "there is more": a step that fits is not faded.
+  useEffect(() => {
+    const el = body.current
+    if (!el) return
+    const look = () => {
+      // A few pixels are a collapsed margin, not something to scroll to: only real overflow fades.
+      if (el.scrollHeight > el.clientHeight + 12) el.dataset.more = ''
+      else delete el.dataset.more
+    }
+    const ro = new ResizeObserver(look)
+    ro.observe(el)
+    el.addEventListener('scroll', look, { passive: true })
+    look()
+    return () => {
+      ro.disconnect()
+      el.removeEventListener('scroll', look)
+    }
+  }, [])
 
   // A new step starts at its top, and is announced.
   const first = useRef(true)
@@ -337,6 +382,9 @@ function Panel({
     }
     title.current?.focus({ preventScroll: true })
   }, [plan.step])
+
+  const [infoOpen, setInfoOpen] = useState(false)
+  useEffect(() => setInfoOpen(false), [plan.step])
 
   const bar = useRef<HTMLButtonElement | null>(null)
   const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, room, enabled: mode === 'sheet', height })
@@ -353,7 +401,7 @@ function Panel({
   const layered = plan.layer !== null && plan.layer !== 'search'
 
   return (
-    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-full={full || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
+    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
       <button type="button" className="pl-handle" ref={bar} aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>
@@ -373,6 +421,7 @@ function Panel({
         <h2 ref={title} tabIndex={-1}>
           {st(heading)}
         </h2>
+        <StepInfoButton onOpen={() => setInfoOpen(true)} />
         <p className="pl-head-hint">{st(hint)}</p>
       </div>
       </div>
@@ -384,6 +433,9 @@ function Panel({
         </div>
       </div>
       <Actions action={action} />
+      <Pop open={infoOpen} title={st('Good to know')} onClose={() => setInfoOpen(false)}>
+        <StepInfoBody />
+      </Pop>
     </form>
   )
 }
@@ -556,7 +608,7 @@ function usePins(): Pin[] {
   const plan = usePlan()
   const st = useSt()
   const { locale } = useLanguage()
-  const { step, draft, city, airport, focus, peek } = plan
+  const { step, draft, city, cities, airport, focus, peek } = plan
   return useMemo(() => {
     const landing = (one: Airport, chosen: boolean): Pin => {
       const name = placeName(one.city, locale)
@@ -571,7 +623,7 @@ function usePins(): Pin[] {
         title: `${name}, ${one.name} (${one.code})`,
         chosen,
         active: focus === one.code,
-        card: { title: st('{city} airport', { city: name }), price: '', meta: '', type: `${one.name} (${one.code})`, query: one.name, chooseLabel: step !== 'arrival' ? undefined : chosen ? st('Continue') : st('Choose') },
+        card: { title: st('{city} airport', { city: name }), price: '', meta: '', imageUrl: airportPhoto(one.code), type: `${one.name} (${one.code})`, query: one.name, chooseLabel: step !== 'arrival' ? undefined : chosen ? st('Continue') : st('Choose') },
       }
     }
     if (step === 'arrival') return AIRPORTS.map((one) => landing(one, one.code === draft.airport))
@@ -588,7 +640,7 @@ function usePins(): Pin[] {
           name,
           note: one.comingSoon ? st('Soon') : undefined,
           title: one.comingSoon ? `${name}, ${st('Coming soon')}` : name,
-          chosen: one.key === city?.key,
+          chosen: cities.some((dest) => dest.key === one.key),
           lit: one.key === peek,
           soon: one.comingSoon,
           active: one.key === focus,
@@ -691,7 +743,7 @@ function usePins(): Pin[] {
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town)]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
+  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
 }
 
 /** The drive from the airport to where he sleeps, from the moment he has chosen it. */

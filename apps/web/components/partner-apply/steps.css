@@ -126,3 +126,8 @@ textarea.pa-input { display: block; height: auto; min-height: 78px; padding-bloc
   .pa-chips button { padding-inline: 13px; font-size: 14.5px; }
 }
 @media (prefers-reduced-motion: reduce) { .pa, .pa * { animation: none !important; transition-duration: 0.01ms !important; } }
+
+/* The link itself, to copy when WhatsApp did not take the message. */
+.pa-sent .pa-link { display: grid; gap: 10px; justify-items: start; padding: 14px 16px; border-radius: 18px; background: rgb(var(--r-ink) / 0.05); }
+.pa-sent .pa-link code { font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; opacity: 0.85; }
+.pa-sent p[data-bad] { color: rgb(var(--r-bad, 190 60 40)); }

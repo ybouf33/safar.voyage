@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { SEASONS, UNITS } from '../types.js';
-import { INTERESTS, LEVELS, STAY_KINDS } from '../interests.js';
+import { LEVELS, STAY_KINDS } from '../interests.js';
 import { partnerPhotoSchema } from '../characteristics.js';
 import { ALL_PARTNER_KINDS, partnerDetailsSchema, serviceDetailsSchema } from '../modules.js';
 import { serviceTypeSchema } from './catalog.js';
@@ -17,6 +17,8 @@ export const partnerProfileSchema = z.object({
     notes: z.string().trim().max(2000).nullish(),
     // Hours the partner aims to answer within. The column defaults to 24.
     responseTargetHours: z.number().int().min(1).max(168).optional(),
+    /** What a new service of this partner is tagged with before anyone changes it. */
+    defaultInterests: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
 });
 export const partnerItemsQuerySchema = z.object({
     status: z.enum(['proposed', 'sent', 'accepted', 'declined', 'expired']).optional(),
@@ -37,7 +39,8 @@ export const serviceInputSchema = z.object({
     location: z.string().trim().max(200).nullish(),
     lat: z.number().min(-90).max(90).nullish(),
     lon: z.number().min(-180).max(180).nullish(),
-    interests: z.array(z.enum(INTERESTS)).max(INTERESTS.length).optional(),
+    // Checked against the interests table when it is written, so a key added in the admin is accepted.
+    interests: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
     stayKind: z.enum(STAY_KINDS).nullish(),
     level: z.enum(LEVELS).nullish(),
     details: serviceDetailsSchema.nullish(),

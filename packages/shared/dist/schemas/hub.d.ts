@@ -46,16 +46,7 @@ export declare const adminServiceSchema: z.ZodObject<{
     location: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     lat: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
     lon: z.ZodOptional<z.ZodNullable<z.ZodNumber>>;
-    interests: z.ZodOptional<z.ZodArray<z.ZodEnum<{
-        culture: "culture";
-        food: "food";
-        nature: "nature";
-        adventure: "adventure";
-        shopping: "shopping";
-        wellness: "wellness";
-        desert: "desert";
-        family: "family";
-    }>>>;
+    interests: z.ZodOptional<z.ZodArray<z.ZodString>>;
     stayKind: z.ZodOptional<z.ZodNullable<z.ZodEnum<{
         riad: "riad";
         hotel: "hotel";

@@ -34,7 +34,7 @@ const Count = ({ value }: { value: number }) => (value > 0 ? <i className="ad-n"
 function PageLink({ page, on, counts, menu, onGo }: { page: NavPage; on: boolean; counts: Counts; menu?: boolean; onGo: () => void }) {
   const a = useA()
   return (
-    <Link href={page.href} role={menu ? 'menuitem' : undefined} className="ad-link" aria-current={on ? 'page' : undefined} onClick={onGo}>
+    <Link href={page.href} role={menu ? 'menuitem' : undefined} className="adm-link" aria-current={on ? 'page' : undefined} onClick={onGo}>
       <span className="sd-chip" data-tone={page.tone}><page.Icon size={18} aria-hidden="true" /></span>
       <span className="sd-two"><b>{a(page.label)}</b><small>{a(page.note)}</small></span>
       {page.count && <Count value={counts[page.count]} />}
@@ -102,7 +102,7 @@ function AccountMenu({ user, onLeave }: { user: UserDto; onLeave: () => void }) 
   const { t } = useDash()
   const { open, setOpen, root } = usePop<HTMLDivElement>()
   return (
-    <div ref={root} className="sd-pop ad-wide">
+    <div ref={root} className="sd-pop adm-wide">
       <button type="button" className="sd-icon" aria-haspopup="menu" aria-expanded={open} aria-label={user.name} onClick={() => setOpen(!open)}>
         <span className="sd-face">{(user.name.trim()[0] || 'A').toUpperCase()}</span>
       </button>
@@ -137,7 +137,7 @@ function Drawer({ open, active, counts, onClose, onLeave }: { open: boolean; act
         </header>
         <nav aria-label={t('admin.navLabel')}>
           {NAV.map((group) => (
-            <div key={group.label} className="ad-group">
+            <div key={group.label} className="adm-group">
               {group.pages.length > 1 && <p>{a(group.label)}</p>}
               {group.pages.map((page) => <PageLink key={page.href} page={page} on={page === active} counts={counts} onGo={onClose} />)}
             </div>
@@ -204,8 +204,8 @@ function Desk({ user, children }: { user: UserDto; children: ReactNode }) {
   return (
     <HubContext.Provider value={hub}>
       <div dir={dir} className={cn(SCOPE, 'bg-sneat-bg antialiased')}>
-        <header className="ad-top">
-          <div className="ad-bar">
+        <header className="adm-top">
+          <div className="adm-bar">
             <button type="button" className="sd-icon ad-burger" aria-label={t('common.menu')} aria-expanded={drawer} onClick={() => setDrawer(true)}><Menu size={22} aria-hidden="true" /></button>
             <Link href="/admin" className="ad-logo" aria-label="Safar"><Logo label="" /><em>Admin</em></Link>
             <nav className="ad-nav" aria-label={t('admin.navLabel')}>
@@ -221,7 +221,7 @@ function Desk({ user, children }: { user: UserDto; children: ReactNode }) {
         </header>
         <Drawer open={drawer} active={active} counts={counts} onClose={() => setDrawer(false)} onLeave={() => void leave()} />
 
-        <main ref={mainRef} className="ad-body">
+        <main ref={mainRef} className="adm-body">
           <div key={path} className="sd-page">
             <AdminUserContext.Provider value={user}>{children}</AdminUserContext.Provider>
           </div>

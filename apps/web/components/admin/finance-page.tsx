@@ -29,7 +29,7 @@ export function FinancePage() {
   const sum = (key: What) => (data?.months ?? []).reduce((all, one) => all + one[key], 0)
   const month = (key: string) => show(`${key}-01`, { month: 'long' })
   return (
-    <div className="ad-stack">
+    <div className="adm-stack">
       <PageHead title={a('Finance')} body={a('Confirmed bookings and the Safar fee, by month of arrival')}>
         <CsvButton
           disabled={!data}

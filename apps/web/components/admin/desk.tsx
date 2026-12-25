@@ -18,7 +18,7 @@ export function AdminDesk({ user }: { user: UserDto }) {
   const { desk } = useHub()
   const { show } = useDates()
   return (
-    <div className="ad-stack">
+    <div className="adm-stack">
       <PageHead title={a('Hello {name}', { name: user.name.split(' ')[0] ?? user.name })} body={show(moroccoToday(), { weekday: 'long', day: 'numeric', month: 'long' })} />
       {desk ? <Loaded desk={desk} /> : <Wait rows={6} />}
     </div>

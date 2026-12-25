@@ -37,7 +37,7 @@ import { moduleSay } from '@/lib/module-words'
 import { cn } from '@/lib/utils'
 import type { Destination } from '../destinations-data'
 import { placeName, placeTagline } from '../home/names'
-import { INTEREST_INFO } from '../interests'
+import { ANY_ICON, INTEREST_ICON_BY_NAME, INTEREST_INFO } from '../interests'
 import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
 import { BUDGET_RANGE, MAX_NIGHTS, MAX_PEOPLE, type StepId } from './model'
@@ -92,7 +92,6 @@ function ArrivalStep() {
         <LandingTime value={draft.clock} city={plan.airport} date={draft.startDate} onChange={(clock) => plan.set({ clock })} />
       </div>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
-      <p className="pl-hint">{st(HINTS[arrivalTimeOf(draft.clock)])}</p>
     </>
   )
 }
@@ -100,11 +99,13 @@ function ArrivalStep() {
 /* ---------- 2. City ---------- */
 
 /** Landing far from the city is allowed; what it means is said before it can surprise anyone. */
-function FarNote({ action }: { action?: boolean }) {
+function FarNote({ action, info }: { action?: boolean; info?: boolean }) {
   const plan = usePlan()
   const st = useSt()
   const { locale } = useLanguage()
   if (!plan.far || !plan.airport || !plan.city) return null
+  // on the programme the same note is read in the info popup, not in the step
+  if (info) return null
   const near = airportsForCity(plan.city.name, plan.city.lat, plan.city.lon).airports[0]!
   return (
     <div className="pl-note" role="status">
@@ -134,36 +135,42 @@ function CityStep() {
   const cities = [...plan.destinations].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
   const { airport } = plan
   const list = (
-    <CardRow chosen={plan.draft.city} label={st('Destinations')} className="pl-cards--cities" onSettle={plan.setPeek}>
+    <CardRow chosen={plan.draft.city} label={st('Destinations')} className="pl-cards--cities" onSettle={plan.peekCity}>
       {cities.map((one, i) => {
-        const on = one.key === plan.city?.key
+        const on = plan.cities.some((dest) => dest.key === one.key)
         const name = placeName(one.name, locale)
         const km = airport ? distanceKm(airport.lat, airport.lon, one.lat, one.lon) : null
         return (
           <div key={one.key} data-card-id={one.key} className="pl-city" data-on={on || undefined} data-soon={one.comingSoon || undefined}>
-            <button
-              type="button"
-              className="pl-city-pick"
-              data-field={i === 0 ? 'city' : undefined}
-              aria-pressed={on}
-              aria-label={one.comingSoon ? `${name}, ${st('Coming soon')}` : name}
-              onClick={() => plan.pickCity(one.key)}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={one.image} alt="" style={{ objectPosition: one.focus }} draggable={false} />
-              <span className="pl-city-text">
-                <b>{name}</b>
-                <small>{placeTagline(one.tagline, locale)}</small>
-                {km !== null && (
-                  <em>
-                    <b>{length(km)}</b> {st('from {place}', { place: airport!.code })}
-                  </em>
-                )}
-              </span>
-              <span className="pl-city-go">
-                {one.comingSoon ? st('Coming soon') : on ? <><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</> : st('Choose')}
-              </span>
-            </button>
+            <div className="pl-city-pick">
+              {/* The picture and the name show where the city is; the chip under them makes the choice. */}
+              <button
+                type="button"
+                className="pl-city-look"
+                data-field={i === 0 ? 'city' : undefined}
+                aria-label={on ? `${name}, ${st('Selected')}` : one.comingSoon ? `${name}, ${st('Coming soon')}` : name}
+                onClick={() => plan.lookCity(one.key)}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={one.image} alt="" style={{ objectPosition: one.focus }} draggable={false} />
+                <span className="pl-city-text">
+                  <b>{name}</b>
+                  <small>{placeTagline(one.tagline, locale)}</small>
+                  {km !== null && (
+                    <em>
+                      <b>{length(km)}</b> {st('from {place}', { place: airport!.code })}
+                    </em>
+                  )}
+                </span>
+              </button>
+              {one.comingSoon ? (
+                <span className="pl-city-go">{st('Coming soon')}</span>
+              ) : on ? (
+                <button type="button" className="pl-city-go" aria-label={st('Remove {city}', { city: name })} onClick={() => plan.pickCity(one.key)}><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</button>
+              ) : (
+                <button type="button" className="pl-city-go" onClick={() => plan.pickCity(one.key)}>{st('Choose')}</button>
+              )}
+            </div>
             <button type="button" className="pl-round pl-city-about" aria-label={st('About {city}', { city: name })} onClick={(event) => showPlace(citySubject(one, locale, st), event.currentTarget.closest<HTMLElement>('.pl-city'))}>
               <Info size={17} aria-hidden="true" />
             </button>
@@ -177,7 +184,7 @@ function CityStep() {
       {mode === 'side' ? <PlaceSearch step="city">{deck ? null : list}</PlaceSearch> : null}
       {(deck || mode === 'sheet') && <Deck>{list}</Deck>}
       <Problem>{plan.problemFor('city') && st(plan.problemFor('city')!)}</Problem>
-      <FarNote action />
+      <FarNote action info />
     </>
   )
 }
@@ -210,7 +217,6 @@ function GuestsStep() {
         <Stepper Icon={UserRound} label={st('Adults')} hint={st('13 and over')} value={draft.adults} min={1} max={MAX_PEOPLE - draft.children} onChange={(value) => plan.set({ adults: value })} />
         <Stepper Icon={Baby} label={st('Children')} hint={st('12 and under')} value={draft.children} min={0} max={MAX_PEOPLE - draft.adults} onChange={(value) => plan.set({ children: value })} />
       </div>
-      {draft.children > 0 && <p className="pl-hint">{st('Children count as travellers in the price. We tell each partner how many there are.')}</p>}
     </>
   )
 }
@@ -328,17 +334,11 @@ function StayStep() {
             )
           )}
           </Deck>
-          {plan.stay ? (
+          {plan.stay && (
             <>
               <DriveLine />
               <Conditions of={plan.stay} />
             </>
-          ) : (
-            <p className="pl-hint">
-              {plan.services !== null && plan.allStays.length === 0
-                ? st('No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.', { city: plan.cityName })
-                : st('No preference? Continue, and we choose the one that fits your group and budget.')}
-            </p>
           )}
         </>
       ) : (
@@ -370,7 +370,6 @@ function StayStep() {
           )}
           <Problem>{problem && st(problem)}</Problem>
           {draft.stayPlace && <DriveLine />}
-          <p className="pl-hint">{plan.far ? st('We plan every day around it.') : st('We plan around it and take you there from the airport.')}</p>
         </>
       )}
     </>
@@ -427,8 +426,6 @@ function TransportStep() {
           )
         })}
       </div>
-      {draft.transportMode === 'driver' && <p className="pl-hint">{st('We book a local driver for the airport and for the outings out of town. The price follows the kilometres.')}</p>}
-      {draft.transportMode === 'none' && <p className="pl-hint">{st('We then plan only what you can reach on foot or by taxi.')}</p>}
       {draft.transportMode === 'rental' &&
         (cars === null ? (
           <Deck>
@@ -494,7 +491,7 @@ function TransportStep() {
                 ))}
               </CardRow>
             </Deck>
-            {plan.car ? <Conditions of={plan.car} /> : <p className="pl-hint">{st('No preference? Continue, and we choose the car that fits your group and budget.')}</p>}
+            {plan.car && <Conditions of={plan.car} />}
           </>
         ))}
     </>
@@ -559,29 +556,33 @@ function InterestsStep() {
   const st = useSt()
   const { draft } = plan
   const problem = plan.problemFor('interests')
-  const toggle = (interest: (typeof INTERESTS)[number]) =>
-    plan.set({ interests: draft.interests.includes(interest) ? draft.interests.filter((one) => one !== interest) : [...draft.interests, interest] })
+  // The admin's list when it has one; the code list stays as the fallback and the seed.
+  const fromAdmin = plan.interestList.length > 0
+  const list = fromAdmin
+    ? plan.interestList.map((one) => ({ key: one.key, label: one.label, hint: one.hint, Icon: INTEREST_ICON_BY_NAME[one.icon] ?? ANY_ICON }))
+    : INTERESTS.map((key) => ({ key: key as string, label: INTEREST_INFO[key].label, hint: INTEREST_INFO[key].hint, Icon: INTEREST_INFO[key].Icon }))
+  const toggle = (interest: string) =>
+    plan.set({ interests: draft.interests.includes(interest as (typeof INTERESTS)[number]) ? draft.interests.filter((one) => one !== interest) : [...draft.interests, interest as (typeof INTERESTS)[number]] })
   return (
     <>
       <div className="pl-loves" role="group" aria-label={st('Interests')}>
-        {INTERESTS.map((interest, i) => {
-          const { label, hint, Icon } = INTEREST_INFO[interest]
-          const soon = plan.services !== null && !plan.covered.has(interest)
-          const count = plan.activities.filter((one) => one.interests.includes(interest)).length
+        {list.map(({ key: interest, label, hint, Icon }, i) => {
+          const soon = plan.services !== null && !plan.covered.has(interest as (typeof INTERESTS)[number])
+          const count = plan.activities.filter((one) => one.interests.includes(interest as (typeof INTERESTS)[number])).length
           return (
             <Opt
               key={interest}
               data-field={i === 0 ? 'interests' : undefined}
-              on={draft.interests.includes(interest)}
+              on={draft.interests.includes(interest as (typeof INTERESTS)[number])}
               soon={soon}
-              disabled={soon && !draft.interests.includes(interest)}
+              disabled={soon && !draft.interests.includes(interest as (typeof INTERESTS)[number])}
               className="pl-love"
               onPick={() => toggle(interest)}
             >
               <Icon size={21} aria-hidden="true" />
               <span>
-                <strong>{st(label)}</strong>
-                <small>{soon ? st('Coming soon') : st(hint)}</small>
+                <strong>{fromAdmin ? label : st(label)}</strong>
+                <small>{soon ? st('Coming soon') : fromAdmin ? hint : st(hint)}</small>
               </span>
               {count > 0 && <em aria-hidden="true">{count}</em>}
               <Tick />
@@ -590,7 +591,6 @@ function InterestsStep() {
         })}
       </div>
       <Problem>{problem && st(problem)}</Problem>
-      {plan.interestsOptional && <p className="pl-hint">{st('Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.', { city: plan.cityName })}</p>}
       <div className="pl-pace">
         <div className="pl-pace-head">
           <span className="pl-label">{st('Pace')}</span>
@@ -620,6 +620,16 @@ function LevelStep() {
   const over = draft.budgetMode === 'set' && plan.estimate > plan.budgetCents && plan.budgetCents > 0
   return (
     <>
+      <Segmented
+        label={st('Budget')}
+        value={draft.budgetMode}
+        options={[
+          { value: 'auto', label: st('Calculate it for me') },
+          { value: 'set', label: st('I have a budget') },
+        ]}
+        onChange={(budgetMode) => plan.set({ budgetMode })}
+      />
+      {draft.budgetMode === 'auto' && (
       <div className="pl-levels" role="group" aria-label={st('Level of service')}>
         {LEVELS.map((level) => {
           const { hint, Icon } = LEVEL_INFO[level]
@@ -636,15 +646,7 @@ function LevelStep() {
           )
         })}
       </div>
-      <Segmented
-        label={st('Budget')}
-        value={draft.budgetMode}
-        options={[
-          { value: 'auto', label: st('Calculate it for me') },
-          { value: 'set', label: st('I have a budget') },
-        ]}
-        onChange={(budgetMode) => plan.set({ budgetMode })}
-      />
+      )}
       {draft.budgetMode === 'set' && (
         <div className="pl-budget">
           <label className="pl-budget-sum" dir="ltr">
@@ -654,10 +656,11 @@ function LevelStep() {
               inputMode="numeric"
               autoComplete="off"
               maxLength={6}
+              placeholder={st('e.g. 3000')}
               value={draft.budget}
               aria-label={st('Total budget (EUR)')}
               aria-invalid={problem ? true : undefined}
-              style={{ width: `${Math.max(2, draft.budget.length)}ch` }}
+              style={{ width: `${Math.max(2, draft.budget.length || 4)}ch` }}
               onFocus={(event) => event.target.select()}
               onChange={(event) => plan.set({ budget: event.target.value.replace(/\D/g, '') })}
             />
@@ -677,13 +680,6 @@ function LevelStep() {
           <Problem>{problem && st(problem)}</Problem>
         </div>
       )}
-      <p className="pl-hint">
-        {plan.services !== null && plan.activities.length === 0 && plan.allStays.length === 0
-          ? st('We cannot price a level in {city} yet: there are no stays or activities here to price against. The estimate appears once there are.', { city: plan.cityName })
-          : over
-            ? st('A {level} trip usually costs {price}. We adapt the plan so it stays within your budget.', { level: st(LEVEL_LABEL[draft.level]), price: plan.money(plan.estimate) })
-            : st('Our 15% service fee is included in what you see, and charged only if you approve the plan.')}
-      </p>
     </>
   )
 }
@@ -718,7 +714,7 @@ function DetailsStep() {
   const phoneProblem = plan.problemFor('whatsapp')
   return (
     <div className="pl-contact">
-      {field('name', 'Full name', { type: 'text', autoComplete: 'name', maxLength: 120 })}
+      {field('name', 'Full name', { type: 'text', autoComplete: 'name', maxLength: 120, placeholder: st('e.g. Sara El Amrani') })}
       <div className="pl-field">
         <label className="pl-label" htmlFor="pl-whatsapp">
           {st('WhatsApp number')}
@@ -730,14 +726,11 @@ function DetailsStep() {
           onOpen={() => plan.openLayer('countries')}
           onClose={plan.closeLayer}
           invalid={Boolean(phoneProblem)}
-          describedBy={phoneProblem ? 'pl-whatsapp-problem' : 'pl-whatsapp-why'}
+          describedBy={phoneProblem ? 'pl-whatsapp-problem' : undefined}
         />
         <Problem id="pl-whatsapp-problem">{phoneProblem && st(phoneProblem)}</Problem>
       </div>
-      {field('email', 'Email (optional)', { type: 'email', inputMode: 'email', autoComplete: 'email', dir: 'ltr', maxLength: 160 })}
-      <p id="pl-whatsapp-why" className="pl-hint">
-        {st('We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.')}
-      </p>
+      {field('email', 'Email (optional)', { type: 'email', inputMode: 'email', autoComplete: 'email', dir: 'ltr', maxLength: 160, placeholder: 'you@example.com' })}
     </div>
   )
 }
@@ -784,7 +777,7 @@ function ReviewStep() {
           <PlaneLanding size={26} className="pl-flip" aria-hidden="true" />
           <span>
             <small>{st('Destination')}</small>
-            <b>{plan.cityName}</b>
+            <b>{plan.citiesName || plan.cityName}</b>
             <i>{airport && placeName(airport.city, locale) !== plan.cityName ? placeName(airport.city, locale) : airport?.name}</i>
           </span>
           <button type="button" className="pl-round" aria-label={st('Change arrival')} onClick={() => plan.edit('arrival')}>
@@ -793,11 +786,10 @@ function ReviewStep() {
         </div>
       </div>
       <PlanDays />
-      <p className="pl-hint">{st('Service fee 15%, charged only if you approve the plan.')}</p>
       <h3 className="pl-slip-head">{st('Change your choices')}</h3>
       <div className="pl-slip">
         <ul className="pl-slip-rows">
-          {plan.destinations.filter((one) => !one.comingSoon).length > 1 && row('city', MapPin, 'City', 'Change city', plan.cityName)}
+          {plan.destinations.filter((one) => !one.comingSoon).length > 1 && row('city', MapPin, 'City', 'Change city', plan.citiesName || plan.cityName)}
           {row('guests', UsersRound, 'Nights & guests', 'Change nights and guests', party(draft.adults, draft.children), draft.startDate && `${nights(draft.nights)} · ${st('Departure')}: ${day(leave)}`)}
           {draft.stayMode === 'booked'
             ? row('stay', BedDouble, 'Your stay', 'Change stay', draft.stayName, [st('Already booked by you'), drive].filter(Boolean).join(' · '))
@@ -817,18 +809,14 @@ function ReviewStep() {
             Sparkles,
             'Interests',
             'Change interests',
-            draft.interests.length ? draft.interests.map((one) => st(INTEREST_INFO[one].label)).join(', ') : st('We choose activities for you'),
+            draft.interests.length ? draft.interests.map((one) => st(INTEREST_INFO[one]?.label ?? one)).join(', ') : st('We choose activities for you'),
             `${st(PACE_INFO[draft.pace].label)} · ${st(PACE_INFO[draft.pace].hint)}`,
           )}
           {row('level', LEVEL_INFO[draft.level].Icon, 'Comfort & budget', 'Change budget', st(LEVEL_LABEL[draft.level]), draft.budgetMode === 'set' ? st('Budget of {amount}', { amount: plan.money(plan.budgetCents) }) : st('Calculated from your level'))}
           {plan.account && row('details', UserRound, 'We send it to', 'Change contact', draft.name, contact)}
         </ul>
       </div>
-      <FarNote />
-      <p className="pl-hint pl-hint--check">
-        <Check size={16} aria-hidden="true" />
-        {st('Nothing to pay now. Each partner confirms their part on WhatsApp.')}
-      </p>
+      <FarNote info />
     </>
   )
 }
@@ -857,3 +845,109 @@ export function citySubject(city: Destination, locale: ReturnType<typeof useLang
 }
 
 const priceOf = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null)
+
+/* ---------- What a step keeps behind its info button ----------
+   The step body holds the controls; the explaining is done in a popup, opened from the small
+   mark in the sheet's top corner. A step with nothing to explain shows no mark. */
+
+function stepNotes(plan: ReturnType<typeof usePlan>, st: (text: string, vars?: Record<string, string | number>) => string, locale: Parameters<typeof placeName>[1]): ReactNode[] {
+  const { draft } = plan
+  const notes: ReactNode[] = []
+  const far = () => {
+    if (!plan.far || !plan.airport || !plan.city) return null
+    const near = airportsForCity(plan.city.name, plan.city.lat, plan.city.lon).airports[0]!
+    return (
+      <span>
+        {st('You land in {from}, about {km} km from {city}. The journey between the two is not in this plan.', {
+          from: placeName(plan.airport.city, locale),
+          km: plan.farKm,
+          city: plan.cityName,
+        })}
+        <button type="button" className="pl-link" onClick={() => plan.pickAirport(near.code)}>
+          {st('Land in {city} instead', { city: placeName(near.city, locale) })}
+        </button>
+      </span>
+    )
+  }
+  if (plan.step === 'arrival') notes.push(st(HINTS[arrivalTimeOf(draft.clock)]))
+  if (plan.step === 'city') {
+    const one = far()
+    if (one) notes.push(one)
+  }
+  if (plan.step === 'guests') {
+    if (plan.cities.length > 1)
+      notes.push(st('You chose {cities}. Your stay, car and days are planned in {city}, where you land.', { cities: plan.citiesName, city: plan.cityName }))
+    if (draft.children > 0) notes.push(st('Children count as travellers in the price. We tell each partner how many there are.'))
+  }
+  if (plan.step === 'stay') {
+    if (!plan.stay)
+      notes.push(
+        plan.services !== null && plan.allStays.length === 0
+          ? st('No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.', { city: plan.cityName })
+          : st('No preference? Continue, and we choose the one that fits your group and budget.'),
+      )
+    else notes.push(plan.far ? st('We plan every day around it.') : st('We plan around it and take you there from the airport.'))
+  }
+  if (plan.step === 'transport') {
+    if (draft.transportMode === 'driver')
+      notes.push(st('We book a local driver for the airport and for the outings out of town. The price follows the kilometres.'))
+    if (draft.transportMode === 'none') notes.push(st('We then plan only what you can reach on foot or by taxi.'))
+    if (draft.transportMode === 'rental' && !plan.car)
+      notes.push(st('No preference? Continue, and we choose the car that fits your group and budget.'))
+  }
+  if (plan.step === 'interests' && plan.interestsOptional)
+    notes.push(
+      st('Nothing we can plan in {city} is live yet, so this step is optional: nothing chosen here could be planned today. Continue and we will build the rest of your trip without it.', {
+        city: plan.cityName,
+      }),
+    )
+  if (plan.step === 'level') {
+    if (plan.services !== null && plan.activities.length === 0 && plan.allStays.length === 0)
+      notes.push(st('We cannot price a level in {city} yet: there are no stays or activities here to price against. The estimate appears once there are.', { city: plan.cityName }))
+    else if (draft.budgetMode === 'set' && plan.budgetCents > 0 && plan.estimate > plan.budgetCents)
+      notes.push(
+        st('A {level} trip usually costs {price}. We adapt the plan so it stays within your budget.', {
+          level: st(LEVEL_LABEL[draft.level]),
+          price: plan.money(plan.estimate),
+        }),
+      )
+    else notes.push(st('Nothing is added on top of the prices you see, and nothing is charged unless you approve the plan.'))
+  }
+  if (plan.step === 'review') {
+    const one = far()
+    if (one) notes.push(one)
+    notes.push(st('Nothing is charged unless you approve the plan.'))
+    notes.push(st('Nothing to pay now. Each partner confirms their part on WhatsApp.'))
+  }
+  if (plan.step === 'details')
+    notes.push(st('We send your trip link on WhatsApp. After that we only message you about this trip, and you can reply STOP any time.'))
+  return notes
+}
+
+/** The small mark in the sheet's top corner: only on a step that has something to explain. */
+export function StepInfoButton({ onOpen }: { onOpen: () => void }) {
+  const plan = usePlan()
+  const st = useSt()
+  const { locale } = useLanguage()
+  if (stepNotes(plan, st, locale).length === 0) return null
+  return (
+    <button type="button" className="pl-info" aria-label={st('Good to know')} onClick={onOpen}>
+      <Info size={15} aria-hidden="true" />
+    </button>
+  )
+}
+
+/** What the popup says for this step. */
+export function StepInfoBody() {
+  const plan = usePlan()
+  const st = useSt()
+  const { locale } = useLanguage()
+  const notes = stepNotes(plan, st, locale)
+  return (
+    <>
+      {notes.map((one, i) => (
+        <p key={i}>{one}</p>
+      ))}
+    </>
+  )
+}

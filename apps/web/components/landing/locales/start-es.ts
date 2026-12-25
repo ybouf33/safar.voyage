@@ -19,8 +19,8 @@ export const START_ES: Record<string, string> = {
   Nights: 'Noches',
   Travellers: 'Viajeros',
   'Budget (EUR)': 'Presupuesto (EUR)',
-  'Your 15% service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
-    'La comisión de servicio del 15 % se muestra aparte en el siguiente paso. Nada se confirma hasta que cada socio acepta tu solicitud.',
+  'Your service fee is shown separately on the next step. Nothing is confirmed until each partner accepts your request.':
+    'La comisión de servicio del se muestra aparte en el siguiente paso. Nada se confirma hasta que cada socio acepta tu solicitud.',
   'Your trip at a glance': 'Tu viaje de un vistazo',
   Budget: 'Presupuesto',
   'Selected city:': 'Ciudad elegida:',
@@ -144,7 +144,7 @@ export const START_ES: Record<string, string> = {
   Close: 'Cerrar',
   'Nothing else is available here.': 'No hay nada más disponible aquí.',
   '{amount} over your budget': '{amount} por encima de tu presupuesto',
-  'Including {fee} service fee (15%)': 'Incluye {fee} de comisión de servicio (15 %)',
+  'Including {fee} service fee ': 'Incluye {fee} de comisión de servicio ',
   'Cancel trip': 'Cancelar el viaje',
   'Keep it': 'Conservarlo',
   'Yes, cancel it': 'Sí, cancelar',
@@ -229,7 +229,7 @@ export const START_ES: Record<string, string> = {
   'Open in Maps': 'Abrir en Maps',
   Remove: 'Quitar',
   'Trip total': 'Total del viaje',
-  'Service fee (15%)': 'Comisión de servicio (15 %)',
+  'Service fee ': 'Comisión de servicio ',
   'Where do you land?': '¿Dónde aterrizas?',
   'Arrival city': 'Ciudad de llegada',
   'Choose a city...': 'Elegir una ciudad…',

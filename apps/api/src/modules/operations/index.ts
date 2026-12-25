@@ -34,6 +34,7 @@ import {
   type PlanMessageRow,
 } from '../../db/schema.js'
 import { assertKnownCity } from '../../lib/city.js'
+import { assertKnownInterests } from '../../lib/interests.js'
 import { httpError } from '../../lib/http-error.js'
 import { publicLink } from '../../lib/public-link.js'
 import { guard } from '../../plugins/auth-guard.js'
@@ -404,6 +405,7 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
       Object.entries(serviceInputSchema.partial().parse(sent)).filter(([key]) => key in sent),
     ) as Partial<ServiceInput>
     if (input.city !== undefined) await assertKnownCity(input.city)
+    await assertKnownInterests(input.interests)
     if (Object.keys(input).length > 0) await db.update(services).set(input).where(eq(services.id, idOf(request)))
     const [row] = await db.select().from(services).where(eq(services.id, idOf(request))).limit(1)
     if (!row) throw httpError(404, 'NotFound', 'Service not found.')

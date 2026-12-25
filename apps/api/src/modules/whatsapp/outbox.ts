@@ -133,17 +133,27 @@ async function sendOne(row: OutboxRow) {
 export function startWhatsappOutbox(log: { error: (error: unknown) => void } = console): void {
   if (running) return
   running = true
+  console.log('[whatsapp-outbox] worker started')
   void (async () => {
     try {
       await db.update(whatsappOutbox).set({ status: 'pending' }).where(eq(whatsappOutbox.status, 'sending'))
     } catch (error) {
       log.error(error)
     }
+    let quietSince = 0
     while (running) {
       try {
-        const row = whatsappReady() ? await claimNext() : null
-        if (row) await sendOne(row)
-        else await sleep(IDLE_POLL_MS)
+        const ready = whatsappReady()
+        // A queue that cannot move says so once a minute, instead of looking healthy for ever.
+        if (!ready && Date.now() - quietSince > 60_000) {
+          quietSince = Date.now()
+          console.log('[whatsapp-outbox] standing still: no linked line')
+        }
+        const row = ready ? await claimNext() : null
+        if (row) {
+          console.log('[whatsapp-outbox] sending', row.kind, row.id)
+          await sendOne(row)
+        } else await sleep(IDLE_POLL_MS)
       } catch (error) {
         log.error(error)
         await sleep(IDLE_POLL_MS)

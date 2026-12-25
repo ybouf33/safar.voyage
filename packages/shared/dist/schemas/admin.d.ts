@@ -20,6 +20,7 @@ export declare const createPartnerSchema: z.ZodObject<{
     whatsapp: z.ZodString;
     notes: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     responseTargetHours: z.ZodOptional<z.ZodNumber>;
+    defaultInterests: z.ZodOptional<z.ZodArray<z.ZodString>>;
     email: z.ZodString;
     password: z.ZodString;
 }, z.core.$strip>;
@@ -48,6 +49,7 @@ export declare const createPartnerCompanySchema: z.ZodObject<{
     whatsapp: z.ZodString;
     notes: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     responseTargetHours: z.ZodOptional<z.ZodNumber>;
+    defaultInterests: z.ZodOptional<z.ZodArray<z.ZodString>>;
 }, z.core.$strip>;
 export declare const updatePartnerSchema: z.ZodObject<{
     name: z.ZodOptional<z.ZodString>;
@@ -70,6 +72,7 @@ export declare const updatePartnerSchema: z.ZodObject<{
     whatsapp: z.ZodOptional<z.ZodString>;
     notes: z.ZodOptional<z.ZodOptional<z.ZodNullable<z.ZodString>>>;
     responseTargetHours: z.ZodOptional<z.ZodOptional<z.ZodNumber>>;
+    defaultInterests: z.ZodOptional<z.ZodOptional<z.ZodArray<z.ZodString>>>;
     active: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 export declare const dispatchSchema: z.ZodObject<{

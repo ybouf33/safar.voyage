@@ -92,7 +92,7 @@ const CityMap = dynamic(() => import('./city-map').then((m) => m.CityMap), {
   loading: () => <div className="cm-loading absolute inset-0" aria-hidden="true" />,
 })
 
-export type TripPrefill = { city?: string; start?: string; nights?: number; people?: number; budget?: number; interests?: Interest[] }
+export type TripPrefill = { city?: string; start?: string; nights?: number; people?: number; budget?: number; interests?: string[] }
 
 type Step = 1 | 2 | 3 | 4 | 5 | 6 | 7
 /** The part of a geocoded place this screen uses: what the pin needs and what the row says. */
@@ -263,7 +263,7 @@ export function TripWizard({
   // Phone: the map only sits behind the sheet on the steps where it earns the space,
   // and on the stay step when he has already booked and is placing his riad on the map.
   const mapOnPhone = step === 1 || step === 2 || step === 3 || step === 4
-  const [interests, setInterests] = useState<Interest[]>(prefill.interests ?? [])
+  const [interests, setInterests] = useState<string[]>(prefill.interests ?? [])
   const [pace, setPace] = useState<Pace>('balanced')
   const [name, setName] = useState('')
   const [whatsapp, setWhatsapp] = useState('')
@@ -1841,7 +1841,7 @@ export function TripWizard({
                         })}
                       </div>
                       <p className="mt-2 text-[12px] leading-snug text-[#6b7280]">
-                        {st('Our 15% service fee is included in what you see, and charged only if you approve the plan.')}
+                        {st('Nothing is added on top of the prices you see, and nothing is charged unless you approve the plan.')}
                       </p>
                     </div>
                     {budgetMode === 'set' && (
@@ -2237,7 +2237,7 @@ export function TripWizard({
                     <ReviewRow
                       Icon={Heart}
                       label={st('Interests')}
-                      value={interests.length > 0 ? interests.map((i) => st(INTEREST_INFO[i].label)).join(', ') : '–'}
+                      value={interests.length > 0 ? interests.map((i) => st(INTEREST_INFO[i]?.label ?? i)).join(', ') : '–'}
                       onEdit={() => setStep(5)}
                       editLabel={st('Change interests')}
                     />
@@ -2255,7 +2255,7 @@ export function TripWizard({
                   {/* The fee belongs to the plan, not to one row, and a paragraph inside the
                       list broke the list's semantics for assistive tech. */}
                   <p className="mt-3 rounded-[14px] bg-[#fdf6f1] px-3 py-2 text-[12px] leading-snug text-[#6b7280]">
-                    {st('Service fee 15%, charged only if you approve the plan.')}
+                    {st('Nothing is charged unless you approve the plan.')}
                   </p>
                   {/* The dates step's summary card used to carry this promise; it is the one
                       thing it said that nothing else on the way to payment said out loud. */}

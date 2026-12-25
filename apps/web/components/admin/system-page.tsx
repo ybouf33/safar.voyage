@@ -36,7 +36,7 @@ export function SystemPage() {
     { Icon: KeyRound, name: 'Address search', note: a(data.placesKey ? 'A key is saved' : 'No key: the free search is used'), ok: true, bad: '', href: '/admin/keys' },
   ]
   return (
-    <div className="ad-stack">
+    <div className="adm-stack">
       <PageHead title={a('System status')} body={a('Database, WhatsApp and website')}><Refresh busy={busy} onClick={() => void load()} /></PageHead>
       {!data ? (failed ? <Failed onRetry={() => void load()} /> : <Wait />) : (
         <>
