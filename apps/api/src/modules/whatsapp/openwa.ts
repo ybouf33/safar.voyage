@@ -14,6 +14,7 @@ import makeWASocket, {
 import { db } from '../../db/index.js'
 import {
   whatsappConfirmations,
+  whatsappOutbox,
   whatsappMessages,
   whatsappSessions,
   type WhatsappConfirmationRow,
@@ -32,6 +33,23 @@ const AUTH_DIR = path.resolve(process.cwd(), '.wa-auth', DEFAULT_SESSION_KEY)
 const CONFIRMATION_TTL_MS = 7 * 24 * 60 * 60 * 1000
 const WATCHDOG_MS = 30_000
 const MAX_BACKOFF_MS = 60_000
+
+/** WhatsApp status codes for an outbound message, as the socket reports them. */
+const ACK_NAMES: Record<number, string> = { 0: 'error', 1: 'pending', 2: 'server', 3: 'delivered', 4: 'read', 5: 'played' }
+
+/** A receipt for something we sent: the only way to tell sent from delivered. */
+async function recordAck(externalId: string, status: number): Promise<void> {
+  const ack = ACK_NAMES[status]
+  if (!ack) return
+  const at = new Date()
+  await db.update(whatsappOutbox).set({ ack, ackAt: at }).where(eq(whatsappOutbox.externalId, externalId))
+  await db.update(whatsappMessages).set({ ack, ackAt: at }).where(eq(whatsappMessages.externalId, externalId))
+  if (ack !== 'error') return
+  const why = 'WhatsApp reported a send error for this message.'
+  await db.update(whatsappOutbox).set({ status: 'failed', error: why }).where(and(eq(whatsappOutbox.externalId, externalId), eq(whatsappOutbox.status, 'sent')))
+  await db.update(whatsappMessages).set({ status: 'failed', error: why }).where(and(eq(whatsappMessages.externalId, externalId), eq(whatsappMessages.status, 'sent')))
+}
+
 
 let activeSocket: WASocket | null = null
 let isConnected = false
@@ -430,6 +448,14 @@ export async function connectWhatsapp(options: { auto?: boolean } = {}): Promise
 
       sock.ev.on('messages.update', async (updates) => {
         for (const { key, update } of updates) {
+          // Delivery receipt for one of ours (server ack, delivered, read, error).
+          if (key.id && typeof update.status === 'number') {
+            try {
+              await recordAck(key.id, update.status)
+            } catch {
+              // A receipt we cannot store must not stop the listener.
+            }
+          }
           if (!update.pollUpdates?.length || !key.id) continue
           try {
             await handlePollVote(key.id, update.pollUpdates)
