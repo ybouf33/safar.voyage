@@ -18,4 +18,10 @@ export const pool = mysql.createPool({
   timezone: 'Z',
 })
 
+// MySQL compares TIMESTAMP columns in the session timezone, so pin it to UTC: a JS Date
+// is sent as UTC wall time and would otherwise be read as local time (an hour off here).
+pool.on('connection', (connection) => {
+  connection.query("SET time_zone = '+00:00'")
+})
+
 export const db = drizzle(pool, { schema, mode: 'default' })
