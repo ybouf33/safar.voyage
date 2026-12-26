@@ -565,7 +565,7 @@ type MessageKind = 'test' | 'partner' | 'client'
 // Every outgoing message of the whole platform takes its turn here: codes, trips, partner requests
 // and admin tests, whoever they are for. One leaves at a time, with 5 to 8 seconds before the next.
 // A number that fires bursts, or writes like a machine, gets banned by WhatsApp.
-const spaced = sendingLine(5_000, 8_000)
+const spaced = sendingLine(4_000, 4_000)
 
 /** `kept` is what the message log shows instead of the text, for a message with a secret in it. */
 async function sendText(toNumber: string, message: string, kind: MessageKind, { lane, kept = message }: { lane?: Lane; kept?: string } = {}) {

@@ -417,6 +417,9 @@ export const whatsappMessages = mysqlTable('whatsapp_messages', {
   kind: mysqlEnum('kind', ['test', 'partner', 'client']).default('test').notNull(),
   status: mysqlEnum('status', ['sent', 'failed']).notNull(),
   externalId: varchar('external_id', { length: 160 }),
+    // Delivery receipts from the socket: server, delivered, read, played, or error.
+    ack: varchar('ack', { length: 16 }),
+    ackAt: timestamp('ack_at'),
   error: text('error'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
@@ -438,6 +441,9 @@ export const whatsappOutbox = mysqlTable(
     attempts: int('attempts').default(0).notNull(),
     notBefore: timestamp('not_before').defaultNow().notNull(),
     externalId: varchar('external_id', { length: 160 }),
+    // Delivery receipts from the socket: server, delivered, read, played, or error.
+    ack: varchar('ack', { length: 16 }),
+    ackAt: timestamp('ack_at'),
     error: text('error'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     sentAt: timestamp('sent_at'),

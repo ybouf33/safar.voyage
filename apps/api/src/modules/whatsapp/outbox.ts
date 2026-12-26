@@ -54,11 +54,13 @@ async function claimNext() {
     .limit(1)
   if (!next) return null
   // Only one claim can win, even if a second API process ever runs the worker too.
-  const [result] = await db
+  const result = await db
     .update(whatsappOutbox)
     .set({ status: 'sending', attempts: next.attempts + 1 })
     .where(and(eq(whatsappOutbox.id, next.id), eq(whatsappOutbox.status, 'pending')))
-  return (result as { affectedRows?: number }).affectedRows ? { ...next, attempts: next.attempts + 1 } : null
+  // mysql2 answers with [ResultSetHeader, fields]: count the row we actually won.
+  const won = (Array.isArray(result) ? result[0] : result) as { affectedRows?: number } | undefined
+  return won?.affectedRows ? { ...next, attempts: next.attempts + 1 } : null
 }
 
 type OutboxRow = NonNullable<Awaited<ReturnType<typeof claimNext>>>
@@ -133,7 +135,6 @@ async function sendOne(row: OutboxRow) {
 export function startWhatsappOutbox(log: { error: (error: unknown) => void } = console): void {
   if (running) return
   running = true
-  console.log('[whatsapp-outbox] worker started')
   void (async () => {
     try {
       await db.update(whatsappOutbox).set({ status: 'pending' }).where(eq(whatsappOutbox.status, 'sending'))
@@ -144,16 +145,13 @@ export function startWhatsappOutbox(log: { error: (error: unknown) => void } = c
     while (running) {
       try {
         const ready = whatsappReady()
-        // A queue that cannot move says so once a minute, instead of looking healthy for ever.
         if (!ready && Date.now() - quietSince > 60_000) {
           quietSince = Date.now()
           console.log('[whatsapp-outbox] standing still: no linked line')
         }
         const row = ready ? await claimNext() : null
-        if (row) {
-          console.log('[whatsapp-outbox] sending', row.kind, row.id)
-          await sendOne(row)
-        } else await sleep(IDLE_POLL_MS)
+        if (row) await sendOne(row)
+        else await sleep(IDLE_POLL_MS)
       } catch (error) {
         log.error(error)
         await sleep(IDLE_POLL_MS)

@@ -197,6 +197,27 @@
       "when": 1798164000000,
       "tag": "0027_booking_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "5",
+      "when": 1798167600000,
+      "tag": "0028_giant_owl",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "5",
+      "when": 1798171200000,
+      "tag": "0029_partner_interests",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1798174800000,
+      "tag": "0030_whatsapp_acks",
+      "breakpoints": true
     }
   ]
 }
