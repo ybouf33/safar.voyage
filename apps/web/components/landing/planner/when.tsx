@@ -401,7 +401,8 @@ export function CalendarGrid({ value, nights, onPick }: { value: string; nights:
         ))}
         {Array.from({ length: days }, (_, i) => {
           const iso = `${month}-${String(i + 1).padStart(2, '0')}`
-          const part = iso === value ? 'start' : iso === leave ? 'end' : value && iso > value && iso < leave ? 'mid' : undefined
+          // One arrival day only: no range, no end day, no days in between.
+          const part = iso === value ? 'start' : undefined
           return (
             <button
               key={iso}
@@ -447,12 +448,7 @@ export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open:
         <>
           <p className="pl-cal-sum" aria-live="polite">
             {pick ? (
-              <>
-                <b>
-                  {day(pick)} <ArrowRight size={15} className="pl-flip" aria-hidden="true" /> {day(leave)}
-                </b>
-                <span>{nightsText(nights)}</span>
-              </>
+              <b>{day(pick)}</b>
             ) : (
               <span>{st('Choose your arrival day.')}</span>
             )}
