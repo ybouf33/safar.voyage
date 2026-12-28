@@ -1,31 +1,14 @@
 'use client'
 
-import { useRef, useState, type CSSProperties } from 'react'
+import { useRef } from 'react'
 import { useLanguage } from '../language'
-import { sampleTotals } from '../sample'
-import { useCopy } from './copy'
 import { euros } from './money'
-import { easeOut, seg, usePainter, useScene } from './motion'
 
-const LEAST = 100
-const MOST = 3000
-
-/**
- * The price as one bar you can pull: the white part is what partners charge, and the orange
- * part that follows it is always 15% of it. It opens on the sample trip's own amount.
- */
+/** What you pay and when, and what you never pay. The 15% fee is gone, and so is its meter. */
 export function Pricing() {
   const { t, locale } = useLanguage()
-  const copy = useCopy()
   const p = t.pricing
-  const [amount, setAmount] = useState(sampleTotals().baseCents / 100)
   const section = useRef<HTMLElement>(null)
-  const meter = useRef<HTMLDivElement>(null)
-  const paint = usePainter(meter)
-  useScene(section, null, (at) => paint({ '--grow': easeOut(seg(at, 0.16, 0.42)) }))
-
-  const cents = amount * 100
-  const share = (amount - LEAST) / (MOST - LEAST)
 
   return (
     <section ref={section} id="pricing" className="hm-fee" data-tone="dark" data-cta="on">
@@ -34,35 +17,6 @@ export function Pricing() {
         <div className="hm-head">
           <h2 data-in>{p.title}</h2>
           <p data-in>{p.intro}</p>
-        </div>
-
-        <div ref={meter} className="hm-meter" style={{ '--v': share.toFixed(4) } as CSSProperties}>
-          <div className="hm-meter-sums" aria-live="polite">
-            <p>
-              <span>{copy.pricing.partners}</span>
-              <b>{euros(cents, locale)}</b>
-            </p>
-            <p className="hm-meter-total">
-              <span>{copy.pricing.total}</span>
-              <b>{euros(cents, locale)}</b>
-            </p>
-          </div>
-          <div className="hm-meter-bar">
-            <i className="hm-meter-base" aria-hidden="true">
-              <u />
-            </i>
-            <input
-              type="range"
-              min={LEAST}
-              max={MOST}
-              step={5}
-              value={amount}
-              onChange={(event) => setAmount(Number(event.target.value))}
-              aria-label={copy.pricing.drag}
-              aria-valuetext={`${copy.pricing.partners} ${euros(cents, locale)}, ${copy.pricing.total} ${euros(cents, locale)}`}
-            />
-          </div>
-          <p className="hm-meter-hint">{copy.pricing.drag}</p>
         </div>
 
         <div className="hm-terms">

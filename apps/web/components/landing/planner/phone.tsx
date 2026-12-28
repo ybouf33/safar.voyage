@@ -47,7 +47,7 @@ export function PhoneInput({
   }
 
   return (
-    <div className="pl-phone" dir="ltr">
+    <div className="pl-phone">
       <button type="button" className="pl-input pl-phone-code" aria-haspopup="dialog" aria-expanded={open} aria-label={`${st('Country code')}: ${country.name} +${country.code}`} onClick={onOpen}>
         <Flag iso={country.iso} />
         <span>+{country.code}</span>
@@ -56,6 +56,7 @@ export function PhoneInput({
       <input
         id="pl-whatsapp"
         data-field="whatsapp"
+        dir="ltr"
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"

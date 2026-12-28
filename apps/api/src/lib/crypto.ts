@@ -36,3 +36,27 @@ export function safeEqual(a: string, b: string): boolean {
   if (left.length !== right.length) return false
   return timingSafeEqual(left, right)
 }
+
+/**
+ * A signed value for a short-lived promise the server makes to itself, such as a previewed plan
+ * carried into the create call: "<base64url json>.<hmac>". The secret is the session secret, so a
+ * token cannot be minted or edited outside this server.
+ */
+export function signPayload(value: string): string {
+  const body = Buffer.from(value, 'utf8').toString('base64url')
+  return `${body}.${hmac(body)}`
+}
+
+/** The value back, or null when the token was edited, cut short or signed by another secret. */
+export function openPayload(token: string | undefined | null): string | null {
+  if (!token) return null
+  const index = token.indexOf('.')
+  if (index <= 0) return null
+  const body = token.slice(0, index)
+  if (!safeEqual(token.slice(index + 1), hmac(body))) return null
+  try {
+    return Buffer.from(body, 'base64url').toString('utf8')
+  } catch {
+    return null
+  }
+}

@@ -11,6 +11,8 @@ import { loadMapSettings, PLANNER_DARK_STYLE_URL, PLANNER_STYLE_URL, resolveMapS
 import { useSt } from '../start-i18n'
 import { cardShift, closeCard, createPin, openCard, placeCard, settlePins, updatePin, type Box, type MapPin } from './pins'
 import { clearRoad, drawRoad, middleOf, type LonLat, type Road } from './road'
+import { clearArea, drawArea, middleOfArea } from './area'
+import type { CityArea } from './city-areas'
 
 // The bundler does not ship MapLibre's module worker; it is served from /public.
 maplibregl.setWorkerUrl('/vendor/maplibre-gl-worker.mjs')
@@ -79,6 +81,7 @@ function readMode(): MapMode {
 export function PlannerMap({
   pins,
   road,
+  area,
   shot,
   cover,
   shown,
@@ -94,6 +97,8 @@ export function PlannerMap({
   pins: Pin[]
   /** The drive from the airport to where he sleeps. */
   road: Road | null
+  /** The edge of the city whose stays he is choosing between, with its name on the map. */
+  area?: (CityArea & { name: string }) | null
   shot: Shot
   cover: Cover
   /** False while another scene covers the map. */
@@ -125,7 +130,7 @@ export function PlannerMap({
   const [mode, setMode] = useState<MapMode>('auto')
   const [systemDark, setSystemDark] = useState(false)
   const dark = mode === 'auto' ? systemDark : mode === 'dark'
-  const now = { pins, road, shot, cover, onPin, onCard, onDetails, onShare, onBlank, onReady, onTone, dark, st }
+  const now = { pins, road, area, shot, cover, onPin, onCard, onDetails, onShare, onBlank, onReady, onTone, dark, st }
   const latest = useRef(now)
   latest.current = now
   /** Counts the styles drawn so far: a new one comes without the road, which is then drawn again. */
@@ -446,6 +451,36 @@ export function PlannerMap({
     }
   }, [roadId, road?.label, loaded, styles])
 
+  /* ---------- The edge of the city he is looking at ---------- */
+
+  const areaId = area ? area.key : ''
+  const drawnArea = useRef('')
+  const areaTag = useRef<Marker | null>(null)
+  useEffect(() => {
+    const on = map.current
+    if (!on || !loaded) return
+    const now = latest.current.area
+    areaTag.current?.remove()
+    areaTag.current = null
+    try {
+      if (!now) {
+        drawnArea.current = ''
+        clearArea(on)
+        return
+      }
+      drawnArea.current = now.key
+      drawArea(on, now, latest.current.dark)
+      const tag = document.createElement('div')
+      tag.className = 'pl-area'
+      const text = document.createElement('span')
+      text.textContent = now.name
+      tag.append(text)
+      areaTag.current = new maplibregl.Marker({ element: tag, anchor: 'center' }).setLngLat(middleOfArea(now.ring)).addTo(on)
+    } catch {
+      // The style is still loading: the outline is drawn when it arrives.
+    }
+  }, [areaId, area?.name, loaded, styles])
+
   /* ---------- Camera ---------- */
 
   const frame = (quick = false) => {
@@ -496,7 +531,10 @@ export function PlannerMap({
     // Around a city, far day trips stay off screen so the pins in town can be read.
     const inView = shot.kind === 'around' ? pins.filter((pin) => distanceKm(pin.lat, pin.lon, shot.lat, shot.lon) < 14) : pins
     inView.forEach((pin) => bounds.extend([pin.lon, pin.lat]))
-    if (shot.kind === 'around' && inView.length === 0) {
+    // The city's own edge is what he is choosing in: all of it stays on screen.
+    const edge = shot.kind === 'around' ? latest.current.area : null
+    if (edge) edge.ring.forEach((point) => bounds.extend(point))
+    if (shot.kind === 'around' && inView.length === 0 && !edge) {
       bounds.extend([shot.lon - 0.012, shot.lat - 0.01])
       bounds.extend([shot.lon + 0.012, shot.lat + 0.01])
     }

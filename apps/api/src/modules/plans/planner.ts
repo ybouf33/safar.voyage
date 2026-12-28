@@ -8,6 +8,7 @@ import { priceLine, ROAD_FACTOR, type PriceLine, type TripFacts } from '../../li
 import { events, partners, planItems, plans, services, whatsappOutbox } from '../../db/schema.js'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
 import { httpError } from '../../lib/http-error.js'
+import { openPayload, signPayload } from '../../lib/crypto.js'
 import { offeredServices } from '../../lib/offered-services.js'
 import { cityPoint } from '../../lib/places.js'
 import { isHighSeason } from '../catalog/index.js'
@@ -60,15 +61,13 @@ export function computeTotals(
     .filter((line) => line.kind === 'transport')
     .reduce((sum, line) => sum + line.amount, 0)
   const baseCents = stayCents + activitiesCents + transportCents
-  const serviceFeeCents = Math.round(baseCents * SERVICE_FEE_RATE)
-  const totalCents = baseCents + serviceFeeCents
+  const totalCents = baseCents
 
   return {
     stayCents,
     activitiesCents,
     transportCents,
     baseCents,
-    serviceFeeCents,
     totalCents,
     budgetCents,
     remainingCents: budgetCents - totalCents,
@@ -122,7 +121,7 @@ export async function factsOf(plan: Pick<PlanRow, 'startDate' | 'nights' | 'peop
   return { startDate: plan.startDate, nights: plan.nights, people: plan.people, clock: plan.arrivalClock, km, tariffs }
 }
 
-type PlannerInput = EstimatePlanInput & Pick<CreatePlanInput, 'level' | 'budgetMode' | 'budgetCents'>
+type PlannerInput = EstimatePlanInput & Pick<CreatePlanInput, 'level' | 'budgetMode' | 'budgetCents'> & { previewToken?: string; children?: number }
 
 type DayPlan = { index: number; daytime: number; evening: number; picks: PricedService[]; fullDay: boolean }
 
@@ -134,15 +133,125 @@ async function landsNearby(airport: string | undefined, city: string): Promise<b
 }
 
 /**
+ * One read of the catalogue per trip, not one per level: the estimate asks for three levels and the
+ * plan page asks again for the fourth, and each of those used to re-read the services, their
+ * availability and the road from the airport. The rows are shared for a few seconds, which is what
+ * the traveller's own typing takes; nothing is shared between two different trips.
+ */
+type Catalogue = { rows: PricedService[]; facts: TripFacts }
+
+const CATALOGUE_TTL_MS = 20_000
+const CATALOGUE_MAX = 64
+const catalogues = new Map<string, { at: number; rows: PricedService[]; facts: TripFacts }>()
+
+/** What the rows and the prices of a plan depend on: the trip, never the level or the budget. */
+function catalogueKey(input: PlannerInput): string {
+  return JSON.stringify({
+    city: input.city,
+    startDate: input.startDate,
+    nights: input.nights,
+    people: input.people,
+    arrivalAirport: input.arrivalAirport ?? null,
+    arrivalClock: input.arrivalClock ?? null,
+  })
+}
+
+async function loadCatalogue(input: PlannerInput): Promise<Catalogue> {
+  const key = catalogueKey(input)
+  const hit = catalogues.get(key)
+  if (hit && Date.now() - hit.at < CATALOGUE_TTL_MS) return { rows: hit.rows, facts: structuredClone(hit.facts) }
+
+  const conditions = [eq(services.city, input.city), eq(services.active, true), or(isNull(services.capacity), gte(services.capacity, input.people))!]
+  if (!isHighSeason(input.startDate)) conditions.push(ne(services.season, 'high'))
+  const found = await db.select().from(services).where(and(...conditions)).orderBy(asc(services.priceCents))
+  const rows = priced(await bookable(found, input.startDate, input.nights))
+  const facts = await factsOf({ ...input, arrivalAirport: input.arrivalAirport ?? null, arrivalClock: input.arrivalClock ?? null }, rows)
+
+  if (catalogues.size >= CATALOGUE_MAX) {
+    const oldest = [...catalogues.entries()].sort((a, b) => a[1].at - b[1].at)[0]
+    if (oldest) catalogues.delete(oldest[0])
+  }
+  catalogues.set(key, { at: Date.now(), rows, facts: structuredClone(facts) })
+  return { rows, facts }
+}
+
+/**
+ * The choices a previewed plan was built from. A preview only pins the plan created with the same
+ * choices: a different date, group, level or budget is a different trip, and gets its own allocation.
+ */
+function allocationKey(input: PlannerInput): string {
+  return JSON.stringify({
+    ...JSON.parse(catalogueKey(input)),
+    children: input.children ?? 0,
+    activities: [...input.activities].sort(),
+    interests: [...input.interests].sort(),
+    pace: input.pace,
+    arrivalTime: input.arrivalTime,
+    stayMode: input.stayMode,
+    stayKind: input.stayKind ?? null,
+    stayServiceId: input.stayServiceId ?? null,
+    transportMode: input.transportMode,
+    carServiceId: input.carServiceId ?? null,
+    level: input.level,
+    budgetMode: input.budgetMode,
+    budgetCents: input.budgetMode === 'set' ? (input.budgetCents ?? 0) : null,
+  })
+}
+
+/** How long a previewed plan may be carried into the create call. */
+const PINNED_TTL_MS = 6 * 60 * 60 * 1000
+
+type Pinned = { nights: number; messages: string[]; drafts: DraftItem[] }
+
+/**
+ * The plan the traveller approved on step 8, signed by this server. Nothing is trusted from the
+ * token itself: the allocation key has to match the plan being created, and every pinned service is
+ * checked for availability again, so a slot that closed in between falls back to a fresh allocation.
+ */
+async function pinnedPlan(input: PlannerInput): Promise<Pinned | null> {
+  if (!input.previewToken) return null
+  const raw = openPayload(input.previewToken)
+  if (!raw) return null
+  let held: { v?: number; at?: number; key?: string; nights?: number; messages?: string[]; drafts?: unknown[] }
+  try {
+    held = JSON.parse(raw) as typeof held
+  } catch {
+    return null
+  }
+  if (held.v !== 1 || typeof held.at !== 'number' || Date.now() - held.at > PINNED_TTL_MS) return null
+  if (held.key !== allocationKey(input) || !Array.isArray(held.drafts)) return null
+
+  const pins = held.drafts
+    .map((one) => (Array.isArray(one) ? one : null))
+    .filter((one): one is [string, string, number, number, number, number] => one !== null && one.length === 6)
+  if (pins.length !== held.drafts.length) return null
+
+  const ids = [...new Set(pins.map((pin) => pin[0]))]
+  const rows = ids.length > 0 ? await db.select().from(services).where(inArray(services.id, ids)) : []
+  const free = new Map(priced(await bookable(rows, input.startDate, held.nights ?? input.nights)).map((row) => [row.id, row]))
+  // A service that is gone, paused or now booked is not pinned any more: the whole plan is rebuilt.
+  if (pins.some((pin) => !free.has(pin[0]))) return null
+
+  const drafts: DraftItem[] = pins.map(([serviceId, partnerId, dayIndex, quantity, unitPriceCents, proposedTotalCents]) => ({
+    serviceId,
+    partnerId,
+    dayIndex,
+    quantity,
+    unitPriceCents,
+    proposedTotalCents,
+    kind: free.get(serviceId)!.type,
+    title: free.get(serviceId)!.title,
+  }))
+  return { nights: held.nights ?? input.nights, messages: Array.isArray(held.messages) ? held.messages : [], drafts }
+}
+
+/**
  * Builds a day-by-day plan from the catalogue: stay, airport transfers both ways, then activities.
  * Every day gets one activity before any day gets a second one, so a trip is never front-loaded.
  */
 export async function generatePlan(input: PlannerInput) {
   const messages: string[] = []
-  const conditions = [eq(services.city, input.city), eq(services.active, true), or(isNull(services.capacity), gte(services.capacity, input.people))!]
-  if (!isHighSeason(input.startDate)) conditions.push(ne(services.season, 'high'))
-  const found = await db.select().from(services).where(and(...conditions)).orderBy(asc(services.priceCents))
-  const rows = priced(await bookable(found, input.startDate, input.nights))
+  const { rows, facts } = await loadCatalogue(input)
   const ofType = (type: ServiceType) => rows.filter((service) => service.type === type)
 
   // The 15% fee is part of the traveller's budget, so everything is chosen against the amount before the fee.
@@ -151,7 +260,6 @@ export async function generatePlan(input: PlannerInput) {
   let left = auto ? Number.MAX_SAFE_INTEGER : Math.floor((input.budgetCents ?? 0) / (1 + SERVICE_FEE_RATE))
   const chosen: PricedService[] = []
   const drafts: DraftItem[] = []
-  const facts = await factsOf({ ...input, arrivalAirport: input.arrivalAirport ?? null, arrivalClock: input.arrivalClock ?? null }, rows)
   const lineOf = (service: PricedService, going?: 'there' | 'back') => priceLine(service, facts, going)
   const costOf = (service: PricedService, going?: 'there' | 'back') => lineOf(service, going).proposedTotalCents ?? service.priceCents
   const add = (service: PricedService, dayIndex: number, going?: 'there' | 'back') => {
@@ -177,12 +285,15 @@ export async function generatePlan(input: PlannerInput) {
   let picked: PricedService | undefined
   if (input.stayMode === 'recommend') {
     const stayCost = (s: PricedService) => costOf(s)
-    const affordable = ofType('stay').filter((s) => stayCost(s) <= left)
+    // Only stays that accept the trip exactly as asked: a minimum stay never lengthens the trip.
+    const affordable = ofType('stay').filter((s) => stayCost(s) <= left && s.minNights <= input.nights)
     // Right kind first, then stays that leave money for activities, then the wanted level, then the price.
     const comfortable = left * STAY_BUDGET_SHARE
+    // Keep the stay inside its share of the budget, so the days still have something to spend.
+    const insideShare = affordable.filter((s) => stayCost(s) <= Math.max(comfortable, left * 0.25))
     const kindGap = (s: PricedService) => Number(input.stayKind !== undefined && s.stayKind !== input.stayKind)
     picked = affordable.find((s) => s.id === input.stayServiceId)
-    stay = picked ?? [...affordable].sort((a, b) => {
+    stay = picked ?? [...(insideShare.length > 0 ? insideShare : affordable)].sort((a, b) => {
       const overA = Number(stayCost(a) > comfortable)
       const overB = Number(stayCost(b) > comfortable)
       return (
@@ -193,7 +304,7 @@ export async function generatePlan(input: PlannerInput) {
       )
     })[0]
     if (stay) {
-      nights = Math.max(input.nights, stay.minNights)
+      nights = input.nights
       facts.nights = nights
       add(stay, 0)
       // The road is known better once the place is.
@@ -203,6 +314,9 @@ export async function generatePlan(input: PlannerInput) {
       } else if (!picked && kindGap(stay) > 0) {
         messages.push('No stay of the type you chose fits your group and budget, so we suggest another one.')
       }
+    } else if (ofType('stay').length === 0) {
+      // Nothing published here yet: this is not about the traveller's budget.
+      messages.push('No stay is published here yet, so the plan has no accommodation yet.')
     } else {
       messages.push('No stay in our catalogue fits this budget and group, so the plan has no accommodation yet.')
     }
@@ -356,12 +470,25 @@ export async function generatePlan(input: PlannerInput) {
 
 /** The whole plan as it would be built, without saving anything: he reads it before he says who he is. */
 export async function previewPlan(input: PreviewPlanInput): Promise<PlanPreviewDto> {
-  const { drafts, nights, totals } = await generatePlan(input)
+  const { drafts, nights, totals, messages } = await generatePlan(input)
   const ids = [...new Set(drafts.map((item) => item.serviceId))]
   const rows = ids.length > 0 ? await db.select({ service: services, partner: partners }).from(services).innerJoin(partners, eq(services.partnerId, partners.id)).where(inArray(services.id, ids)) : []
   const byId = new Map(rows.map(({ service, partner }) => [service.id, serializeOffer(service, partner)]))
+  // The plan he approves here is the plan the create call saves: this token carries that allocation,
+  // signed, so the traveller does not get a different plan from the one he read on step 8.
+  const previewToken = signPayload(
+    JSON.stringify({
+      v: 1,
+      at: Date.now(),
+      key: allocationKey(input),
+      nights,
+      messages,
+      drafts: drafts.map((item) => [item.serviceId, item.partnerId, item.dayIndex, item.quantity, item.unitPriceCents, item.proposedTotalCents]),
+    }),
+  )
   return {
     nights,
+    previewToken,
     totals,
     items: drafts.map((item, index) => ({
       id: `${index}`,
@@ -374,7 +501,11 @@ export async function previewPlan(input: PreviewPlanInput): Promise<PlanPreviewD
   }
 }
 
-/** Price of the same trip at each level, without saving anything. */
+/**
+ * Price of the same trip at each level, without saving anything. The three levels are three
+ * allocations, but they read the catalogue once: the rows, their availability and the road from the
+ * airport are the same for all three.
+ */
 export async function estimatePlan(input: EstimatePlanInput): Promise<PlanEstimateDto> {
   const totals = await Promise.all(
     LEVELS.map(async (level) => (await generatePlan({ ...input, level, budgetMode: 'auto' })).totals.totalCents),
@@ -383,7 +514,22 @@ export async function estimatePlan(input: EstimatePlanInput): Promise<PlanEstima
 }
 
 export async function createPlan(input: CreatePlanInput, ownerId: string | null = null) {
-  const generated = await generatePlan(input)
+  // The plan he read on step 8 when the preview came with it and still holds, otherwise a fresh one.
+  const pinned = await pinnedPlan(input)
+  const generated = pinned
+    ? {
+        drafts: pinned.drafts,
+        nights: pinned.nights,
+        messages: pinned.messages,
+        publicToken: randomBytes(16).toString('hex'),
+        totals: computeTotals(
+          pinned.drafts.map((item) => ({ kind: item.kind, amount: item.proposedTotalCents })),
+          input.budgetMode === 'auto' ? computeTotals(pinned.drafts.map((item) => ({ kind: item.kind, amount: item.proposedTotalCents })), 0).totalCents : (input.budgetCents ?? 0),
+          [],
+          pinned.messages,
+        ),
+      }
+    : await generatePlan(input)
 
   return db.transaction(async (tx) => {
     const planId = randomUUID()
@@ -436,6 +582,8 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       payload: {
         messages: generated.messages,
         catalogueOnly: true,
+        // true when the plan saved is the allocation the traveller approved on step 8.
+        pinned: pinned !== null,
       },
     })
 

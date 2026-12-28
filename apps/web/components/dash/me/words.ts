@@ -85,7 +85,7 @@ const ROWS: [string, string, string, string][] = [
   ['Service fee', 'Frais de service', 'رسوم الخدمة', 'Gastos de servicio'],
   ['{amount} per traveller', '{amount} par voyageur', '{amount} لكل مسافر', '{amount} por viajero'],
   ['The prices of this trip are on request.', 'Les prix de ce voyage sont sur demande.', 'أسعار هذه الرحلة عند الطلب.', 'Los precios de este viaje son a consultar.'],
-  ['Stays are spread over their nights. The service fee of {amount} is not in the days.', 'L’hébergement est réparti sur les nuits. Les frais de service de {amount} ne sont pas dans les jours.', 'تُوزَّع الإقامة على لياليها، ورسوم الخدمة {amount} غير محسوبة في الأيام.', 'El alojamiento se reparte entre las noches. Los gastos de servicio de {amount} no están en los días.'],
+  ['Stays are spread over their nights.', 'L’hébergement est réparti sur les nuits.', 'تُوزَّع الإقامة على لياليها.', 'El alojamiento se reparte entre las noches.'],
   ['{amount} left of your budget of {budget}', 'Il reste {amount} sur votre budget de {budget}', 'يتبقى {amount} من ميزانيتك {budget}', 'Quedan {amount} de tu presupuesto de {budget}'],
   ['{amount} over your budget of {budget}', '{amount} de plus que votre budget de {budget}', 'أكثر من ميزانيتك {budget} بمقدار {amount}', '{amount} por encima de tu presupuesto de {budget}'],
   ['{n} on request, not in the total', '{n} sur demande, hors total', '{n} عند الطلب، خارج الإجمالي', '{n} a consultar, fuera del total'],

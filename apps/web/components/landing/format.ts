@@ -2,12 +2,20 @@ import type { Locale, Plural } from './dictionary'
 
 export const INTL_TAG: Record<Locale, string> = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-MA', es: 'es-ES' }
 
-export function formatMoney(cents: number | null, locale: Locale, currency = 'EUR'): string {
+/**
+ * Money in the traveller's language. `whole` is for totals and anything that is a sum of prices:
+ * they are whole euros, so "1 240 €" never reads "1 240,00 €". Per-unit prices keep their cents.
+ */
+export function formatMoney(cents: number | null, locale: Locale, currency = 'EUR', whole = false): string {
   if (cents === null) {
     const words = { en: 'Price on request', fr: 'Prix sur demande', ar: 'السعر عند الطلب', es: 'Precio a consultar' } as const
     return words[locale]
   }
-  return new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency }).format(cents / 100)
+  return new Intl.NumberFormat(INTL_TAG[locale], {
+    style: 'currency',
+    currency,
+    ...(whole ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+  }).format(cents / 100)
 }
 
 export function formatDate(isoDate: string, locale: Locale): string {

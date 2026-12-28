@@ -28,6 +28,7 @@ import { StageContext, type Stage } from './stage'
 import { useStepPush } from './step-motion'
 import { LEVEL_LABEL, StepInfoBody, StepInfoButton, StepView } from './steps'
 import type { LonLat, Road } from './road'
+import { cityArea, type CityArea } from './city-areas'
 import { PlannerContext, usePlan, usePlanner } from './use-planner'
 import { CalendarPop, useDrive } from './when'
 import '../home/home.css'
@@ -123,6 +124,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
 
   const pins = usePins()
   const road = useRoad()
+  const area = useArea()
   const shot = useShot()
   const searching = searchStep(plan.step, plan.draft.stayMode === 'booked')
 
@@ -164,11 +166,12 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           data-enter={enter || undefined}
           data-low={plan.low || undefined}
           data-search={(plan.layer === 'search' && mode === 'sheet') || undefined}
+          data-picking={((plan.layer === 'calendar' || plan.layer === 'clock') && mode === 'sheet') || undefined}
           data-full={(mode === 'sheet' && plan.step === 'review') || undefined}
           style={{ '--cover-t': `${cover.top}px`, '--cover-b': `${cover.bottom}px`, '--cover-l': `${cover.left}px`, '--cover-r': `${cover.right}px` } as CSSProperties}
         >
           <div className="pl-scene">
-            <PlannerMap pins={pins} road={road} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => pressPin(plan, pin)} onCard={(pin) => pressCard(plan, pin)} onDetails={(pin, card) => showPlace(subjectOf(plan, pin, st), card)} onShare={(pin) => void sharePlace({ title: pin.title, meta: pin.card?.type, lat: pin.lat, lon: pin.lon }).then((copied) => copied && plan.setNotice(st('Link copied')))} onBlank={() => plan.setFocus(null)} onReady={onMapReady} onTone={onMapTone} />
+            <PlannerMap pins={pins} road={road} area={area} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => pressPin(plan, pin)} onCard={(pin) => pressCard(plan, pin)} onDetails={(pin, card) => showPlace(subjectOf(plan, pin, st), card)} onShare={(pin) => void sharePlace({ title: pin.title, meta: pin.card?.type, lat: pin.lat, lon: pin.lon }).then((copied) => copied && plan.setNotice(st('Link copied')))} onBlank={() => plan.setFocus(null)} onReady={onMapReady} onTone={onMapTone} />
             {place && mapState === 'failed' && <PhotoScene photo={slide?.backdropUrl ?? place.image} focus={focus} name={placeName(place.name, locale)} clock={plan.draft.clock} arabic={locale === 'ar'} shown />}
           </div>
 
@@ -204,8 +207,9 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           nights={plan.draft.nights}
           onClose={plan.closeLayer}
           onConfirm={(startDate) => {
+            // The day is chosen: the same sheet becomes the time picker, then the step returns.
             plan.set({ startDate })
-            plan.closeLayer()
+            plan.openLayer('clock')
           }}
         />
       </div>
@@ -628,7 +632,7 @@ function usePins(): Pin[] {
     }
     if (step === 'arrival') return AIRPORTS.map((one) => landing(one, one.code === draft.airport))
 
-    if (step === 'city') {
+    if (step === 'city' || (step === 'stay' && !plan.mapPicked.stay)) {
       return plan.destinations.map((one) => {
         const name = placeName(one.name, locale)
         return {
@@ -743,27 +747,37 @@ function usePins(): Pin[] {
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town)]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
+  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st, plan.mapPicked])
 }
 
 /** The drive from the airport to where he sleeps, from the moment he has chosen it. */
 function useRoad(): Road | null {
   const st = useSt()
   const { time, length } = useDrive()
-  const { step, airport, bed, bedKm, road, roadKey } = usePlan()
-  if (!airport || !bed || bedKm === null || road === undefined || order(step) < order('stay') || step === 'interests') return null
+  const { step, airport, roadEnd, roadKm, road, roadKey } = usePlan()
+  if (!airport || !roadEnd || roadKm === null || road === undefined || order(step) < order('stay') || step === 'interests') return null
   return {
     id: roadKey,
     from: [airport.lon, airport.lat],
-    to: [bed.lon, bed.lat],
+    to: [roadEnd.lon, roadEnd.lat],
     line: road ? (road.line as LonLat[]) : null,
-    label: road ? `${time(road.seconds)} · ${length(road.meters / 1000)}` : st('About {km} km', { km: Math.max(1, Math.round(bedKm)) }),
+    label: road ? `${time(road.seconds)} · ${length(road.meters / 1000)}` : st('About {km} km', { km: Math.max(1, Math.round(roadKm)) }),
   }
+}
+
+/** The edge of the city whose stays he is choosing between: drawn once the map on step 3 has answered. */
+function useArea(): (CityArea & { name: string }) | null {
+  const { step, city, cityName, mapPicked } = usePlan()
+  return useMemo(() => {
+    if (step !== 'stay' || !mapPicked.stay) return null
+    const found = cityArea(city?.key)
+    return found ? { ...found, name: cityName } : null
+  }, [step, city, cityName, mapPicked])
 }
 
 /** The whole country while choosing where; closer once one place is meant, from its pin or its card. */
 function useShot(): Shot {
-  const { step, draft, city, airport, focus, peek, bed, road, roadKey, stays, destinations } = usePlan()
+  const { step, draft, city, airport, focus, peek, bed, roadEnd, road, roadKey, stays, destinations, mapPicked } = usePlan()
   return useMemo<Shot>(() => {
     if (step === 'arrival') {
       const one = AIRPORTS.find((other) => other.code === focus)
@@ -774,6 +788,7 @@ function useShot(): Shot {
       const one = destinations.find((other) => other.key === (peek ?? focus))
       return one ? { kind: 'spot', lat: one.lat, lon: one.lon, zoom: peek ? 7.6 : 9.4, pitch: 20, bearing: 0 } : { kind: 'all' }
     }
+    if (step === 'stay' && !mapPicked.stay) return { kind: 'all' }
     if (!city) return { kind: 'all' }
     const near = { lat: city.lat, lon: city.lon }
     if (step === 'guests') return { kind: 'spot', ...near, zoom: 12.4, pitch: 45, bearing: -14 }
@@ -785,9 +800,9 @@ function useShot(): Shot {
     }
     const end: LonLat = bed ? [bed.lon, bed.lat] : [city.lon, city.lat]
     const start: LonLat[] = airport ? [[airport.lon, airport.lat]] : []
-    return { kind: 'way', id: `${step}|` + (bed ? `${roadKey}|${road ? 'road' : ''}` : `trip|${airport?.code}|${city.key}`), points: bed && road ? [...start, ...(road.line as LonLat[]), end] : [...start, end] }
+    return { kind: 'way', id: `${step}|` + (bed ? `${roadKey}|${road ? 'road' : ''}` : `trip|${airport?.code}|${city.key}|${road ? 'road' : ''}`), points: roadEnd && road ? [...start, ...(road.line as LonLat[]), end] : [...start, end] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, city, airport, focus, peek, roadKey, road, draft.stayMode, draft.stayId, stays, destinations])
+  }, [step, city, airport, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, stays, destinations, mapPicked])
 }
 
 /** The card's own button: it makes the choice, or carries on when the choice is already made. */
@@ -803,7 +818,7 @@ function pressCard(plan: ReturnType<typeof usePlan>, pin: Pin) {
 /** Airports and cities are chosen by their pin, as by their card. A stay only opens its card. */
 function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
   if (pin.kind === 'airport') return plan.step === 'arrival' ? plan.pickAirport(pin.id) : undefined
-  if (pin.kind === 'city') return plan.step === 'city' ? plan.pickCity(pin.id) : undefined
+  if (pin.kind === 'city') return plan.step === 'city' || plan.step === 'stay' ? plan.pickCity(pin.id) : undefined
   if (pin.kind === 'stay' || pin.kind === 'activity' || pin.chosen) return plan.setFocus(pin.active ? null : pin.id)
   const found = plan.places.find((one) => one.id === pin.id)
   if (!found) return

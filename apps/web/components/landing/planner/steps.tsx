@@ -89,7 +89,22 @@ function ArrivalStep() {
             <b>{draft.startDate ? day(draft.startDate) : st('Choose a date')}</b>
           </span>
         </button>
-        <LandingTime value={draft.clock} city={plan.airport} date={draft.startDate} onChange={(clock) => plan.set({ clock })} />
+        <LandingTime
+          value={draft.clock}
+          city={plan.airport}
+          date={draft.startDate}
+          onChange={(clock) => {
+            plan.set({ clock })
+            plan.chooseClock()
+          }}
+          layerOpen={plan.layer === 'clock'}
+          onLayerOpen={() => plan.openLayer('clock')}
+          onLayerClose={() => {
+            // Keeping the 14:00 already in the sheet is a choice too.
+            plan.chooseClock()
+            plan.closeLayer()
+          }}
+        />
       </div>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
     </>
@@ -126,63 +141,71 @@ function FarNote({ action, info }: { action?: boolean; info?: boolean }) {
   )
 }
 
-function CityStep() {
+/** The five destination cards: the same cards on the city step and on the stay step before a city is picked. */
+function CityCards({ slim = false }: { slim?: boolean }) {
   const plan = usePlan()
   const st = useSt()
   const { length } = useDrive()
   const { locale } = useLanguage()
-  const { mode, deck, showPlace } = useStage()
+  const { showPlace } = useStage()
   const cities = [...plan.destinations].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
   const { airport } = plan
-  const list = (
-    <CardRow chosen={plan.draft.city} label={st('Destinations')} className="pl-cards--cities" onSettle={plan.peekCity}>
-      {cities.map((one, i) => {
-        const on = plan.cities.some((dest) => dest.key === one.key)
-        const name = placeName(one.name, locale)
-        const km = airport ? distanceKm(airport.lat, airport.lon, one.lat, one.lon) : null
-        return (
-          <div key={one.key} data-card-id={one.key} className="pl-city" data-on={on || undefined} data-soon={one.comingSoon || undefined}>
-            <div className="pl-city-pick">
-              {/* The picture and the name show where the city is; the chip under them makes the choice. */}
-              <button
-                type="button"
-                className="pl-city-look"
-                data-field={i === 0 ? 'city' : undefined}
-                aria-label={on ? `${name}, ${st('Selected')}` : one.comingSoon ? `${name}, ${st('Coming soon')}` : name}
-                onClick={() => plan.lookCity(one.key)}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={one.image} alt="" style={{ objectPosition: one.focus }} draggable={false} />
-                <span className="pl-city-text">
-                  <b>{name}</b>
-                  <small>{placeTagline(one.tagline, locale)}</small>
-                  {km !== null && (
-                    <em>
-                      <b>{length(km)}</b> {st('from {place}', { place: airport!.code })}
-                    </em>
-                  )}
-                </span>
-              </button>
-              {one.comingSoon ? (
-                <span className="pl-city-go">{st('Coming soon')}</span>
-              ) : on ? (
-                <button type="button" className="pl-city-go" aria-label={st('Remove {city}', { city: name })} onClick={() => plan.pickCity(one.key)}><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</button>
-              ) : (
-                <button type="button" className="pl-city-go" onClick={() => plan.pickCity(one.key)}>{st('Choose')}</button>
-              )}
-            </div>
-            <button type="button" className="pl-round pl-city-about" aria-label={st('About {city}', { city: name })} onClick={(event) => showPlace(citySubject(one, locale, st), event.currentTarget.closest<HTMLElement>('.pl-city'))}>
-              <Info size={17} aria-hidden="true" />
+  return (
+  <CardRow chosen={plan.draft.city} label={st('Destinations')} className={slim ? 'pl-cards--cities pl-cards--slim' : 'pl-cards--cities'} onSettle={plan.peekCity}>
+    {cities.map((one, i) => {
+      const on = plan.cities.some((dest) => dest.key === one.key)
+      const name = placeName(one.name, locale)
+      const km = airport ? distanceKm(airport.lat, airport.lon, one.lat, one.lon) : null
+      return (
+        <div key={one.key} data-card-id={one.key} className="pl-city" data-on={on || undefined} data-soon={one.comingSoon || undefined}>
+          <div className="pl-city-pick">
+            {/* The picture and the name show where the city is; the chip under them makes the choice. */}
+            <button
+              type="button"
+              className="pl-city-look"
+              data-field={i === 0 ? 'city' : undefined}
+              aria-label={on ? `${name}, ${st('Selected')}` : one.comingSoon ? `${name}, ${st('Coming soon')}` : name}
+              onClick={() => plan.lookCity(one.key)}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={one.image} alt="" style={{ objectPosition: one.focus }} draggable={false} />
+              <span className="pl-city-text">
+                <b>{name}</b>
+                <small>{placeTagline(one.tagline, locale)}</small>
+                {km !== null && (
+                  <em>
+                    <b>{length(km)}</b> {st('from {place}', { place: airport!.code })}
+                  </em>
+                )}
+              </span>
             </button>
+            {one.comingSoon ? (
+              <span className="pl-city-go">{st('Coming soon')}</span>
+            ) : on ? (
+              <button type="button" className="pl-city-go" aria-label={st('Remove {city}', { city: name })} onClick={() => plan.pickCity(one.key)}><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</button>
+            ) : (
+              <button type="button" className="pl-city-go" onClick={() => plan.pickCity(one.key)}>{st('Choose')}</button>
+            )}
           </div>
-        )
-      })}
-    </CardRow>
+          <button type="button" className="pl-round pl-city-about" aria-label={st('About {city}', { city: name })} onClick={(event) => showPlace(citySubject(one, locale, st), event.currentTarget.closest<HTMLElement>('.pl-city'))}>
+            <Info size={17} aria-hidden="true" />
+          </button>
+        </div>
+      )
+    })}
+  </CardRow>
   )
+}
+
+function CityStep() {
+  const plan = usePlan()
+  const st = useSt()
+  const { mode, deck } = useStage()
   return (
     <>
-      {mode === 'side' ? <PlaceSearch step="city">{deck ? null : list}</PlaceSearch> : null}
-      {(deck || mode === 'sheet') && <Deck>{list}</Deck>}
+      {/* The city cards are always there: the map and the cards both choose, from the first look. */}
+      {mode === 'side' ? <PlaceSearch step="city">{deck ? null : <CityCards />}</PlaceSearch> : null}
+      {(deck || mode === 'sheet') && <Deck><CityCards /></Deck>}
       <Problem>{plan.problemFor('city') && st(plan.problemFor('city')!)}</Problem>
       <FarNote action info />
     </>
@@ -256,7 +279,8 @@ function DriveLine() {
   )
 }
 
-function StayStep() {
+/** The stay options themselves: the sheet under the city row. */
+function StayOptions() {
   const plan = usePlan()
   const st = useSt()
   const { mode } = useStage()
@@ -285,6 +309,13 @@ function StayStep() {
           if (stayMode === 'booked' && !draft.stayName && mode === 'sheet') openSearch()
         }}
       />
+      {/* The city these stays come from: the city step can come after this one. */}
+      <p className="pl-hint pl-hint--city">
+        {st('City')}: <b>{plan.cityName}</b>
+        <button type="button" onClick={() => plan.go('city')}>
+          {st('Change city')}
+        </button>
+      </p>
       {draft.stayMode === 'recommend' ? (
         <>
           <div className="pl-kinds" role="group" aria-label={st('What do you prefer?')}>
@@ -298,42 +329,46 @@ function StayStep() {
               )
             })}
           </div>
-          <Deck>
-          {plan.services === null ? (
-            <div className="pl-cards pl-cards--stays" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <span key={i} className="pl-bone" />
-              ))}
-            </div>
-          ) : (
-            plan.stays.length > 0 && (
-              <CardRow chosen={plan.focus ?? draft.stayId} label={st('Stays')} className="pl-cards--stays" onSettle={plan.setPeek}>
-                {plan.stays.map((one) => {
-                  const on = one.id === draft.stayId
-                  const price = priceOf(plan.nightly(one))
-                  const Icon = one.stayKind ? KIND_ICON[one.stayKind] : BedDouble
-                  const kind = KINDS.find((row) => row.value === one.stayKind)?.label ?? 'Stay'
-                  return (
-                    <button key={one.id} type="button" data-card-id={one.id} className="pl-stay" data-on={on || undefined} data-look={(!on && plan.focus === one.id) || undefined} aria-pressed={on} onClick={() => plan.pickStay(one.id)}>
-                      <span className="pl-stay-top">
-                        <i>
-                          <Icon size={19} aria-hidden="true" />
-                        </i>
-                        <span>
-                          <b>{price !== null ? plan.money(price) : st('Price on request')}</b>
-                          {price !== null && <small>{st('per night')}</small>}
-                        </span>
+        {plan.services === null ? (
+          <div className="pl-cards pl-cards--stays" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <span key={i} className="pl-bone" />
+            ))}
+          </div>
+        ) : (
+          (plan.stays.length > 0 ? (
+            <CardRow chosen={plan.focus ?? draft.stayId} label={st('Stays')} className="pl-cards--stays" onSettle={plan.setPeek}>
+              {plan.stays.map((one) => {
+                const on = one.id === draft.stayId
+                const price = priceOf(plan.nightly(one))
+                const Icon = one.stayKind ? KIND_ICON[one.stayKind] : BedDouble
+                const kind = KINDS.find((row) => row.value === one.stayKind)?.label ?? 'Stay'
+                return (
+                  <button key={one.id} type="button" data-card-id={one.id} className="pl-stay" data-on={on || undefined} data-look={(!on && plan.focus === one.id) || undefined} aria-pressed={on} onClick={() => plan.pickStay(one.id)}>
+                    <span className="pl-stay-top">
+                      <i>
+                        <Icon size={19} aria-hidden="true" />
+                      </i>
+                      <span>
+                        <b>{price !== null ? plan.money(price) : st('Price on request')}</b>
+                        {price !== null && <small>{st('per night')}</small>}
                       </span>
-                      <strong dir="auto">{cleanServiceTitle(one.title)}</strong>
-                      <small>{[st(kind), one.level && st(LEVEL_LABEL[one.level])].filter(Boolean).join(' · ')}</small>
-                      <span className="pl-city-go">{on ? <><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</> : st('Choose')}</span>
-                    </button>
-                  )
-                })}
-              </CardRow>
-            )
-          )}
-          </Deck>
+                    </span>
+                    <strong dir="auto">{cleanServiceTitle(one.title)}</strong>
+                    <small>{[st(kind), one.level && st(LEVEL_LABEL[one.level])].filter(Boolean).join(' · ')}</small>
+                    <span className="pl-city-go">{on ? <><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</> : st('Choose')}</span>
+                  </button>
+                )
+              })}
+            </CardRow>
+          ) : (
+            <p className="pl-empty">
+              {plan.allStays.length === 0
+                ? st('No stays in {city} yet: we open each city as our partners join.', { city: plan.cityName })
+                : st('No stay here fits this group and budget yet.')}
+            </p>
+          ))
+        )}
           {plan.stay && (
             <>
               <DriveLine />
@@ -376,6 +411,22 @@ function StayStep() {
   )
 }
 
+/**
+ * Step 3. The city row sits in the floating row from the first look, as on the city step, and it
+ * stays there after the pick so another city is one tap away: a pick only makes the cards smaller,
+ * and the stay options take the sheet under them.
+ */
+function StayStep() {
+  const plan = usePlan()
+  const picked = Boolean(plan.mapPicked.stay)
+  return (
+    <>
+      <Deck><CityCards slim={picked} /></Deck>
+      {picked && <StayOptions />}
+    </>
+  )
+}
+
 /** What the partner asks for, before anything is booked: hours, documents, rules. */
 function Conditions({ of }: { of: ServiceDto }) {
   const plan = usePlan()
@@ -412,6 +463,13 @@ function TransportStep() {
     .sort((a, b) => Number(b.level === draft.level) - Number(a.level === draft.level) || a.priceCents - b.priceCents)
   return (
     <>
+      {/* The city these rides and cars come from: the city step can come after this one. */}
+      <p className="pl-hint pl-hint--city">
+        {st('City')}: <b>{plan.cityName}</b>
+        <button type="button" onClick={() => plan.go('city')}>
+          {st('Change city')}
+        </button>
+      </p>
       <div className="pl-levels" role="group" aria-label={st('How will you get around?')}>
         {(Object.keys(RIDES) as TransportMode[]).map((mode) => {
           const { label, hint, Icon } = RIDES[mode]
@@ -731,6 +789,16 @@ function DetailsStep() {
         <Problem id="pl-whatsapp-problem">{phoneProblem && st(phoneProblem)}</Problem>
       </div>
       {field('email', 'Email (optional)', { type: 'email', inputMode: 'email', autoComplete: 'email', dir: 'ltr', maxLength: 160, placeholder: 'you@example.com' })}
+      {/* The last thing before he leaves his number: what actually happens after he sends. */}
+      <div className="pl-next">
+        <b>{st('What happens next')}</b>
+        <ul>
+          <li>{st('We send your request to the partners for your dates and city.')}</li>
+          <li>{st('Each partner answers with a real price, and your plan shows who has confirmed.')}</li>
+          <li>{st('You get one WhatsApp message with the link to your plan. Most answer within 24 hours.')}</li>
+          <li>{st('If a partner cannot do it, we propose a replacement rather than leave a hole.')}</li>
+        </ul>
+      </div>
     </div>
   )
 }

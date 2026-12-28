@@ -119,7 +119,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   const partyText = useParty()
   const rangeText = useRange()
   const wide = useWide()
-  const money = (cents: number | null) => formatMoney(cents || null, locale)
+  const money = (cents: number | null, whole = false) => formatMoney(cents || null, locale, 'EUR', whole)
 
   const [data, setData] = useState<PlanResponse | null>(null)
   const [catalog, setCatalog] = useState<ServiceDto[]>([])
@@ -149,6 +149,13 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   // The links on WhatsApp carry the plan's own id, a shared link its public token; every change addresses the plan by its id.
   const planId = data?.plan.id ?? id
+  /**
+   * The plan's own link token. The API asks for it on every change, so a leaked id on its own can no
+   * longer answer prices, cancel or edit: the traveller's link carries the token with it.
+   */
+  const planToken = data?.plan.publicToken ?? (IS_ID.test(id) ? '' : id)
+  const withToken = (init: RequestInit): RequestInit =>
+    planToken ? { ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'x-plan-token': planToken } } : init
   const load = useCallback(() => withRetry(() => apiFetch<PlanResponse>(apiPath(embedded ? `/me/plans/${id}` : IS_ID.test(id) ? `/plans/${id}` : `/public/status/${id}`))).then(setData), [id, embedded])
   useEffect(() => {
     load().catch((caught) => setError(say(caught)))
@@ -270,7 +277,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   /** Saves one edit, closes the sheet and offers the way back. */
   async function edit(key: string, body: PlanEdit, done: string, undoable = true): Promise<void> {
     const before = data
-    const after = await run(key, () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}`), { method: 'PATCH', body: JSON.stringify(body) }))
+    const after = await run(key, () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}`), withToken({ method: 'PATCH', body: JSON.stringify(body) })))
     if (!before || !after) return
     setPanel(null)
     setToast({ text: done, undo: undoable ? undoOf(before, after) : undefined })
@@ -279,13 +286,13 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   async function answerPrice(item: PlanItemDto, accept: boolean) {
     const priceCents = item.offeredPriceCents
     if (priceCents === null) return
-    const next = await run(accept ? 'price-yes' : 'price-no', () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}/items/${item.id}/price`), { method: 'POST', body: JSON.stringify({ accept, priceCents, offeredAt: item.offeredAt ?? undefined }) }))
+    const next = await run(accept ? 'price-yes' : 'price-no', () => apiFetch<PlanResponse>(apiPath(`/plans/${planId}/items/${item.id}/price`), withToken({ method: 'POST', body: JSON.stringify({ accept, priceCents, offeredAt: item.offeredAt ?? undefined }) })))
     // The proposal may have moved in the meantime: he sees the one that counts now.
     if (!next) return void load().catch(() => undefined)
     if (accept) close()
     setToast({ text: st(accept ? '{title} is confirmed' : isChange(item) ? 'You refused the change. Choose something else if you like.' : 'You refused the new price. Choose something else if you like.', { title: cleanServiceTitle(item.offeredService?.title) || nameOf(item) }) })
   }
-  const post = (key: string, path: string) => run(key, () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), { method: 'POST' })))
+  const post = (key: string, path: string) => run(key, () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), withToken({ method: 'POST' }))))
 
   if (!data) {
     return error ? (
@@ -523,7 +530,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     const options = swapsFor(catalog, data, item)
     sheet = {
       title: st('Swap {title}', { title: nameOf(item) }),
-      note: options.length > 0 ? st('The difference is on your trip total, service fee included.') : undefined,
+      note: options.length > 0 ? st('The difference is on your trip total.') : undefined,
       back: () => open({ view: 'item', id: item.id }),
       body: (
         <ul className="tp-picks">
@@ -693,7 +700,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           <p>
             <small>{st('Trip total')}</small>
             <b>
-              <bdi>{totals.totalCents > 0 ? money(totals.totalCents) : st('Total at confirmation')}</bdi>
+              <bdi>{totals.totalCents > 0 ? money(totals.totalCents, true) : st('Total at confirmation')}</bdi>
             </b>
           </p>
           <button type="button" className="tp-cta" disabled={busy !== null || fresh.length === 0} onClick={() => void send()}>
@@ -736,14 +743,14 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   const breakdown = (
     <>
       <p className="tp-sum">
-        <bdi key={totals.totalCents}>{totals.totalCents > 0 ? money(totals.totalCents) : st('Total at confirmation')}</bdi>
+        <bdi key={totals.totalCents}>{totals.totalCents > 0 ? money(totals.totalCents, true) : st('Total at confirmation')}</bdi>
       </p>
       {totals.totalCents > 0 && plan.people > 1 && (
         <p className="tp-each">
-          <bdi>{st('{amount} per traveller', { amount: money(Math.round(totals.totalCents / plan.people)) ?? '' })}</bdi>
+          <bdi>{st('{amount} per traveller', { amount: money(Math.round(totals.totalCents / plan.people), true) ?? '' })}</bdi>
         </p>
       )}
-      {overBudget && <p className="tp-over">{st('{amount} over your budget', { amount: money(-totals.remainingCents) })}</p>}
+      {overBudget && <p className="tp-over">{st('{amount} over your budget', { amount: money(-totals.remainingCents, true) })}</p>}
       <div className="tp-bar" aria-hidden="true">
         {costs.filter((one) => one.cents > 0).map((one) => <span key={one.tone} data-tone={one.tone} style={{ flexGrow: one.cents }} />)}
       </div>
@@ -1043,10 +1050,6 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           )}
         </ol>
 
-        <section className="tp-card">
-          <h2>{st('Trip total')}</h2>
-          {breakdown}
-        </section>
         <div className="tp-keys">
           {editable && (
             <button type="button" onClick={() => open({ view: 'add', day: shownDay ?? Math.min(1, plan.nights), part: null, type: shownDay === plan.nights ? 'transport' : 'activity' })}>
@@ -1105,7 +1108,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               <ChevronUp size={13} aria-hidden="true" />
             </small>
             <b data-over={overBudget || undefined}>
-              <bdi key={totals.totalCents}>{totals.totalCents > 0 ? money(totals.totalCents) : st('Total at confirmation')}</bdi>
+              <bdi key={totals.totalCents}>{totals.totalCents > 0 ? money(totals.totalCents, true) : st('Total at confirmation')}</bdi>
             </b>
           </button>
           {confirm || state}

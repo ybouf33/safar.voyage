@@ -51,7 +51,7 @@ export const NAV: NavGroup[] = [
     ],
   },
   { label: 'Accounts', pages: [{ href: '/admin/users', label: 'Accounts', note: 'Travellers, partners and administrators', Icon: UsersRound, tone: 'sky' }] },
-  { label: 'Finance', pages: [{ href: '/admin/finance', label: 'Finance', note: 'Confirmed bookings and the Safar fee', Icon: Wallet, tone: 'mint' }] },
+  { label: 'Finance', pages: [{ href: '/admin/finance', label: 'Finance', note: 'Confirmed bookings, by month of arrival', Icon: Wallet, tone: 'mint' }] },
   {
     label: 'WhatsApp',
     pages: [

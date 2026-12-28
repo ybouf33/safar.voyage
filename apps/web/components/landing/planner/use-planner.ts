@@ -41,9 +41,7 @@ import {
   openCities,
   order,
   problemsIn,
-  readDraft,
   toInternational,
-  withPrefill,
   type Draft,
   type Field,
   type Problem,
@@ -51,11 +49,9 @@ import {
   type TripPrefill,
 } from './model'
 
-const STORE = 'safar.wizard.v3'
-type Saved = { trip: string; asked: string; step: StepId; draft: unknown }
 
 /** Something open over the step. It has its own history entry, so the phone's Back key closes it. */
-export type Layer = 'search' | 'calendar' | 'countries' | 'place'
+export type Layer = 'search' | 'calendar' | 'clock' | 'countries' | 'place'
 type Entry = { trip: string; step: StepId; depth: number; prev: StepId | null; layer?: Layer }
 export type Rate = { provider: string; amount: number; currency: string }
 
@@ -72,6 +68,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [step, setStep] = useState<StepId>('arrival')
   const [way, setWay] = useState<1 | -1>(1)
   const [layer, setLayer] = useState<Layer | null>(null)
+  /** The landing time starts on 14:00 by default: that is not a time he chose. */
+  const [clockChosen, setClockChosen] = useState(false)
   const [ready, setReady] = useState(false)
   const [tried, setTried] = useState<Field[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -85,6 +83,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [focus, setFocus] = useState<string | null>(null)
   /** The card he has swiped to: the map turns to it, nothing is chosen. */
   const [peek, setPeek] = useState<string | null>(null)
+  /** A step's sheet stays empty until its map is answered: the map asks first. */
+  const [mapPicked, setMapPicked] = useState<Record<string, boolean>>({})
   const trip = useRef('')
   const asked = useMemo(() => JSON.stringify(prefill), [prefill])
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
@@ -297,7 +297,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   }
 
   /** What the trip costs: the plan's own total once it is drawn, before that an estimate, never above a budget he has set. */
-  const total = preview ? preview.totals.totalCents : draft.budgetMode === 'set' && estimate > budgetCents ? budgetCents : estimate
+  // Never the traveller's own budget: an estimate stays an estimate, and over-budget is shown as such.
+  const total = preview ? preview.totals.totalCents : estimate
   /** A total only means something once he has picked something that has a price. */
   const chosePriced =
     car !== null ||
@@ -315,7 +316,9 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   /** The stay he picked; once the plan is drawn, the one we found for him. */
   const home = stay ?? preview?.items.find((one) => one.service?.type === 'stay')?.service ?? null
   const bed = booked ? draft.stayPlace : home && home.lat !== null && home.lon !== null ? { lat: home.lat, lon: home.lon } : null
-  const roadKey = airport && bed ? `from=${airport.lat},${airport.lon}&to=${bed.lat.toFixed(4)},${bed.lon.toFixed(4)}` : ''
+  /* The far end of the road on the transport step: his stay once he has one, the city he is going to before that. */
+  const roadEnd = bed ?? (step === "transport" && draft.transportMode !== "none" && city ? { lat: city.lat, lon: city.lon } : null)
+  const roadKey = airport && roadEnd ? `from=${airport.lat},${airport.lon}&to=${roadEnd.lat.toFixed(4)},${roadEnd.lon.toFixed(4)}` : ''
   const [roads, setRoads] = useState<Record<string, GeoRouteDto | null>>({})
   useEffect(() => {
     if (!roadKey || roads[roadKey] !== undefined) return
@@ -331,6 +334,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   /** undefined while it is being looked up, null when no road could be found. */
   const road = roadKey ? roads[roadKey] : null
   const bedKm = airport && bed ? distanceKm(airport.lat, airport.lon, bed.lat, bed.lon) : null
+  const roadKm = airport && roadEnd ? distanceKm(airport.lat, airport.lon, roadEnd.lat, roadEnd.lon) : null
 
   /* ---------- Address search ("I already booked") ---------- */
 
@@ -437,6 +441,11 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     return true
   }
 
+  /** He has now chosen a landing time: the default no longer counts as unset. */
+  function chooseClock() {
+    setClockChosen(true)
+  }
+
   function next() {
     if (busy) return
     if (editing) {
@@ -452,6 +461,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     // Continue with no arrival date answers in the calendar itself: it opens on the missing
     // date, and the step does not move until one is chosen.
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
+    // The time sheet comes up once, with 14:00 ready, when he has never picked a time himself.
+    if (step === 'arrival' && !clockChosen) return openLayer('clock')
     go(steps[index + 1]!)
   }
 
@@ -492,29 +503,11 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   /* ---------- Restore, remember, browser Back ---------- */
 
   useEffect(() => {
-    const fresh = newDraft(destinations, prefill)
-    let nextDraft = fresh
+    // Returning to the planner starts a fresh trip. An earlier plan stays reachable at its own
+    // link, so nothing of a past visit is carried back into the steps.
+    const nextDraft = newDraft(destinations, prefill)
     let nextStep: StepId = 'arrival'
     trip.current = newTrip()
-    try {
-      const saved = JSON.parse(window.sessionStorage.getItem(STORE) ?? 'null') as Saved | null
-      if (saved?.trip) {
-        trip.current = saved.trip
-        // A draft that never left the opening step holds no choice worth keeping. One that came
-        // back to it, to change the airport, still holds the dates and the rest.
-        const started = Boolean((saved.draft as Partial<Draft> | null)?.startDate)
-        const past = STEP_IDS.includes(saved.step) && (saved.step !== 'arrival' || started)
-        nextDraft = past ? readDraft(saved.draft, destinations, fresh) : fresh
-        if (past) nextStep = saved.step
-        // The link asks for something this draft was not started from: the newer choice wins.
-        if (asked !== '{}' && saved.asked !== asked) {
-          nextDraft = withPrefill(nextDraft, destinations, prefill)
-          nextStep = 'arrival'
-        }
-      }
-    } catch {
-      // A damaged draft is not worth a broken planner: start clean.
-    }
     const here = entry()
     const same = here?.trip === trip.current && nextStep !== 'arrival'
     if (same) nextStep = here!.step
@@ -540,16 +533,6 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     const timer = window.setInterval(keepUp, 20_000)
     return () => window.clearInterval(timer)
   }, [ready, draft.startDate, draft.clock])
-
-  const sent = useRef(false)
-  useEffect(() => {
-    if (!ready || sent.current) return
-    try {
-      window.sessionStorage.setItem(STORE, JSON.stringify({ trip: trip.current, asked, step, draft } satisfies Saved))
-    } catch {
-      // Storage can be full or blocked; the planner works without it.
-    }
-  }, [ready, asked, step, draft])
 
   // The account answered while the details step was open: it is not needed any more.
   useEffect(() => {
@@ -611,7 +594,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     const parsed = createPlanSchema.safeParse({
       ...tripInput,
       children: draft.children,
-      cities: [tripInput.city],
+      cities: draft.cities.length > 0 ? draft.cities : [tripInput.city],
       travellerName: draft.name,
       travellerContact: draft.email.trim() || phone,
       whatsapp: phone || undefined,
@@ -621,6 +604,9 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       budgetMode: draft.budgetMode,
       budgetCents: draft.budgetMode === 'set' ? budgetCents : undefined,
       locale,
+      // The plan he read on step 8 travels with the order: the server saves that allocation, not a
+      // second one drawn from the catalogue as it happens to be at this instant.
+      previewToken: preview?.previewToken,
     })
     if (!parsed.success) {
       const at = STEP_OF_INPUT[String(parsed.error.issues[0]?.path[0])]
@@ -637,13 +623,6 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
         await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
       rememberTrip(created.plan.id)
-      // This trip is done: the planner opens empty next time.
-      sent.current = true
-      try {
-        window.sessionStorage.removeItem(STORE)
-      } catch {
-        // Nothing was stored then.
-      }
       // The traveller page reads the plan by its public token, not by its id.
       router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)
     } catch (caught) {
@@ -681,6 +660,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   function pickCity(key: string) {
     const dest = destinations.find((one) => one.key === key)
     if (!dest) return
+    // Only the stay step's sheet waits for the map; the city step shows its cards straight away.
+    setMapPicked((now) => (now[step] ? now : { ...now, [step]: true }))
     if (dest.comingSoon) {
       setFocus(dest.key)
       setNotice(st('{city} is not open yet. We open each city as soon as we can deliver a trip there.', { city: placeName(dest.name, locale) }))
@@ -690,6 +671,11 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setTried([])
     setFocus(dest.key)
     setPeek(null)
+    // On the stay step the map picks the one city the stays come from; it does not add a second one.
+    if (step === 'stay') {
+      setDraft((now) => (now.city === dest.key && now.cities.length === 1 ? now : { ...now, cities: [dest.key], city: dest.key, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }))
+      return
+    }
     setDraft((now) => {
       const next = now.cities.includes(dest.key) ? now.cities.filter((other) => other !== dest.key) : [...now.cities, dest.key]
       const primary = next[0] ?? null
@@ -784,9 +770,11 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     home,
     people,
     bed,
+    roadEnd,
     roadKey,
     road,
     bedKm,
+    roadKm,
     pricing,
     budgetCents,
     money,
@@ -796,12 +784,15 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     rates,
     searching,
     problemFor,
+    clockChosen,
+    chooseClock,
     go,
     next,
     back,
     edit,
     pickAirport,
     pickCity,
+    mapPicked,
     cities,
     citiesName,
     interestList,

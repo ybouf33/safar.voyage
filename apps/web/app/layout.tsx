@@ -43,7 +43,7 @@ const arabic = Cairo({
 export const metadata: Metadata = {
   title: 'Safar — Morocco trips planned from partners who confirm every line',
   description:
-    'Tell us the city, dates, nights, travellers and budget. Safar builds a day-by-day plan from partners we work with, shows its 15% service fee on its own line, and nothing is confirmed until the partner confirms it.',
+    'Tell us the city, dates, nights, travellers and budget. Safar builds a day-by-day plan from partners we work with, at their own prices with nothing added on top, and nothing is confirmed until the partner confirms it.',
 }
 
 // Applied before first paint so a saved light-mode admin never flashes dark. Kept in the root

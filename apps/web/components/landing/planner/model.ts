@@ -28,7 +28,7 @@ export type TripPrefill = {
   interests?: string[]
 }
 
-export const STEP_IDS = ['arrival', 'city', 'guests', 'stay', 'transport', 'interests', 'level', 'review', 'details'] as const
+export const STEP_IDS = ['arrival', 'guests', 'stay', 'transport', 'city', 'interests', 'level', 'review', 'details'] as const
 export type StepId = (typeof STEP_IDS)[number]
 
 export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon }> = {
@@ -38,7 +38,7 @@ export const STEP_INFO: Record<StepId, { label: string; title: string; hint: str
   stay: { label: 'Your stay', title: 'Where will you sleep?', hint: 'Leave it to us, pick one, or tell us what you booked.', Icon: BedDouble },
   transport: { label: 'Transport', title: 'How will you get around?', hint: 'With a driver, in a car you drive yourself, or on your own.', Icon: Car },
   interests: { label: 'Interests', title: 'What do you love?', hint: 'Choose one or more. We fill every day around them.', Icon: Compass },
-  level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Real prices for this trip, service fee included.', Icon: Gem },
+  level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Real prices from our partners, no added fees.', Icon: Gem },
   review: { label: 'Your plan', title: 'Your trip, day by day', hint: 'Nothing is booked yet. Change anything you like.', Icon: ClipboardCheck },
   details: { label: 'Your details', title: 'Where do we send your plan?', hint: 'One message with your trip link. No account needed.', Icon: UserRound },
 }
@@ -84,6 +84,10 @@ export type Draft = {
 export const MAX_NIGHTS = 60
 export const MAX_PEOPLE = 20
 export const MIN_BUDGET = 10
+/** What a trip of this length and group cannot cost less than: a bed a night, per traveller. */
+export const BUDGET_PER_NIGHT_PERSON = 15
+export const budgetFloor = (draft: Pick<Draft, 'nights' | 'adults' | 'children'>) =>
+  Math.max(MIN_BUDGET, draft.nights * (draft.adults + draft.children) * BUDGET_PER_NIGHT_PERSON)
 export const BUDGET_RANGE = { min: 200, max: 5000, step: 50 }
 
 export const openCities = (destinations: Destination[]) => destinations.filter((dest) => !dest.comingSoon)
@@ -235,9 +239,24 @@ export type Field = 'airport' | 'city' | 'date' | 'stay' | 'interests' | 'budget
 export type Problem = { field: Field; step: StepId; message: string }
 
 export const phoneDigits = (value: string) => value.replace(/\D/g, '').replace(/^00/, '')
-export const isWhatsapp = (value: string | null | undefined) =>
-  Boolean(value) && /^(\+|00)?[1-9][0-9\s().-]+$/.test(value!.trim()) && phoneDigits(value!).length >= 9 && phoneDigits(value!).length <= 17
-export const toInternational = (value: string) => (value.trim() ? value.trim().replace(/^00/, '+').replace(/^(?!\+)/, '+') : '')
+export const isWhatsapp = (value: string | null | undefined) => {
+  if (!value) return false
+  const typed = value.trim()
+  if (!/^(\+|00)?[1-9][0-9\s().-]+$/.test(typed)) return false
+  const digits = phoneDigits(typed)
+  // A bare 9-digit Moroccan mobile is the one local number we accept, and it is read as Moroccan.
+  if (digits.length === 9) return /^[67]/.test(digits)
+  // Anything else has to carry its country code.
+  return digits.length >= 10 && digits.length <= 15
+}
+/** A number as it is dialled: the 9-digit Moroccan form gains its country code, the rest keeps theirs. */
+export const toInternational = (value: string) => {
+  const typed = value.trim()
+  if (!typed) return ''
+  const digits = phoneDigits(typed)
+  if (digits.length === 9 && /^[67]/.test(digits)) return `+212${digits}`
+  return typed.replace(/^00/, '+').replace(/^(?!\+)/, '+')
+}
 
 export function problemsIn(
   step: StepId,
@@ -251,7 +270,12 @@ export function problemsIn(
   if (step === 'city' && !known.city) add('city', 'Choose a city to visit.')
   if (step === 'stay' && draft.stayMode === 'booked' && draft.stayName.trim().length < 2) add('stay', 'Enter the name or address of your riad or hotel.')
   if (step === 'interests' && !known.interestsOptional && draft.interests.length === 0) add('interests', 'Choose at least one interest.')
-  if (step === 'level' && draft.budgetMode === 'set' && !(Number(draft.budget) >= MIN_BUDGET)) add('budget', 'Budget must be at least 10 EUR.')
+  if (step === 'level' && draft.budgetMode === 'set') {
+    // A budget has to buy at least a bed for every night and every traveller, or the plan cannot exist.
+    const floor = budgetFloor(draft)
+    if (!(Number(draft.budget) >= floor))
+      add('budget', 'Budget is too low for this trip. Raise it, or let us calculate it.')
+  }
   if (step === 'details') {
     if (draft.name.trim().length < 2) add('name', 'Enter your full name.')
     // Signed in, the account is the contact: a number is only checked when one is typed.

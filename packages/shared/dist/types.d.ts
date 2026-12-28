@@ -236,6 +236,8 @@ export type PartnerRequestDto = {
 export type PlanPreviewDto = {
     /** Longer than asked when the stay has a minimum. */
     nights: number;
+    /** Signed by the server: carries this allocation into the create call. */
+    previewToken: string;
     items: Pick<PlanItemDto, 'id' | 'dayIndex' | 'quantity' | 'unitPriceCents' | 'proposedTotalCents' | 'service'>[];
     totals: TotalsDto;
 };
@@ -251,7 +253,6 @@ export type TotalsDto = {
     activitiesCents: number;
     transportCents: number;
     baseCents: number;
-    serviceFeeCents: number;
     totalCents: number;
     budgetCents: number;
     remainingCents: number;

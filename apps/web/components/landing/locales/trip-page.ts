@@ -46,7 +46,7 @@ const ROWS: Row[] = [
   ['Swap {title}', 'Échanger {title}', 'Cambiar {title}', 'استبدال {title}'],
   ['Swap, move or remove anything. Nothing is booked until you confirm.', 'Échangez, déplacez ou retirez ce que vous voulez. Rien n’est réservé avant votre confirmation.', 'Cambia, mueve o quita lo que quieras. No se reserva nada hasta que confirmes.', 'استبدل أو انقل أو احذف ما تشاء. لا يُحجز شيء قبل تأكيدك.'],
   ['Swapped for {title}', 'Remplacé par {title}', 'Cambiado por {title}', 'استُبدل بـ {title}'],
-  ['The difference is on your trip total, service fee included.', 'La différence porte sur le total du voyage, frais de service inclus.', 'La diferencia es sobre el total del viaje, con la tarifa de servicio incluida.', 'الفرق محسوب على إجمالي الرحلة، شاملًا رسوم الخدمة.'],
+  ['The difference is on your trip total.', 'La différence porte sur le total du voyage.', 'La diferencia es sobre el total del viaje.', 'الفرق محسوب على إجمالي الرحلة.'],
   ['The partner already has this booking, so it can no longer be changed here.', 'Le partenaire a déjà reçu cette réservation : elle ne peut plus être modifiée ici.', 'El socio local ya tiene esta reserva, así que ya no se puede cambiar aquí.', 'وصل هذا الحجز إلى الشريك، لذلك لم يعد تعديله ممكنًا هنا.'],
   ['They aim to answer within 24 hours. You see each answer here.', 'Ils visent une réponse sous 24 heures. Chaque réponse s’affiche ici.', 'Su objetivo es responder en 24 horas. Verás cada respuesta aquí.', 'يسعون إلى الرد خلال 24 ساعة، وستظهر كل إجابة هنا.'],
   ['This is no longer available. Choose something else.', 'Ce n’est plus disponible. Choisissez autre chose.', 'Ya no está disponible. Elige otra cosa.', 'لم يعد هذا متاحًا. اختر شيئًا آخر.'],

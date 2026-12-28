@@ -227,6 +227,9 @@ export function LandingTime({
   onChange,
   city,
   date,
+  layerOpen,
+  onLayerOpen,
+  onLayerClose,
 }: {
   value: string
   onChange: (clock: string) => void
@@ -234,6 +237,10 @@ export function LandingTime({
   city: { lat: number; lon: number } | null
   /** The day he lands: the sun moves with the season. */
   date: string | null
+  /** Up from the step's own row, or handed over by the day sheet: the layer decides. */
+  layerOpen?: boolean
+  onLayerOpen?: () => void
+  onLayerClose?: () => void
 }) {
   const st = useSt()
   const minutes = clockMinutes(value)
@@ -244,7 +251,10 @@ export function LandingTime({
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? wanted : new Date().toISOString().slice(0, 10)
   const times = Number.isFinite(lat) && Number.isFinite(lon) ? sunTimes(lat, lon, iso) : FALLBACK_LIGHT
   const sun = sunShare(value, times.sunrise, times.sunset)
-  const [open, setOpen] = useState(false)
+  const [local, setLocal] = useState(false)
+  const open = layerOpen ?? local
+  const openIt = onLayerOpen ?? (() => setLocal(true))
+  const closeIt = onLayerClose ?? (() => setLocal(false))
   const presets = useRef<HTMLDivElement>(null)
   // The row of presets always starts at the first one, whichever way the page reads.
   useEffect(() => {
@@ -282,7 +292,7 @@ export function LandingTime({
 
   return (
     <>
-      <button type="button" className="pl-date" data-field="clock" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+      <button type="button" className="pl-date" data-field="clock" aria-haspopup="dialog" aria-expanded={open} onClick={openIt}>
         <Clock size={20} aria-hidden="true" />
         <span>
           <small>{st('Landing time')}</small>
@@ -292,9 +302,9 @@ export function LandingTime({
       <Pop
         open={open}
         title={st('Landing time')}
-        onClose={() => setOpen(false)}
+        onClose={closeIt}
         foot={
-          <button type="button" className="pl-cta pl-clock-done" onClick={() => setOpen(false)}>
+          <button type="button" className="pl-cta pl-clock-done" onClick={closeIt}>
             <span>{st('Done')}</span>
             <i aria-hidden="true"><Check size={18} /></i>
           </button>

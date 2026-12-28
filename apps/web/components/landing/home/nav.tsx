@@ -14,7 +14,7 @@ import { useCopy } from './copy'
 type Tone = 'photo' | 'light' | 'dark'
 
 /** What the bar stands on: the last section whose top edge has passed under it. */
-function readTone(): { tone: Tone; top: boolean; cta: boolean } {
+function readTone(): { tone: Tone; top: boolean; cta: boolean; foot: boolean } {
   let tone: Tone = 'photo'
   let cta = false
   for (const node of document.querySelectorAll<HTMLElement>('[data-tone]')) {
@@ -22,7 +22,13 @@ function readTone(): { tone: Tone; top: boolean; cta: boolean } {
     if (rect.top <= 44 && rect.bottom > 44) tone = node.dataset.tone as Tone
     if (rect.top <= window.innerHeight - 60 && rect.bottom > window.innerHeight - 60) cta = node.dataset.cta === 'on'
   }
-  return { tone, top: window.scrollY < 24, cta }
+  // The footer carries its own call to action: the bar's copy of it steps aside rather than
+  // showing the same sentence twice on one screen.
+  const foot = [...document.querySelectorAll<HTMLElement>('footer')].some((node) => {
+    const rect = node.getBoundingClientRect()
+    return rect.top < window.innerHeight - 24 && rect.bottom > 0
+  })
+  return { tone, top: window.scrollY < 24, cta, foot }
 }
 
 export function Nav() {
@@ -40,7 +46,9 @@ export function Nav() {
   const trigger = useRef<HTMLButtonElement>(null)
   const idle = useRef<number | null>(null)
 
-  const dock = past && !quiet && !moving && !open
+  const [foot, setFoot] = useState(false)
+
+  const dock = past && !quiet && !moving && !open && !foot
 
   useEffect(() => {
     let queued = false
@@ -50,6 +58,7 @@ export function Nav() {
       setTone(now.tone)
       setTop(now.top)
       setQuiet(now.cta)
+      setFoot(now.foot)
     }
     const onScroll = () => {
       setMoving(true)
@@ -137,7 +146,7 @@ export function Nav() {
           <RoleLink role="traveller" className="hm-nav-trips">
             {t.hero.travellerLogin}
           </RoleLink>
-          <Link href="/start" className="hm-nav-cta">
+          <Link href="/start" className="hm-nav-cta" aria-hidden={foot || undefined} tabIndex={foot ? -1 : undefined} style={foot ? { visibility: 'hidden', pointerEvents: 'none' } : undefined}>
             {copy.hero.start}
           </Link>
           <button ref={trigger} type="button" className="hm-nav-menu" aria-label={t.nav.menu} aria-expanded={open} aria-controls="hm-menu" onClick={() => setOpen(true)}>

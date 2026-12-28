@@ -46,7 +46,7 @@ export const es: Dictionary = {
       nights: 'Noches',
       people: 'Viajeros',
       budget: 'Presupuesto (EUR, total)',
-      budgetHint: 'Comisión de servicio incluida',
+      budgetHint: 'Nada añadido encima',
       submit: 'Empezar un viaje',
       errors: {
         city: 'Elige una ciudad con socios activos.',

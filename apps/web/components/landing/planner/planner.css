@@ -211,6 +211,11 @@
 .pl-road b { display: block; padding: 5px 11px; border: 2px solid #fff; border-radius: 999px; background: #0b62c9; color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 14px -3px rgba(11, 98, 201, 0.65); font-variant-numeric: tabular-nums; }
 .pl-road[data-late] b { animation: pl-g-in 0.7s 0.9s var(--press) backwards; }
 
+/* ---------- The edge of the city he is looking at ---------- */
+.pl-area { z-index: 1100; pointer-events: none; }
+.pl-map .maplibregl-marker.pl-area { z-index: 1100; }
+.pl-area span { display: block; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--card, #fff) 88%, transparent); color: var(--ink); font-size: 12px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; box-shadow: 0 2px 10px -2px rgba(11, 16, 36, 0.35); }
+
 /* ---------- The pin becomes a card ---------- */
 /* The tag folds into its point, and the card grows out of it: one movement, both ways. */
 .pl-g[data-open] :is(.pl-g-pill, .pl-g-drop) { opacity: 0; scale: 0.3; }
@@ -426,6 +431,11 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 [dir='rtl'] .pl-flip { scale: -1 1; }
 .pl-label { display: block; font-size: 13.5px; font-weight: 600; color: var(--ink); }
 .pl-hint { margin: 10px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.pl-hint--city { display: flex; align-items: center; gap: 6px; }
+/* the city sheet before the map has answered: one line, no cards */
+.pl-hint--pick { display: flex; align-items: center; gap: 6px; margin: 14px 0 4px; }
+.pl-hint--city b { font-weight: 600; }
+.pl-hint--city button { font: inherit; color: var(--action); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
 .pl-hint--check { display: flex; align-items: center; gap: 6px; }
 .pl-hint--check svg { flex: none; color: var(--note); }
 .pl-problem { display: flex; align-items: center; gap: 7px; margin: 10px 0 0; padding: 10px 12px; border-radius: 16px; background: #fdeae3; color: #9b3a13; font-size: 13px; font-weight: 500; animation: pl-pop-near 0.55s var(--spring); }
@@ -507,6 +517,17 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 :is(.pl-city, .pl-stay)[data-on] .pl-city-go { background: var(--pick); color: var(--pick-ink); }
 .pl-city[data-soon] .pl-city-go { background: none; color: var(--ink-2); font-weight: 500; }
 .pl-city-about { position: absolute; top: 13px; inset-inline-end: 13px; height: 30px; width: 30px; background: rgba(255, 255, 255, 0.92); color: #1e2139; }
+/* The same city row once a city is picked on the stay step: smaller cards, so another city stays
+   one tap away above the stay options instead of taking the room the sheet needs. */
+.pl-cards--slim .pl-city { width: 116px; }
+.pl-cards--slim .pl-city-pick { gap: 6px; padding: 5px 5px 7px; border-radius: 20px; }
+.pl-cards--slim .pl-city-look { gap: 6px; }
+.pl-cards--slim .pl-city-pick img { height: 44px; border-radius: 13px; }
+.pl-cards--slim .pl-city-text { padding-inline: 4px; }
+.pl-cards--slim .pl-city-text > b { font-size: 13.5px; }
+.pl-cards--slim .pl-city-text :is(small, em) { display: none; }
+.pl-cards--slim .pl-city-go { height: 26px; font-size: 12px; }
+.pl-cards--slim .pl-city-about { display: none; }
 
 /* ---------- 3. Nights and guests ---------- */
 .pl-span { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 2px 4px; }
@@ -593,6 +614,7 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 .pl-love > span:not(.pl-tick) { display: grid; min-width: 0; }
 .pl-love strong { font-size: 13.5px; line-height: 1.2; }
 .pl-love small { display: none; font-size: 12px; }
+.pl-love[data-soon] small { display: block; color: var(--ink-2); }
 .pl-love .pl-tick { top: 50%; margin-top: -11px; }
 .pl-love em { min-width: 21px; padding: 0 6px; border-radius: 999px; background: var(--well); color: var(--ink-2); font-size: 11px; font-style: normal; font-weight: 700; line-height: 18px; text-align: center; transition: opacity 0.15s; }
 .pl-love[data-on] em { opacity: 0; }
@@ -620,6 +642,14 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 
 /* ---------- 7. Details ---------- */
 .pl-field { display: grid; gap: 7px; margin-bottom: 14px; }
+.pl-next { margin-top: 2px; padding: 11px 13px 12px; border-radius: 18px; background: rgba(30, 33, 57, 0.05); }
+.pl-next b { display: block; margin-bottom: 5px; font-size: 12.5px; font-weight: 650; }
+.pl-next ul { display: grid; gap: 3px; margin: 0; padding-inline-start: 15px; list-style: disc; font-size: 12px; line-height: 1.36; color: var(--ink-2, #545a76); }
+/* the details step carries the four-line "what happens next" block under three fields: it gives
+   the block the room it needs, so the last line sits above the action bar at 390x844 instead of
+   hiding below it (nothing else on the step changes size) */
+.pl-step[data-step='details'] .pl-field { margin-bottom: 10px; gap: 5px; }
+.pl-step[data-step='details'] .pl-input { height: 46px; }
 /* 16px: under that an iPhone zooms the page on focus */
 .pl-input { height: 50px; width: 100%; padding: 0 16px; border-radius: 18px; background: var(--card, #fff); color: var(--ink); font-size: 16px; text-align: start; outline: none; box-shadow: inset 0 0 0 1px var(--hair, rgba(30, 33, 57, 0.12)); transition: box-shadow 0.2s; }
 .pl-input:focus { box-shadow: inset 0 0 0 2px var(--pick); }
@@ -739,12 +769,9 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-cal button:disabled { color: color-mix(in srgb, var(--ink) 30%, transparent); }
 .pl-cal button[data-on] { background: var(--pick, #1e2139); color: #fff; font-weight: 600; }
 /* The stay in one colour: the first day, the days between and the last; only its outer ends are round. */
-.pl-cal button[data-part] { background: none; color: #fff; font-weight: 600; }
-.pl-cal button[data-part]::before { content: ''; position: absolute; inset-block: 3px; inset-inline: -3px; z-index: 0; background: var(--stay, var(--sun-ink, #a8431a)); }
-.pl-cal button[data-part='start']::before { inset-inline-start: 50%; }
-.pl-cal button[data-part='end']::before { inset-inline-end: 50%; }
-.pl-cal button:is([data-part='start'], [data-part='end'])::after { content: ''; position: absolute; inset: 3px; z-index: 0; border-radius: 999px; background: var(--stay, var(--sun-ink, #a8431a)); }
-.pl-cal button:is([data-part='start'], [data-part='end']) { font-weight: 700; }
+/* One day is picked, so its mark is a circle around the number: the same size on every day. */
+.pl-cal button[data-part] { background: none; color: #fff; font-weight: 700; }
+.pl-cal button[data-part]::after { content: ''; position: absolute; top: 50%; left: 50%; z-index: 0; height: 34px; width: 34px; translate: -50% -50%; border-radius: 50%; background: var(--stay, var(--sun-ink, #a8431a)); }
 .pl-cal-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 .pl-cal-sum b { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
 
@@ -998,3 +1025,6 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-liquid { --lq-tint: rgba(255, 255, 255, 0.96); }
   .pl-stage:has(.pl-map[data-theme='dark']) .pl-liquid { --lq-tint: rgba(24, 31, 58, 0.96); }
 }
+
+/* One sheet at a time: the step sheet steps aside while a picker holds its place. */
+.pl-stage[data-picking] .pl-panel { opacity: 0; pointer-events: none; }

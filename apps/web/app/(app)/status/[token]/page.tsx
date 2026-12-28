@@ -9,7 +9,11 @@ import { formatDate } from '@/components/landing/format'
 import { useLanguage } from '@/components/landing/language'
 import { planNote, useSt } from '@/components/landing/start-i18n'
 import { apiFetch, apiPath } from '@/lib/api'
-import { formatCents } from '@/lib/utils'
+
+/** The product shows whole euros; cents belong to unit prices, not to a trip total. */
+const EUROS: Record<string, string> = { en: 'en-GB', fr: 'fr-MA', ar: 'ar-MA', es: 'es-ES' }
+const euros = (cents: number, locale: string) =>
+  new Intl.NumberFormat(EUROS[locale] ?? 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
 
 const PLAN_LABEL: Record<string, string> = {
   draft: 'To confirm',
@@ -71,6 +75,7 @@ export default function StatusPage() {
         <p className="mt-1 text-sm">{st('Plan status: {status}', { status: st(PLAN_LABEL[plan.status] ?? plan.status) })}</p>
       </div>
 
+      {items.length > 0 && (
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">{st('Progress')}</CardTitle>
@@ -87,15 +92,16 @@ export default function StatusPage() {
           ))}
         </CardContent>
       </Card>
+      )}
 
       <Card>
         <CardHeader>
           <CardTitle className="text-lg">{st('Budget')}</CardTitle>
-          <CardDescription>{st('Partner prices and the service fee are shown separately.')}</CardDescription>
+          <CardDescription>{st('Partner prices are shown as each partner confirms them.')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-1 text-sm">
-          <div className="flex justify-between"><span>{st('Total')}</span><span>{formatCents(totals.totalCents)}</span></div>
-          <div className="flex justify-between"><span>{st('Budget')}</span><span>{formatCents(totals.budgetCents)}</span></div>
+          <div className="flex justify-between"><span>{st('Total')}</span><span>{euros(totals.totalCents, locale)}</span></div>
+          <div className="flex justify-between"><span>{st('Budget')}</span><span>{euros(totals.budgetCents, locale)}</span></div>
         </CardContent>
       </Card>
 

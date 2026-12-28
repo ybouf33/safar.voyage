@@ -227,8 +227,11 @@ export function TripMap({
     ? [...stops, ...(road?.line ?? [])]
     : [...stops, ...(road?.line ?? []), ...visits.filter(({ lat, lon }) => !bed || distanceKm(lat, lon, bed.lat, bed.lon) < NEAR_KM).map(({ lon, lat }): LonLat => [lon, lat])]
   const only = seen.length === 1 ? seen[0]! : null
+  // The landing is the only pin on a plan with nothing in it yet: show the city it lands in,
+  // not the runway. A stay or an activity alone keeps the close camera.
+  const onlyAirport = Boolean(only && airport && Math.abs(only[0] - airport.lon) < 1e-6 && Math.abs(only[1] - airport.lat) < 1e-6)
   const shot: Shot = only
-    ? { kind: 'spot', lat: only[1], lon: only[0], zoom: 13.6, pitch: 30, bearing: 0 }
+    ? { kind: 'spot', lat: only[1], lon: only[0], zoom: onlyAirport ? 11.4 : 13.6, pitch: onlyAirport ? 0 : 30, bearing: 0 }
     : seen.length === 0
       ? { kind: 'all' }
       : { kind: 'way', id: `${day ?? 'all'}|${roadKey}|${road ? 'road' : ''}|${visits.length}|${Object.values(cover).join()}`, points: seen }

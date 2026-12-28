@@ -80,6 +80,7 @@ export declare const createPlanSchema: z.ZodObject<{
         en: "en";
         es: "es";
     }>>;
+    previewToken: z.ZodOptional<z.ZodString>;
 }, z.core.$strip>;
 /** Trip choices only, used to show a price per level before any contact details are given. */
 export declare const estimatePlanSchema: z.ZodObject<{

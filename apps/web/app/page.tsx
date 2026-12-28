@@ -6,7 +6,7 @@ import type { ActivityCard, CityRow } from '@/components/landing/types'
 export const metadata: Metadata = {
   title: 'Safar — Morocco trips planned from partners who confirm every line',
   description:
-    'Tell us the city, dates, nights, travellers and budget. Safar builds a day-by-day plan from partners we work with, shows its 15% service fee on its own line, and nothing is confirmed until the partner confirms it.',
+    'Tell us the city, dates, nights, travellers and budget. Safar builds a day-by-day plan from partners we work with, at their own prices with nothing added on top, and nothing is confirmed until the partner confirms it.',
 }
 
 const API_BASE = (process.env.API_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '')

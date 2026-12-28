@@ -391,7 +391,7 @@ const fr: Dictionary = {
       nights: 'Nuits',
       people: 'Voyageurs',
       budget: 'Budget (EUR, total)',
-      budgetHint: 'Frais de service inclus',
+      budgetHint: 'Rien ajouté par-dessus',
       submit: 'Commencer un voyage',
       errors: {
         city: 'Choisissez une ville avec des partenaires actifs.',
@@ -718,7 +718,7 @@ const ar: Dictionary = {
       nights: 'الليالي',
       people: 'المسافرون',
       budget: 'الميزانية (يورو، الإجمالي)',
-      budgetHint: 'شاملة رسم الخدمة',
+      budgetHint: 'لا شيء يُضاف فوقها',
       submit: 'ابدأ رحلة',
       errors: {
         city: 'اختر مدينة لديها شركاء نشطون.',

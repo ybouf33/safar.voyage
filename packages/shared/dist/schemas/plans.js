@@ -48,6 +48,9 @@ const planFields = z.object({
     arrivalAirport: z.string().regex(/^[A-Z]{3}$/).optional(),
     // Language of the WhatsApp updates.
     locale: tripLocaleSchema.default('en'),
+    // The plan the traveller approved on step 8, signed by the preview call. Sent back with the
+    // create call so the plan he receives is the plan he read; ignored when it no longer matches.
+    previewToken: z.string().trim().max(8000).optional(),
 });
 const hasBudget = (value) => value.budgetMode === 'auto' || value.budgetCents !== undefined;
 const NO_BUDGET = { message: 'Enter a budget or let us calculate it.', path: ['budgetCents'] };

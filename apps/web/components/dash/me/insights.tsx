@@ -130,7 +130,7 @@ export function MoneyCard({ agenda }: { agenda: Agenda }) {
   if (!trip) return null
   const { plan, totals } = trip
   const euros = (cents: number) => new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
-  const costs: Record<Kind, number> = { stay: totals.stayCents, activity: totals.activitiesCents, ride: totals.transportCents, fee: totals.serviceFeeCents }
+  const costs: Record<Kind, number> = { stay: totals.stayCents, activity: totals.activitiesCents, ride: totals.transportCents, fee: 0 }
   const kinds = KINDS.filter(({ id }) => costs[id] > 0)
   const days = costByDay(trip)
   const top = Math.max(1, ...days.map(sumOf))
@@ -206,7 +206,7 @@ export function MoneyCard({ agenda }: { agenda: Agenda }) {
               <ul className="hq-legend">
                 {kinds.filter(({ id }) => id !== 'fee').map(({ id, label }) => <li key={id} data-tone={id}><i aria-hidden="true" />{w(label)}</li>)}
               </ul>
-              <p className="hq-foot">{w('Stays are spread over their nights. The service fee of {amount} is not in the days.', { amount: euros(costs.fee) })}</p>
+              <p className="hq-foot">{w('Stays are spread over their nights.')}</p>
             </>
           )}
           {shown === 'trip' && (

@@ -1,10 +1,12 @@
 import { eq } from 'drizzle-orm'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { createPlanSchema, estimatePlanSchema, planLocaleSchema, previewPlanSchema, priceAnswerSchema, updatePlanSchema } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { plans } from '../../db/schema.js'
+import type { PlanRow } from '../../db/schema.js'
 import { serializeEvent } from '../serialize.js'
 import { authenticate } from '../../plugins/session.js'
+import { safeEqual } from '../../lib/crypto.js'
 import {
   acceptItem,
   addEvent,
@@ -23,6 +25,25 @@ import {
 } from './planner.js'
 import { answerOffer } from './changes.js'
 import { notifyPlanConfirmed, notifyPlanCreated } from './notify.js'
+
+/**
+ * Who may change a plan. The plan's own link carries its token, so the traveller arriving from
+ * WhatsApp can answer, cancel and edit; the team can too, through its session. An id on its own is
+ * not enough any more: an id that leaks in a support export or a partner notification hands over
+ * edit, cancel and price rights along with the traveller's name and number.
+ */
+async function mayChange(request: FastifyRequest, plan: PlanRow): Promise<boolean> {
+  const header = request.headers['x-plan-token']
+  const given = Array.isArray(header) ? header[0] : header
+  if (given && safeEqual(given, plan.publicToken)) return true
+  const query = (request.query as { token?: string } | null)?.token
+  if (query && safeEqual(query, plan.publicToken)) return true
+  const user = await authenticate(request)
+  if (!user) return false
+  return user.role !== 'traveller' || plan.userId === user.id
+}
+
+const NO_TOKEN = { error: 'Unauthorized', message: 'This plan can only be changed from its own link.' }
 
 export async function plansModule(app: FastifyInstance): Promise<void> {
   app.post('/plans', async (request, reply) => {
@@ -55,6 +76,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     const input = updatePlanSchema.parse(request.body)
     const plan = await getPlanRow(id)
     if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
 
     const refused = await updatePlan(plan, input)
     if (refused) return reply.status(409).send({ error: 'Conflict', message: refused })
@@ -68,7 +90,9 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
   app.patch('/plans/:id/locale', async (request, reply) => {
     const { id } = request.params as { id: string }
     const { locale } = planLocaleSchema.parse(request.body)
-    if (!(await getPlanRow(id))) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    const plan = await getPlanRow(id)
+    if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
     await db.update(plans).set({ locale }).where(eq(plans.id, id))
     return { ok: true }
   })
@@ -77,6 +101,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string }
     const plan = await getPlanRow(id)
     if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
     if (plan.status === 'cancelled') {
       return reply.status(409).send({ error: 'Conflict', message: 'Cancelled plans cannot be sent.' })
     }
@@ -87,8 +112,11 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
   })
 
   // The traveller's yes or no to what the partner proposes instead. Open like the rest of the trip: its id is the key.
-  app.post('/plans/:id/items/:itemId/price', async (request) => {
+  app.post('/plans/:id/items/:itemId/price', async (request, reply) => {
     const { id, itemId } = request.params as { id: string; itemId: string }
+    const plan = await getPlanRow(id)
+    if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
     const answer = priceAnswerSchema.parse(request.body)
     await expireStaleItems(id)
     await answerOffer(id, itemId, answer)
@@ -99,6 +127,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     const { id } = request.params as { id: string }
     const plan = await getPlanRow(id)
     if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
 
     await cancelPlan(id, 'traveller')
     return buildPlanResponse(id)

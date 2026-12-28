@@ -170,7 +170,7 @@ export function PlanPreview() {
   const titleLead = titleWords.slice(0, -1).join(' ')
   const titleAccent = titleWords[titleWords.length - 1] ?? ''
 
-  const money = (cents: number) => formatMoney(cents, locale)
+  const money = (cents: number, whole = false) => formatMoney(cents, locale, 'EUR', whole)
   // Computed from the sample's own lines, so the figures on the card always add up.
   const totals = sampleTotals()
 
@@ -553,7 +553,7 @@ export function PlanPreview() {
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                     <span dir="ltr" className="text-[12px] font-extrabold tabular-nums min-[380px]:text-sm sm:text-base">
-                      {money(totals.totalCents)}
+                      {money(totals.totalCents, true)}
                     </span>
                     <span className="text-[12px] text-white/60">{chrome.totalSpent}</span>
                   </div>
@@ -574,17 +574,15 @@ export function PlanPreview() {
                         dir="ltr"
                         className="shrink-0 whitespace-nowrap font-semibold tabular-nums text-white"
                       >
-                        {money(slice.value)}
+                        {money(slice.value, true)}
                       </span>
                     </li>
                   ))}
                 </ul>
               </div>
 
-              {/* The fee explains itself here, in copy that does not depend on the catalogue. */}
-              <p className="mt-4 text-[12px] leading-snug text-white/55">
-                {b.feeNote} {chrome.feeWhen}
-              </p>
+              {/* Nothing is charged before he approves the plan. */}
+              <p className="mt-4 text-[12px] leading-snug text-white/55">{chrome.feeWhen}</p>
 
               {/* Budget, planned and remaining: three labelled figures from one budget value. */}
               <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.06] p-3.5 sm:mt-6 sm:p-4">
@@ -595,7 +593,7 @@ export function PlanPreview() {
                       <span className="truncate">{b.budget}</span>
                     </dt>
                     <dd dir="ltr" className="shrink-0 font-extrabold tabular-nums text-white">
-                      {money(totals.budgetCents)}
+                      {money(totals.budgetCents, true)}
                     </dd>
                   </div>
                   <div className="flex items-center justify-between gap-2">
@@ -604,7 +602,7 @@ export function PlanPreview() {
                       <span className="truncate">{b.total}</span>
                     </dt>
                     <dd dir="ltr" className="shrink-0 font-extrabold tabular-nums text-white">
-                      {money(totals.totalCents)}
+                      {money(totals.totalCents, true)}
                     </dd>
                   </div>
                 </dl>
@@ -619,7 +617,7 @@ export function PlanPreview() {
                 <p className="mt-2.5 text-center text-xs text-white/70">
                   {b.remaining}:{' '}
                   <strong dir="ltr" className="text-[#4ade80]">
-                    {money(totals.remainingCents)}
+                    {money(totals.remainingCents, true)}
                   </strong>
                 </p>
               </div>

@@ -13,6 +13,8 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
   const [scrolled, setScrolled] = useState(variant === 'light')
   const [overHero, setOverHero] = useState(variant === 'hero')
   const [open, setOpen] = useState(false)
+  // The footer has its own call to action: the bar's copy hides rather than repeating it.
+  const [atFoot, setAtFoot] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const lensRef = useRef<HTMLSpanElement>(null)
@@ -29,6 +31,10 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
       const p = variant === 'light' ? 1 : Math.min(1, Math.max(0, window.scrollY / 40))
       headerRef.current?.style.setProperty('--p', p.toFixed(3))
       setOverHero(variant === 'hero' && heroBottom > pillBottom + 8)
+      setAtFoot([...document.querySelectorAll<HTMLElement>('footer')].some((node) => {
+        const rect = node.getBoundingClientRect()
+        return rect.top < window.innerHeight - 24 && rect.bottom > 0
+      }))
     }
     update()
     window.addEventListener('scroll', update, { passive: true })
@@ -133,6 +139,9 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
             <LanguageDropdown tone={lightPill ? 'onLight' : 'onGlass'} className="hidden shrink-0 sm:block" />
             <Link
               href="/start"
+              aria-hidden={atFoot || undefined}
+              tabIndex={atFoot ? -1 : undefined}
+              style={atFoot ? { visibility: 'hidden', pointerEvents: 'none' } : undefined}
               className={cn(
                 'lg-press lg-cta group inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-safar-orange font-semibold text-white transition-[background-color,box-shadow,height,padding,font-size] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-safar-orangeHover',
                 floating

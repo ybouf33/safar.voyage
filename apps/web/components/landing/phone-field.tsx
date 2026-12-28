@@ -156,7 +156,7 @@ export function PhoneField({
   }
 
   return (
-    <div ref={boxRef} dir="ltr" className={cn('relative flex gap-2', look)}>
+    <div ref={boxRef} className={cn('relative flex gap-2', look)}>
       {/* Country code: pick from the list or type a code / name to filter it. */}
       <button
         type="button"
@@ -179,6 +179,7 @@ export function PhoneField({
       <input
         ref={numberRef}
         id={id}
+        dir="ltr"
         type="tel"
         inputMode="tel"
         autoComplete="tel-national"
