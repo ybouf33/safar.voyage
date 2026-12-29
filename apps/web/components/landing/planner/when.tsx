@@ -339,7 +339,7 @@ export function LandingTime({
 }
 
 /** The month itself: quick picks, arrows, and the days of the stay marked. Shared with the trip page. */
-export function CalendarGrid({ value, nights, onPick }: { value: string; nights: number; onPick: (day: string) => void }) {
+export function CalendarGrid({ value, nights, end, onPick }: { value: string; nights: number; end?: string; onPick: (day: string) => void }) {
   const st = useSt()
   const day = useDay()
   const [today] = useState(() => moroccoToday())
@@ -411,8 +411,8 @@ export function CalendarGrid({ value, nights, onPick }: { value: string; nights:
         ))}
         {Array.from({ length: days }, (_, i) => {
           const iso = `${month}-${String(i + 1).padStart(2, '0')}`
-          // One arrival day only: no range, no end day, no days in between.
-          const part = iso === value ? 'start' : undefined
+          // The stay runs from the arrival day to the day it ends; the days between are marked too.
+          const part = iso === value ? 'start' : end && iso === end ? 'end' : end && value && iso > value && iso < end ? 'mid' : undefined
           return (
             <button
               key={iso}
@@ -435,19 +435,40 @@ export function CalendarGrid({ value, nights, onPick }: { value: string; nights:
   )
 }
 
-/** The arrival day. Nothing changes until Confirm, so a slip of the finger costs nothing. */
-export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open: boolean; value: string; nights: number; onClose: () => void; onConfirm: (day: string) => void }) {
+/** How many nights between two days. */
+const nightsBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
+
+/** The stay: the day it starts and the day it ends. Nothing changes until Confirm, so a slip of the finger costs nothing. */
+export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open: boolean; value: string; nights: number; onClose: () => void; onConfirm: (day: string, nights?: number) => void }) {
   const st = useSt()
   const day = useDay()
   const nightsText = useNights()
   const [pick, setPick] = useState('')
+  const [pickEnd, setPickEnd] = useState('')
   const [round, setRound] = useState(0)
   useEffect(() => {
     if (!open) return
-    setPick(isDay(value) && value >= firstArrivalDay() ? value : '')
+    const start = isDay(value) && value >= firstArrivalDay() ? value : ''
+    setPick(start)
+    setPickEnd(start ? addDaysIso(start, nights) : '')
     setRound((n) => n + 1)
-  }, [open, value])
-  const leave = pick ? addDaysIso(pick, nights) : ''
+  }, [open, value, nights])
+  const chosen = pick && pickEnd ? nightsBetween(pick, pickEnd) : 0
+
+  /** First tap starts the stay, second tap ends it, a tap before the start begins again. */
+  const choose = (iso: string) => {
+    if (!pick || pickEnd) {
+      setPick(iso)
+      setPickEnd('')
+      return
+    }
+    if (iso > pick) {
+      setPickEnd(iso)
+      return
+    }
+    setPick(iso)
+    setPickEnd('')
+  }
 
   return (
     <Pop
@@ -458,19 +479,22 @@ export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open:
         <>
           <p className="pl-cal-sum" aria-live="polite">
             {pick ? (
-              <b>{day(pick)}</b>
+              <>
+                <b>{pickEnd ? `${day(pick)} → ${day(pickEnd)}` : day(pick)}</b>
+                {chosen > 0 && <span>{nightsText(chosen)}</span>}
+              </>
             ) : (
               <span>{st('Choose your arrival day.')}</span>
             )}
           </p>
-          <button type="button" className="pl-cta pl-cta--plain" disabled={!pick} onClick={() => onConfirm(pick)}>
+          <button type="button" className="pl-cta pl-cta--plain" disabled={!pick} onClick={() => onConfirm(pick, chosen || undefined)}>
             {st('Confirm')}
           </button>
         </>
       }
     >
       {/* A fresh month each time it opens. */}
-      <CalendarGrid key={round} value={pick} nights={nights} onPick={setPick} />
+      <CalendarGrid key={round} value={pick} end={pickEnd} nights={nights} onPick={choose} />
     </Pop>
   )
 }

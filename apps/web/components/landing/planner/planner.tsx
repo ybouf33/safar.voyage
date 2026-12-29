@@ -206,9 +206,9 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           value={plan.draft.startDate}
           nights={plan.draft.nights}
           onClose={plan.closeLayer}
-          onConfirm={(startDate) => {
-            // The day is chosen: the same sheet becomes the time picker, then the step returns.
-            plan.set({ startDate })
+          onConfirm={(startDate, rangeNights) => {
+            // The stay is chosen: the same sheet becomes the time picker, then the step returns.
+            plan.set(rangeNights ? { startDate, nights: rangeNights } : { startDate })
             plan.openLayer('clock')
           }}
         />
@@ -463,6 +463,9 @@ function Actions({ action }: { action: string }) {
             <p className="pl-sum">
               <small>{st('Estimated total')}</small>
               {money}
+              {plan.draft.budgetMode === 'set' && Number(plan.draft.budget) > 0 && total > Number(plan.draft.budget) * 100 && (
+                <small className="pl-over">{st('{amount} over your budget', { amount: plan.money(total - Number(plan.draft.budget) * 100) })}</small>
+              )}
             </p>
           )}
         </div>

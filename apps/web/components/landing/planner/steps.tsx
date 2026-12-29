@@ -225,8 +225,14 @@ function CityStep() {
   return (
     <>
       {/* The city cards are always there: the map and the cards both choose, from the first look. */}
-      {mode === 'side' ? <PlaceSearch step="city">{deck ? null : <CityCards />}</PlaceSearch> : null}
-      {(deck || mode === 'sheet') && <Deck><CityCards /></Deck>}
+      {plan.destinations.length === 0 ? (
+        <p className="pl-empty">{st('No city is open yet. We open each one as soon as we can deliver a trip there.')}</p>
+      ) : (
+        <>
+          {mode === 'side' ? <PlaceSearch step="city">{deck ? null : <CityCards />}</PlaceSearch> : null}
+          {(deck || mode === 'sheet') && <Deck><CityCards /></Deck>}
+        </>
+      )}
       <Problem>{plan.problemFor('city') && st(plan.problemFor('city')!)}</Problem>
       <FarNote action info />
     </>

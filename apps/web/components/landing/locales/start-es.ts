@@ -142,6 +142,7 @@ export const START_ES: Record<string, string> = {
   Close: 'Cerrar',
   'Nothing else is available here.': 'No hay nada más disponible aquí.',
   '{amount} over your budget': '{amount} por encima de tu presupuesto',
+  'No city is open yet. We open each one as soon as we can deliver a trip there.': 'Todavía no hay ninguna ciudad disponible. Abrimos cada una en cuanto podemos ofrecer un viaje allí.',
   'Cancel trip': 'Cancelar el viaje',
   'Keep it': 'Conservarlo',
   'Yes, cancel it': 'Sí, cancelar',

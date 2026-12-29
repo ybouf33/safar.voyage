@@ -803,6 +803,10 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 /* One day is picked, so its mark is a circle around the number: the same size on every day. */
 .pl-cal button[data-part] { background: none; color: #fff; font-weight: 700; }
 .pl-cal button[data-part]::after { content: ''; position: absolute; top: 50%; left: 50%; z-index: 0; height: 34px; width: 34px; translate: -50% -50%; border-radius: 50%; background: var(--stay, var(--sun-ink, #a8431a)); }
+.pl-cal button[data-part='end'] { background: none; color: #fff; font-weight: 700; }
+.pl-cal button[data-part='end']::after { content: ''; position: absolute; top: 50%; left: 50%; z-index: 0; height: 34px; width: 34px; translate: -50% -50%; border-radius: 50%; background: var(--stay, var(--sun-ink, #a8431a)); }
+.pl-cal button[data-part='mid'] { color: inherit; }
+.pl-cal button[data-part='mid']::after { content: ''; position: absolute; top: 50%; left: 0; right: 0; z-index: 0; height: 34px; translate: 0 -50%; border-radius: 6px; background: color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 16%, transparent); }
 .pl-cal-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 .pl-cal-sum b { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
 

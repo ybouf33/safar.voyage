@@ -15,7 +15,6 @@ import { useSt } from '../start-i18n'
 import { cardShift, closeCard, createPin, openCard, placeCard, settlePins, updatePin, type Box, type MapPin } from './pins'
 import { clearRoad, drawRoad, middleOf, type LonLat, type Road } from './road'
 import { directionsLink, placeInfoPath } from './place-page'
-import { clearArea, drawArea } from './area'
 import type { CityArea } from './city-areas'
 
 // The bundler does not ship MapLibre's module worker; it is served from /public.
@@ -512,27 +511,6 @@ export function PlannerMap({
       // The style is still loading: the road is drawn when it arrives.
     }
   }, [roadId, road?.label, loaded, styles])
-
-  /* ---------- The edge of the city he is looking at ---------- */
-
-  const areaId = area ? area.key : ''
-  const drawnArea = useRef('')
-  useEffect(() => {
-    const on = map.current
-    if (!on || !loaded) return
-    const now = latest.current.area
-    try {
-      if (!now) {
-        drawnArea.current = ''
-        clearArea(on)
-        return
-      }
-      drawnArea.current = now.key
-      drawArea(on, now, latest.current.dark)
-    } catch {
-      // The style is still loading: the outline is drawn when it arrives.
-    }
-  }, [areaId, loaded, styles])
 
   /* ---------- Camera ---------- */
 
