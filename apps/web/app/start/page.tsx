@@ -60,14 +60,15 @@ async function getHeroSlides(): Promise<HeroSlideDto[]> {
 }
 
 /** Values handed over by the landing trip form. Anything out of range is ignored. */
-function readPrefill(params: Record<string, string | string[] | undefined>) {
+function readPrefill(params: Record<string, string | string[] | undefined>, rows: InterestDto[]) {
   const text = (key: string) => (typeof params[key] === 'string' ? (params[key] as string) : undefined)
   const whole = (key: string, min: number, max: number) => {
     const value = Number(text(key))
     return Number.isInteger(value) && value >= min && value <= max ? value : undefined
   }
   const start = text('start')
-  const interests = INTERESTS.filter((interest) => text('interests')?.split(',').includes(interest))
+  const known: readonly string[] = rows.length ? rows.map((row) => row.key) : INTERESTS
+  const interests = known.filter((interest) => text('interests')?.split(',').includes(interest))
   return {
     city: text('city'),
     start: start && /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : undefined,
@@ -98,7 +99,7 @@ export default async function StartPage({
   const [cities, slides, rows, params] = await Promise.all([getCities(), getHeroSlides(), getInterests(), searchParams])
   return (
     <LanguageProvider>
-      <TripPlanner destinations={buildDestinations(cities)} prefill={readPrefill(params)} photos={slides} interests={rows} />
+      <TripPlanner destinations={buildDestinations(cities)} prefill={readPrefill(params, rows)} photos={slides} interests={rows} />
     </LanguageProvider>
   )
 }

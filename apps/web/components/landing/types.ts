@@ -15,12 +15,14 @@ export type ActivityCard = {
   id: string
   title: string
   city: string
-  priceCents: number
+  /** Null when the partner gives his price on request. */
+  priceCents: number | null
   currency: string
   unit: 'night' | 'person' | 'group' | 'day' | 'trip'
-  /** Photo of the city the activity runs in, when the city has one. */
+  /** The activity's own photo, when its partner or the admin gave one. */
   image: string | null
-  focus: string
+  /** The page that names the photographer and the licence. */
+  imageSource: string | null
   /** Where it starts, as the partner wrote it ("Souk Semmarine, Medina"). */
   location: string | null
   /** What the traveller would pick it for; the first one sets the look of its card. */

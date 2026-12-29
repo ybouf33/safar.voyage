@@ -1,7 +1,7 @@
 import type { PartnerItemRow } from '@safar/shared'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
 import { offeredServices } from '../../lib/offered-services.js'
-import { serializeItem, serializePlan, serializeService, toPublicPlan } from '../serialize.js'
+import { serializeItem, serializePlan, serializeService, toPartnerPlan } from '../serialize.js'
 import { roadsOf } from './roads.js'
 
 /** Requests and bookings as their partner sees them. */
@@ -12,7 +12,7 @@ export async function partnerRowsOf(rows: { item: PlanItemRow; plan: PlanRow; se
     const booked = row.item.status === 'accepted' && row.plan.status !== 'cancelled'
     return {
       item: serializeItem(row.item, row.service, offered),
-      plan: toPublicPlan(serializePlan(row.plan)),
+      plan: toPartnerPlan(serializePlan(row.plan)),
       service: serializeService(row.service),
       road: roads.get(row.item.id) ?? null,
       contact: booked ? { phone: row.plan.whatsapp || row.plan.travellerContact || null, stay: row.plan.stayName || null } : null,

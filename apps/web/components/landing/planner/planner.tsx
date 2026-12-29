@@ -79,7 +79,7 @@ function subjectOf(plan: ReturnType<typeof usePlan>, pin: Pin, st: ReturnType<ty
     plan.closeLayer()
   }
   const action = card?.chooseLabel && !pin.chosen ? { label: card.chooseLabel, run } : undefined
-  return { kind: pin.kind, title: card?.title ?? pin.title, query: card?.query, lat: pin.lat, lon: pin.lon, meta: card?.meta, type: card?.type, facts: card?.facts, price: card?.price, text: card?.text, imageUrl: card?.imageUrl, phone: card?.phone, website: card?.website, action }
+  return { kind: pin.kind, osm: pin.osm, title: card?.title ?? pin.title, query: card?.query, lat: pin.lat, lon: pin.lon, meta: card?.meta, type: card?.type, facts: card?.facts, price: card?.price, text: card?.text, imageUrl: card?.imageUrl, phone: card?.phone, website: card?.website, action }
 }
 
 function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
@@ -166,7 +166,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           data-enter={enter || undefined}
           data-low={plan.low || undefined}
           data-search={(plan.layer === 'search' && mode === 'sheet') || undefined}
-          data-picking={((plan.layer === 'calendar' || plan.layer === 'clock') && mode === 'sheet') || undefined}
+          data-picking={((plan.layer === 'calendar' || plan.layer === 'clock' || plan.layer === 'cars') && mode === 'sheet') || undefined}
           data-full={(mode === 'sheet' && plan.step === 'review') || undefined}
           style={{ '--cover-t': `${cover.top}px`, '--cover-b': `${cover.bottom}px`, '--cover-l': `${cover.left}px`, '--cover-r': `${cover.right}px` } as CSSProperties}
         >
@@ -608,12 +608,16 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body:
 
 const KIND_LABEL = { riad: 'Riad', hotel: 'Hotel', villa: 'Villa' } as const
 
+/** The airports most travellers land at. The others stay in the cards and the search, and join the map once picked there. */
+const BIG_AIRPORTS = ['CMN', 'RAK', 'AGA', 'TNG', 'FEZ', 'RBA']
+
 function usePins(): Pin[] {
   const plan = usePlan()
   const st = useSt()
   const { locale } = useLanguage()
   const { step, draft, city, cities, airport, focus, peek } = plan
   return useMemo(() => {
+    const added = new Set(plan.outings.map((one) => one.id))
     const landing = (one: Airport, chosen: boolean): Pin => {
       const name = placeName(one.city, locale)
       return {
@@ -630,9 +634,9 @@ function usePins(): Pin[] {
         card: { title: st('{city} airport', { city: name }), price: '', meta: '', imageUrl: airportPhoto(one.code), type: `${one.name} (${one.code})`, query: one.name, chooseLabel: step !== 'arrival' ? undefined : chosen ? st('Continue') : st('Choose') },
       }
     }
-    if (step === 'arrival') return AIRPORTS.map((one) => landing(one, one.code === draft.airport))
+    if (step === 'arrival') return AIRPORTS.filter((one) => BIG_AIRPORTS.includes(one.code) || one.code === draft.airport || one.code === focus).map((one) => landing(one, one.code === draft.airport))
 
-    if (step === 'city' || (step === 'stay' && !plan.mapPicked.stay)) {
+    if (step === 'city') {
       return plan.destinations.map((one) => {
         const name = placeName(one.name, locale)
         return {
@@ -664,7 +668,7 @@ function usePins(): Pin[] {
 
     const chosenBed = draft.stayMode === 'booked' ? draft.stayPlace?.id : draft.stayId
     const service = (one: ServiceDto): Pin => {
-      const chosen = one.id === chosenBed
+      const chosen = one.id === chosenBed || added.has(one.id)
       const price = priceOf(plan.nightly(one))
       const title = cleanServiceTitle(one.title)
       const kind = one.stayKind ? st(KIND_LABEL[one.stayKind]) : undefined
@@ -682,7 +686,8 @@ function usePins(): Pin[] {
         chosen,
         lit: one.id === peek && !chosen,
         // Once he has chosen, the others step back so the road and his stay lead.
-        quiet: step === 'stay' && Boolean(chosenBed) && !chosen,
+        // On the comfort step the places of the level he looks at stand out.
+        quiet: (step === 'stay' && Boolean(chosenBed) && !chosen) || (step === 'level' && one.level !== null && one.level !== draft.level),
         card: {
           title,
           price: price !== null ? plan.money(price) : st('Price on request'),
@@ -694,8 +699,7 @@ function usePins(): Pin[] {
           text: cleanText(one.description) || undefined,
           type: kind,
           facts: [one.level ? st(LEVEL_LABEL[one.level]) : '', fit !== null ? st('Up to {n} guests', { n: fit }) : ''].filter(Boolean),
-          // What he picks among activities are interests: their card only tells him about one.
-          chooseLabel: one.type !== 'stay' || step !== 'stay' ? undefined : !chosen ? st('Choose') : plan.editing ? st('Done') : st('Continue'),
+          chooseLabel: step === 'interests' && one.type === 'activity' ? st(chosen ? 'Remove' : 'Add to my trip') : one.type !== 'stay' || step !== 'stay' ? undefined : !chosen ? st('Choose') : plan.editing ? st('Done') : st('Continue'),
         },
       }
     }
@@ -737,7 +741,21 @@ function usePins(): Pin[] {
           .map((one) => ({ id: one.id, kind: 'place' as const, lat: one.lat, lon: one.lon, label: '', name: one.name, title: one.name, active: focus === one.id, card: { title: one.name, price: '', meta: shortAddress(one.address, one.name) || one.address, chooseLabel: st('Choose') } })),
       ]
     }
-    if (step === 'interests') return [...placed(plan.matching), ...bed]
+    if (step === 'interests') {
+      // What he added stays on the map, whatever he filters by.
+      const shown = [...plan.matching, ...plan.activities.filter((one) => added.has(one.id) && !plan.matching.includes(one))]
+      return [...placed(shown), ...bed]
+    }
+    if (step === 'level') return placed(plan.allStays)
+    if (step === 'transport' && draft.transportMode === 'rental' && plan.agencies.length > 0) {
+      const mine = plan.car?.partnerId ?? draft.agencyId
+      const desks = plan.agencies.flatMap((one): Pin[] =>
+        one.place
+          ? [{ id: `agency:${one.id}`, kind: 'agency', lat: one.place.lat, lon: one.place.lon, label: plan.money(one.from), name: cleanServiceTitle(one.terms?.name ?? ''), title: cleanServiceTitle(one.terms?.name ?? ''), active: focus === `agency:${one.id}`, chosen: one.id === mine, card: { title: cleanServiceTitle(one.terms?.name ?? ''), price: `${plan.money(one.from)} ${st('a day, from')}`, meta: one.terms?.address ?? plan.cityName, type: st('Free cars: {n}', { n: one.fleet.length }), chooseLabel: st('See the cars') } }]
+          : [],
+      )
+      return [...start, ...bed, ...desks]
+    }
     // The plan is drawn: every place he goes to, from the airport on.
     if (plan.preview && (step === 'review' || step === 'details')) {
       const visits = new Map(plan.preview.items.flatMap(({ service: one }) => (one && one.type !== 'transport' && one.id !== plan.stay?.id ? [[one.id, one] as const] : [])))
@@ -747,7 +765,7 @@ function usePins(): Pin[] {
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town)]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.matching, plan.places, plan.query, draft.startDate, draft.nights, locale, st, plan.mapPicked])
+  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.allStays, plan.matching, plan.activities, plan.outings, plan.agencies, plan.car, draft.agencyId, draft.transportMode, draft.level, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
 }
 
 /** The drive from the airport to where he sleeps, from the moment he has chosen it. */
@@ -765,19 +783,18 @@ function useRoad(): Road | null {
   }
 }
 
-/** The edge of the city whose stays he is choosing between: drawn once the map on step 3 has answered. */
-function useArea(): (CityArea & { name: string }) | null {
-  const { step, city, cityName, mapPicked } = usePlan()
+/** The edge of the city he looks at or has chosen, on every step that happens inside it. */
+function useArea(): CityArea | null {
+  const { step, city, peek, focus, destinations } = usePlan()
   return useMemo(() => {
-    if (step !== 'stay' || !mapPicked.stay) return null
-    const found = cityArea(city?.key)
-    return found ? { ...found, name: cityName } : null
-  }, [step, city, cityName, mapPicked])
+    if (step === 'city') return cityArea(destinations.find((one) => one.key === (peek ?? focus)) ?? city)
+    return ['guests', 'level', 'stay', 'transport', 'interests'].includes(step) ? cityArea(city) : null
+  }, [step, city, peek, focus, destinations])
 }
 
 /** The whole country while choosing where; closer once one place is meant, from its pin or its card. */
 function useShot(): Shot {
-  const { step, draft, city, airport, focus, peek, bed, roadEnd, road, roadKey, stays, destinations, mapPicked } = usePlan()
+  const { step, draft, city, airport, focus, peek, bed, roadEnd, road, roadKey, stays, destinations, agencies } = usePlan()
   return useMemo<Shot>(() => {
     if (step === 'arrival') {
       const one = AIRPORTS.find((other) => other.code === focus)
@@ -788,11 +805,13 @@ function useShot(): Shot {
       const one = destinations.find((other) => other.key === (peek ?? focus))
       return one ? { kind: 'spot', lat: one.lat, lon: one.lon, zoom: peek ? 7.6 : 9.4, pitch: 20, bearing: 0 } : { kind: 'all' }
     }
-    if (step === 'stay' && !mapPicked.stay) return { kind: 'all' }
     if (!city) return { kind: 'all' }
     const near = { lat: city.lat, lon: city.lon }
-    if (step === 'guests') return { kind: 'spot', ...near, zoom: 12.4, pitch: 45, bearing: -14 }
-    if (step === 'interests') return { kind: 'around', ...near }
+    if (step === 'transport' && draft.transportMode === 'rental') {
+      const desk = agencies.find((one) => focus === `agency:${one.id}`)?.place
+      if (desk) return { kind: 'spot', lat: desk.lat, lon: desk.lon, zoom: 14.2 }
+    }
+    if (step === 'guests' || step === 'level' || step === 'interests') return { kind: 'around', ...near }
     if (step === 'stay') {
       const seen = draft.stayMode === 'recommend' && peek && peek !== draft.stayId ? stays.find((one) => one.id === peek) : undefined
       if (seen && seen.lat !== null && seen.lon !== null) return { kind: 'spot', lat: seen.lat, lon: seen.lon, zoom: 14.8 }
@@ -802,11 +821,24 @@ function useShot(): Shot {
     const start: LonLat[] = airport ? [[airport.lon, airport.lat]] : []
     return { kind: 'way', id: `${step}|` + (bed ? `${roadKey}|${road ? 'road' : ''}` : `trip|${airport?.code}|${city.key}|${road ? 'road' : ''}`), points: roadEnd && road ? [...start, ...(road.line as LonLat[]), end] : [...start, end] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, city, airport, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, stays, destinations, mapPicked])
+  }, [step, city, airport, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, draft.transportMode, stays, destinations, agencies])
 }
 
 /** The card's own button: it makes the choice, or carries on when the choice is already made. */
 function pressCard(plan: ReturnType<typeof usePlan>, pin: Pin) {
+  if (pin.id.startsWith('agency:')) {
+    const id = pin.id.slice(7)
+    // Another agency: the car picked at the first one goes with it.
+    plan.set({ agencyId: id, ...(plan.car && plan.car.partnerId !== id ? { carId: null } : {}) })
+    plan.setFocus(null)
+    // Beside the map the cars are cards on it; on a phone they have their own sheet.
+    if (!window.matchMedia('(min-width: 1000px)').matches) plan.openLayer('cars')
+    return
+  }
+  if (pin.kind === 'activity') {
+    const one = plan.activities.find((other) => other.id === pin.id)
+    return one && plan.step === 'interests' ? plan.toggleOuting(one) : undefined
+  }
   if (pin.kind === 'place' && !pin.chosen) return pressPin(plan, pin)
   if (pin.kind === 'stay' && !pin.chosen) return plan.pickStay(pin.id)
   if (pin.kind === 'airport' && !pin.chosen) return plan.pickAirport(pin.id)
@@ -818,8 +850,8 @@ function pressCard(plan: ReturnType<typeof usePlan>, pin: Pin) {
 /** Airports and cities are chosen by their pin, as by their card. A stay only opens its card. */
 function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
   if (pin.kind === 'airport') return plan.step === 'arrival' ? plan.pickAirport(pin.id) : undefined
-  if (pin.kind === 'city') return plan.step === 'city' || plan.step === 'stay' ? plan.pickCity(pin.id) : undefined
-  if (pin.kind === 'stay' || pin.kind === 'activity' || pin.chosen) return plan.setFocus(pin.active ? null : pin.id)
+  if (pin.kind === 'city') return plan.step === 'city' ? plan.pickCity(pin.id) : undefined
+  if (pin.kind === 'stay' || pin.kind === 'activity' || pin.id.startsWith('agency:') || pin.chosen) return plan.setFocus(pin.active ? null : pin.id)
   const found = plan.places.find((one) => one.id === pin.id)
   if (!found) return
   plan.pickPlace(found.name, { id: found.id, name: found.name, address: found.address, lat: found.lat, lon: found.lon })

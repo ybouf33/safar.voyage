@@ -114,7 +114,8 @@
 /* ---------- Pins ---------- */
 .pl-g { --c: #d93025; width: 0; height: 0; font-family: var(--font-landing), var(--font-cairo), sans-serif; }
 .pl-g[data-kind='activity'] { --c: #0b7a75; }
-.pl-g[data-kind='airport'] { --c: #1a73e8; }
+.pl-g:is([data-kind='airport'], [data-kind='spot']) { --c: #1a73e8; }
+.pl-g[data-kind='agency'] { --c: #1e2139; }
 .pl-g[data-kind='city'] { --c: #d9480f; }
 .pl-g[data-soon]:not([data-chosen]) { --c: #7d8798; }
 .pl[lang='ar'] .pl-g, .pl[lang='ar'] .pl-g * { font-family: var(--font-cairo), sans-serif; letter-spacing: 0; }
@@ -211,15 +212,12 @@
 .pl-road b { display: block; padding: 5px 11px; border: 2px solid #fff; border-radius: 999px; background: #0b62c9; color: #fff; font-size: 12.5px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 14px -3px rgba(11, 98, 201, 0.65); font-variant-numeric: tabular-nums; }
 .pl-road[data-late] b { animation: pl-g-in 0.7s 0.9s var(--press) backwards; }
 
-/* ---------- The edge of the city he is looking at ---------- */
-.pl-area { z-index: 1100; pointer-events: none; }
-.pl-map .maplibregl-marker.pl-area { z-index: 1100; }
-.pl-area span { display: block; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--card, #fff) 88%, transparent); color: var(--ink); font-size: 12px; font-weight: 800; letter-spacing: 0.03em; white-space: nowrap; box-shadow: 0 2px 10px -2px rgba(11, 16, 36, 0.35); }
-
 /* ---------- The pin becomes a card ---------- */
 /* The tag folds into its point, and the card grows out of it: one movement, both ways. */
 .pl-g[data-open] :is(.pl-g-pill, .pl-g-drop) { opacity: 0; scale: 0.3; }
 .pl-g[data-open] .pl-g-tail { opacity: 0; }
+/* The folded pin keeps its ground, or the card would close under a still mouse and open again. */
+@media (hover: hover) { .pl-g[data-open] .pl-g-hit::before { content: ''; position: absolute; left: var(--gl, -22px); top: var(--gt, -22px); width: var(--gw, 44px); height: var(--gh, 44px); } }
 .pl-g[data-open] .pl-g-spot { left: -8px; top: -8px; width: 16px; height: 16px; border: 3px solid #fff; opacity: 1; background: var(--c); box-shadow: 0 1px 5px rgba(32, 33, 36, 0.45); animation: none; transition: opacity 0.2s; }
 .pl-gcard {
   position: absolute;
@@ -246,6 +244,10 @@
 .pl-gcard-photo[data-empty] { height: 76px; }
 .pl-gcard-photo > svg { width: 32px; height: 32px; }
 .pl-gcard-photo img { width: 100%; height: 100%; object-fit: cover; }
+/* No photo of our own: the tile itself leads to the ones visitors took. */
+.pl-gcard-photo:has(.pl-gcard-photos) { position: relative; align-content: center; gap: 3px; }
+.pl-gcard-photos { font-size: 13px; font-weight: 650; line-height: 1.3; text-decoration: underline; text-underline-offset: 3px; }
+.pl-gcard-photos::after { content: ''; position: absolute; inset: 0; }
 .pl-gcard-text { display: grid; gap: 2px; min-width: 0; padding: 11px 8px 2px; }
 .pl-gcard-text b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; line-height: 1.22; }
 .pl-gcard-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12.5px; line-height: 1.35; color: #545a76; }
@@ -519,15 +521,6 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 .pl-city-about { position: absolute; top: 13px; inset-inline-end: 13px; height: 30px; width: 30px; background: rgba(255, 255, 255, 0.92); color: #1e2139; }
 /* The same city row once a city is picked on the stay step: smaller cards, so another city stays
    one tap away above the stay options instead of taking the room the sheet needs. */
-.pl-cards--slim .pl-city { width: 116px; }
-.pl-cards--slim .pl-city-pick { gap: 6px; padding: 5px 5px 7px; border-radius: 20px; }
-.pl-cards--slim .pl-city-look { gap: 6px; }
-.pl-cards--slim .pl-city-pick img { height: 44px; border-radius: 13px; }
-.pl-cards--slim .pl-city-text { padding-inline: 4px; }
-.pl-cards--slim .pl-city-text > b { font-size: 13.5px; }
-.pl-cards--slim .pl-city-text :is(small, em) { display: none; }
-.pl-cards--slim .pl-city-go { height: 26px; font-size: 12px; }
-.pl-cards--slim .pl-city-about { display: none; }
 
 /* ---------- 3. Nights and guests ---------- */
 .pl-span { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 2px 4px; }
@@ -622,6 +615,31 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 .pl-pace-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .pl-pace-head .pl-hint { margin: 0; }
 
+/* ---------- Lines to type in, the children's ages, the garage ---------- */
+.pl-line { margin-top: 8px; cursor: text; }
+.pl-line > span { flex: 1; }
+.pl-line input { width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font-size: 16px; font-weight: 600; line-height: 1.3; text-align: start; outline: none; }
+[dir='rtl'] .pl-line input[dir='ltr'] { text-align: right; }
+.pl-line input::placeholder { color: var(--ink-2); font-weight: 500; opacity: 0.6; }
+/* The whole line lights up, so the field inside it draws no second frame. */
+.pl-stage .pl-line input:focus-visible, .pl-stage .pl-age select:focus-visible { outline: none; box-shadow: none; }
+.pl-line:focus-within, .pl-age:focus-within { box-shadow: inset 0 0 0 2px var(--pick); }
+.pl-ages { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 8px; animation: pl-pop-near 0.55s var(--spring); }
+.pl-age { display: grid; gap: 1px; padding: 8px 12px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); }
+.pl-age[data-bad] { box-shadow: inset 0 0 0 2px #d0603a; }
+.pl-age small { font-size: 12px; color: var(--ink-2); }
+.pl-age select { width: 100%; border: 0; padding: 0; background: transparent; color: var(--ink); font-size: 16px; font-weight: 600; outline: none; }
+.pl-age option { color: #1e2139; background: #fff; }
+.pl-step[data-step='transport'] .pl-booked { margin-top: 0; }
+.pl-kind svg { flex: none; }
+.pl-notes { margin: 14px 0 6px; }
+.pl-notes textarea.pl-input { height: auto; min-height: 84px; padding: 12px 16px; line-height: 1.4; resize: vertical; }
+.pl-garage { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 12px; padding: 4px 0 10px; }
+.pl-garage .pl-car { width: 100%; }
+.pl-garage .pl-car-photo { height: clamp(120px, 34vw, 170px); }
+.pl-garage .pl-car > strong { font-size: 16.5px; }
+.pl-garage .pl-stay .pl-city-go { height: 40px; }
+
 /* ---------- 6. Comfort and budget ---------- */
 .pl-levels { display: grid; gap: 8px; margin: 1px 0 10px; }
 .pl-level { grid-template-columns: auto 1fr auto; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 22px; }
@@ -693,6 +711,19 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-item-text b { font-size: 14.5px; font-weight: 600; line-height: 1.3; }
 .pl-item-text i { overflow: hidden; font-size: 12.5px; font-style: normal; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 .pl-item em { max-width: 92px; font-size: 14px; font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+/* a line of the plan and the key that changes it */
+.pl-line { display: flex; align-items: center; gap: 2px; padding-inline-end: 8px; }
+.pl-line > .pl-item { flex: 1; min-width: 0; padding-inline-end: 6px; }
+.pl-line > .pl-round { height: 40px; width: 40px; background: var(--well); box-shadow: none; }
+.pl-days[aria-busy='true'] { opacity: 0.55; transition: opacity 0.25s 0.15s; }
+.pl-add .pl-item-pic { height: 36px; width: 48px; background: none; }
+.pl-add b { color: var(--ink-2); }
+.pl-swap { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pl-swap .pl-item { border-radius: 20px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); }
+.pl-swap .pl-item[data-on] { box-shadow: inset 0 0 0 2px var(--pick); }
+.pl-swap-label { margin: 14px 2px 8px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
+.pl-swap-label:first-child { margin-top: 2px; }
+.pl-swap-out { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 18px; border-radius: 999px; background: var(--well); font-size: 14.5px; font-weight: 600; }
 .pl-days-free { padding: 13px 14px; font-size: 14px; color: var(--ink-2); }
 .pl-bill { display: grid; gap: 7px; margin: 16px 0 0; padding: 14px 16px; border-radius: 22px; background: var(--well); font-size: 14px; }
 .pl-bill > div { display: flex; justify-content: space-between; gap: 12px; }
@@ -938,6 +969,14 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 /* ---------- A phone, the long step: the sheet is the screen, the map lives behind its glass ----------
    Only the day-by-day programme asks for the whole screen; every other step is a sheet the
    height of its own content, sitting on the bottom edge with the map above it. */
+/* The car catalogue takes the phone: from under the status bar to the bottom edge. */
+@media (max-width: 999px) {
+  .pl-pop-card[data-full] { inset-inline: 0; top: calc(10px + env(safe-area-inset-top)); bottom: 0; max-height: none; border-radius: 34px 34px 0 0; }
+  .pl-pop-card[data-full] .pl-pop-head { position: relative; padding-top: 24px; touch-action: none; }
+  .pl-pop-card[data-full] .pl-pop-head::before { content: ''; position: absolute; top: 9px; left: 50%; height: 5px; width: 40px; margin-left: -20px; border-radius: 9px; background: var(--ink); opacity: 0.18; }
+  .pl-pop-card[data-full] .pl-pop-body { flex: 1; min-height: 0; overscroll-behavior: contain; }
+  .pl-pop-card[data-full] .pl-pop-foot { padding-bottom: calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 var(--hair); }
+}
 @media (max-width: 999px) {
   .pl-stage[data-full] { --full: 1; }
   /* one surface, edge to edge: no top edge left to drag, so no handle either */
@@ -1026,5 +1065,8 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-stage:has(.pl-map[data-theme='dark']) .pl-liquid { --lq-tint: rgba(24, 31, 58, 0.96); }
 }
 
-/* One sheet at a time: the step sheet steps aside while a picker holds its place. */
+/* One sheet at a time on phones: whatever opens, the sheet under it and its cards step aside. */
+@media (max-width: 999px) {
+  .pl-stage:has(> .pl-pop[data-open]) :is(.pl-panel, .pl-deck, .pl-search-fab) { opacity: 0; pointer-events: none; }
+}
 .pl-stage[data-picking] .pl-panel { opacity: 0; pointer-events: none; }

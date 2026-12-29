@@ -5,19 +5,23 @@ import * as maplibregl from 'maplibre-gl'
 import type { Map as MlMap, Marker } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { LocateFixed, Moon, Sun } from 'lucide-react'
-import { distanceKm } from '@safar/shared'
-import { addPlaces } from '@/components/places/map-places'
+import { distanceKm, type GeoPlaceInfoDto } from '@safar/shared'
+import { apiFetch, apiPath } from '@/lib/api'
+import { addPlaces, placeAt } from '@/components/places/map-places'
+import { googlePlace, photosWord, placeWord } from '@/components/places/place-words'
+import { useLanguage } from '../language'
 import { loadMapSettings, PLANNER_DARK_STYLE_URL, PLANNER_STYLE_URL, resolveMapStyle, resolvePlannerStyle, type MapProvider } from '../map-style'
 import { useSt } from '../start-i18n'
 import { cardShift, closeCard, createPin, openCard, placeCard, settlePins, updatePin, type Box, type MapPin } from './pins'
 import { clearRoad, drawRoad, middleOf, type LonLat, type Road } from './road'
-import { clearArea, drawArea, middleOfArea } from './area'
+import { directionsLink, placeInfoPath } from './place-page'
+import { clearArea, drawArea } from './area'
 import type { CityArea } from './city-areas'
 
 // The bundler does not ship MapLibre's module worker; it is served from /public.
 maplibregl.setWorkerUrl('/vendor/maplibre-gl-worker.mjs')
 
-export type PinKind = 'airport' | 'city' | 'stay' | 'place' | 'activity'
+export type PinKind = 'airport' | 'city' | 'stay' | 'place' | 'activity' | 'agency' | 'spot'
 export type Pin = {
   id: string
   kind: PinKind
@@ -40,6 +44,8 @@ export type Pin = {
   /** Stays small: something else is the subject now. */
   quiet?: boolean
   /** What opens over the pin. */
+  /** Its number on OpenStreetMap, for a place of the map itself. */
+  osm?: string
   card?: {
     title: string
     price: string
@@ -56,6 +62,8 @@ export type Pin = {
     facts?: string[]
     /** The name open sources know it by, when the title is translated. */
     query?: string
+    /** Where to see photos of it, when there is none to show here. */
+    photos?: { label: string; title: string; href: string }
   }
 }
 /** Pixels of the map hidden behind the panel and the bars. */
@@ -93,12 +101,13 @@ export function PlannerMap({
   onReady,
   onTone,
   calm = false,
+  plain = false,
 }: {
   pins: Pin[]
   /** The drive from the airport to where he sleeps. */
   road: Road | null
   /** The edge of the city whose stays he is choosing between, with its name on the map. */
-  area?: (CityArea & { name: string }) | null
+  area?: CityArea | null
   shot: Shot
   cover: Cover
   /** False while another scene covers the map. */
@@ -117,8 +126,13 @@ export function PlannerMap({
   onTone?: (tone: 'light' | 'dark') => void
   /** On a page that scrolls: one finger and the wheel move the page, two fingers move the map. */
   calm?: boolean
+  /** Only shows something: the places of the map itself do not open. */
+  plain?: boolean
 }) {
   const st = useSt()
+  const { locale } = useLanguage()
+  /** A place of the map itself he tapped, a shop or a museum: it gets a card like one of ours. */
+  const [tapped, setTapped] = useState<Pin | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<MlMap | null>(null)
   const live = useRef(new Map<string, Live>())
@@ -130,7 +144,7 @@ export function PlannerMap({
   const [mode, setMode] = useState<MapMode>('auto')
   const [systemDark, setSystemDark] = useState(false)
   const dark = mode === 'auto' ? systemDark : mode === 'dark'
-  const now = { pins, road, area, shot, cover, onPin, onCard, onDetails, onShare, onBlank, onReady, onTone, dark, st }
+  const now = { pins, road, area, shot, cover, onPin, onCard, onDetails, onShare, onBlank, onReady, onTone, dark, st, locale, plain, tapped }
   const latest = useRef(now)
   latest.current = now
   /** Counts the styles drawn so far: a new one comes without the road, which is then drawn again. */
@@ -148,7 +162,8 @@ export function PlannerMap({
   syncCards.current = () => {
     const on = map.current
     if (!on) return
-    const pinned = [...live.current].find(([, one]) => one.pin.active && one.pin.card)?.[0] ?? null
+    const open = [...live.current].filter(([, one]) => one.pin.active && one.pin.card)
+    const pinned = (open.find(([, one]) => one.pin.kind === 'spot') ?? open[0])?.[0] ?? null
     const over = hovered.current && live.current.get(hovered.current)?.pin.card ? hovered.current : null
     const key = over ?? pinned
     live.current.forEach((one, id) => {
@@ -160,14 +175,18 @@ export function PlannerMap({
     if (one) {
       const { st } = latest.current
       openCard(one.mark, one.pin, {
-        choose: () => (latest.current.onCard ?? latest.current.onPin)(one.pin),
-        details: (card) => latest.current.onDetails(one.pin, card),
+        choose: () => {
+          if (one.pin.kind === 'spot') window.open(directionsLink(one.pin), '_blank', 'noopener,noreferrer')
+          else (latest.current.onCard ?? latest.current.onPin)(one.pin)
+        },
+        // Its page finds the photo again, with the name of who took it, and the address in full.
+        details: (card) => latest.current.onDetails(one.pin.kind === 'spot' ? { ...one.pin, card: { ...one.pin.card!, facts: [], imageUrl: null, chooseLabel: undefined } } : one.pin, card),
         share: () => latest.current.onShare(one.pin),
         words: { details: st('Details'), share: st('Share') },
       })
     }
     settle.current()
-    if (!one || !fresh || over || latest.current.shot.kind === 'spot') return
+    if (!one || !fresh || over || (latest.current.shot.kind === 'spot' && one.pin.kind !== 'spot')) return
     // Tapped where its card would be cut off: the map gives way just enough, without zooming.
     const at = on.project([one.pin.lon, one.pin.lat])
     const screen = screenOf(on, latest.current.cover)
@@ -319,7 +338,24 @@ export function PlannerMap({
       // Land and sea are both pale on the day map: only the night one takes the white mark.
       const readTone = () => tell(latest.current.dark ? 'dark' : 'light')
       // A tap on the map itself, not on a pin, clears the selection.
-      made.on('click', () => latest.current.onBlank?.())
+      made.on('click', (event) => {
+        const now = latest.current
+        now.onBlank?.()
+        const place = now.plain ? null : placeAt(made, event.point)
+        if (!place) return setTapped(null)
+        const [lon, lat] = place.at
+        const type = placeWord(place.group, now.locale)
+        const [label, words] = photosWord(now.locale)
+        const photos = { label: label!, title: words!, href: googlePlace({ name: place.known, lat, lon }) }
+        setTapped({ id: `spot:${lon},${lat}`, kind: 'spot', lat, lon, osm: place.osm, label: '', title: place.name, active: true, card: { title: place.name, query: place.known, photos, price: '', meta: type, type, chooseLabel: now.st('Directions') } })
+      })
+      // With a mouse, a place that opens shows the hand.
+      let looking = 0
+      made.on('mousemove', (event) => {
+        if (latest.current.plain || event.originalEvent.buttons || performance.now() - looking < 60) return
+        looking = performance.now()
+        made.getCanvas().style.cursor = placeAt(made, event.point) ? 'pointer' : ''
+      })
       made.on('idle', readTone)
       made.on('moveend', readTone)
       made.on('movestart', (event) => {
@@ -354,12 +390,13 @@ export function PlannerMap({
   }, [])
 
   // Pins are kept and updated rather than rebuilt, so choosing one can animate.
-  const pinsKey = JSON.stringify(pins)
+  const pinsKey = JSON.stringify(tapped ? [...pins, tapped] : pins)
   useEffect(() => {
     const on = map.current
     if (!on || !made || !loaded) return
     const now = live.current
-    const wanted = new Map(latest.current.pins.map((pin) => [`${pin.kind}:${pin.id}`, pin]))
+    const { pins: ours, tapped } = latest.current
+    const wanted = new Map((tapped ? [...ours, tapped] : ours).map((pin) => [`${pin.kind}:${pin.id}`, pin]))
     now.forEach((one, key) => {
       if (wanted.has(key)) return
       one.marker.remove()
@@ -379,11 +416,14 @@ export function PlannerMap({
       // The marker is a bare point on the coordinate; everything drawn hangs from it.
       const el = document.createElement('div')
       const marker = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([pin.lon, pin.lat]).addTo(on)
-      const mine: Live = { pin, el, marker, mark: createPin(el, pin.kind, () => latest.current.onPin(mine.pin)) }
+      const mine: Live = { pin, el, marker, mark: createPin(el, pin.kind, () => {
+        setTapped(null)
+        if (mine.pin.kind !== 'spot') latest.current.onPin(mine.pin)
+      }) }
       el.style.setProperty('--i', String(Math.min(fresh++, 14)))
       // A mouse only has to pass over it; leaving waits a moment, so the card can be reached.
       el.addEventListener('pointerenter', (event) => {
-        if (event.pointerType === 'mouse' && event.buttons === 0) hover(key, hovered.current ? 60 : 110)
+        if (event.pointerType === 'mouse' && event.buttons === 0) hover(key, hovered.current && hovered.current !== key ? 160 : 110)
       })
       el.addEventListener('pointerleave', (event) => {
         if (event.pointerType === 'mouse') hover(null, 240)
@@ -392,7 +432,8 @@ export function PlannerMap({
         if (el.querySelector(':focus-visible')) hover(key, 0)
       })
       el.addEventListener('focusout', (event) => {
-        if (!el.contains(event.relatedTarget as Node | null)) hover(null, 60)
+        // A click on the card's text takes the focus away, but the mouse is still on it.
+        if (!el.contains(event.relatedTarget as Node | null) && !el.matches(':hover')) hover(null, 60)
       })
       el.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && hovered.current === key) hover(null, 0)
@@ -406,11 +447,32 @@ export function PlannerMap({
     // pins are on the map, so the camera fits what is actually drawn.
     const ids = pins.map((pin) => pin.id).join()
     if (ids !== framedIds.current) {
+      // Another step, another set of pins: the place he was reading about is behind him.
+      if (framedIds.current) setTapped(null)
       framedIds.current = ids
       const { kind } = latest.current.shot
       if (kind === 'all' || kind === 'around') window.setTimeout(() => frameNow.current(true), 30)
     }
   }, [pinsKey, made, loaded])
+
+  // The card opens at once with the name; the photo, the hours and the street follow.
+  const tappedId = tapped?.id
+  useEffect(() => {
+    const spot = latest.current.tapped
+    if (!tappedId || !spot) return
+    let gone = false
+    apiFetch<{ place: GeoPlaceInfoDto | null }>(apiPath(placeInfoPath({ ...spot, name: spot.card?.query ?? spot.title }, locale))).then(
+      ({ place: info }) => {
+        if (gone || !info) return
+        const facts = [info.hours, info.address].filter((one): one is string => Boolean(one))
+        setTapped((now) => (now?.id === tappedId && now.card ? { ...now, card: { ...now.card, facts, imageUrl: info.photo?.exact ? info.photo.url : null } } : now))
+      },
+      () => undefined,
+    )
+    return () => {
+      gone = true
+    }
+  }, [tappedId, locale])
 
   /* ---------- The road to where he sleeps ---------- */
 
@@ -455,13 +517,10 @@ export function PlannerMap({
 
   const areaId = area ? area.key : ''
   const drawnArea = useRef('')
-  const areaTag = useRef<Marker | null>(null)
   useEffect(() => {
     const on = map.current
     if (!on || !loaded) return
     const now = latest.current.area
-    areaTag.current?.remove()
-    areaTag.current = null
     try {
       if (!now) {
         drawnArea.current = ''
@@ -470,16 +529,10 @@ export function PlannerMap({
       }
       drawnArea.current = now.key
       drawArea(on, now, latest.current.dark)
-      const tag = document.createElement('div')
-      tag.className = 'pl-area'
-      const text = document.createElement('span')
-      text.textContent = now.name
-      tag.append(text)
-      areaTag.current = new maplibregl.Marker({ element: tag, anchor: 'center' }).setLngLat(middleOfArea(now.ring)).addTo(on)
     } catch {
       // The style is still loading: the outline is drawn when it arrives.
     }
-  }, [areaId, area?.name, loaded, styles])
+  }, [areaId, loaded, styles])
 
   /* ---------- Camera ---------- */
 

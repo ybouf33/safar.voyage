@@ -63,7 +63,11 @@ const RINGS: Record<string, [number, number][]> = {
   ],
 }
 
-export function cityArea(key: string | null | undefined): CityArea | null {
-  const ring = key ? RINGS[key] : undefined
-  return ring ? { key: key as string, ring } : null
+/** Its own outline, or a circle around the centre for a city the admin added later. */
+export function cityArea(city: { key: string; lat: number; lon: number } | null | undefined): CityArea | null {
+  if (!city) return null
+  const ring = RINGS[city.key]
+  if (ring) return { key: city.key, ring }
+  const wide = 0.034 / Math.cos((city.lat * Math.PI) / 180)
+  return { key: city.key, ring: Array.from({ length: 48 }, (_, i): [number, number] => [city.lon + Math.cos((i / 24) * Math.PI) * wide, city.lat + Math.sin((i / 24) * Math.PI) * 0.034]) }
 }

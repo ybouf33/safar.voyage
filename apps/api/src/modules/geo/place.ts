@@ -1,4 +1,5 @@
 import { distanceKm, type GeoPlaceInfoDto } from '@safar/shared'
+import { photoUrl, sitePhoto } from './site-photo.js'
 
 /**
  * What free, open sources know about a point on the map: Wikipedia for the text, Wikimedia Commons
@@ -7,7 +8,7 @@ import { distanceKm, type GeoPlaceInfoDto } from '@safar/shared'
  * A text is only given when the article is about this very place. Otherwise the answer says what
  * stands nearby, and a photo is marked as one of the neighbourhood, never as the place itself.
  */
-export type PlaceQuery = { name: string; lat: number; lon: number; kind: string; lang: Lang }
+export type PlaceQuery = { name: string; lat: number; lon: number; kind: string; lang: Lang; /** The very place on OpenStreetMap, "N123", when a tap on the map gave it. */ osm?: string | null }
 export const LANGS = ['en', 'fr', 'ar', 'es'] as const
 export type Lang = (typeof LANGS)[number]
 
@@ -126,24 +127,64 @@ async function textOf(page: Page, lang: Lang, heard: Heard): Promise<GeoPlaceInf
   return null
 }
 
+type Tags = Record<string, string>
+/** The photo OpenStreetMap itself names for a place: a file on Commons, straight or through Wikidata. */
+async function taggedFile(tags: Tags, heard: Heard): Promise<string | null> {
+  const named = [tags.wikimedia_commons, tags.image].map((raw) => /(?:^|\/)(?:File|Fichier|Archivo|Datei|Image):([^?#]+)/i.exec(raw ?? '')?.[1]).find(Boolean)
+  if (named) {
+    try {
+      return decodeURIComponent(named).replace(/_/g, ' ')
+    } catch {
+      return null
+    }
+  }
+  if (!/^Q\d+$/.test(tags.wikidata ?? '')) return null
+  const body = await hear(`https://www.wikidata.org/w/api.php?action=wbgetclaims&format=json&property=P18&entity=${tags.wikidata}`, heard)
+  const value = (body as { claims?: { P18?: Array<{ mainsnak?: { datavalue?: { value?: unknown } } }> } } | null)?.claims?.P18?.[0]?.mainsnak?.datavalue?.value
+  return typeof value === 'string' ? value : null
+}
+
+/** What the business shows of itself: a picture named on the map, or the one of its own website. */
+async function ownPhoto(tags: Tags, title: string): Promise<GeoPlaceInfoDto['photo']> {
+  const direct = tags.image && /\.(jpe?g|png|webp)(\?|$)/i.test(tags.image) ? photoUrl(tags.image) : null
+  if (direct) return { url: direct, title, credit: new URL(direct).hostname.replace(/^www\./, ''), licence: null, source: direct, exact: true }
+  const website = tags.website ?? tags['contact:website']
+  const found = website ? await sitePhoto(website) : null
+  return found && { url: found.url, title, credit: found.host, licence: null, source: found.page, exact: true }
+}
+
 export async function findPlace(query: PlaceQuery, reverse: (url: string) => Promise<unknown | null>): Promise<{ place: GeoPlaceInfoDto; complete: boolean }> {
   const heard: Heard = { all: true }
   const { name, lat, lon, kind, lang } = query
-  const street = async () => {
+  type Spot = { name?: string; address?: Record<string, string>; extratags?: Tags | null }
+  let certain = false
+  const street = async (): Promise<Spot | null> => {
     if (kind === 'city' || kind === 'airport') return null
+    if (query.osm) {
+      const [found] = ((await reverse(`https://nominatim.openstreetmap.org/lookup?format=jsonv2&extratags=1&addressdetails=1&accept-language=${lang}&osm_ids=${query.osm}`)) ?? []) as Array<Spot & { lat: string; lon: string }>
+      // The number is only believed when it leads back to the point he tapped.
+      if (found && distanceKm(lat, lon, Number(found.lat), Number(found.lon)) < 0.6) {
+        certain = true
+        return found
+      }
+    }
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&extratags=1&addressdetails=1&accept-language=${lang}&lat=${lat}&lon=${lon}`
     const body = await reverse(url)
     if (body === null) heard.all = false
-    return body as { name?: string; address?: Record<string, string>; extratags?: Record<string, string> | null } | null
+    return body as Spot | null
   }
   const [pages, spot] = await Promise.all([articles(query, heard), street()])
   const exact = kind === 'city' ? pages[0] : (pages.find((page) => sameplace(name, page.title)) ?? (kind === 'airport' ? pages.find((page) => /airport/i.test(page.title)) : undefined))
   const sights = kind === 'city' || kind === 'airport' ? [] : pages.filter((page) => page !== exact && !NOT_SIGHTS.test(page.title) && !NOT_SIGHTS.test(page.description ?? ''))
-  const [photo, about] = await Promise.all([photoOf([...(exact ? [exact] : []), ...sights], heard), exact ? textOf(exact, lang, heard) : null])
+  // Opening hours and the like only count when the map's own place here is the one asked about.
+  const mine: Tags = spot && (certain || (spot.name && (sameplace(name, spot.name) || sameplace(spot.name, name)))) ? (spot.extratags ?? {}) : {}
+  const file = await taggedFile(mine, heard)
+  const tagged: Page | null = file ? { title: name, pageimage: file } : null
+  const [openPhoto, about, shown] = await Promise.all([photoOf([...(tagged ? [tagged] : []), ...(exact ? [exact] : []), ...(kind === 'spot' ? [] : sights)], heard), exact ? textOf(exact, lang, heard) : null, tagged || exact?.pageimage ? null : ownPhoto(mine, name)])
+  // Its own picture beats one of the neighbourhood. A shop never gets the photo of the palace next door.
+  const photo = shown ? null : openPhoto
 
   const titleOf = (page: Page) => (lang === 'en' ? page.title : (page.langlinks?.[0]?.title ?? page.title))
-  // Opening hours and the like only count when the map's own place here is the one asked about.
-  const mine = spot?.name && (sameplace(name, spot.name) || sameplace(spot.name, name)) ? (spot.extratags ?? {}) : {}
   const { address = {} } = spot ?? {}
   const road = [address.road ?? address.pedestrian ?? address.footway, address.suburb ?? address.neighbourhood ?? address.quarter, address.city ?? address.town ?? address.village].filter(Boolean)
   const wheelchair = mine.wheelchair
@@ -154,16 +195,16 @@ export async function findPlace(query: PlaceQuery, reverse: (url: string) => Pro
     website: mine.website ?? mine['contact:website'] ?? null,
     wheelchair: wheelchair === 'yes' || wheelchair === 'limited' || wheelchair === 'no' ? wheelchair : null,
     about,
-    photo: photo
+    photo: shown ?? (photo
       ? {
           url: (photo.file.thumburl ?? photo.file.url).split('?')[0]!,
           title: titleOf(photo.page),
           credit: plain(photo.file.extmetadata?.Artist?.value)?.slice(0, 80) ?? null,
           licence: plain(photo.file.extmetadata?.LicenseShortName?.value),
           source: photo.file.descriptionurl,
-          exact: photo.page === exact,
+          exact: photo.page === exact || photo.page === tagged,
         }
-      : null,
+      : null),
     near: sights.slice(0, 5).map((page) => ({ title: titleOf(page), meters: Math.round(distanceKm(lat, lon, page.coordinates![0]!.lat, page.coordinates![0]!.lon) * 1000), lat: page.coordinates![0]!.lat, lon: page.coordinates![0]!.lon })),
   }
   return { place, complete: heard.all }

@@ -66,7 +66,7 @@ export type PartnerSummaryDto = {
 export type PartnerItemRow = {
   item: PlanItemDto
   /** Public plan shape: the partner sees the traveller's request but not their contact details. */
-  plan: PublicPlanDto
+  plan: PartnerPlanDto
   service: ServiceDto
   /** The road of a transport order, in the order it is driven. Null when there is nothing to drive to. */
   road: OrderStopDto[] | null
@@ -183,11 +183,22 @@ export type PlanDto = {
   transportMode?: TransportMode
   /** Name or address of a place the traveller booked. Hidden on the shared page. */
   stayName: string | null
+  flightNumber: string | null
+  /** Take-off of the flight home, "HH:MM". */
+  departureClock: string | null
+  childAges: number[]
+  /** Who drives the rental car. */
+  driverAge: number | null
+  /** The traveller's own words to the partners. */
+  notes: string | null
   status: PlanStatus
   createdAt: string
 }
 
-export type PublicPlanDto = Omit<PlanDto, 'travellerContact' | 'whatsapp' | 'stayName'>
+/** What a partner needs to answer and to prepare. Never on the page a traveller shares. */
+type ForPartners = 'flightNumber' | 'departureClock' | 'childAges' | 'driverAge' | 'notes'
+export type PublicPlanDto = Omit<PlanDto, 'travellerContact' | 'whatsapp' | 'stayName' | ForPartners>
+export type PartnerPlanDto = PublicPlanDto & Pick<PlanDto, ForPartners>
 
 export type PlanItemDto = {
   id: string

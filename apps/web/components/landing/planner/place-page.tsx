@@ -1,19 +1,22 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
-import { Accessibility, BedDouble, Building2, Clock3, Compass, Globe, MapPin, MessageCircle, Phone, Plane, Route, Share2, X } from 'lucide-react'
+import { Accessibility, BedDouble, CarFront, Building2, Images, Clock3, Compass, Globe, MapPin, MessageCircle, Phone, Plane, Route, Share2, X } from 'lucide-react'
 import type { GeoPlaceInfoDto } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
+import { googlePlace, photosWord } from '@/components/places/place-words'
 import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
 import './place-page.css'
 
 /** A place as the card or the plan already knows it. What is missing is asked from open sources. */
 export type PlaceSubject = {
-  kind: 'airport' | 'city' | 'stay' | 'place' | 'activity'
+  kind: 'airport' | 'city' | 'stay' | 'place' | 'activity' | 'agency' | 'spot'
   title: string
   /** The name open sources know it by, when the title is translated. */
   query?: string
+  /** Its number on OpenStreetMap, for a place of the map itself. */
+  osm?: string
   lat: number
   lon: number
   meta?: string
@@ -28,11 +31,11 @@ export type PlaceSubject = {
   action?: { label: string; run: () => void }
 }
 
-const GLYPH = { airport: Plane, city: Building2, stay: BedDouble, place: BedDouble, activity: Compass }
+const GLYPH = { airport: Plane, city: Building2, stay: BedDouble, place: BedDouble, activity: Compass, agency: CarFront, spot: MapPin }
 const LEAVE_MS = 340
 
 const mapsLink = ({ lat, lon }: { lat: number; lon: number }) => `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
-const directionsLink = ({ lat, lon }: { lat: number; lon: number }) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`
+export const directionsLink = ({ lat, lon }: { lat: number; lon: number }) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`
 /** A site typed as "www.x.com" still has to open; anything that is not a web address does not. */
 const webHref = (raw: string) => (/^https?:\/\//i.test(raw) ? raw : /^[\w-]+(\.[\w-]+)+/.test(raw) ? `https://${raw}` : null)
 /** wa.me wants digits only, with the country code: a local Moroccan number becomes 212... */
@@ -58,11 +61,14 @@ export async function sharePlace(place: { title: string; meta?: string; lat: num
   }
 }
 
+export const placeInfoPath = (place: { kind: string; name: string; lat: number; lon: number; osm?: string }, locale: string) =>
+  `/geo/place?name=${encodeURIComponent(place.name)}&at=${place.lat},${place.lon}&kind=${place.kind}&lang=${locale}${place.osm ? `&osm=${place.osm}` : ''}`
+
 function usePlaceInfo(place: PlaceSubject | null) {
   const { locale } = useLanguage()
   const [found, setFound] = useState<{ key: string; info: GeoPlaceInfoDto | null } | null>(null)
   const name = place?.query ?? place?.title ?? ''
-  const key = place ? `/geo/place?name=${encodeURIComponent(name)}&at=${place.lat},${place.lon}&kind=${place.kind}&lang=${locale}` : ''
+  const key = place ? placeInfoPath({ ...place, name }, locale) : ''
   useEffect(() => {
     if (!key) return
     let gone = false
@@ -235,6 +241,14 @@ export function PlacePage({ place, open, from, side, page, onClose, onCopied }: 
                 </i>
                 {st('Directions')}
               </a>
+              {place.kind === 'spot' && (
+                <a href={googlePlace({ ...place, name: place.query ?? place.title })} target="_blank" rel="noreferrer noopener" aria-label={photosWord(locale)[1]}>
+                  <i>
+                    <Images size={20} aria-hidden="true" />
+                  </i>
+                  {photosWord(locale)[0]}
+                </a>
+              )}
               {phone && (
                 <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>
                   <i>

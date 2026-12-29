@@ -14,6 +14,8 @@ export declare const planLocaleSchema: z.ZodObject<{
         es: "es";
     }>;
 }, z.core.$strip>;
+/** Airline code and number: "AT 1234", "FR8842". */
+export declare const FLIGHT_NUMBER: RegExp;
 export declare const createPlanSchema: z.ZodObject<{
     travellerName: z.ZodString;
     travellerContact: z.ZodString;
@@ -25,16 +27,11 @@ export declare const createPlanSchema: z.ZodObject<{
     people: z.ZodNumber;
     children: z.ZodDefault<z.ZodNumber>;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
-    interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
-        culture: "culture";
-        food: "food";
-        nature: "nature";
-        adventure: "adventure";
-        shopping: "shopping";
-        wellness: "wellness";
-        desert: "desert";
-        family: "family";
-    }>>>;
+    interests: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    dayPicks: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        day: z.ZodNumber;
+        serviceId: z.ZodString;
+    }, z.core.$strip>>>;
     pace: z.ZodDefault<z.ZodEnum<{
         relaxed: "relaxed";
         balanced: "balanced";
@@ -74,6 +71,11 @@ export declare const createPlanSchema: z.ZodObject<{
     }>>;
     budgetCents: z.ZodOptional<z.ZodNumber>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
+    flightNumber: z.ZodOptional<z.ZodString>;
+    departureClock: z.ZodOptional<z.ZodString>;
+    childAges: z.ZodDefault<z.ZodArray<z.ZodNumber>>;
+    driverAge: z.ZodOptional<z.ZodNumber>;
+    notes: z.ZodOptional<z.ZodString>;
     locale: z.ZodDefault<z.ZodEnum<{
         ar: "ar";
         fr: "fr";
@@ -91,16 +93,7 @@ export declare const estimatePlanSchema: z.ZodObject<{
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
     arrivalClock: z.ZodOptional<z.ZodString>;
-    interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
-        culture: "culture";
-        food: "food";
-        nature: "nature";
-        adventure: "adventure";
-        shopping: "shopping";
-        wellness: "wellness";
-        desert: "desert";
-        family: "family";
-    }>>>;
+    interests: z.ZodDefault<z.ZodArray<z.ZodString>>;
     stayMode: z.ZodDefault<z.ZodEnum<{
         recommend: "recommend";
         booked: "booked";
@@ -110,6 +103,10 @@ export declare const estimatePlanSchema: z.ZodObject<{
         rental: "rental";
         none: "none";
     }>>;
+    dayPicks: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        day: z.ZodNumber;
+        serviceId: z.ZodString;
+    }, z.core.$strip>>>;
     pace: z.ZodDefault<z.ZodEnum<{
         relaxed: "relaxed";
         balanced: "balanced";
@@ -147,16 +144,7 @@ export declare const previewPlanSchema: z.ZodObject<{
         set: "set";
         auto: "auto";
     }>>;
-    interests: z.ZodDefault<z.ZodArray<z.ZodEnum<{
-        culture: "culture";
-        food: "food";
-        nature: "nature";
-        adventure: "adventure";
-        shopping: "shopping";
-        wellness: "wellness";
-        desert: "desert";
-        family: "family";
-    }>>>;
+    interests: z.ZodDefault<z.ZodArray<z.ZodString>>;
     stayMode: z.ZodDefault<z.ZodEnum<{
         recommend: "recommend";
         booked: "booked";
@@ -166,6 +154,10 @@ export declare const previewPlanSchema: z.ZodObject<{
         rental: "rental";
         none: "none";
     }>>;
+    dayPicks: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        day: z.ZodNumber;
+        serviceId: z.ZodString;
+    }, z.core.$strip>>>;
     pace: z.ZodDefault<z.ZodEnum<{
         relaxed: "relaxed";
         balanced: "balanced";

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRANSPORT_MODES } from '../modules.js';
-import { ARRIVAL_TIMES, BUDGET_MODES, INTERESTS, LEVELS, PACES, STAY_KINDS, STAY_MODES } from '../interests.js';
+import { ARRIVAL_TIMES, BUDGET_MODES, LEVELS, PACES, STAY_KINDS, STAY_MODES } from '../interests.js';
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
 const whatsappNumber = z
     .string()
@@ -12,6 +12,8 @@ const whatsappNumber = z
 /** Languages of the WhatsApp messages sent to travellers. */
 export const tripLocaleSchema = z.enum(['en', 'fr', 'ar', 'es']);
 export const planLocaleSchema = z.object({ locale: tripLocaleSchema });
+/** Airline code and number: "AT 1234", "FR8842". */
+export const FLIGHT_NUMBER = /^[A-Z0-9]{2,3} ?\d{1,4}[A-Z]?$/i;
 const planFields = z.object({
     travellerName: z.string().trim().min(2).max(120),
     travellerContact: z.string().trim().min(3).max(255),
@@ -27,7 +29,11 @@ const planFields = z.object({
     // How many of `people` are children (12 and under). They count as travellers in every price.
     children: z.number().int().min(0).max(19).default(0),
     activities: z.array(z.string().trim().min(1).max(120)).max(20).default([]),
-    interests: z.array(z.enum(INTERESTS)).max(INTERESTS.length).default([]),
+    // Keys of the interests table: the admin edits that list, so it is not a fixed one here.
+    interests: z.array(z.string().trim().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/i)).max(40).default([]),
+    // The days as the traveller arranged them himself. When it is there, these are the activities of the
+    // plan, on these days, and nothing is added to them.
+    dayPicks: z.array(z.object({ day: z.number().int().min(0).max(60), serviceId: z.string().uuid() })).max(100).optional(),
     pace: z.enum(PACES).default('balanced'),
     arrivalTime: z.enum(ARRIVAL_TIMES).default('afternoon'),
     // Landing time on a 24-hour clock.
@@ -46,6 +52,14 @@ const planFields = z.object({
     // Needed unless the planner works the budget out.
     budgetCents: z.number().int().min(1000).optional(),
     arrivalAirport: z.string().regex(/^[A-Z]{3}$/).optional(),
+    // What only the partners need: nothing here changes the plan or its price.
+    flightNumber: z.string().trim().regex(FLIGHT_NUMBER).optional(),
+    // Take-off of the flight home, on the last day.
+    departureClock: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    childAges: z.array(z.number().int().min(0).max(12)).max(19).default([]),
+    // Who drives the rental car.
+    driverAge: z.number().int().min(18).max(99).optional(),
+    notes: z.string().trim().max(500).optional(),
     // Language of the WhatsApp updates.
     locale: tripLocaleSchema.default('en'),
     // The plan the traveller approved on step 8, signed by the preview call. Sent back with the
@@ -63,6 +77,7 @@ const TRIP_CHOICES = {
     nights: true,
     people: true,
     activities: true,
+    dayPicks: true,
     interests: true,
     pace: true,
     arrivalTime: true,

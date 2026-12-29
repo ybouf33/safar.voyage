@@ -24,6 +24,9 @@ type Words = {
   days: (n: number) => string
   party: (adults: number, children: number) => string
   arrives: string
+  leaves: string
+  ages: string
+  driver: (age: number) => string
   news: Record<PartnerNews, string>
   /** One more line under some of them. */
   more: Partial<Record<PartnerNews, string>>
@@ -52,6 +55,9 @@ const TEXT: Record<WaLocale, Words> = {
     days: (n) => `${n} day${s(n)}`,
     party: (adults, children) => `${adults} adult${s(adults)}${children > 0 ? `, ${children} ${children > 1 ? 'children' : 'child'}` : ''}`,
     arrives: 'Lands at',
+    leaves: 'Flight home at',
+    ages: 'ages',
+    driver: (age) => `Driver aged ${age}`,
     news: {
       cancelled: '🚫 *Booking cancelled*',
       expired: '⌛ *Request closed: no answer in 24 h*',
@@ -83,6 +89,9 @@ const TEXT: Record<WaLocale, Words> = {
     days: (n) => `${n} jour${s(n)}`,
     party: (adults, children) => `${adults} adulte${s(adults)}${children > 0 ? `, ${children} enfant${s(children)}` : ''}`,
     arrives: 'Atterrit à',
+    leaves: 'Vol retour à',
+    ages: 'âges',
+    driver: (age) => `Conducteur de ${age} ans`,
     news: {
       cancelled: '🚫 *Réservation annulée*',
       expired: '⌛ *Demande fermée : sans réponse sous 24 h*',
@@ -114,6 +123,9 @@ const TEXT: Record<WaLocale, Words> = {
     days: (n) => `الأيام: ${n}`,
     party: (adults, children) => `البالغون: ${adults}${children > 0 ? `، الأطفال: ${children}` : ''}`,
     arrives: 'وصول الطائرة',
+    leaves: 'رحلة العودة',
+    ages: 'الأعمار',
+    driver: (age) => `عمر السائق: ${age}`,
     news: {
       cancelled: '🚫 *أُلغي الحجز*',
       expired: '⌛ *أُغلق الطلب: لا رد خلال 24 ساعة*',
@@ -145,6 +157,9 @@ const TEXT: Record<WaLocale, Words> = {
     days: (n) => `${n} día${s(n)}`,
     party: (adults, children) => `${adults} adulto${s(adults)}${children > 0 ? `, ${children} niño${s(children)}` : ''}`,
     arrives: 'Aterriza a las',
+    leaves: 'Vuelo de vuelta a las',
+    ages: 'edades',
+    driver: (age) => `Conductor de ${age} años`,
     news: {
       cancelled: '🚫 *Reserva cancelada*',
       expired: '⌛ *Solicitud cerrada: sin respuesta en 24 h*',
@@ -215,13 +230,22 @@ export function requestMessage(rows: Row[], locale: WaLocale, reminder: boolean)
   const known = rows.filter((row) => row.item.proposedTotalCents !== null)
   const total = known.reduce((sum, row) => sum + row.item.proposedTotalCents!, 0)
   const landing = plan.arrivalClock && rows.some((row) => row.item.dayIndex === 0)
+  const leaving = plan.departureClock && rows.some((row) => row.service.type === 'stay' || row.service.details?.car || row.item.dayIndex === plan.nights)
+  const ages = plan.childAges?.length ? ` (${t.ages}: ${plan.childAges.join(', ')})` : ''
   return blocks(
     reminder ? t.reminder : t.request,
     lines(
       ...rows.map((row) => booking(row, locale, row.item.proposedTotalCents)),
       rows.length > 1 && known.length > 0 && `*${t.total} ${money(total, locale)}*`,
     ),
-    lines(guest(plan), `👥 ${t.party(plan.people - plan.children, plan.children)}`, landing && `✈️ ${t.arrives} ${plan.arrivalClock}${plan.arrivalAirport ? ` (${plan.arrivalAirport})` : ''}`),
+    lines(
+      guest(plan),
+      `👥 ${t.party(plan.people - plan.children, plan.children)}${ages}`,
+      landing && `✈️ ${t.arrives} ${plan.arrivalClock}${plan.arrivalAirport ? ` (${plan.arrivalAirport})` : ''}${plan.flightNumber ? ` · ${plan.flightNumber}` : ''}`,
+      leaving && `🛫 ${t.leaves} ${plan.departureClock}`,
+      plan.driverAge !== null && rows.some((row) => row.service.details?.car) && `🪪 ${t.driver(plan.driverAge)}`,
+      plan.notes && `💬 ${oneLine(plan.notes, 300)}`,
+    ),
     `${t.answer}\n${answerLink(plan.id, rows[0]!.partner.id, locale)}`,
   )
 }

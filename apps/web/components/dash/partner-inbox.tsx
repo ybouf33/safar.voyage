@@ -181,7 +181,11 @@ function Request({ row }: { row: Row }) {
         <Fact Icon={CalendarDays} label={t('inbox.dates')}>{lastDay(row) !== firstDay(row) ? `${show(firstDay(row), { weekday: 'short', day: 'numeric', month: 'short' })} – ${show(lastDay(row), { weekday: 'short', day: 'numeric', month: 'short' })}` : show(firstDay(row), { weekday: 'long', day: 'numeric', month: 'long' })}</Fact>
         <Fact Icon={Users} label={t('inbox.people')}>{unit('person', plan.people)}{plan.children > 0 ? ` · ${w('children: {n}', { n: plan.children })}` : ''}</Fact>
         <Fact Icon={MapPin} label={w('The trip')}>{cities.map(cityName).join(' · ')} · {unit('night', plan.nights)}</Fact>
-        {plan.arrivalClock && <Fact Icon={PlaneLanding} label={w('Landing')}>{show(plan.startDate)} · <bdi>{plan.arrivalClock}</bdi></Fact>}
+        {plan.arrivalClock && <Fact Icon={PlaneLanding} label={w('Landing')}>{show(plan.startDate)} · <bdi>{plan.arrivalClock}</bdi>{plan.flightNumber && <> · <bdi>{plan.flightNumber}</bdi></>}</Fact>}
+        {plan.departureClock && <Fact Icon={PlaneLanding} label={w('Flight home')}><bdi>{plan.departureClock}</bdi></Fact>}
+        {plan.childAges.length > 0 && <Fact Icon={Users} label={w('Ages of the children')}>{plan.childAges.join(', ')}</Fact>}
+        {plan.driverAge !== null && row.service.details?.car && <Fact Icon={Users} label={w('Age of the driver')}>{plan.driverAge}</Fact>}
+        {plan.notes && <Fact Icon={Sparkles} label={w('Message from the traveller')}><span dir="auto">{plan.notes}</span></Fact>}
         <Fact Icon={ReceiptText} label={t('inbox.proposedPrice')}>{offered ? <><bdi>{money(offered)}</bdi>{item.unitPriceCents && item.quantity > 1 ? <small> {item.quantity} × <bdi>{money(item.unitPriceCents)}</bdi></small> : null}</> : w('On request')}</Fact>
         {(plan.interests.length > 0 || plan.activities.length > 0) && <Fact Icon={Sparkles} label={w('Likes')}>{plan.interests.length > 0 ? plan.interests.map((one) => t(`interest.${one}` as DashKey)).join(' · ') : plan.activities.join(' · ')}</Fact>}
       </dl>

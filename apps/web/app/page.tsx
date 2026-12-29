@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { INTERESTS, type HeroCopyDto, type HeroSlideDto } from '@safar/shared'
+import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
 import { Landing } from '@/components/landing/landing'
 import type { ActivityCard, CityRow } from '@/components/landing/types'
 
@@ -90,13 +90,12 @@ type Unit = (typeof UNITS)[number]
  * partners listed them. Nothing is invented here: when the catalogue has no
  * activity, the section shows its "being added city by city" state instead.
  */
-async function getActivities(cities: CityRow[]): Promise<ActivityCard[]> {
+async function getActivities(): Promise<ActivityCard[]> {
   try {
     const response = await fetch(`${API_BASE}/v1/catalog/services?type=activity`, { cache: 'no-store' })
     if (!response.ok) return []
     const data = (await response.json()) as unknown
     if (!Array.isArray(data)) return []
-    const photo = new Map(cities.map((city) => [city.city.toLowerCase(), city]))
     return data.flatMap((row): ActivityCard[] => {
       if (typeof row !== 'object' || row === null) return []
       const service = row as Record<string, unknown>
@@ -105,29 +104,26 @@ async function getActivities(cities: CityRow[]): Promise<ActivityCard[]> {
         typeof service.id !== 'string' ||
         typeof service.title !== 'string' ||
         typeof service.city !== 'string' ||
-        typeof service.priceCents !== 'number' ||
-        !Number.isFinite(service.priceCents) ||
         typeof unit !== 'string' ||
         !UNITS.includes(unit as Unit)
       ) {
         return []
       }
-      const city = photo.get(service.city.toLowerCase())
       return [
         {
           id: service.id,
           title: service.title,
           city: service.city,
-          priceCents: service.priceCents,
+          priceCents: typeof service.priceCents === 'number' && service.priceCents > 0 ? service.priceCents : null,
           currency:
             typeof service.currency === 'string' && /^[A-Z]{3}$/.test(service.currency)
               ? service.currency
               : 'EUR',
           unit: unit as Unit,
-          image: city?.image || null,
-          focus: city?.focus || '50% 50%',
+          image: typeof service.imageUrl === 'string' && service.imageUrl ? service.imageUrl : null,
+          imageSource: typeof service.imageSourceUrl === 'string' && /^https?:\/\//.test(service.imageSourceUrl) ? service.imageSourceUrl : null,
           location: typeof service.location === 'string' && service.location.trim() ? service.location.trim() : null,
-          interests: Array.isArray(service.interests) ? INTERESTS.filter((one) => (service.interests as unknown[]).includes(one)).sort((a, b) => (service.interests as string[]).indexOf(a) - (service.interests as string[]).indexOf(b)) : [],
+          interests: Array.isArray(service.interests) ? service.interests.filter((one): one is string => typeof one === 'string') : [],
         },
       ]
     })
@@ -137,11 +133,11 @@ async function getActivities(cities: CityRow[]): Promise<ActivityCard[]> {
 }
 
 export default async function HomePage() {
-  const [cities, slides, heroCopy] = await Promise.all([
+  const [cities, slides, heroCopy, activities] = await Promise.all([
     getCities(),
     getHeroSlides(),
     getHeroCopy(),
+    getActivities(),
   ])
-  const activities = await getActivities(cities)
   return <Landing cities={cities} slides={slides} heroCopy={heroCopy} activities={activities} />
 }

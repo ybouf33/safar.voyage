@@ -1,7 +1,7 @@
 /* ============================================================================
    Two phones for the story of one trip (phones.tsx). Each screen is drawn at a
    phone's real 390 by 844 and scaled in one piece, so sizes below are the app's.
-   Variables come from story.tsx while scrolling; their fallbacks are the end state.
+   Variables come from the film in story.tsx; their fallbacks are the end state.
    ========================================================================== */
 @property --ph { syntax: '<length>'; inherits: true; initial-value: 640px; }
 .hm-story-stage { position: relative; height: 100%; perspective: 1700px; }
@@ -262,7 +262,7 @@
 }
 @media (max-width: 639px) {
   /* The phone may run off the foot of the screen: what matters happens in its upper part. */
-  .hm-ph { --ph: clamp(360px, calc(100svh - 236px), 720px); }
+  .hm-ph { --ph: clamp(360px, calc(100svh - 252px), 720px); }
 }
 @media (prefers-reduced-motion: reduce) {
   .ap-drop > i { display: none; }

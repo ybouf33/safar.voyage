@@ -188,6 +188,7 @@ function Desk() {
                 onPin={(pin) => pin.card && setFocus(focus === pin.id ? null : pin.id)}
                 onCard={(pin) => router.push(`/partner/services?edit=${pin.id}`)}
                 onDetails={(pin, card) => {
+                  if (pin.kind === 'spot') return place.show({ kind: 'spot', osm: pin.osm, title: pin.title, query: pin.card?.query, lat: pin.lat, lon: pin.lon, type: pin.card?.type }, card)
                   const service = placed.find((one) => one.id === pin.id)
                   const subject = service ? serviceSubject(service, words(service)) : null
                   if (subject) place.show(subject, card)

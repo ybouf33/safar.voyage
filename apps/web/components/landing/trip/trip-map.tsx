@@ -256,7 +256,7 @@ export function TripMap({
         onDetails={(pin, card) => {
           const item = itemOf(pin)
           const own = item?.service ? serviceSubject(item.service, words(item)) : null
-          onDetails(own ?? { kind: pin.kind, title: pin.card?.title ?? pin.title, query: pin.card?.query, lat: pin.lat, lon: pin.lon, type: pin.card?.type }, card)
+          onDetails(own ?? { kind: pin.kind, osm: pin.osm, title: pin.card?.title ?? pin.title, query: pin.card?.query, lat: pin.lat, lon: pin.lon, type: pin.card?.type }, card)
         }}
         onShare={(pin) => void sharePlace({ title: pin.card?.title ?? pin.title, meta: pin.card?.meta, lat: pin.lat, lon: pin.lon }).then((copied) => copied && onCopied())}
         onBlank={() => onFocus(null)}

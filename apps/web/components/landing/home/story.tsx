@@ -1,38 +1,53 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
-import { BedDouble, Plane } from 'lucide-react'
+import { BadgeCheck, BedDouble, MapPin, MessageCircle, Pause, Plane, Play, ReceiptText } from 'lucide-react'
 import { fill } from '../format'
 import { useLanguage } from '../language'
 import { SAMPLE_PLAN, SERVICE_FEE_RATE, sampleTotals } from '../sample'
 import type { CityRow } from '../types'
 import { useCopy } from './copy'
 import { euros } from './money'
-import { ease, easeOut, mix, seg, settle, usePainter, useScene } from './motion'
+import { clamp, ease, easeOut, mix, seg, settle, usePainter, useStill } from './motion'
 import { PartnerPhone, TravellerPhone } from './phones'
 import './phones.css'
 
-/** The part of the scroll in which the hero is still closing into the phone. */
-const START = 0.16
 /** The riad answers first: it is the one we just watched. */
 const ANSWERS = [1, 0, 2, 4, 3]
-/** Where each step has finished playing, in the story's own time. */
-const STOPS = [0.2, 0.495, 0.775, 1]
-const place = (stop: number) => START + (1 - START) * stop
+/**
+ * The film of the trip runs from 0 to 1. Each step plays its own part of it, then stays on screen
+ * for a moment, so there is time to read before the next one starts.
+ */
+const PARTS = [
+  { from: 0, to: 0.226, ms: 6400, hold: 900 },
+  { from: 0.226, to: 0.5, ms: 7200, hold: 1200 },
+  { from: 0.5, to: 0.785, ms: 7800, hold: 1200 },
+  { from: 0.785, to: 1, ms: 6000, hold: 2800 },
+] as const
+const ICONS = [MapPin, ReceiptText, MessageCircle, BadgeCheck]
+/** The pins land on the map before the first tap. */
+const INTRO = 1300
+/** In heights of the stage: where the hero has closed into the phone, and where the words come in. */
+const READY = 0.785
+const NEAR = 0.5
 /** Up and back down again: a finger on a key. */
 const tap = (q: number, at: number) => seg(q, at, at + 0.009) - seg(q, at + 0.013, at + 0.024)
 
 /**
- * How Safar works, told by one trip on one phone. The hero closes into the phone, the planner is
- * filled in, the trip page arrives line by line at partner prices, one line goes to its partner on
- * WhatsApp, and the answers come back. The screens are the app's own (phones.tsx); all amounts are
- * the planner's own output for the sample request (sample.ts).
+ * How Safar works, told by one trip on one phone. It plays by itself while it is on screen: the
+ * planner is filled in, the trip page arrives line by line at partner prices, one line goes to its
+ * partner on WhatsApp, and the answers come back while the sun gives way to the moon. A tap on a
+ * step runs the film to that step. Scrolling only moves the page. The screens are the app's own
+ * (phones.tsx); all amounts are the planner's own output for the sample request (sample.ts).
  */
 export function Story({ cities }: { cities: CityRow[] }) {
   const { t, locale } = useLanguage()
-  const copy = useCopy()
-  const s = copy.story
+  const s = useCopy().story
+  const still = useStill()
   const [step, setStep] = useState(0)
+  const [playing, setPlaying] = useState(true)
+  const [night, setNight] = useState(false)
+  const [near, setNear] = useState(false)
   const section = useRef<HTMLElement>(null)
   const pin = useRef<HTMLDivElement>(null)
   const panes = useRef<HTMLDivElement>(null)
@@ -40,22 +55,17 @@ export function Story({ cities }: { cities: CityRow[] }) {
   const fee = useRef<HTMLElement>(null)
   const total = useRef<HTMLElement>(null)
   const count = useRef<HTMLElement>(null)
+  const time = useRef<HTMLElement>(null)
   const paint = usePainter(pin)
   const totals = sampleTotals()
+  /** Where the film is. `at` is the time spent in this step; `glide` runs it to another step. */
+  const film = useRef({ q: 0, step: 0, at: -INTRO, intro: 0, on: false, playing: true, frame: 0, before: 0, glide: null as { from: number; to: number; at: number; ms: number } | null })
 
   // The sheet is as tall as its words, and every language has its own.
   const heights = useRef([332, 206, 446])
-  const measure = useCallback(() => {
-    const found = [...(panes.current?.children ?? [])].map((pane) => (pane as HTMLElement).offsetHeight)
-    if (found.length === 3 && found.every(Boolean)) heights.current = found
-  }, [])
-  useEffect(() => {
-    measure()
-    void document.fonts?.ready.then(measure)
-  }, [measure, locale])
 
-  useScene(section, pin, (p) => {
-    const q = seg(p, START, 1)
+  const draw = () => {
+    const { q, intro, at, step: now } = film.current
     const values: Record<string, number> = {}
     let landed = 0
     let answered = 0
@@ -68,18 +78,20 @@ export function Story({ cities }: { cities: CityRow[] }) {
       values[`--c${ANSWERS[i]}`] = easeOut(answer)
       if (answer > 0.5) answered++
     }
+    PARTS.forEach((part, i) => (values[`--p${i}`] = i < now ? 1 : i > now ? 0 : clamp(at / (part.ms + part.hold))))
     const side = ease(seg(q, 0.5, 0.58)) - ease(seg(q, 0.79, 0.86))
     const fly = ease(seg(q, 0.545, 0.615))
     // Arrival, city, review: the pane, the sheet's height, the map and the rail move as one.
     const city = ease(seg(q, 0.076, 0.104))
     const review = ease(seg(q, 0.136, 0.162))
-    const trip = ease(seg(q, 0.228, 0.275))
     const [arrivalTall, cityTall, reviewTall] = heights.current as [number, number, number]
+    // The sun goes down while the plan is made; the moon slides over it while the partners answer.
+    const down = ease(seg(q, 0.08, 0.5))
+    const up = ease(seg(q, 0.52, 0.76))
     paint({
       ...values,
-      '--in': easeOut(seg(p, START * 0.55, START)),
-      '--up': settle(seg(p, START * 0.9, START * 1.3)),
-      '--pins': seg(p, START * 0.92, START * 1.4),
+      '--up': settle(seg(intro, 0, 900)),
+      '--pins': seg(intro, 150, 1500),
       '--pick': tap(q, 0.026),
       '--rak': settle(seg(q, 0.03, 0.055)),
       '--d0': easeOut(seg(q, 0.044, 0.056)),
@@ -93,8 +105,8 @@ export function Story({ cities }: { cities: CityRow[] }) {
       '--deck': easeOut(seg(q, 0.08, 0.122)),
       '--sel': easeOut(seg(q, 0.112, 0.122)),
       '--t1': tap(q, 0.122),
-      '--press': tap(q, 0.21),
-      '--trip': trip,
+      '--press': tap(q, 0.199),
+      '--trip': ease(seg(q, 0.228, 0.275)),
       '--road': ease(seg(q, 0.262, 0.325)),
       '--bed': settle(seg(q, 0.305, 0.345)),
       '--sc': ease(seg(q, 0.315, 0.385)),
@@ -111,13 +123,11 @@ export function Story({ cities }: { cities: CityRow[] }) {
       '--thx': settle(seg(q, 0.738, 0.772)),
       '--all': seg(q, 0.945, 0.965),
       '--win': settle(seg(q, 0.958, 0.998)),
-      '--day': q,
-      '--arch': Math.sin(Math.PI * (0.12 + q * 0.78)),
-      '--dusk': seg(q, 0.4, 1),
-      '--q0': seg(q, 0, 0.23),
-      '--q1': seg(q, 0.23, 0.5),
-      '--q2': seg(q, 0.5, 0.79),
-      '--q3': seg(q, 0.79, 0.98),
+      '--dusk': ease(seg(q, 0.16, 0.48)),
+      '--night': ease(seg(q, 0.52, 0.68)),
+      '--moon': ease(seg(q, 0.53, 0.74)),
+      '--ox': mix(mix(-0.45, 0.6, down), mix(0, 1, ease(seg(q, 0.785, 0.93))), up),
+      '--oy': mix(mix(0.34, 0.8, down), mix(0.42, 0.33, ease(seg(q, 0.785, 0.93))), up),
     })
     // The sums follow the lines as they land, in whole euros until the last one is in.
     const base = landed >= totals.baseCents ? totals.baseCents : Math.round(landed / 100) * 100
@@ -126,51 +136,180 @@ export function Story({ cities }: { cities: CityRow[] }) {
     write(fee.current, euros(cut, locale))
     write(total.current, euros(base + cut, locale))
     write(count.current, fill(s.done.count, { n: answered }))
-    const now = q < 0.235 ? 0 : q < 0.505 ? 1 : q < 0.79 ? 2 : 3
-    if (now !== step) setStep(now)
-  })
+    // The partner answers in the evening, and the traveller reads it that night.
+    write(time.current, q < 0.52 ? '14:02' : q < 0.8 ? '19:36' : '21:10')
+    setNight(q > 0.59)
+  }
+  const latest = useRef(draw)
+  latest.current = draw
 
-  const jump = (index: number) => {
-    const node = section.current
-    if (!node || !pin.current) return
-    const top = node.getBoundingClientRect().top + window.scrollY
-    window.scrollTo({ top: top + place(STOPS[index]!) * (node.offsetHeight - pin.current.offsetHeight), behavior: 'smooth' })
+  const measure = useCallback(() => {
+    const found = [...(panes.current?.children ?? [])].map((pane) => (pane as HTMLElement).offsetHeight)
+    if (found.length === 3 && found.every(Boolean)) heights.current = found
+    latest.current()
+  }, [])
+
+  /** Puts a step on, and runs the film there when it is somewhere else. */
+  const cue = useCallback((index: number) => {
+    const f = film.current
+    const to = PARTS[index]!.from
+    const far = Math.abs(f.q - to)
+    f.step = index
+    f.at = 0
+    f.glide = far > 0.002 ? { from: f.q, to, at: 0, ms: 450 + far * 1000 } : null
+    setStep(index)
+  }, [])
+
+  const wake = useCallback(() => {
+    const f = film.current
+    if (f.frame || !f.on) return
+    f.before = performance.now()
+    const tick = (now: number) => {
+      const dt = clamp(now - f.before, 0, 64)
+      f.before = now
+      f.intro += dt
+      if (f.glide) {
+        f.glide.at += dt
+        const k = clamp(f.glide.at / f.glide.ms)
+        f.q = mix(f.glide.from, f.glide.to, ease(k))
+        if (k === 1) f.glide = null
+      } else if (f.playing) {
+        const part = PARTS[f.step]!
+        f.at += dt
+        f.q = mix(part.from, part.to, clamp(f.at / part.ms))
+        if (f.at >= part.ms + part.hold) cue((f.step + 1) % PARTS.length)
+      }
+      latest.current()
+      f.frame = f.on && (f.playing || f.glide || f.intro < 1500) ? requestAnimationFrame(tick) : 0
+    }
+    f.frame = requestAnimationFrame(tick)
+  }, [cue])
+
+  // It plays while it is on screen, and waits where it was when it is not.
+  useEffect(() => {
+    const f = film.current
+    if (still) {
+      // Less motion: every step is simply shown finished.
+      Object.assign(f, { q: 1, step: PARTS.length - 1, intro: 1500, on: false, glide: null })
+      setStep(f.step)
+      latest.current()
+      return
+    }
+    const look = () => {
+      const rect = section.current?.getBoundingClientRect()
+      const tall = pin.current?.offsetHeight
+      if (!rect || !tall) return
+      const past = -rect.top / tall
+      setNear((was) => past > (was ? NEAR - 0.12 : NEAR))
+      f.on = past > READY && rect.bottom > tall * 0.35 && !document.hidden
+      wake()
+    }
+    look()
+    window.addEventListener('scroll', look, { passive: true })
+    window.addEventListener('resize', look)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      window.removeEventListener('scroll', look)
+      window.removeEventListener('resize', look)
+      document.removeEventListener('visibilitychange', look)
+      cancelAnimationFrame(f.frame)
+      f.frame = 0
+    }
+  }, [still, wake])
+
+  useEffect(() => {
+    measure()
+    void document.fonts?.ready.then(measure)
+  }, [measure, locale])
+
+  // The bar over the section goes with the sky.
+  useEffect(() => void window.dispatchEvent(new Event('hm:tone')), [night])
+
+  const play = (on: boolean) => {
+    film.current.playing = on
+    setPlaying(on)
+    wake()
+  }
+  const pick = (index: number) => {
+    if (still) {
+      Object.assign(film.current, { q: PARTS[index]!.to, step: index, at: Infinity })
+      setStep(index)
+      latest.current()
+      return
+    }
+    film.current.intro = Math.max(film.current.intro, 1500)
+    cue(index)
+    play(true)
   }
 
   return (
     <section ref={section} className="hm-story">
-      <span className="hm-story-tone" data-tone="light" data-cta="on" aria-hidden="true" />
-      <span id="how" className="hm-anchor" style={{ '--at': place(0.02) } as CSSProperties} />
-      <span id="plan" className="hm-anchor" style={{ '--at': place(STOPS[1]!) } as CSSProperties} />
-      <div ref={pin} className="hm-pin hm-story-pin">
-        <div className="hm-story-dusk" aria-hidden="true" />
-        <div className="hm-story-sun" aria-hidden="true" />
+      <span className="hm-story-tone" data-tone={night ? 'dark' : 'light'} data-cta="on" aria-hidden="true" />
+      <span id="how" className="hm-anchor" style={{ '--at': 0.9 } as CSSProperties} />
+      <span id="plan" className="hm-anchor" style={{ '--at': 0.9 } as CSSProperties} />
+      <div ref={pin} className="hm-pin hm-story-pin" data-near={near || still || undefined} data-night={night || undefined}>
+        <div className="hm-sky" aria-hidden="true">
+          <i className="hm-sky-dusk" />
+          <i className="hm-sky-night" />
+          <i className="hm-sky-stars" />
+          <i className="hm-sky-stars" />
+          <div className="hm-orb">
+            <i />
+            <i />
+            <span>
+              <b />
+            </span>
+          </div>
+        </div>
         <div className="hm-story-jet" aria-hidden="true">
           <Plane />
         </div>
         <div className="hm-safe hm-story-grid">
           <div className="hm-story-copy">
-            <h2 className="sr-only">{t.how.title}</h2>
-            <div className="hm-story-steps">
+            <h2>{t.how.eyebrow}</h2>
+            <ol className="hm-steps">
+              {s.steps.map((item, i) => {
+                const Icon = ICONS[i]!
+                return (
+                  <li key={i} data-on={step === i || undefined} data-past={step > i || undefined} style={{ '--p': `var(--p${i}, 0)` } as CSSProperties}>
+                    <button type="button" onClick={() => pick(i)} aria-current={step === i ? 'step' : undefined}>
+                      <span className="hm-step-dot">
+                        <svg viewBox="0 0 52 52" aria-hidden="true">
+                          <circle cx="26" cy="26" r="24" pathLength="1" />
+                        </svg>
+                        <Icon size={21} strokeWidth={2} aria-hidden="true" />
+                      </span>
+                      <span className="hm-step-text">
+                        <b>{item.title}</b>
+                        <span>
+                          <span>{item.body}</span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+            <div className="hm-steps-now" aria-hidden="true">
               {s.steps.map((item, i) => (
-                <div key={i} className="hm-story-step" data-on={step === i || undefined} data-past={step > i || undefined}>
-                  <h3>{item.title}</h3>
-                  <p>{item.body}</p>
-                </div>
+                <p key={i} data-on={step === i || undefined}>
+                  <b>{item.title}</b>
+                  {item.body}
+                </p>
               ))}
             </div>
-            <div className="hm-story-bars" role="group" aria-label={t.how.eyebrow}>
-              {s.steps.map((item, i) => (
-                <button key={i} type="button" onClick={() => jump(i)} aria-label={item.title} aria-current={step === i ? 'step' : undefined}>
-                  <i style={{ '--q': `var(--q${i}, 1)` } as CSSProperties} />
+            <div className="hm-story-foot">
+              {!still && (
+                <button type="button" onClick={() => play(!playing)} aria-label={playing ? s.pause : s.play}>
+                  {playing ? <Pause size={18} fill="currentColor" strokeWidth={0} aria-hidden="true" /> : <Play size={18} fill="currentColor" strokeWidth={0} aria-hidden="true" />}
                 </button>
-              ))}
+              )}
+              <p>{s.sample}</p>
             </div>
-            <p className="hm-story-note">{s.sample}</p>
           </div>
 
           <div className="hm-story-stage" role="img" aria-label={s.phone}>
-            <TravellerPhone cities={cities} refs={{ panes, sum, fee, total, count }} />
+            <TravellerPhone cities={cities} refs={{ panes, sum, fee, total, count, time }} />
             <PartnerPhone />
             <div className="hm-fly" aria-hidden="true">
               <i>

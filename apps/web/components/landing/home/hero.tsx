@@ -8,6 +8,7 @@ import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
 import { heroCropImageStyle } from '@/lib/hero-crop'
 import { fill } from '../format'
 import { useLanguage } from '../language'
+import { RoleLink } from '../role-link'
 import type { CityRow } from '../types'
 import { useCopy } from './copy'
 import { clamp, ease, mix, seg, usePainter, useScene, useStill } from './motion'
@@ -437,6 +438,11 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
                   <ArrowRight size={20} className="rtl:-scale-x-100" />
                 </i>
               </Link>
+            </div>
+            <div className="hh-login" role="group" aria-label={copy.hero.login}>
+              <span>{copy.hero.login}</span>
+              <RoleLink role="traveller">{copy.hero.traveller}</RoleLink>
+              <RoleLink role="partner">{copy.hero.partner}</RoleLink>
             </div>
           </div>
         </div>

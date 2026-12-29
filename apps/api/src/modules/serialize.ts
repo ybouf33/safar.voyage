@@ -10,6 +10,7 @@ import type {
   PlanDto,
   PlanItemDto,
   PublicPlanDto,
+  PartnerPlanDto,
   ServiceDto,
   UserDto,
 } from '@safar/shared'
@@ -99,6 +100,11 @@ export function serializePlan(row: PlanRow): PlanDto {
     stayMode: row.stayMode,
     transportMode: row.transportMode,
     stayName: row.stayName,
+    flightNumber: row.flightNumber,
+    departureClock: row.departureClock,
+    childAges: row.childAges ?? [],
+    driverAge: row.driverAge,
+    notes: row.notes,
     level: row.level,
     budgetMode: row.budgetMode,
     status: row.status,
@@ -107,8 +113,14 @@ export function serializePlan(row: PlanRow): PlanDto {
 }
 
 export function toPublicPlan(plan: PlanDto): PublicPlanDto {
-  const { travellerContact: _contact, whatsapp: _whatsapp, stayName: _stayName, ...rest } = plan
+  const { travellerContact: _contact, whatsapp: _whatsapp, stayName: _stayName, flightNumber: _flight, departureClock: _home, childAges: _ages, driverAge: _driver, notes: _notes, ...rest } = plan
   return rest
+}
+
+/** The same, with what a partner needs to prepare the booking. */
+export function toPartnerPlan(plan: PlanDto): PartnerPlanDto {
+  const { flightNumber, departureClock, childAges, driverAge, notes } = plan
+  return { ...toPublicPlan(plan), flightNumber, departureClock, childAges, driverAge, notes }
 }
 
 /** `offered` holds the other offers partners propose, for who gets to read them. */

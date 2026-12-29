@@ -37,7 +37,9 @@ const COMPASS = svg('<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm2.6 12.6L
 const PLANE = svg('<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>')
 const TOWN = svg('<path d="M15 11V5l-3-3-3 3v2H3v14h18V11h-6zm-8 8H5v-2h2v2zm0-4H5v-2h2v2zm0-4H5V9h2v2zm6 8h-2v-2h2v2zm0-4h-2v-2h2v2zm0-4h-2V9h2v2zm0-4h-2V5h2v2zm6 12h-2v-2h2v2zm0-4h-2v-2h2v2z"/>')
 const SHARE = svg('<path d="M18 16a3 3 0 0 0-2.2 1L8.9 12.9a3.2 3.2 0 0 0 0-1.8l6.9-4a3 3 0 1 0-.9-2.1c0 .3 0 .5.1.8L8 9.8a3 3 0 1 0 0 4.4l7 4.1-.1.7A3 3 0 1 0 18 16z"/>')
-const GLYPH: Record<PinKind, string> = { airport: PLANE, city: TOWN, stay: BED, place: BED, activity: COMPASS }
+const CAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.9 6c-.2-.6-.8-1-1.4-1h-11c-.7 0-1.2.4-1.4 1L3 12v8c0 .6.5 1 1 1h1c.6 0 1-.4 1-1v-1h12v1c0 .6.5 1 1 1h1c.6 0 1-.4 1-1v-8l-2.1-6zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg>'
+const SPOT = svg('<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.800 7-13a7 7 0 0 0-7-7zm0 9.5A2.500 2.500 0 1 1 12 6.500a2.500 2.500 0 0 1 0 5z"/>')
+const GLYPH: Record<PinKind, string> = { airport: PLANE, city: TOWN, stay: BED, place: BED, activity: COMPASS, agency: CAR, spot: SPOT }
 
 const make = (tag: string, className: string, text?: string) => {
   const node = document.createElement(tag)
@@ -191,6 +193,15 @@ export function settlePins(list: Placed[], screen: Screen, blocked: Box[]) {
     mark.el.dataset.look = look
     mark.el.toggleAttribute('data-down', down)
     mark.el.style.setProperty('--dx', `${dx}px`)
+    // The ground the pin stands on, up to where a card begins: it stays under the mouse once the
+    // pin has folded away, so opening the card never counts as leaving the pin.
+    const ground = REACH + 6
+    const l = Math.min(box.l - x, -ground)
+    const t = Math.min(box.t - y, -ground)
+    mark.el.style.setProperty('--gl', `${Math.round(l)}px`)
+    mark.el.style.setProperty('--gt', `${Math.round(t)}px`)
+    mark.el.style.setProperty('--gw', `${Math.round(Math.max(box.r - x, ground) - l)}px`)
+    mark.el.style.setProperty('--gh', `${Math.round(Math.max(box.b - y, ground) - t)}px`)
     const layer = { drop: 2000, price: 600, tag: 500, sign: 400, dot: 100 }[look]
     mark.el.style.zIndex = String(mark.card ? 3000 : pin.lit ? 1500 : layer + Math.max(0, Math.min(99, Math.round(y / 12))))
 
@@ -306,9 +317,19 @@ function buildCard(pin: Pin, on: CardKeys): HTMLElement {
   const empty = () => {
     photo.dataset.empty = ''
     photo.insertAdjacentHTML('afterbegin', GLYPH[pin.kind])
+    if (!info.photos) return
+    const link = make('a', 'pl-gcard-photos', info.photos.label) as HTMLAnchorElement
+    link.href = info.photos.href
+    link.target = '_blank'
+    link.rel = 'noreferrer noopener'
+    link.title = info.photos.title
+    link.setAttribute('aria-label', info.photos.title)
+    photo.append(link)
   }
   if (info.imageUrl) {
     const img = document.createElement('img')
+    // Some sites only give their pictures to a visitor who does not say where he comes from.
+    img.referrerPolicy = 'no-referrer'
     img.src = info.imageUrl
     img.alt = ''
     img.addEventListener('error', () => {

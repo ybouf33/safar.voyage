@@ -371,7 +371,6 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                             fill
                             sizes="320px"
                             className="object-cover"
-                            style={{ objectPosition: item.focus }}
                           />
                         ) : (
                           <span className="flex h-full items-center justify-center text-safar-orangeInk">

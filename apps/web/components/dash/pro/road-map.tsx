@@ -76,7 +76,7 @@ function OrderRoadIn({ stops, price }: { stops: OrderStopDto[]; price: string | 
       {works !== false && (
         <div className="tp-map pro-road-map">
           <div className="tp-map-in" data-ready={works || undefined} style={{ '--cover-t': `${COVER.top}px`, '--cover-b': `${COVER.bottom}px` } as CSSProperties}>
-            <PlannerMap pins={pins} road={road} shot={shot} cover={COVER} shown calm onPin={nothing} onDetails={nothing} onShare={nothing} onReady={setWorks} />
+            <PlannerMap pins={pins} road={road} shot={shot} cover={COVER} shown calm plain onPin={nothing} onDetails={nothing} onShare={nothing} onReady={setWorks} />
           </div>
         </div>
       )}

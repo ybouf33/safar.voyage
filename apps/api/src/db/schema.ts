@@ -107,6 +107,12 @@ export const plans = mysqlTable('plans', {
   budgetCents: int('budget_cents').notNull(),
   arrivalAirport: varchar('arrival_airport', { length: 3 }),
   arrivalClock: varchar('arrival_clock', { length: 5 }),
+  flightNumber: varchar('flight_number', { length: 12 }),
+  departureClock: varchar('departure_clock', { length: 5 }),
+  childAges: json('child_ages').$type<number[]>(),
+  driverAge: int('driver_age'),
+  // The traveller's own words to the partners: never on the shared page.
+  notes: varchar('traveller_notes', { length: 500 }),
   // Interest keys from the interests table: the list is editable in the admin, so not a fixed union.
   interests: json('interests').$type<string[]>(),
   stayMode: mysqlEnum('stay_mode', ['recommend', 'booked']).default('recommend').notNull(),

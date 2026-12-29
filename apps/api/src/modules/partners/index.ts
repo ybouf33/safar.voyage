@@ -21,7 +21,7 @@ import { applicationOf, dropInvites, invitePartner, ticketFor } from '../partner
 import { answerWithPrice } from '../plans/changes.js'
 import { declineItem, expireStaleItems } from '../plans/planner.js'
 import { assertKind, assertSameBusiness, newBusiness, serializePartner, shapeOffer, syncDriver, syncPlace } from '../partner/own.js'
-import { serializeItem, serializePlan, serializeService, toPublicPlan } from '../serialize.js'
+import { serializeItem, serializePlan, serializeService, toPartnerPlan } from '../serialize.js'
 
 async function getPartner(request: FastifyRequest): Promise<PartnerTableRow | undefined> {
   const rows = await db.select().from(partners).where(eq(partners.userId, request.user!.id)).limit(1)
@@ -174,7 +174,7 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
 
     return rows.map((row) => ({
       item: serializeItem(row.item, row.service),
-      plan: toPublicPlan(serializePlan(row.plan)),
+      plan: toPartnerPlan(serializePlan(row.plan)),
       service: serializeService(row.service),
     }))
   })

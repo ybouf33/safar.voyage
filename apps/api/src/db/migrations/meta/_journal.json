@@ -218,6 +218,13 @@
       "when": 1798174800000,
       "tag": "0030_whatsapp_acks",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1798178400000,
+      "tag": "0031_plan_partner_details",
+      "breakpoints": true
     }
   ]
 }

@@ -185,6 +185,7 @@ function allocationKey(input: PlannerInput): string {
     children: input.children ?? 0,
     activities: [...input.activities].sort(),
     interests: [...input.interests].sort(),
+    dayPicks: input.dayPicks?.map((one) => `${one.day}:${one.serviceId}`).sort() ?? null,
     pace: input.pace,
     arrivalTime: input.arrivalTime,
     stayMode: input.stayMode,
@@ -373,13 +374,17 @@ export async function generatePlan(input: PlannerInput) {
   const usedWords = new Set<string>()
   const interestUses = new Map<string, number>()
   const matches = (service: ServiceRow) => (service.interests ?? []).filter((interest) => interests.has(interest))
-  const fits = (service: ServiceRow, day: (typeof days)[number]) => {
-    if (day.picks.length >= day.total) return false
+  /** Whether the partner takes this group on that day at all. */
+  const runsOn = (service: ServiceRow, index: number) => {
     const open = service.details?.weekdays
-    if (open?.length && !open.includes(weekdayOf(addDaysIso(input.startDate, day.index)))) return false
+    if (open?.length && !open.includes(weekdayOf(addDaysIso(input.startDate, index)))) return false
     if ((service.details?.minPeople ?? 0) > input.people) return false
     // Too late to join: every activity says how long before it closes its list.
-    if (service.details?.cutoffHours && Date.parse(`${addDaysIso(input.startDate, day.index)}T09:00:00Z`) - Date.now() < service.details.cutoffHours * 3_600_000) return false
+    return !(service.details?.cutoffHours && Date.parse(`${addDaysIso(input.startDate, index)}T09:00:00Z`) - Date.now() < service.details.cutoffHours * 3_600_000)
+  }
+  const fits = (service: ServiceRow, day: (typeof days)[number]) => {
+    if (day.picks.length >= day.total) return false
+    if (!runsOn(service, day.index)) return false
     // After a full-day trip the evening stays free, unless the traveller asked for full days.
     if (isEveningTitle(service.title)) return day.evening === 0 && (!day.fullDay || input.pace === 'full')
     if (isFullDayTitle(service.title)) return day.index > 0 && day.daytime === 0 && day.daytimeSlots > 0
@@ -430,35 +435,58 @@ export async function generatePlan(input: PlannerInput) {
     for (const interest of matches(service)) interestUses.set(interest, (interestUses.get(interest) ?? 0) + 1)
   }
 
-  const anyInterest = interests.size === 0 && requested.length === 0
-  let outsideInterests = false
-  // First round: one activity per day, each day limited to 1.5 times its share of what is left.
-  const fullDaysFirst = [...days].sort((a, b) => Number(a.index === 0) - Number(b.index === 0))
-  fullDaysFirst.forEach((day, position) => {
-    const waiting = fullDaysFirst.length - position
-    const share = waiting > 1 ? Math.floor((left / waiting) * 1.5) : left
-    let service = bestFor(day, share, !anyInterest)
-    if (!service && !anyInterest && day.index > 0) {
-      service = bestFor(day, share, false)
-      if (service) outsideInterests = true
+  if (input.dayPicks) {
+    // He arranged the days himself: exactly these, on these days, even above his budget.
+    const offered = new Map(ofType('activity').map((service) => [service.id, service]))
+    const driving = new Set<number>()
+    let lost = false
+    for (const { day, serviceId } of [...input.dayPicks].sort((a, b) => a.day - b.day)) {
+      const service = offered.get(serviceId)
+      const reachable = day <= nights && !(day === 0 && input.arrivalTime === 'evening')
+      if (!service || !reachable || used.has(serviceId) || !runsOn(service, day)) {
+        lost = true
+        continue
+      }
+      add(service, day)
+      used.add(serviceId)
+      // One car with a driver covers the whole day.
+      if (ridesTo(service) && vehicle && !driving.has(day)) {
+        add(vehicle, day)
+        driving.add(day)
+      }
     }
-    if (service) place(service, day)
-  })
-  // Next rounds: fill the remaining slots with matching activities only.
-  for (let round = 2; round <= dayTotal; round += 1) {
-    for (const day of days) {
-      if (day.picks.length !== round - 1) continue
-      const service = bestFor(day, left, !anyInterest)
+    if (lost) messages.push('An activity you chose is not available on that day any more, so it is not in your plan.')
+  } else {
+    const anyInterest = interests.size === 0 && requested.length === 0
+    let outsideInterests = false
+    // First round: one activity per day, each day limited to 1.5 times its share of what is left.
+    const fullDaysFirst = [...days].sort((a, b) => Number(a.index === 0) - Number(b.index === 0))
+    fullDaysFirst.forEach((day, position) => {
+      const waiting = fullDaysFirst.length - position
+      const share = waiting > 1 ? Math.floor((left / waiting) * 1.5) : left
+      let service = bestFor(day, share, !anyInterest)
+      if (!service && !anyInterest && day.index > 0) {
+        service = bestFor(day, share, false)
+        if (service) outsideInterests = true
+      }
       if (service) place(service, day)
+    })
+    // Next rounds: fill the remaining slots with matching activities only.
+    for (let round = 2; round <= dayTotal; round += 1) {
+      for (const day of days) {
+        if (day.picks.length !== round - 1) continue
+        const service = bestFor(day, left, !anyInterest)
+        if (service) place(service, day)
+      }
+    }
+
+    if (outsideInterests) messages.push('Some activities are outside your interests. We added them so no day stays empty.')
+    if (days.some((day) => day.index > 0 && day.picks.length === 0)) {
+      messages.push('Some days are free: nothing else in the catalogue fits your group and budget.')
     }
   }
 
-  if (outsideInterests) messages.push('Some activities are outside your interests. We added them so no day stays empty.')
-  if (days.some((day) => day.index > 0 && day.picks.length === 0)) {
-    messages.push('Some days are free: nothing else in the catalogue fits your group and budget.')
-  }
-
-  if (chosen.some((service) => service !== picked && service !== pickedCar && levelGap(service, input.level) > 0)) {
+  if (chosen.some((service) => service !== picked && service !== pickedCar && !(input.dayPicks && service.type === 'activity') && levelGap(service, input.level) > 0)) {
     messages.push('Some services are from another level: the one you chose has no option there for your group or budget.')
   }
 
@@ -553,6 +581,11 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       level: input.level,
       arrivalAirport: input.arrivalAirport ?? null,
       arrivalClock: input.arrivalClock ?? null,
+      flightNumber: input.flightNumber ? input.flightNumber.toUpperCase() : null,
+      departureClock: input.departureClock ?? null,
+      childAges: input.childAges.slice(0, input.children),
+      driverAge: input.transportMode === 'rental' ? (input.driverAge ?? null) : null,
+      notes: input.notes || null,
       interests: input.interests,
       stayMode: input.stayMode,
       transportMode: input.transportMode,
@@ -732,7 +765,7 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
 
   await db.transaction(async (tx) => {
     if (reshaped || input.budgetCents) {
-      await tx.update(plans).set({ startDate, nights, people, children, budgetCents: input.budgetCents ?? plan.budgetCents }).where(eq(plans.id, plan.id))
+      await tx.update(plans).set({ startDate, nights, people, children, ...(children !== plan.children ? { childAges: null } : {}), budgetCents: input.budgetCents ?? plan.budgetCents }).where(eq(plans.id, plan.id))
     }
     if (drop.length > 0) await tx.delete(planItems).where(inArray(planItems.id, drop))
     for (const one of change) await tx.update(planItems).set(one.set).where(eq(planItems.id, one.id))

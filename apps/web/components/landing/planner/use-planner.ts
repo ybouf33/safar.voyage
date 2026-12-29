@@ -29,6 +29,7 @@ import { placeKey, placeName } from '../home/names'
 import { useLanguage } from '../language'
 import { translateSt, useSt } from '../start-i18n'
 import {
+  NO_PICKS,
   STEP_IDS,
   STEP_OF_INPUT,
   LAST_MINUTE,
@@ -51,7 +52,7 @@ import {
 
 
 /** Something open over the step. It has its own history entry, so the phone's Back key closes it. */
-export type Layer = 'search' | 'calendar' | 'clock' | 'countries' | 'place'
+export type Layer = 'search' | 'calendar' | 'clock' | 'countries' | 'place' | 'cars' | 'swap'
 type Entry = { trip: string; step: StepId; depth: number; prev: StepId | null; layer?: Layer }
 export type Rate = { provider: string; amount: number; currency: string }
 
@@ -83,11 +84,14 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [focus, setFocus] = useState<string | null>(null)
   /** The card he has swiped to: the map turns to it, nothing is chosen. */
   const [peek, setPeek] = useState<string | null>(null)
-  /** A step's sheet stays empty until its map is answered: the map asks first. */
-  const [mapPicked, setMapPicked] = useState<Record<string, boolean>>({})
   const trip = useRef('')
   const asked = useMemo(() => JSON.stringify(prefill), [prefill])
-  const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
+  const set = (patch: Partial<Draft>) => {
+    // New wishes fill the days again: a list he arranged for the old ones no longer answers them.
+    const refill = 'interests' in patch || 'pace' in patch || 'outings' in patch
+    if (refill && draft.dayPicks) setNotice(st('We fill your days again around your new choices.'))
+    setDraft((current) => ({ ...current, ...(refill ? { dayPicks: null } : {}), ...patch }))
+  }
 
   /* ---------- Account ---------- */
 
@@ -166,6 +170,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     () => (draft.interests.length === 0 ? activities : activities.filter((one) => one.interests.some((interest) => draft.interests.includes(interest)))),
     [activities, draft.interests],
   )
+  /** The outings he added himself that still fit his group. */
+  const outings = useMemo(() => (services === null ? draft.outings : draft.outings.filter((one) => activities.some((other) => other.id === one.id))), [services, activities, draft.outings])
   const covered = useMemo(() => new Set(activities.flatMap((one) => one.interests)), [activities])
   const interestsOptional = services !== null && covered.size === 0
   const allStays = useMemo(() => fitting.filter((one) => one.type === 'stay'), [fitting])
@@ -213,6 +219,19 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     set({ carId: null })
     setNotice(moduleSay(locale)('The car you picked is not free for these dates. Choose another, or leave it to us.'))
   }, [lostCar, locale])
+  /** The agencies with a free car, and where they are. */
+  const agencies = useMemo(
+    () =>
+      [...new Set((cars ?? []).map((one) => one.partnerId))].map((id) => {
+        const fleet = cars!.filter((one) => one.partnerId === id)
+        const { terms } = fleet[0]!
+        const days = Math.max(draft.nights, 1)
+        return { id, fleet, terms, place: terms?.place ?? null, from: Math.min(...fleet.map((one) => carDayCents(one, Math.max(days, one.minNights)))) }
+      }),
+    [cars, draft.nights],
+  )
+  /** The youngest driver accepted: by the agency of his car, or by the easiest one while we choose. Null without cars. */
+  const driverMin = agencies.length === 0 ? null : car ? (car.terms?.minAge ?? 18) : Math.min(...agencies.map((one) => one.terms?.minAge ?? 18))
   /** What a car costs for this trip: its days, with the reduction of a long rental. */
   const carPrice = (one: ServiceDto) => {
     const days = Math.max(draft.nights, one.minNights)
@@ -231,7 +250,9 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
           startDate: draft.startDate,
           nights: draft.nights,
           people,
+          activities: outings.map((one) => one.title.slice(0, 120)),
           interests: draft.interests,
+          dayPicks: draft.dayPicks ?? undefined,
           pace: draft.pace,
           arrivalTime: arrivalTimeOf(draft.clock),
           arrivalAirport: draft.airport ?? undefined,
@@ -299,11 +320,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   /** What the trip costs: the plan's own total once it is drawn, before that an estimate, never above a budget he has set. */
   // Never the traveller's own budget: an estimate stays an estimate, and over-budget is shown as such.
   const total = preview ? preview.totals.totalCents : estimate
-  /** A total only means something once he has picked something that has a price. */
-  const chosePriced =
-    car !== null ||
-    (draft.stayMode === 'recommend' && stay !== null && priceOf(stay.priceCents) !== null) || (order(step) >= order('interests') && draft.interests.some((interest) => covered.has(interest)))
-  const showTotal = total > 0 && (order(step) >= order('level') || (order(step) >= order('stay') && chosePriced))
+  /** A total only means something once the prices have been seen: from the comfort step on. */
+  const showTotal = total > 0 && order(step) >= order('level')
   const money = (cents: number) =>
     new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
   /** Small sums keep their cents: a tourist tax, a price per kilometre. */
@@ -392,7 +410,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   /* ---------- Moving between the steps ---------- */
 
-  const check = (id: StepId): Problem[] => problemsIn(id, draft, { city, now: new Date(), interestsOptional, account: account ?? null })
+  const check = (id: StepId): Problem[] => problemsIn(id, draft, { city, now: new Date(), interestsOptional, account: account ?? null, driverMin })
   const problemFor = (field: Field) => (tried.includes(field) ? (check(step).find((one) => one.field === field)?.message ?? null) : null)
   /** What stops the traveller before this step, if anything. */
   const stopBefore = (target: StepId) => {
@@ -594,7 +612,13 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     const parsed = createPlanSchema.safeParse({
       ...tripInput,
       children: draft.children,
-      cities: draft.cities.length > 0 ? draft.cities : [tripInput.city],
+      // Their names, as everywhere else in the platform, not the keys of the cards.
+      cities: cities.length > 0 ? cities.map((dest) => dest.name) : [tripInput.city],
+      flightNumber: draft.flight.trim() || undefined,
+      departureClock: draft.leaveClock || undefined,
+      childAges: draft.ages.filter((age): age is number => age !== null),
+      driverAge: draft.transportMode === 'rental' && Number(draft.driverAge) >= 18 ? Number(draft.driverAge) : undefined,
+      notes: draft.notes.trim() || undefined,
       travellerName: draft.name,
       travellerContact: draft.email.trim() || phone,
       whatsapp: phone || undefined,
@@ -649,10 +673,10 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setDraft((now) => {
       // A new airport is a new arrival: the city set opens on one city, not on the one kept from
       // last time. Picking the airport he already has leaves the cities he chose on step 2 alone.
-      if (!pick) return { ...now, cities: [], city: null, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }
+      if (!pick) return { ...now, cities: [], city: null, ...NO_PICKS }
       return now.city === pick.key
         ? { ...now, cities: [pick.key] }
-        : { ...now, cities: [pick.key], city: pick.key, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }
+        : { ...now, cities: [pick.key], city: pick.key, ...NO_PICKS }
     })
   }
 
@@ -660,8 +684,6 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   function pickCity(key: string) {
     const dest = destinations.find((one) => one.key === key)
     if (!dest) return
-    // Only the stay step's sheet waits for the map; the city step shows its cards straight away.
-    setMapPicked((now) => (now[step] ? now : { ...now, [step]: true }))
     if (dest.comingSoon) {
       setFocus(dest.key)
       setNotice(st('{city} is not open yet. We open each city as soon as we can deliver a trip there.', { city: placeName(dest.name, locale) }))
@@ -671,17 +693,12 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setTried([])
     setFocus(dest.key)
     setPeek(null)
-    // On the stay step the map picks the one city the stays come from; it does not add a second one.
-    if (step === 'stay') {
-      setDraft((now) => (now.city === dest.key && now.cities.length === 1 ? now : { ...now, cities: [dest.key], city: dest.key, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }))
-      return
-    }
     setDraft((now) => {
       const next = now.cities.includes(dest.key) ? now.cities.filter((other) => other !== dest.key) : [...now.cities, dest.key]
       const primary = next[0] ?? null
       return primary === now.city
         ? { ...now, cities: next, city: primary }
-        : { ...now, cities: next, city: primary, stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null }
+        : { ...now, cities: next, city: primary, ...NO_PICKS }
     })
   }
 
@@ -707,6 +724,25 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     // Chosen: its card makes way for the road that leads to it.
     setFocus(null)
     setPeek(null)
+  }
+
+  /** An outing he adds to his trip, or takes out again, from its card on the map. */
+  function toggleOuting(one: ServiceDto) {
+    set({ outings: outings.some((other) => other.id === one.id) ? outings.filter((other) => other.id !== one.id) : [...outings, { id: one.id, title: one.title }].slice(-20) })
+    setTried([])
+  }
+
+  /** One activity of the plan taken out of its day, put on another one, replaced, or added. */
+  function changeDay(from: { day: number; serviceId: string } | null, to: { day: number; serviceId: string } | null) {
+    const now = preview ? preview.items.flatMap((one) => (one.service?.type === 'activity' ? [{ day: one.dayIndex, serviceId: one.service.id }] : [])) : draft.dayPicks
+    if (!now) return
+    const next = now.filter((one) => !(from && one.day === from.day && one.serviceId === from.serviceId))
+    if (to) next.push(to)
+    setDraft((current) => ({
+      ...current,
+      dayPicks: next,
+      outings: current.outings.filter((one) => one.id !== from?.serviceId || to?.serviceId === one.id),
+    }))
   }
 
   /** The stay he has already booked, found on the map or typed. */
@@ -757,6 +793,10 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     stay,
     cars,
     car,
+    agencies,
+    outings,
+    toggleOuting,
+    changeDay,
     carPrice,
     nightly,
     exact,
@@ -792,7 +832,6 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     edit,
     pickAirport,
     pickCity,
-    mapPicked,
     cities,
     citiesName,
     interestList,

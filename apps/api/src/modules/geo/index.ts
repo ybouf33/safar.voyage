@@ -186,20 +186,22 @@ export async function geoModule(app: FastifyInstance): Promise<void> {
   await spotsModule(app, { ask, askNominatim, readPoint })
 
   app.get('/geo/place', async (request, reply) => {
-    const params = (request.query ?? {}) as { name?: unknown; at?: unknown; kind?: unknown; lang?: unknown }
+    const params = (request.query ?? {}) as { name?: unknown; at?: unknown; kind?: unknown; lang?: unknown; osm?: unknown }
     const at = readPoint(params.at)
     const name = typeof params.name === 'string' ? params.name.trim().slice(0, 120) : ''
     if (!at || !name) return reply.status(400).send({ error: 'BadRequest', message: 'A name and a point in Morocco are needed.' })
     const lang: Lang = LANGS.find((one) => one === params.lang) ?? 'en'
     const kind = typeof params.kind === 'string' ? params.kind.slice(0, 12) : ''
 
-    const key = `${lang}|${kind}|${at.join()}|${name.toLowerCase()}`
+    const osm = typeof params.osm === 'string' && /^[NWR]\d{1,14}$/.test(params.osm) ? params.osm : null
+
+    const key = `${osm ?? ''}|${lang}|${kind}|${at.join()}|${name.toLowerCase()}`
     const cached = placesKnown.get(key)
     if (cached && Date.now() - cached.at < ROUTE_TTL_MS) return { place: cached.place }
     let pending = placesInFlight.get(key)
     if (!pending) {
       if (placesInFlight.size >= 8) return { place: null }
-      pending = findPlace({ name, lat: at[0], lon: at[1], kind, lang }, askNominatim).finally(() => placesInFlight.delete(key))
+      pending = findPlace({ name, lat: at[0], lon: at[1], kind, lang, osm }, askNominatim).finally(() => placesInFlight.delete(key))
       placesInFlight.set(key, pending)
     }
     const { place, complete } = await pending

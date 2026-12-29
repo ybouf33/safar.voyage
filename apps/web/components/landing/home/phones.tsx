@@ -78,10 +78,10 @@ const small = (src: string, width: number, height: number) => {
   return { src: props.src, srcSet: props.srcSet }
 }
 
-function Status({ dark }: { dark?: boolean }) {
+function Status({ dark, time, clock }: { dark?: boolean; time: string; clock?: RefObject<HTMLElement | null> }) {
   return (
     <div className="ap-status" data-dark={dark || undefined} dir="ltr">
-      <b>14:02</b>
+      <b ref={clock}>{time}</b>
       <svg width="68" height="13" viewBox="0 0 68 13" fill="currentColor">
         <path d="M0 9h3v3H0zM5 6.5h3V12H5zM10 3.5h3V12h-3zM15 0h3v12h-3z" />
         <path d="M31.5 2.1c2.4 0 4.6.9 6.3 2.5l1.2-1.3A10.9 10.9 0 0 0 31.5.3c-2.9 0-5.5 1.1-7.5 3l1.2 1.3a9.1 9.1 0 0 1 6.3-2.5zm0 3.9c1.4 0 2.7.5 3.7 1.4l1.2-1.3a7.1 7.1 0 0 0-9.8 0l1.2 1.3c1-.9 2.3-1.4 3.7-1.4zm0 3.7-2.3 0 2.3 2.5 2.3-2.5z" />
@@ -143,6 +143,7 @@ export type PhoneRefs = {
   fee: RefObject<HTMLElement | null>
   total: RefObject<HTMLElement | null>
   count: RefObject<HTMLElement | null>
+  time: RefObject<HTMLElement | null>
 }
 
 export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: PhoneRefs }) {
@@ -423,7 +424,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
               <small>{s.done.body}</small>
             </span>
           </div>
-          <Status />
+          <Status time="21:10" clock={refs.time} />
         </div>
       </div>
     </div>
@@ -441,7 +442,7 @@ function WhatsAppGlyph() {
   )
 }
 
-const TIMES = ['14:02', '14:03'] as const
+const TIMES = ['19:36', '19:37'] as const
 
 export function PartnerPhone() {
   const s = useCopy().story
@@ -451,7 +452,7 @@ export function PartnerPhone() {
       <div className="hm-ph-screen">
         <div className="ap wa">
           <div className="wa-head">
-            <Status dark />
+            <Status dark time={TIMES[0]} />
             <div>
               <span className="wa-back">
                 <ChevronLeft size={27} strokeWidth={2.2} />

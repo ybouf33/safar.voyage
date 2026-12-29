@@ -28,13 +28,14 @@ const SIGNS: Record<string, Sign> = {
   other: { ink: ['#55607a', '#c3cbe2'], path: '', kinds: ['office', 'travel_agency', 'estate_agent', 'insurance', 'company', 'commercial'] },
 }
 const NAMES = Object.entries(SIGNS)
-const KINDS = NAMES.flatMap(([, sign]) => sign.kinds)
+/** Street furniture: in the same tiles, but nobody looks for it on a map. */
+const FURNITURE = ['bollard', 'gate', 'lift_gate', 'cycle_barrier', 'stile', 'sally_port', 'toll_booth', 'border_control', 'waste_basket', 'recycling', 'bicycle_parking', 'motorcycle_parking']
 /** [zoom it starts at, first rank, last rank]: the tiles number the places of a block by importance. */
 const TIERS: [number, number, number][] = [
-  [12.5, 0, 3],
-  [14.4, 4, 9],
-  [15.3, 10, 24],
-  [16.2, 25, 100_000],
+  [12, 0, 4],
+  [14, 5, 16],
+  [14.8, 17, 45],
+  [15.6, 46, 100_000],
 ]
 
 const SIZE = 22
@@ -67,6 +68,24 @@ function draw({ ink, path }: Sign, dark: boolean): ImageData | null {
 
 /** The map draws Latin letters only: Arabic needs a separate shaping plugin, so its names come in Latin too. */
 const nameIn = (locale: string): ExpressionSpecification => ['coalesce', ['get', `name:${locale === 'ar' ? 'fr' : locale}`], ['get', 'name:latin'], ['get', 'name_en'], '']
+
+/** The place drawn under a tap, with its name as people there write it when there is no other. */
+export function placeAt(map: MlMap, point: { x: number; y: number }): { name: string; /** As open sources write it. */ known: string; osm?: string; group: string; at: [number, number] } | null {
+  const layers = TIERS.map((_, index) => `places-${index}`).filter((id) => map.getLayer(id))
+  if (!layers.length) return null
+  const found = map.queryRenderedFeatures([[point.x - 5, point.y - 5], [point.x + 5, point.y + 5]], { layers })[0]
+  if (!found || found.geometry.type !== 'Point') return null
+  const { properties } = found
+  const name: unknown = properties[`name:${document.documentElement.lang || 'en'}`] ?? properties['name:latin'] ?? properties.name
+  const kind = String(properties.class ?? '')
+  const group = ['pharmacy', 'hospital', 'police'].includes(kind) ? kind : (NAMES.find(([, sign]) => sign.kinds.includes(kind))?.[0] ?? 'other')
+  // The tiles keep the place's own number on OpenStreetMap; the last digit says what it is there.
+  const number = typeof found.id === 'number' ? found.id : 0
+  const type = ['', 'N', 'W', 'R'][number % 10]
+  const osm = number > 10 && type ? `${type}${Math.floor(number / 10)}` : undefined
+  const known = String(properties['name:en'] ?? properties['name:latin'] ?? name ?? '')
+  return typeof name === 'string' && name ? { name, known, osm, group, at: found.geometry.coordinates as [number, number] } : null
+}
 
 /** Adds the places to a map whose style has just loaded. They are an extra: a map that cannot take them works without. */
 export function addPlaces(map: MlMap, dark = false) {
@@ -102,7 +121,7 @@ function place(map: MlMap, dark: boolean) {
         source: source.source as string,
         'source-layer': 'poi',
         minzoom,
-        filter: ['all', ['in', kindOf, ['literal', KINDS]], ['>=', rank, from], ['<=', rank, to], ['!=', name, '']] as FilterSpecification,
+        filter: ['all', ['!', ['in', kindOf, ['literal', FURNITURE]]], ['>=', rank, from], ['<=', rank, to], ['any', ['has', 'name'], ['!=', name, '']]] as FilterSpecification,
         layout: {
           'icon-image': byKind((id) => `place-${id}`, 'place-other'),
           'icon-size': ['interpolate', ['linear'], ['zoom'], 13, 0.82, 17, 1],
@@ -117,7 +136,9 @@ function place(map: MlMap, dark: boolean) {
           'text-justify': 'auto',
           'text-optional': true,
           'text-padding': 3,
-          'icon-padding': 3,
+          'icon-padding': 2,
+          // Close enough to read a street, every place on it is there, even where they touch.
+          'icon-allow-overlap': ['step', ['zoom'], false, 17, true],
         },
         paint: {
           'text-color': byKind((_, sign) => sign.ink[dark ? 1 : 0], dark ? '#c3cbe2' : '#55607a'),

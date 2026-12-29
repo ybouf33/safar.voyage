@@ -71,6 +71,8 @@ export function Nav() {
     update()
     window.addEventListener('scroll', onScroll, { passive: true })
     window.addEventListener('resize', onScroll)
+    // A section can change its ground without a scroll, like the sky of the story at nightfall.
+    window.addEventListener('hm:tone', update)
     // Watched by what is on screen, not by a scroll distance: the hero can be any height.
     const hero = document.querySelector<HTMLElement>('.hm-hero')
     const watch = hero
@@ -80,6 +82,7 @@ export function Nav() {
     return () => {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
+      window.removeEventListener('hm:tone', update)
       watch?.disconnect()
       if (idle.current) window.clearTimeout(idle.current)
     }

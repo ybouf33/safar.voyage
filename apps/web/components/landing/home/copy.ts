@@ -7,7 +7,7 @@ import { useLanguage } from '../language'
  */
 export type HomeCopy = {
   nav: { close: string; skip: string; pricing: string; faq: string }
-  hero: { start: string; how: string; next: string; prev: string; pause: string; play: string; soon: string; show: string }
+  hero: { start: string; how: string; next: string; prev: string; pause: string; play: string; soon: string; show: string; login: string; traveller: string; partner: string }
   story: {
     steps: { title: string; body: string }[]
     phone: string
@@ -18,10 +18,12 @@ export type HomeCopy = {
     waiting: string
     confirmed: string
     sample: string
+    pause: string
+    play: string
   }
   pricing: { drag: string; partners: string; fee: string; total: string }
   journey: { title: string; body: string; live: string; soon: string; cta: string; services: string; route: string }
-  activities: { title: string; body: string; prev: string; next: string; plan: string; demo: string; per: Record<'night' | 'person' | 'group' | 'day' | 'trip', string>; empty: string }
+  activities: { title: string; body: string; prev: string; next: string; plan: string; demo: string; all: string; filter: string; credits: string; per: Record<'night' | 'person' | 'group' | 'day' | 'trip', string>; empty: string }
   why: { proposed: string; confirmed: string; services: string; name: string; phone: string }
   partners: { title: string; register: string; country: string; noCountry: string }
   close: { title: string; body: string; nights: string; people: string; less: string; more: string; line: string }
@@ -38,6 +40,9 @@ const en: HomeCopy = {
     play: 'Play the slideshow',
     soon: 'Soon',
     show: 'Show {city}',
+    login: 'Log in',
+    traveller: 'Traveller',
+    partner: 'Partner',
   },
   story: {
     steps: [
@@ -95,6 +100,8 @@ const en: HomeCopy = {
     waiting: 'Waiting',
     confirmed: 'Confirmed',
     sample: 'Sample trip from the demo catalogue',
+    pause: 'Pause the demo',
+    play: 'Play the demo',
   },
   pricing: { drag: 'Try your own amount', partners: 'Partner prices', fee: 'Safar fee', total: 'You pay' },
   journey: {
@@ -113,6 +120,9 @@ const en: HomeCopy = {
     next: 'More activities',
     plan: 'Plan a trip around it',
     demo: 'Demo catalogue',
+    all: 'All',
+    filter: 'Filter by theme',
+    credits: 'Photo credits',
     per: { night: 'per night', person: 'per person', group: 'per group', day: 'per day', trip: 'per trip' },
     empty: 'Activities are being added city by city.',
   },
@@ -140,6 +150,9 @@ const fr: HomeCopy = {
     play: 'Lancer le diaporama',
     soon: 'Bientôt',
     show: 'Afficher {city}',
+    login: 'Se connecter',
+    traveller: 'Voyageur',
+    partner: 'Partenaire',
   },
   story: {
     steps: [
@@ -197,6 +210,8 @@ const fr: HomeCopy = {
     waiting: 'En attente',
     confirmed: 'Confirmé',
     sample: 'Exemple tiré du catalogue de démonstration',
+    pause: 'Mettre la démo en pause',
+    play: 'Lancer la démo',
   },
   pricing: { drag: 'Essayez votre montant', partners: 'Prix partenaires', fee: 'Frais Safar', total: 'Vous payez' },
   journey: {
@@ -215,6 +230,9 @@ const fr: HomeCopy = {
     next: 'Activités suivantes',
     plan: 'Construire un voyage autour',
     demo: 'Catalogue de démonstration',
+    all: 'Tout',
+    filter: 'Filtrer par thème',
+    credits: 'Crédits photo',
     per: { night: 'par nuit', person: 'par personne', group: 'par groupe', day: 'par jour', trip: 'par trajet' },
     empty: 'Les activités arrivent ville par ville.',
   },
@@ -242,6 +260,9 @@ const es: HomeCopy = {
     play: 'Reproducir la presentación',
     soon: 'Pronto',
     show: 'Ver {city}',
+    login: 'Iniciar sesión',
+    traveller: 'Viajero',
+    partner: 'Socio',
   },
   story: {
     steps: [
@@ -299,6 +320,8 @@ const es: HomeCopy = {
     waiting: 'En espera',
     confirmed: 'Confirmado',
     sample: 'Ejemplo del catálogo de demostración',
+    pause: 'Pausar la demo',
+    play: 'Reproducir la demo',
   },
   pricing: { drag: 'Prueba con tu importe', partners: 'Precios de socios', fee: 'Comisión Safar', total: 'Pagas' },
   journey: {
@@ -317,6 +340,9 @@ const es: HomeCopy = {
     next: 'Más actividades',
     plan: 'Planear un viaje con esto',
     demo: 'Catálogo de demostración',
+    all: 'Todo',
+    filter: 'Filtrar por tema',
+    credits: 'Créditos de las fotos',
     per: { night: 'por noche', person: 'por persona', group: 'por grupo', day: 'por día', trip: 'por trayecto' },
     empty: 'Las actividades llegan ciudad a ciudad.',
   },
@@ -344,6 +370,9 @@ const ar: HomeCopy = {
     play: 'تشغيل العرض',
     soon: 'قريباً',
     show: 'عرض {city}',
+    login: 'تسجيل الدخول',
+    traveller: 'مسافر',
+    partner: 'شريك',
   },
   story: {
     steps: [
@@ -401,6 +430,8 @@ const ar: HomeCopy = {
     waiting: 'بانتظار الرد',
     confirmed: 'مؤكد',
     sample: 'مثال من الكتالوج التجريبي',
+    pause: 'إيقاف العرض مؤقتًا',
+    play: 'تشغيل العرض',
   },
   pricing: { drag: 'جرّب المبلغ الذي يناسبك', partners: 'أسعار الشركاء', fee: 'رسوم سفر', total: 'ما تدفعه' },
   journey: {
@@ -419,6 +450,9 @@ const ar: HomeCopy = {
     next: 'المزيد من الأنشطة',
     plan: 'خطّط رحلة حولها',
     demo: 'كتالوج تجريبي',
+    all: 'الكل',
+    filter: 'تصفية حسب الموضوع',
+    credits: 'مصادر الصور',
     per: { night: 'لليلة', person: 'للشخص', group: 'للمجموعة', day: 'لليوم', trip: 'للرحلة' },
     empty: 'نضيف الأنشطة مدينة بعد مدينة.',
   },

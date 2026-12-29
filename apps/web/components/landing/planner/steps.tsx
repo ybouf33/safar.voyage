@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import {
   Baby,
   BedDouble,
@@ -21,13 +21,14 @@ import {
   PencilLine,
   Plane,
   PlaneLanding,
+  PlaneTakeoff,
   Search,
   Settings2,
   Sparkles,
   Store,
+  X,
   UserRound,
   UsersRound,
-  Warehouse,
   type LucideIcon,
 } from 'lucide-react'
 import { AIRPORTS, INTERESTS, LEVELS, PACES, addDaysIso, airportsForCity, arrivalTimeOf, cleanServiceTitle, distanceKm, type Level, type Pace, type ServiceDto, type StayKind, type TransportMode } from '@safar/shared'
@@ -40,16 +41,34 @@ import { placeName, placeTagline } from '../home/names'
 import { ANY_ICON, INTEREST_ICON_BY_NAME, INTEREST_INFO } from '../interests'
 import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
-import { BUDGET_RANGE, MAX_NIGHTS, MAX_PEOPLE, type StepId } from './model'
+import { BUDGET_RANGE, MAX_NIGHTS, MAX_PEOPLE, resizeAges, type StepId } from './model'
 import { PlanDays } from './plan-days'
 import { CardRow, Deck, Opt, Problem, Segmented, Stepper, Tick } from './parts'
 import { PhoneInput } from './phone'
 import type { PlaceSubject } from './place-page'
 import { focusSearch, PlaceSearch } from './search'
 import { useStage } from './stage'
+import { Pop } from './pop'
 import { usePlan } from './use-planner'
 import { shortAddress } from './address'
 import { HINTS, LandingTime, useDay, useDrive, useNights, useParty } from './when'
+
+/** A line to type in, dressed as the date and time buttons it stands with. */
+function Line({ Icon, label, problem, field, ...input }: { Icon: LucideIcon; label: string; problem?: string | null; field: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const id = useId()
+  return (
+    <>
+      <label className="pl-date pl-line" htmlFor={id} data-bad={problem ? true : undefined}>
+        <Icon size={20} aria-hidden="true" />
+        <span>
+          <small>{label}</small>
+          <input id={id} data-field={field} autoComplete="off" aria-invalid={problem ? true : undefined} {...input} />
+        </span>
+      </label>
+      <Problem>{problem ?? null}</Problem>
+    </>
+  )
+}
 
 /* ---------- 1. Arrival: the airport, the day and the hour, in one go ---------- */
 
@@ -62,6 +81,7 @@ function ArrivalStep() {
   const { draft } = plan
   const airportProblem = plan.problemFor('airport')
   const dateProblem = plan.problemFor('date')
+  const flightProblem = plan.problemFor('flight')
   const list = (
     <CardRow chosen={draft.airport} label={st('Arrival airport')} className="pl-cards--airports">
       {AIRPORTS.map((one, i) => (
@@ -107,6 +127,7 @@ function ArrivalStep() {
         />
       </div>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
+      <Line Icon={Plane} label={st('Flight number (optional)')} field="flight" dir="ltr" placeholder="AT 1234" maxLength={9} autoCapitalize="characters" value={draft.flight} problem={flightProblem && st(flightProblem)} onChange={(event) => plan.set({ flight: event.target.value.toUpperCase() })} />
     </>
   )
 }
@@ -141,8 +162,8 @@ function FarNote({ action, info }: { action?: boolean; info?: boolean }) {
   )
 }
 
-/** The five destination cards: the same cards on the city step and on the stay step before a city is picked. */
-function CityCards({ slim = false }: { slim?: boolean }) {
+/** One card for every destination. */
+function CityCards() {
   const plan = usePlan()
   const st = useSt()
   const { length } = useDrive()
@@ -151,7 +172,7 @@ function CityCards({ slim = false }: { slim?: boolean }) {
   const cities = [...plan.destinations].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
   const { airport } = plan
   return (
-  <CardRow chosen={plan.draft.city} label={st('Destinations')} className={slim ? 'pl-cards--cities pl-cards--slim' : 'pl-cards--cities'} onSettle={plan.peekCity}>
+  <CardRow chosen={plan.draft.city} label={st('Destinations')} className="pl-cards--cities" onSettle={plan.peekCity}>
     {cities.map((one, i) => {
       const on = plan.cities.some((dest) => dest.key === one.key)
       const name = placeName(one.name, locale)
@@ -220,6 +241,7 @@ function GuestsStep() {
   const day = useDay()
   const nights = useNights()
   const { draft } = plan
+  const agesProblem = plan.problemFor('ages')
   return (
     <>
       {draft.startDate && (
@@ -238,8 +260,29 @@ function GuestsStep() {
       <div className="pl-counts">
         <Stepper Icon={Moon} label={st('Nights')} value={draft.nights} min={1} max={MAX_NIGHTS} onChange={(value) => plan.set({ nights: value })} />
         <Stepper Icon={UserRound} label={st('Adults')} hint={st('13 and over')} value={draft.adults} min={1} max={MAX_PEOPLE - draft.children} onChange={(value) => plan.set({ adults: value })} />
-        <Stepper Icon={Baby} label={st('Children')} hint={st('12 and under')} value={draft.children} min={0} max={MAX_PEOPLE - draft.adults} onChange={(value) => plan.set({ children: value })} />
+        <Stepper Icon={Baby} label={st('Children')} hint={st('12 and under')} value={draft.children} min={0} max={MAX_PEOPLE - draft.adults} onChange={(value) => plan.set({ children: value, ages: resizeAges(draft.ages, value) })} />
       </div>
+      {draft.children > 0 && (
+        <div className="pl-ages" role="group" aria-label={st('Ages of the children')}>
+          {draft.ages.map((age, i) => (
+            <label key={i} className="pl-age" data-bad={(agesProblem && age === null) || undefined}>
+              <small>{st('Child {n}', { n: i + 1 })}</small>
+              <select data-field={i === Math.max(0, draft.ages.indexOf(null)) ? 'ages' : undefined} value={age ?? ''} onChange={(event) => plan.set({ ages: draft.ages.map((one, at) => (at === i ? Number(event.target.value) : one)) })}>
+                <option value="" disabled>
+                  {st('Age')}
+                </option>
+                {Array.from({ length: 13 }, (_, year) => (
+                  <option key={year} value={year}>
+                    {year === 0 ? st('Under 1') : year}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      )}
+      <Problem>{agesProblem && st(agesProblem)}</Problem>
+      <Line Icon={PlaneTakeoff} label={st('Flight home, take-off (optional)')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
     </>
   )
 }
@@ -279,8 +322,8 @@ function DriveLine() {
   )
 }
 
-/** The stay options themselves: the sheet under the city row. */
-function StayOptions() {
+/** The stays float over the map as cards, like the cities; the sheet keeps the choices about them. */
+function StayStep() {
   const plan = usePlan()
   const st = useSt()
   const { mode } = useStage()
@@ -309,13 +352,6 @@ function StayOptions() {
           if (stayMode === 'booked' && !draft.stayName && mode === 'sheet') openSearch()
         }}
       />
-      {/* The city these stays come from: the city step can come after this one. */}
-      <p className="pl-hint pl-hint--city">
-        {st('City')}: <b>{plan.cityName}</b>
-        <button type="button" onClick={() => plan.go('city')}>
-          {st('Change city')}
-        </button>
-      </p>
       {draft.stayMode === 'recommend' ? (
         <>
           <div className="pl-kinds" role="group" aria-label={st('What do you prefer?')}>
@@ -330,13 +366,16 @@ function StayOptions() {
             })}
           </div>
         {plan.services === null ? (
-          <div className="pl-cards pl-cards--stays" aria-hidden="true">
-            {[0, 1, 2].map((i) => (
-              <span key={i} className="pl-bone" />
-            ))}
-          </div>
+          <Deck key="wait">
+            <div className="pl-cards pl-cards--stays" aria-hidden="true">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="pl-bone" />
+              ))}
+            </div>
+          </Deck>
         ) : (
           (plan.stays.length > 0 ? (
+            <Deck key="stays">
             <CardRow chosen={plan.focus ?? draft.stayId} label={st('Stays')} className="pl-cards--stays" onSettle={plan.setPeek}>
               {plan.stays.map((one) => {
                 const on = one.id === draft.stayId
@@ -361,6 +400,7 @@ function StayOptions() {
                 )
               })}
             </CardRow>
+            </Deck>
           ) : (
             <p className="pl-empty">
               {plan.allStays.length === 0
@@ -411,22 +451,6 @@ function StayOptions() {
   )
 }
 
-/**
- * Step 3. The city row sits in the floating row from the first look, as on the city step, and it
- * stays there after the pick so another city is one tap away: a pick only makes the cards smaller,
- * and the stay options take the sheet under them.
- */
-function StayStep() {
-  const plan = usePlan()
-  const picked = Boolean(plan.mapPicked.stay)
-  return (
-    <>
-      <Deck><CityCards slim={picked} /></Deck>
-      {picked && <StayOptions />}
-    </>
-  )
-}
-
 /** What the partner asks for, before anything is booked: hours, documents, rules. */
 function Conditions({ of }: { of: ServiceDto }) {
   const plan = usePlan()
@@ -447,34 +471,81 @@ const RIDES: Record<TransportMode, { label: string; hint: string; Icon: LucideIc
   none: { label: 'No transport', hint: 'You get around on your own', Icon: Footprints },
 }
 
+/** The cars he can choose from: one agency or all of them, by level and gearbox. */
+function useFleet() {
+  const plan = usePlan()
+  const { draft, agencies } = plan
+  const [level, setLevel] = useState<Level | null>(null)
+  const [automatic, setAutomatic] = useState(false)
+  const agency = agencies.find((one) => one.id === draft.agencyId) ?? null
+  const all = agency ? agency.fleet : agencies.flatMap((one) => one.fleet)
+  // A filter that this agency cannot answer does not empty the list.
+  const wanted = level !== null && all.some((one) => one.level === level) ? level : null
+  const auto = automatic && all.some((one) => one.details!.car!.gearbox === 'automatic')
+  const shown = all
+    .filter((one) => (wanted === null || one.level === wanted) && (!auto || one.details!.car!.gearbox === 'automatic'))
+    .sort((a, b) => Number(b.level === draft.level) - Number(a.level === draft.level) || a.priceCents - b.priceCents)
+  return { agency, all, shown, level: wanted, setLevel, auto, setAutomatic }
+}
+
+function CarFilters({ fleet }: { fleet: ReturnType<typeof useFleet> }) {
+  const plan = usePlan()
+  const st = useSt()
+  const { agencies } = plan
+  return (
+    <>
+      {agencies.length > 1 && (
+        <div className="pl-kinds" role="group" aria-label={st('Rental agencies')}>
+          <Opt on={!fleet.agency} className="pl-kind" onPick={() => plan.set({ agencyId: null })}>
+            <Store size={16} aria-hidden="true" />
+            <span>{st('All agencies')}</span>
+          </Opt>
+          {agencies.map((one) => (
+            <Opt key={one.id} on={fleet.agency?.id === one.id} className="pl-kind" onPick={() => plan.set({ agencyId: one.id })}>
+              <span dir="auto">{cleanServiceTitle(one.terms?.name ?? '')}</span>
+            </Opt>
+          ))}
+        </div>
+      )}
+      <div className="pl-kinds" role="group" aria-label={st('Level of service')}>
+        {([null, ...LEVELS] as const).map((one) => (
+          <Opt key={one ?? 'all'} on={fleet.level === one} disabled={one !== null && !fleet.all.some((row) => row.level === one)} className="pl-kind" onPick={() => fleet.setLevel(one)}>
+            <span>{one === null ? st('All cars') : st(LEVEL_LABEL[one])}</span>
+          </Opt>
+        ))}
+        <Opt on={fleet.auto} disabled={!fleet.all.some((row) => row.details!.car!.gearbox === 'automatic')} className="pl-kind" onPick={() => fleet.setAutomatic(!fleet.auto)}>
+          <Settings2 size={16} aria-hidden="true" />
+          <span>{st('Automatic gearbox')}</span>
+        </Opt>
+      </div>
+    </>
+  )
+}
+
 function TransportStep() {
   const plan = usePlan()
   const st = useSt()
-  const { draft, cars } = plan
-  const [level, setLevel] = useState<Level | null>(null)
-  const agencies = [...new Set((cars ?? []).map((one) => one.partnerId))].map((id) => {
-    const fleet = cars!.filter((one) => one.partnerId === id)
-    return { id, fleet, terms: fleet[0]!.terms, from: Math.min(...fleet.map((one) => plan.carPrice(one).day)) }
-  })
-  // With a single agency there is nothing to choose first: its cars are shown at once.
-  const agency = agencies.find((one) => one.id === (plan.car?.partnerId ?? draft.agencyId)) ?? (agencies.length === 1 ? agencies[0] : undefined)
-  const shown = (agency?.fleet ?? [])
-    .filter((one) => level === null || one.level === level)
-    .sort((a, b) => Number(b.level === draft.level) - Number(a.level === draft.level) || a.priceCents - b.priceCents)
+  const { mode: stage } = useStage()
+  const fleet = useFleet()
+  const { draft, cars, car, agencies } = plan
+  const sheet = stage === 'sheet'
+  const problem = plan.problemFor('driver')
   return (
     <>
-      {/* The city these rides and cars come from: the city step can come after this one. */}
-      <p className="pl-hint pl-hint--city">
-        {st('City')}: <b>{plan.cityName}</b>
-        <button type="button" onClick={() => plan.go('city')}>
-          {st('Change city')}
-        </button>
-      </p>
       <div className="pl-levels" role="group" aria-label={st('How will you get around?')}>
         {(Object.keys(RIDES) as TransportMode[]).map((mode) => {
           const { label, hint, Icon } = RIDES[mode]
           return (
-            <Opt key={mode} on={draft.transportMode === mode} className="pl-level" onPick={() => plan.set({ transportMode: mode })}>
+            <Opt
+              key={mode}
+              on={draft.transportMode === mode}
+              className="pl-level"
+              onPick={() => {
+                plan.set({ transportMode: mode })
+                // On a phone the catalogue opens at once: choosing a car is the next thing to do.
+                if (mode === 'rental' && sheet && !car) plan.openLayer('cars')
+              }}
+            >
               <Icon size={24} aria-hidden="true" />
               <span>
                 <strong>{st(label)}</strong>
@@ -484,75 +555,102 @@ function TransportStep() {
           )
         })}
       </div>
-      {draft.transportMode === 'rental' &&
-        (cars === null ? (
-          <Deck>
-            <div className="pl-cards pl-cards--stays" aria-hidden="true">
-              {[0, 1, 2].map((i) => (
-                <span key={i} className="pl-bone" />
-              ))}
-            </div>
-          </Deck>
-        ) : agencies.length === 0 ? (
-          <p className="pl-hint">{st('No rental car is free in {city} for your dates and group. Continue with a driver, or change your dates.', { city: plan.cityName })}</p>
-        ) : !agency ? (
-          <>
-            <p className="pl-hint">{st('Choose an agency to see its cars.')}</p>
-            <Deck key="agencies">
-              <CardRow chosen={null} label={st('Rental agencies')} className="pl-cards--stays">
-                {agencies.map((one) => (
-                  <button key={one.id} type="button" className="pl-stay pl-agency" onClick={() => plan.set({ agencyId: one.id })}>
-                    <span className="pl-stay-top">
-                      <i>
-                        <Warehouse size={19} aria-hidden="true" />
-                      </i>
-                      <span>
-                        <b>{plan.money(one.from)}</b>
-                        <small>{st('a day, from')}</small>
-                      </span>
-                    </span>
-                    <strong dir="auto">{one.terms?.name}</strong>
-                    <small>{[st('Free cars: {n}', { n: one.fleet.length }), one.terms?.address].filter(Boolean).join(' · ')}</small>
-                    <span className="pl-city-go">{st('See the cars')}</span>
+      {draft.transportMode === 'rental' && (
+        <>
+          {cars !== null && agencies.length === 0 ? (
+            <p className="pl-hint">{st('No rental car is free in {city} for your dates and group. Continue with a driver, or change your dates.', { city: plan.cityName })}</p>
+          ) : (
+            <>
+              {car ? (
+                <div className="pl-booked">
+                  <i>
+                    <CarFront size={20} aria-hidden="true" />
+                  </i>
+                  <span>
+                    <b dir="auto">{cleanServiceTitle(car.title)}</b>
+                    <small>{[car.terms && cleanServiceTitle(car.terms.name), st('{price} in all', { price: plan.money(plan.carPrice(car).total) })].filter(Boolean).join(' · ')}</small>
+                  </span>
+                  <button type="button" className="pl-round" aria-label={st(sheet ? 'Change car' : 'Remove')} onClick={() => (sheet ? plan.openLayer('cars') : plan.set({ carId: null }))}>
+                    {sheet ? <PencilLine size={17} aria-hidden="true" /> : <X size={17} aria-hidden="true" />}
                   </button>
-                ))}
-              </CardRow>
-            </Deck>
+                </div>
+              ) : (
+                sheet && (
+                  <button type="button" className="pl-date" data-empty aria-haspopup="dialog" onClick={() => plan.openLayer('cars')}>
+                    <CarFront size={20} aria-hidden="true" />
+                    <span>
+                      <small>{cars === null ? st('Your car') : st('Free cars: {n}', { n: cars.length })}</small>
+                      <b>{st('Choose your car')}</b>
+                    </span>
+                  </button>
+                )
+              )}
+              {!sheet && cars !== null && <CarFilters fleet={fleet} />}
+              {cars !== null && <Line Icon={UserRound} label={st('Age of the main driver')} field="driver" inputMode="numeric" maxLength={2} placeholder="30" value={draft.driverAge} problem={problem && st(problem)} onChange={(event) => plan.set({ driverAge: event.target.value.replace(/\D/g, '') })} />}
+              {!sheet && (
+                <Deck key={cars === null ? 'wait' : 'cars'}>
+                  {cars === null ? (
+                    <CarBones />
+                  ) : (
+                    <CardRow chosen={draft.carId} label={st('Cars')} className="pl-cards--stays">
+                      {fleet.shown.map((one) => (
+                        <CarCard key={one.id} one={one} />
+                      ))}
+                    </CardRow>
+                  )}
+                </Deck>
+              )}
+              {car && <Conditions of={car} />}
+            </>
+          )}
+        </>
+      )}
+      <Pop
+        full
+        open={sheet && plan.layer === 'cars'}
+        title={st('Choose your car')}
+        onClose={plan.closeLayer}
+        foot={
+          <>
+            <p className="pl-sum">
+              <small>{car ? cleanServiceTitle(car.title) : cars !== null && st('Free cars: {n}', { n: fleet.shown.length })}</small>
+              {car && <b>{plan.money(plan.carPrice(car).total)}</b>}
+            </p>
+            <button type="button" className="pl-cta pl-clock-done" onClick={plan.closeLayer}>
+              <span>{st(car ? 'Done' : 'Choose for me')}</span>
+              <i aria-hidden="true">
+                <Check size={18} />
+              </i>
+            </button>
           </>
+        }
+      >
+        {cars === null ? (
+          <CarBones />
+        ) : agencies.length === 0 ? (
+          <p className="pl-empty">{st('No rental car is free in {city} for your dates and group. Continue with a driver, or change your dates.', { city: plan.cityName })}</p>
         ) : (
           <>
-            {agencies.length > 1 && (
-              <div className="pl-booked">
-                <i>
-                  <Store size={20} aria-hidden="true" />
-                </i>
-                <span>
-                  <b dir="auto">{agency.terms?.name}</b>
-                  <small dir="auto">{agency.terms?.address || plan.cityName}</small>
-                </span>
-                <button type="button" className="pl-round" aria-label={st('Change agency')} onClick={() => plan.set({ agencyId: null, carId: null })}>
-                  <PencilLine size={17} aria-hidden="true" />
-                </button>
-              </div>
-            )}
-            <div className="pl-kinds" role="group" aria-label={st('Level of service')}>
-              {([null, ...LEVELS] as const).map((one) => (
-                <Opt key={one ?? 'all'} on={level === one} disabled={one !== null && !agency.fleet.some((row) => row.level === one)} className="pl-kind" onPick={() => setLevel(one)}>
-                  <span>{one === null ? st('All cars') : st(LEVEL_LABEL[one])}</span>
-                </Opt>
+            <CarFilters fleet={fleet} />
+            <div className="pl-garage">
+              {fleet.shown.map((one) => (
+                <CarCard key={one.id} one={one} />
               ))}
             </div>
-            <Deck key={agency.id}>
-              <CardRow chosen={draft.carId} label={st('Cars')} className="pl-cards--stays">
-                {shown.map((one) => (
-                  <CarCard key={one.id} one={one} />
-                ))}
-              </CardRow>
-            </Deck>
-            {plan.car && <Conditions of={plan.car} />}
           </>
-        ))}
+        )}
+      </Pop>
     </>
+  )
+}
+
+function CarBones() {
+  return (
+    <div className="pl-cards pl-cards--stays" aria-hidden="true">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="pl-bone" />
+      ))}
+    </div>
   )
 }
 
@@ -566,7 +664,7 @@ function CarCard({ one }: { one: ServiceDto }) {
   const car = one.details!.car!
   const price = plan.carPrice(one)
   return (
-    <button type="button" data-card-id={one.id} className="pl-stay pl-car" data-on={on || undefined} aria-pressed={on} onClick={() => plan.set({ carId: on ? null : one.id, agencyId: one.partnerId })}>
+    <button type="button" data-card-id={one.id} className="pl-stay pl-car" data-on={on || undefined} aria-pressed={on} onClick={() => plan.set({ carId: on ? null : one.id })}>
       <span className="pl-car-photo">
         {one.imageUrl && !broken ? (
           // eslint-disable-next-line @next/next/no-img-element -- the agency's own photo, on its own site
@@ -649,6 +747,23 @@ function InterestsStep() {
         })}
       </div>
       <Problem>{problem && st(problem)}</Problem>
+      {plan.outings.length > 0 ? (
+        <div className="pl-kinds" role="group" aria-label={st('Added from the map')}>
+          {plan.outings.map((one) => (
+            <button key={one.id} type="button" className="pl-opt pl-kind" data-on aria-label={`${st('Remove')}: ${cleanServiceTitle(one.title)}`} onClick={() => plan.set({ outings: plan.outings.filter((other) => other.id !== one.id) })}>
+              <span dir="auto">{cleanServiceTitle(one.title)}</span>
+              <X size={14} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      ) : (
+        plan.activities.length > 0 && (
+          <p className="pl-hint pl-hint--pick">
+            <MapPin size={15} aria-hidden="true" />
+            {st('Tap a pin on the map to add that outing to your trip.')}
+          </p>
+        )
+      )}
       <div className="pl-pace">
         <div className="pl-pace-head">
           <span className="pl-label">{st('Pace')}</span>
@@ -687,7 +802,6 @@ function LevelStep() {
         ]}
         onChange={(budgetMode) => plan.set({ budgetMode })}
       />
-      {draft.budgetMode === 'auto' && (
       <div className="pl-levels" role="group" aria-label={st('Level of service')}>
         {LEVELS.map((level) => {
           const { hint, Icon } = LEVEL_INFO[level]
@@ -704,7 +818,6 @@ function LevelStep() {
           )
         })}
       </div>
-      )}
       {draft.budgetMode === 'set' && (
         <div className="pl-budget">
           <label className="pl-budget-sum" dir="ltr">
@@ -859,6 +972,7 @@ function ReviewStep() {
         <ul className="pl-slip-rows">
           {plan.destinations.filter((one) => !one.comingSoon).length > 1 && row('city', MapPin, 'City', 'Change city', plan.citiesName || plan.cityName)}
           {row('guests', UsersRound, 'Nights & guests', 'Change nights and guests', party(draft.adults, draft.children), draft.startDate && `${nights(draft.nights)} · ${st('Departure')}: ${day(leave)}`)}
+          {row('level', LEVEL_INFO[draft.level].Icon, 'Comfort & budget', 'Change budget', st(LEVEL_LABEL[draft.level]), draft.budgetMode === 'set' ? st('Budget of {amount}', { amount: plan.money(plan.budgetCents) }) : st('Calculated from your level'))}
           {draft.stayMode === 'booked'
             ? row('stay', BedDouble, 'Your stay', 'Change stay', draft.stayName, [st('Already booked by you'), drive].filter(Boolean).join(' · '))
             : plan.stay
@@ -877,12 +991,17 @@ function ReviewStep() {
             Sparkles,
             'Interests',
             'Change interests',
-            draft.interests.length ? draft.interests.map((one) => st(INTEREST_INFO[one]?.label ?? one)).join(', ') : st('We choose activities for you'),
+            draft.interests.length + plan.outings.length > 0 ? [...draft.interests.map((one) => plan.interestList.find((row) => row.key === one)?.label ?? st(INTEREST_INFO[one]?.label ?? one)), ...plan.outings.map((one) => cleanServiceTitle(one.title))].join(', ') : st('We choose activities for you'),
             `${st(PACE_INFO[draft.pace].label)} · ${st(PACE_INFO[draft.pace].hint)}`,
           )}
-          {row('level', LEVEL_INFO[draft.level].Icon, 'Comfort & budget', 'Change budget', st(LEVEL_LABEL[draft.level]), draft.budgetMode === 'set' ? st('Budget of {amount}', { amount: plan.money(plan.budgetCents) }) : st('Calculated from your level'))}
           {plan.account && row('details', UserRound, 'We send it to', 'Change contact', draft.name, contact)}
         </ul>
+      </div>
+      <div className="pl-field pl-notes">
+        <label className="pl-label" htmlFor="pl-notes">
+          {st('A message for your partners (optional)')}
+        </label>
+        <textarea id="pl-notes" className="pl-input" rows={3} maxLength={500} placeholder={st('Allergies, a baby seat, reduced mobility, a celebration…')} value={draft.notes} onChange={(event) => plan.set({ notes: event.target.value })} />
       </div>
       <FarNote info />
     </>

@@ -115,7 +115,7 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
         <ChevronDown className={cn('h-3.5 w-3.5 opacity-70 transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
       </button>
       {open && (
-        <ul ref={listRef} role="listbox" aria-label={t.nav.language} onPointerLeave={() => moveLens(null)} className="lg-drop absolute end-0 top-[calc(100%+8px)] z-10 min-w-[12.5rem] rounded-2xl p-1.5 text-safar-ink">
+        <ul ref={listRef} role="listbox" aria-label={t.nav.language} onPointerLeave={() => moveLens(null)} className="lg-drop absolute end-0 top-[calc(100%+8px)] z-50 min-w-[12.5rem] rounded-2xl p-1.5">
           <span ref={lensRef} className="lg-drop-lens" aria-hidden="true" />
           {LOCALES.map((code, index) => {
             const active = locale === code
@@ -133,7 +133,7 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
                   }}
                   className={cn('lg-press relative z-[1] flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-start text-sm transition-[scale,color]', active && 'font-semibold')}
                 >
-                  <span className={cn('flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold', active ? 'bg-safar-clay text-white' : 'bg-white/70 text-safar-ink/70')}>
+                  <span className={cn('flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold', active ? 'bg-safar-clay text-white' : 'bg-[#1e2139]/[0.07] text-[#1e2139]')}>
                     {LOCALE_SHORT[code]}
                   </span>
                   <span className="flex-1">{LOCALE_NAME[code]}</span>
