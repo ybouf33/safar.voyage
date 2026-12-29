@@ -17,7 +17,6 @@ import {
   Info,
   Leaf,
   MapPin,
-  Moon,
   PencilLine,
   Plane,
   PlaneLanding,
@@ -41,7 +40,7 @@ import { placeName, placeTagline } from '../home/names'
 import { ANY_ICON, INTEREST_ICON_BY_NAME, INTEREST_INFO } from '../interests'
 import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
-import { BUDGET_RANGE, MAX_NIGHTS, MAX_PEOPLE, resizeAges, type StepId } from './model'
+import { BUDGET_RANGE, MAX_PEOPLE, resizeAges, type StepId } from './model'
 import { PlanDays } from './plan-days'
 import { CardRow, Deck, Opt, Problem, Segmented, Stepper, Tick } from './parts'
 import { PhoneInput } from './phone'
@@ -264,7 +263,7 @@ function GuestsStep() {
         </div>
       )}
       <div className="pl-counts">
-        <Stepper Icon={Moon} label={st('Nights')} value={draft.nights} min={1} max={MAX_NIGHTS} onChange={(value) => plan.set({ nights: value })} />
+        {/* Nights come from the calendar range picked in step 1; only guests are chosen here. */}
         <Stepper Icon={UserRound} label={st('Adults')} hint={st('13 and over')} value={draft.adults} min={1} max={MAX_PEOPLE - draft.children} onChange={(value) => plan.set({ adults: value })} />
         <Stepper Icon={Baby} label={st('Children')} hint={st('12 and under')} value={draft.children} min={0} max={MAX_PEOPLE - draft.adults} onChange={(value) => plan.set({ children: value, ages: resizeAges(draft.ages, value) })} />
       </div>
