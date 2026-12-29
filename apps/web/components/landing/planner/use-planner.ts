@@ -76,6 +76,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** The plan exists and the status page is on its way: the button says so instead of "building". */
+  const [opening, setOpening] = useState(false)
   // Opened from the review: Continue goes straight back there instead of through every step.
   const [editing, setEditing] = useState(false)
   const [low, setLow] = useState(false)
@@ -642,11 +644,13 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setError(null)
     try {
       const created = await apiFetch<{ plan: { id: string; publicToken: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(parsed.data) })
-      // First number given by a signed-in traveller: keep it for the next trip.
+      // First number given by a signed-in traveller: keep it for the next trip. It must not
+      // hold him on this screen — the plan already exists, so it saves behind the redirect.
       if (account && phone && !isWhatsapp(account.phone)) {
-        await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
+        void apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
       rememberTrip(created.plan.id)
+      setOpening(true)
       // The traveller page reads the plan by its public token, not by its id.
       router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)
     } catch (caught) {
@@ -774,6 +778,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     closeLayer,
     editing,
     busy,
+    opening,
     error,
     notice,
     setNotice,

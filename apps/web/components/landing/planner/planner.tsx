@@ -313,9 +313,15 @@ function Panel({
     const float = px('--float')
     // The interests step is a grid of tiles, not a question with a hint: it keeps only a strip of
     // map, so every interest in the list is on screen at once instead of the last row hiding below.
-    const listStep = screen.querySelector('[data-step]')?.getAttribute('data-step') === 'interests'
+    const stepId = screen.querySelector('[data-step]')?.getAttribute('data-step')
+    const listStep = stepId === 'interests'
+    // Steps that are read on the map (airports, cities, stays, the drive, interests) keep a
+    // clearly visible band of it at the top, even on a short phone: the sheet gives way and
+    // its step scrolls instead of the map shrinking to a sliver under the rail.
+    const mapStep = stepId === 'arrival' || stepId === 'city' || stepId === 'stay' || stepId === 'transport'
+    const mapBand = mapStep ? Math.min(300, Math.round(all.height * 0.36)) : 0
     // The map keeps whatever the sheet leaves it, and never less than a strip under the rail.
-    const strip = Math.max(listStep ? 88 : 56, railTop + 8)
+    const strip = Math.max(listStep ? 88 : 56, railTop + 8, mapBand)
     // The sheet is its content, and the action bar under it is always on screen: the step is the
     // only thing that gives way, so a phone too short to hold a step scrolls that step inside the
     // sheet, with the bar pinned below it, rather than hiding the way forward under the fold.
@@ -395,7 +401,7 @@ function Panel({
 
   // Signed in, the plan itself is the last step; otherwise it is where to send it.
   const last = plan.index === plan.steps.length - 1
-  const action = plan.busy ? st('Building your plan…') : plan.editing ? st('Done') : !last ? st('Continue') : plan.step === 'review' ? st('Create my plan') : st('Send it to me')
+  const action = plan.opening ? st('Opening your plan…') : plan.busy ? st('Building your plan…') : plan.editing ? st('Done') : !last ? st('Continue') : plan.step === 'review' ? st('Create my plan') : st('Send it to me')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     // Lowered to look at the map: the step comes back up first, so its answer is on screen.

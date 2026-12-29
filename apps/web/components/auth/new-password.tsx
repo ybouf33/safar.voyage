@@ -7,12 +7,13 @@ import { PASSWORD_MIN_LENGTH, type Role } from '@safar/shared'
 import { useDash } from '@/components/dash/i18n'
 import { loginFor } from '@/components/dash/roles'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
+import { CONTACT_EMAIL } from '@/lib/site'
 import { PartnerDoor } from './partner-door'
 import { CodeStep } from './phone-verify'
 import { useSi } from './sign-in-i18n'
 import { TravellerDoor } from './traveller-door'
 
-const HELP = 'hello@safar.voyage'
+const HELP = CONTACT_EMAIL
 const STEPS = [
   { Icon: Mail, text: 'Your email' },
   { Icon: MessageCircle, text: 'The code from WhatsApp' },
@@ -71,7 +72,7 @@ export function ForgotPassword({ who }: { who: Role }) {
   const { locale } = useDash()
   const id = useId()
   const [email, setEmail] = useState('')
-  const [stage, setStage] = useState<'email' | 'code'>('email')
+  const [stage, setStage] = useState<'email' | 'code' | 'down'>('email')
   const [token, setToken] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -86,8 +87,11 @@ export function ForgotPassword({ who }: { who: Role }) {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError(si('Write your email address.'))
     setBusy(true)
     try {
+      const methods = await apiFetch<{ whatsapp: boolean }>(apiPath('/auth/methods')).catch(() => ({ whatsapp: true }))
       await send()
-      setStage('code')
+      // No WhatsApp line: a reset link is issued for email delivery, and no code will
+      // arrive — say that instead of asking for one.
+      setStage(methods.whatsapp ? 'code' : 'down')
     } catch (caught) {
       setError(said(caught))
     }
@@ -120,7 +124,20 @@ export function ForgotPassword({ who }: { who: Role }) {
     )
   return (
     <Door who={who} step={stage === 'email' ? 0 : 1} email={email}>
-      {stage === 'email' ? (
+      {stage === 'down' ? (
+        <>
+          <h1>{si('We cannot send WhatsApp codes right now')}</h1>
+          <p className="tl-lead">
+            {si('Your reset request is saved. Write to us and we will send you a link to choose a new password:')}{' '}
+            <a href={`mailto:${HELP}`} dir="ltr">{HELP}</a>
+          </p>
+          <p className="tl-note">{si('You can still plan a trip without an account, and open it from its link.')}</p>
+          <Link href="/start" className="tl-go">
+            {si('Plan a trip')}
+            <i><ArrowRight size={18} className="rtl:rotate-180" aria-hidden="true" /></i>
+          </Link>
+        </>
+      ) : stage === 'email' ? (
         <>
           <h1>{si('Forgot password?')}</h1>
           <p className="tl-lead">{si('Write the email of your account. The code arrives on its WhatsApp number.')}</p>

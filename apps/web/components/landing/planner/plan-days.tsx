@@ -144,6 +144,12 @@ export function PlanDays() {
   }
 
   const bed = shown.items.some((one) => one.service?.type === 'stay')
+  // A day out of town shows two lines that look like one charge twice: name what each pays for.
+  const outingWithDriver = days.some(
+    (one) =>
+      one.entries.some(({ item }) => item.service?.type === 'activity') &&
+      one.entries.some(({ item }) => item.service?.type === 'transport'),
+  )
   const { totals } = shown
   const bill: [string, number][] = [
     ['Your stay', totals.stayCents],
@@ -216,6 +222,11 @@ export function PlanDays() {
           )
         })}
       </ol>
+      {outingWithDriver && (
+        <p className="pl-hint">
+          {st('On a day out of town, the activity and the transport are two separate lines: the activity pays the guide and the experience, the transport pays the driver and the car that get you there and back.')}
+        </p>
+      )}
       <dl className="pl-bill">
         {bill.map(
           ([label, cents]) =>

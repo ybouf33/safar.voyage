@@ -2,6 +2,16 @@ import { z } from 'zod';
 import { TRANSPORT_MODES } from '../modules.js';
 import { ARRIVAL_TIMES, BUDGET_MODES, LEVELS, PACES, STAY_KINDS, STAY_MODES } from '../interests.js';
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
+/** Today in Morocco, the timezone every trip date is read in. */
+const moroccoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date());
+/** A real calendar day, today or later: a trip cannot start in the past. */
+const futureDateString = dateString
+    .refine((value) => {
+    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}, 'Use a real date')
+    .refine((value) => value >= moroccoToday(), 'Choose a start date in the future.');
 const whatsappNumber = z
     .string()
     .trim()
@@ -23,7 +33,7 @@ const planFields = z.object({
     // `city` is the city to visit: every service of the plan comes from it. Where the traveller
     // lands is `arrivalAirport`. This is the ordered list of cities of the trip.
     cities: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
-    startDate: dateString,
+    startDate: futureDateString,
     nights: z.number().int().min(1).max(60),
     people: z.number().int().min(1).max(20),
     // How many of `people` are children (12 and under). They count as travellers in every price.
@@ -113,7 +123,7 @@ export const updatePlanSchema = z
     }))
         .max(10)
         .optional(),
-    startDate: dateString.optional(),
+    startDate: futureDateString.optional(),
     nights: z.number().int().min(1).max(60).optional(),
     people: z.number().int().min(1).max(20).optional(),
     children: z.number().int().min(0).max(19).optional(),

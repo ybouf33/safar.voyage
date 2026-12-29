@@ -67,11 +67,13 @@ function readPrefill(params: Record<string, string | string[] | undefined>, rows
     return Number.isInteger(value) && value >= min && value <= max ? value : undefined
   }
   const start = text('start')
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
   const known: readonly string[] = rows.length ? rows.map((row) => row.key) : INTERESTS
   const interests = known.filter((interest) => text('interests')?.split(',').includes(interest))
   return {
     city: text('city'),
-    start: start && /^\d{4}-\d{2}-\d{2}$/.test(start) ? start : undefined,
+    // A past arrival day is ignored like any other out-of-range value.
+    start: start && /^\d{4}-\d{2}-\d{2}$/.test(start) && start >= today ? start : undefined,
     nights: whole('nights', 1, 60),
     people: whole('people', 1, 20),
     budget: whole('budget', 10, 1_000_000),

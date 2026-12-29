@@ -797,6 +797,10 @@ function LevelStep() {
   const amount = Number(draft.budget) || 0
   const share = Math.min(1, Math.max(0, (amount - BUDGET_RANGE.min) / (BUDGET_RANGE.max - BUDGET_RANGE.min)))
   const over = draft.budgetMode === 'set' && plan.estimate > plan.budgetCents && plan.budgetCents > 0
+  // One stay in the catalogue prices every level the same: three identical prices are not
+  // a choice, so say why instead of dressing the same number up three times.
+  const levelPrices = LEVELS.map((level) => plan.estimates?.[level] ?? 0)
+  const sameEveryLevel = levelPrices[0]! > 0 && levelPrices.every((price) => price === levelPrices[0])
   return (
     <>
       <Segmented
@@ -819,11 +823,16 @@ function LevelStep() {
                 <strong>{st(LEVEL_LABEL[level])}</strong>
                 <small>{st(hint)}</small>
               </span>
-              <em data-wait={plan.pricing || undefined}>{price > 0 ? plan.money(price) : plan.pricing ? '···' : ''}</em>
+              <em data-wait={plan.pricing || undefined}>{sameEveryLevel ? '' : price > 0 ? plan.money(price) : plan.pricing ? '···' : ''}</em>
             </Opt>
           )
         })}
       </div>
+      {sameEveryLevel && (
+        <p className="pl-note">
+          {st('For these dates the same partners are available at every level, so the estimate is {amount} whichever you pick. Your level still tells partners what to propose.', { amount: plan.money(levelPrices[0]!) })}
+        </p>
+      )}
       {draft.budgetMode === 'set' && (
         <div className="pl-budget">
           <label className="pl-budget-sum" dir="ltr">

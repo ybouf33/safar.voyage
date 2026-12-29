@@ -15,7 +15,7 @@ const same: Translate = (text, vars) => {
 /** Sign-up step 1: asks the API to send a 6-digit code to the number on WhatsApp. */
 export async function requestPhoneCode(input: { phone: string; email?: string; locale?: string }) {
   try {
-    return await apiFetch<{ expiresInSeconds: number; resendInSeconds: number }>(apiPath('/auth/phone/code'), {
+    return await apiFetch<{ whatsappAvailable: boolean; expiresInSeconds: number; resendInSeconds: number }>(apiPath('/auth/phone/code'), {
       method: 'POST',
       body: JSON.stringify(input),
     })

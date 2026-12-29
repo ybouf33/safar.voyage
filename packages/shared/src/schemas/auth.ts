@@ -20,9 +20,10 @@ export const registerSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   name: z.string().trim().min(2).max(120),
-  /** Step 2: the number and the 6-digit code received on WhatsApp. */
+  /** Step 2: the number and the 6-digit code received on WhatsApp. The code is only
+   *  optional when the API cannot send WhatsApp messages at all (it enforces that). */
   phone: intlPhoneSchema,
-  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.').optional(),
   /** Language of the welcome message. */
   locale: z.enum(['en', 'fr', 'ar', 'es']).optional(),
 })

@@ -342,19 +342,88 @@ export function LandingTime({
 export function CalendarGrid({ value, nights, end, onPick }: { value: string; nights: number; end?: string; onPick: (day: string) => void }) {
   const st = useSt()
   const day = useDay()
+  const { locale } = useLanguage()
   const [today] = useState(() => moroccoToday())
   /** The first day that can still be chosen. */
   const [from] = useState(() => firstArrivalDay())
   const [month, setMonth] = useState(() => (isDay(value) && value >= from ? value : from).slice(0, 7))
+  const canPrev = month > from.slice(0, 7)
+  const canNext = month < addDaysIso(today, 730).slice(0, 7)
+  // Which way the month grid slides in: set by the arrows, the quick picks and the swipe alike.
+  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next')
 
   const shift = (by: number) => {
+    if ((by < 0 && !canPrev) || (by > 0 && !canNext)) return
+    setSlideDir(by > 0 ? 'next' : 'prev')
     const [y, m] = month.split('-').map(Number) as [number, number]
     setMonth(new Date(Date.UTC(y, m - 1 + by, 1)).toISOString().slice(0, 7))
+  }
+  // Swipe the grid sideways to change month; the content follows the finger, so in RTL the
+  // directions mirror (swipe right = next month). Vertical movement stays a scroll: the grid
+  // is touch-pan-y and a mostly-vertical drag never locks onto the swipe.
+  const rtl = locale === 'ar'
+  const [dragX, setDragX] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const swipeRef = useRef<{ id: number; x: number; y: number; at: number; locked: boolean } | null>(null)
+  const suppressClickUntil = useRef(0)
+  const swipeHandlers = {
+    onPointerDown: (event: React.PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      swipeRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: Date.now(), locked: false }
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      const swipe = swipeRef.current
+      if (!swipe || swipe.id !== event.pointerId) return
+      const dx = event.clientX - swipe.x
+      const dy = event.clientY - swipe.y
+      if (!swipe.locked) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
+          swipeRef.current = null // a scroll, not a swipe
+          return
+        }
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return
+        swipe.locked = true
+        setDragging(true)
+      }
+      // Resistance at either end of the bookable months.
+      const wantsNext = rtl ? dx > 0 : dx < 0
+      const blocked = wantsNext ? !canNext : !canPrev
+      setDragX(Math.max(-110, Math.min(110, blocked ? dx * 0.3 : dx)))
+    },
+    onPointerUp: (event: React.PointerEvent) => {
+      const swipe = swipeRef.current
+      swipeRef.current = null
+      setDragging(false)
+      setDragX(0)
+      if (!swipe || swipe.id !== event.pointerId || !swipe.locked) return
+      const dx = event.clientX - swipe.x
+      const dy = event.clientY - swipe.y
+      // A real swipe must not also tap the day under the finger.
+      suppressClickUntil.current = Date.now() + 350
+      const quick = Date.now() - swipe.at < 450 && Math.abs(dx) >= 28
+      if ((Math.abs(dx) >= 48 || quick) && Math.abs(dx) > Math.abs(dy)) {
+        shift((dx < 0) !== rtl ? 1 : -1)
+      }
+    },
+    onPointerCancel: () => {
+      swipeRef.current = null
+      setDragging(false)
+      setDragX(0)
+    },
+    onClickCapture: (event: React.MouseEvent) => {
+      if (Date.now() < suppressClickUntil.current) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    },
   }
   const first = `${month}-01`
   const blanks = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7
   const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate()
   const leave = value ? addDaysIso(value, nights) : ''
+  // No explicit end (the trip page): the stay itself is the range. An empty end (the planner
+  // pop) means the traveller has only tapped the arrival day so far.
+  const rangeEnd = end === undefined ? leave : end
   const quick = [
     { label: st('Tomorrow'), iso: addDaysIso(today, 1) },
     { label: st('In a week'), iso: addDaysIso(today, 7) },
@@ -384,6 +453,7 @@ export function CalendarGrid({ value, nights, end, onPick }: { value: string; ni
             aria-pressed={value === one.iso}
             onClick={() => {
               onPick(one.iso)
+              setSlideDir(one.iso.slice(0, 7) >= month ? 'next' : 'prev')
               setMonth(one.iso.slice(0, 7))
             }}
           >
@@ -392,44 +462,60 @@ export function CalendarGrid({ value, nights, end, onPick }: { value: string; ni
         ))}
       </div>
       <div className="pl-cal-head">
-        <button type="button" className="pl-round" aria-label={st('Previous month')} disabled={month <= from.slice(0, 7)} onClick={() => shift(-1)}>
+        <button type="button" className="pl-round" aria-label={st('Previous month')} disabled={!canPrev} onClick={() => shift(-1)}>
           <ChevronLeft size={19} className="pl-flip" aria-hidden="true" />
         </button>
-        <b aria-live="polite">{day(first, { month: 'long', year: 'numeric' })}</b>
-        <button type="button" className="pl-round" aria-label={st('Next month')} disabled={month >= addDaysIso(today, 730).slice(0, 7)} onClick={() => shift(1)}>
+        <b key={month} className="pl-cal-title" aria-live="polite">{day(first, { month: 'long', year: 'numeric' })}</b>
+        <button type="button" className="pl-round" aria-label={st('Next month')} disabled={!canNext} onClick={() => shift(1)}>
           <ChevronRight size={19} className="pl-flip" aria-hidden="true" />
         </button>
       </div>
-      <div className="pl-cal-week" aria-hidden="true">
-        {Array.from({ length: 7 }, (_, i) => (
-          <span key={i}>{day(addDaysIso('2024-01-01', i), { weekday: 'short' })}</span>
-        ))}
-      </div>
-      <div key={month} className="pl-cal" onKeyDown={onKeyDown}>
-        {Array.from({ length: blanks }, (_, i) => (
-          <span key={`blank-${i}`} />
-        ))}
-        {Array.from({ length: days }, (_, i) => {
-          const iso = `${month}-${String(i + 1).padStart(2, '0')}`
-          // The stay runs from the arrival day to the day it ends; the days between are marked too.
-          const part = iso === value ? 'start' : end && iso === end ? 'end' : end && value && iso > value && iso < end ? 'mid' : undefined
-          return (
-            <button
-              key={iso}
-              type="button"
-              data-day={iso}
-              data-part={part}
-              data-today={iso === today || undefined}
-              data-first-focus={iso === (value || from) || undefined}
-              disabled={iso < from}
-              aria-pressed={iso === value}
-              aria-label={day(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-              onClick={() => onPick(iso)}
-            >
-              <span>{i + 1}</span>
-            </button>
-          )
-        })}
+      {/* Swipe sideways anywhere on the grid to change month; vertical stays a scroll. */}
+      <div {...swipeHandlers} className="pl-cal-swipe">
+        <div className="pl-cal-week" aria-hidden="true">
+          {Array.from({ length: 7 }, (_, i) => (
+            <span key={i} data-weekend={i >= 5 || undefined}>{day(addDaysIso('2024-01-01', i), { weekday: 'short' })}</span>
+          ))}
+        </div>
+        <div
+          key={month}
+          data-dir={slideDir}
+          data-dragging={dragging || undefined}
+          style={{ transform: dragX ? `translateX(${dragX}px)` : undefined }}
+          className="pl-cal"
+          onKeyDown={onKeyDown}
+        >
+          {Array.from({ length: blanks }, (_, i) => (
+            <span key={`blank-${i}`} />
+          ))}
+          {Array.from({ length: days }, (_, i) => {
+            const iso = `${month}-${String(i + 1).padStart(2, '0')}`
+            // The stay runs from the arrival day to the day it ends; the days between are marked too.
+            const part = iso === value ? 'start' : rangeEnd && iso === rangeEnd ? 'end' : rangeEnd && value && iso > value && iso < rangeEnd ? 'mid' : undefined
+            const inRange = Boolean(part && rangeEnd && rangeEnd !== value)
+            const col = (blanks + i) % 7
+            return (
+              <button
+                key={iso}
+                type="button"
+                data-day={iso}
+                data-part={part}
+                data-single={(part === 'start' && !inRange) || undefined}
+                data-band-start={(inRange && (part === 'start' || col === 0 || i === 0)) || undefined}
+                data-band-end={(inRange && (part === 'end' || col === 6 || i === days - 1)) || undefined}
+                data-weekend={col >= 5 || undefined}
+                data-today={iso === today || undefined}
+                data-first-focus={iso === (value || from) || undefined}
+                disabled={iso < from}
+                aria-pressed={iso === value}
+                aria-label={day(iso, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                onClick={() => onPick(iso)}
+              >
+                <span>{i + 1}</span>
+              </button>
+            )
+          })}
+        </div>
       </div>
     </>
   )

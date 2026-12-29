@@ -18,13 +18,28 @@ const SEED = [
   { key: 'family', icon: 'users', sortOrder: 80, labelEn: 'Family', labelFr: 'Famille', labelEs: 'Familia', labelAr: 'عائلة', hintEn: 'Easy for all ages', hintFr: 'Pour tous les âges', hintEs: 'Fácil para todas las edades', hintAr: 'مناسب لجميع الأعمار' },
 ]
 
-for (const one of SEED) {
-  const [existing] = await db.select({ id: interests.id }).from(interests).where(eq(interests.key, one.key)).limit(1)
-  if (existing) {
-    await db.update(interests).set({ ...one, active: true }).where(eq(interests.id, existing.id))
-  } else {
-    await db.insert(interests).values({ ...one, active: true })
+/** Idempotent: safe to run on every seed. Returns how many interests exist afterwards. */
+export async function ensureInterests(): Promise<number> {
+  for (const one of SEED) {
+    const [existing] = await db.select({ id: interests.id }).from(interests).where(eq(interests.key, one.key)).limit(1)
+    if (existing) {
+      await db.update(interests).set({ ...one, active: true }).where(eq(interests.id, existing.id))
+    } else {
+      await db.insert(interests).values({ ...one, active: true })
+    }
   }
+  return SEED.length
 }
-console.log(`Interests seeded: ${SEED.length}.`)
-await pool.end()
+
+// Still runnable on its own: `tsx src/db/seed-interests.ts`
+if (process.argv[1]?.endsWith('seed-interests.ts')) {
+  ensureInterests()
+    .then((count) => console.log(`Interests seeded: ${count}.`))
+    .catch((error) => {
+      console.error(error)
+      process.exitCode = 1
+    })
+    .finally(async () => {
+      await pool.end()
+    })
+}

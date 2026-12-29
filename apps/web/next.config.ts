@@ -20,6 +20,12 @@ const nextConfig: NextConfig = {
   images: {
     // Admins can point a hero slide at an external https image as well as an uploaded one.
     remotePatterns: [{ protocol: 'https', hostname: '**' }],
+    // Some dev networks resolve public image hosts to a private address (fake-DNS egress
+    // proxies): Next's SSRF guard then rejects every remote photo with a 400, and even with
+    // that lifted the optimizer's own upstream fetch dies on TLS to the intercepting proxy.
+    // Serve remote photos unoptimized in development only; production keeps the optimizer
+    // and its private-IP block.
+    unoptimized: process.env.NODE_ENV !== 'production',
   },
   // The page that asked which door to take is gone; old links and bookmarks still ask for it.
   async redirects() {
