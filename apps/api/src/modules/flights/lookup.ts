@@ -9,6 +9,9 @@
  *
  * Provider shape (AeroDataBox docs, Dec 2026):
  *   GET https://aerodatabox.p.rapidapi.com/flights/number/{number}/{dateLocal}
+ *   GET https://aerodatabox.p.rapidapi.com/flights/number/{number}
+ *     (no date: the nearest occurrence, past or future — its own date comes
+ *     back in the scheduled times, which is how the planner fills the dates)
  *   headers: X-RapidAPI-Key, X-RapidAPI-Host: aerodatabox.p.rapidapi.com
  *   dateLocal is the local departure-or-arrival date (YYYY-MM-DD); the call
  *   is Tier 2 (2 units), so results are cached for hours and identical
@@ -130,14 +133,14 @@ export function resetFlightCacheForTests(): void {
   lastProviderAt = 0
 }
 
-async function askProvider(number: string, date: string, key: string, fetchFn: typeof fetch): Promise<FlightLookupResult> {
+async function askProvider(number: string, date: string | null, key: string, fetchFn: typeof fetch): Promise<FlightLookupResult> {
   const wait = Math.max(0, MIN_PROVIDER_GAP_MS - (Date.now() - lastProviderAt))
   if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
   lastProviderAt = Date.now()
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
   try {
-    const response = await fetchFn(`https://${PROVIDER_HOST}/flights/number/${encodeURIComponent(number)}/${date}`, {
+    const response = await fetchFn(`https://${PROVIDER_HOST}/flights/number/${encodeURIComponent(number)}${date ? `/${date}` : ''}`, {
       headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': PROVIDER_HOST, Accept: 'application/json' },
       signal: controller.signal,
     })
@@ -156,12 +159,12 @@ async function askProvider(number: string, date: string, key: string, fetchFn: t
 
 export async function lookupFlight(
   number: string,
-  date: string,
+  date: string | null,
   options: { key?: string | null; fetchFn?: typeof fetch } = {},
 ): Promise<FlightLookupResult> {
   const key = options.key?.trim()
   if (!key) return { status: 'unavailable', flights: [] }
-  const cacheKey = `${number}|${date}`
+  const cacheKey = `${number}|${date ?? 'nearest'}`
   const held = cache.get(cacheKey)
   if (held && Date.now() - held.at < CACHE_TTL_MS) return held.result
   const running = inFlight.get(cacheKey)

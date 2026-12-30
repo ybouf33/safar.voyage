@@ -224,9 +224,9 @@ export function TripCalendar({
                   <span
                     aria-hidden="true"
                     className={cn(
-                      'absolute inset-x-0 inset-y-[3px] bg-gradient-to-b from-[#ffead9] to-[#fff1e6] ring-1 ring-inset ring-[#fde0c8]/70',
-                      bandStart && 'rounded-s-full',
-                      bandEnd && 'rounded-e-full',
+                      'absolute inset-x-0 inset-y-[1px] bg-[#fcefe6]',
+                      bandStart && 'rounded-s-[14px]',
+                      bandEnd && 'rounded-e-[14px]',
                     )}
                   />
                 )}
@@ -237,13 +237,13 @@ export function TripCalendar({
                   aria-label={format(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                   onClick={() => pick(day)}
                   className={cn(
-                    'relative flex h-10 w-10 flex-col items-center justify-center rounded-full text-[14px] font-semibold tabular-nums outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-safar-orange focus-visible:ring-offset-1 active:scale-90',
+                    'relative flex h-10 w-10 flex-col items-center justify-center rounded-full text-[14px] font-semibold tabular-nums outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[#1e2139] focus-visible:ring-offset-1 active:scale-90',
                     past && 'cursor-not-allowed font-medium text-[#cfd2da]',
-                    start && 'scale-[1.06] bg-safar-orange font-extrabold text-white shadow-[0_10px_20px_-8px_rgba(168,67,26,0.95)] ring-2 ring-white',
-                    single && 'ring-4 ring-[#ffe0c7]',
-                    last && !start && 'scale-[1.06] bg-[#1e2139] font-extrabold text-white shadow-[0_10px_20px_-10px_rgba(30,33,57,0.9)] ring-2 ring-white',
-                    inside && 'font-bold text-safar-orangeInk hover:bg-white/70',
-                    !past && !start && !last && !inside && (weekend ? 'text-[#b0795a] hover:bg-[#fff1e6] hover:text-safar-orangeInk' : 'text-[#1e2139] hover:bg-[#fff1e6] hover:text-safar-orangeInk'),
+                    start && 'bg-safar-orange font-bold text-white shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.35),0_6px_14px_-6px_rgba(229,103,32,0.8)]',
+                    single && 'ring-[5px] ring-[#e56720]/15',
+                    last && !start && 'bg-[#1e2139] font-bold text-white shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.35),0_6px_14px_-6px_rgba(11,16,36,0.55)]',
+                    inside && 'font-semibold text-[#1e2139]',
+                    !past && !start && !last && !inside && (weekend ? 'text-[#8a5a44] hover:bg-[#f3f4f7]' : 'text-[#1e2139] hover:bg-[#f3f4f7]'),
                   )}
                 >
                   {i + 1}
@@ -261,8 +261,8 @@ export function TripCalendar({
       </div>
       {/* Legend: the stay is painted from the landing day to the day you leave. */}
       <div className="mt-3 flex items-center justify-center gap-4 text-[12px] font-semibold text-[#6b7280]">
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-safar-orange ring-2 ring-[#ffe0c7]" />{st('Arrival')}</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-6 rounded-full bg-gradient-to-b from-[#ffead9] to-[#fff1e6] ring-1 ring-inset ring-[#fde0c8]" />{st('{n} nights', { n: nights })}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-safar-orange" />{st('Arrival')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-6 rounded-[4px] bg-[#fcefe6]" />{st('{n} nights', { n: nights })}</span>
         <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-[#1e2139]" />{st('Departure')}</span>
       </div>
     </div>

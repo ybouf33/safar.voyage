@@ -124,3 +124,20 @@ test('a found flight is cached; not-found and quota map to typed answers', async
   })
   assert.deepEqual(down, { status: 'unavailable', flights: [] })
 })
+
+test('without a date the nearest-occurrence endpoint answers, cached apart', async () => {
+  const urls: string[] = []
+  const fetchFn = async (url: string | URL | Request) => {
+    urls.push(String(url))
+    return reply(200, FIXTURE)
+  }
+  const first = await lookupFlight('AT1234', null, { key: 'test-key', fetchFn: fetchFn as typeof fetch })
+  const second = await lookupFlight('AT1234', null, { key: 'test-key', fetchFn: fetchFn as typeof fetch })
+  assert.equal(first.status, 'ok')
+  assert.deepEqual(second, first)
+  assert.deepEqual(urls, ['https://aerodatabox.p.rapidapi.com/flights/number/AT1234'])
+  // The dated lookup is a different cache entry and still goes out.
+  await lookupFlight('AT1234', '2027-01-15', { key: 'test-key', fetchFn: fetchFn as typeof fetch })
+  assert.equal(urls.length, 2)
+  assert.match(urls[1]!, /\/AT1234\/2027-01-15$/)
+})

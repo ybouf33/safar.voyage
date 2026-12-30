@@ -3,7 +3,8 @@ import { env } from '../../env.js'
 import { isLookupDate, lookupFlight, normalizeFlightNumber } from './lookup.js'
 
 /**
- * GET /v1/flights/lookup?number=AT1234&date=2027-01-15
+ * GET /v1/flights/lookup?number=AT1234[&date=2027-01-15]
+ * Without a date the provider's nearest occurrence answers, dates included.
  *
  * Public on purpose: the planner asks before any account exists. A small
  * per-address allowance keeps one visitor from spending the provider quota
@@ -30,10 +31,11 @@ export async function flightsModule(app: FastifyInstance): Promise<void> {
   app.get('/flights/lookup', async (request, reply) => {
     const query = request.query as { number?: unknown; date?: unknown }
     const number = normalizeFlightNumber(query.number)
-    if (!number || !isLookupDate(query.date)) {
+    const date = query.date === undefined ? null : isLookupDate(query.date) ? query.date : undefined
+    if (!number || date === undefined) {
       return reply.status(400).send({ status: 'invalid', flights: [] })
     }
     if (!withinAllowance(request.ip)) return { status: 'unavailable', flights: [] }
-    return lookupFlight(number, query.date, { key: env.AERODATABOX_RAPIDAPI_KEY })
+    return lookupFlight(number, date, { key: env.AERODATABOX_RAPIDAPI_KEY })
   })
 }

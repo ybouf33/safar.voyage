@@ -60,8 +60,25 @@ import { shortAddress } from './address'
 import { HINTS, LandingTime, useCarsAvailable, useDay, useDrive, useNights, useParty, usePeople, useSleeps, useStaysCount } from './when'
 
 /** A line to type in, dressed as the date and time buttons it stands with. */
-function Line({ Icon, label, problem, field, ...input }: { Icon: LucideIcon; label: string; problem?: string | null; field: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+function Line({ Icon, label, problem, field, compact, note, ...input }: { Icon: LucideIcon; label: string; problem?: string | null; field: string; compact?: boolean; note?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   const id = useId()
+  if (compact) {
+    return (
+      <>
+        <label className="pl-date pl-line pl-time" htmlFor={id} data-bad={problem ? true : undefined}>
+          <span className="pl-time-head">
+            <Icon size={17} aria-hidden="true" />
+            <small>{label}</small>
+          </span>
+          <span className="pl-time-value">
+            <input id={id} data-field={field} autoComplete="off" aria-invalid={problem ? true : undefined} {...input} />
+            {note && <em>{note}</em>}
+          </span>
+        </label>
+        <Problem>{problem ?? null}</Problem>
+      </>
+    )
+  }
   return (
     <>
       <label className="pl-date pl-line" htmlFor={id} data-bad={problem ? true : undefined}>
@@ -123,11 +140,8 @@ function ArrivalStep() {
         onChange={(flightEntry) => plan.set({ flightEntry })}
       />
       {draft.flightEntry === 'number' ? (
-        <>
-          <div className="pl-when pl-when--one">{dates}</div>
-          <Problem>{dateProblem && st(dateProblem)}</Problem>
-          <FlightNumberEntry />
-        </>
+        /* No date asked here: it comes with the flight, from its number. */
+        <FlightNumberEntry />
       ) : (
         <>
       {mode === 'side' ? <PlaceSearch step="arrival">{list}</PlaceSearch> : list}
@@ -136,7 +150,7 @@ function ArrivalStep() {
       <Problem>{dateProblem && st(dateProblem)}</Problem>
       <div className="pl-when">
         <LandingTime
-          label="Arrival time (arrival day)"
+          label="Arrival time"
           value={draft.clock}
           city={plan.airport}
           date={draft.startDate}
@@ -152,7 +166,7 @@ function ArrivalStep() {
             plan.closeLayer()
           }}
         />
-        <Line Icon={PlaneTakeoff} label={st('Departure time (departure day, optional)')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
+        <Line compact Icon={PlaneTakeoff} label={st('Departure time')} note={st('Optional')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
       </div>
         </>
       )}

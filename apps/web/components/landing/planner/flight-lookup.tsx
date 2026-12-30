@@ -1,7 +1,7 @@
 'use client'
 
-import { useId, useState } from 'react'
-import { Check, Plane, PlaneLanding, PlaneTakeoff, Search, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { CalendarDays, Check, Plane, PlaneLanding, PlaneTakeoff, Search, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { AIRPORTS, addDaysIso } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
 import { useSt } from '../start-i18n'
@@ -10,8 +10,10 @@ import { usePlan } from './use-planner'
 import { useDay } from './when'
 
 /**
- * Step 1 by flight number: he types the number, our API asks AeroDataBox,
- * and the airport and times fill themselves in. Everything found is shown
+ * Step 1 by flight number: he types the number, our API asks AeroDataBox for
+ * the nearest occurrence, and the airport, dates and times fill themselves in.
+ * No date is asked up front — it comes with the flight; "Change date" on the
+ * confirmation card re-looks-up the exact day he picks. Everything found is shown
  * back for checking, and manual entry stays one tap away — the lookup can
  * be unavailable (no key, quota spent) and the step must still work.
  */
@@ -47,22 +49,26 @@ const nightsBetween = (from: string, to: string) =>
 function NumberLine({
   Icon,
   label,
+  note,
   field,
   value,
   onChange,
 }: {
   Icon: LucideIcon
   label: string
+  note?: string
   field: string
   value: string
   onChange: (value: string) => void
 }) {
   const id = useId()
   return (
-    <label className="pl-date pl-line" htmlFor={id}>
-      <Icon size={20} aria-hidden="true" />
-      <span>
+    <label className="pl-date pl-line pl-time" htmlFor={id}>
+      <span className="pl-time-head">
+        <Icon size={17} aria-hidden="true" />
         <small>{label}</small>
+      </span>
+      <span className="pl-time-value">
         <input
           id={id}
           data-field={field}
@@ -74,6 +80,7 @@ function NumberLine({
           value={value}
           onChange={(event) => onChange(event.target.value.toUpperCase())}
         />
+        {note && <em>{note}</em>}
       </span>
     </label>
   )
@@ -90,7 +97,7 @@ export function FlightNumberEntry() {
   const setLeg = (leg: Leg, state: LegState) => setLegs((now) => ({ ...now, [leg]: state }))
 
   /** A found flight fills the draft; anything it cannot place is said out loud. */
-  function apply(leg: Leg, flight: Flight) {
+  function apply(leg: Leg, flight: Flight, arrivalDate?: string) {
     let warning: string | null = null
     if (leg === 'arrival') {
       const lands = flight.arrival.airport.iata
@@ -111,7 +118,8 @@ export function FlightNumberEntry() {
         warning = st('This return flight leaves from {airport}, not your arrival airport. Check it before you continue.', { airport: placeOf(flight.departure) || leaves })
       const date = dayOf(flight.departure.scheduledLocal)
       const clock = clockOf(flight.departure.scheduledLocal)
-      const nights = date && draft.startDate ? nightsBetween(draft.startDate, date) : 0
+      const from = arrivalDate || draft.startDate
+      const nights = date && from ? nightsBetween(from, date) : 0
       plan.set({
         returnFlight: flight.number,
         ...(clock ? { leaveClock: clock } : {}),
@@ -122,35 +130,86 @@ export function FlightNumberEntry() {
     setLeg(leg, { kind: 'found', flight, warning })
   }
 
-  async function lookUp(leg: Leg): Promise<void> {
+  /**
+   * One leg, nearest occurrence first (no date asked). `exactDate` is only for
+   * the Change-date re-lookup; when that fails the chosen dates stay, with the
+   * pattern times already in the draft, and the card says so.
+   */
+  async function lookUp(leg: Leg, exactDate?: string, arrivalDate?: string): Promise<Flight | null> {
     const typed = (leg === 'arrival' ? draft.flight : draft.returnFlight).trim()
-    if (!typed) return setLeg(leg, { kind: 'idle' })
-    if (!NUMBER_OK.test(typed)) return setLeg(leg, { kind: 'message', text: st('Enter a flight number like AT 1234.') })
-    if (!draft.startDate) {
-      setLeg(leg, { kind: 'message', text: st('Choose your travel dates first, then we can look up the flight.') })
-      plan.openLayer('calendar')
-      return
+    if (!typed) {
+      setLeg(leg, { kind: 'idle' })
+      return null
     }
-    const date = leg === 'arrival' ? draft.startDate : addDaysIso(draft.startDate, draft.nights)
+    if (!NUMBER_OK.test(typed)) {
+      setLeg(leg, { kind: 'message', text: st('Enter a flight number like AT 1234.') })
+      return null
+    }
     setLeg(leg, { kind: 'loading' })
+    const query = exactDate ? `&date=${exactDate}` : ''
     const answer = await apiFetch<Answer>(
-      apiPath(`/flights/lookup?number=${encodeURIComponent(typed.replace(/[\s-]+/g, ''))}&date=${date}`),
+      apiPath(`/flights/lookup?number=${encodeURIComponent(typed.replace(/[\s-]+/g, ''))}${query}`),
     ).catch(() => null)
-    if (!answer || answer.status === 'unavailable' || answer.status === 'invalid')
-      return setLeg(leg, { kind: 'message', text: st('Flight lookup is unavailable right now. Enter the details manually.') })
-    if (answer.status === 'not_found' || answer.flights.length === 0)
-      return setLeg(leg, {
+    const failed = !answer || answer.status !== 'ok' || answer.flights.length === 0
+    if (failed) {
+      if (exactDate) {
+        // Keep his dates and the times from the flight already found; say so.
+        const held = legs[leg]
+        if (held.kind === 'found') {
+          const flight = structuredClone(held.flight)
+          const movement = leg === 'arrival' ? flight.arrival : flight.departure
+          if (movement.scheduledLocal) movement.scheduledLocal = `${exactDate} ${clockOf(movement.scheduledLocal)}`
+          setLeg(leg, {
+            kind: 'found',
+            flight,
+            warning: st(
+              "We couldn't confirm this flight on your new date, so we kept your dates with the times from the flight we found. Check them before you continue.",
+            ),
+          })
+          return flight
+        }
+      }
+      setLeg(leg, {
         kind: 'message',
-        text: st("We couldn't find that flight. Check the number and date, or enter the details manually."),
+        text:
+          answer?.status === 'not_found'
+            ? st("We couldn't find that flight. Check the number, or enter the details manually.")
+            : st('Flight lookup is unavailable right now. Enter the details manually.'),
       })
-    if (answer.flights.length > 1) return setLeg(leg, { kind: 'choices', flights: answer.flights })
-    apply(leg, answer.flights[0]!)
+      return null
+    }
+    if (answer.flights.length > 1) {
+      setLeg(leg, { kind: 'choices', flights: answer.flights })
+      return null
+    }
+    const flight = answer.flights[0]!
+    apply(leg, flight, arrivalDate)
+    return flight
   }
 
   async function find() {
-    await lookUp('arrival')
-    if (draft.returnFlight.trim()) await lookUp('return')
+    const arrival = await lookUp('arrival')
+    if (draft.returnFlight.trim()) await lookUp('return', undefined, arrival ? dayOf(arrival.arrival.scheduledLocal) : undefined)
   }
+
+  // "Change date": the calendar picks his real days, then each leg is
+  // re-looked-up on its exact date. Cancelling (dates unchanged) does nothing.
+  const changingDate = useRef(false)
+  const layerWas = useRef(plan.layer)
+  useEffect(() => {
+    const was = layerWas.current
+    layerWas.current = plan.layer
+    if (!changingDate.current || was !== 'calendar' || plan.layer === 'calendar') return
+    changingDate.current = false
+    const arrival = legs.arrival
+    const foundDate = arrival.kind === 'found' ? dayOf(arrival.flight.arrival.scheduledLocal) : ''
+    if (!draft.startDate || draft.startDate === foundDate) return
+    void (async () => {
+      await lookUp('arrival', draft.startDate)
+      if (draft.returnFlight.trim()) await lookUp('return', addDaysIso(draft.startDate, draft.nights), draft.startDate)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan.layer])
 
   const card = (leg: Leg) => {
     const state = legs[leg]
@@ -186,7 +245,7 @@ export function FlightNumberEntry() {
           {' — '}
           {placeOf(flight.departure)} → {placeOf(flight.arrival)}
         </p>
-        <p>
+        <p className="pl-flight-when">
           {leg === 'arrival'
             ? st('Lands {date} at {time}', { date: day(dayOf(flight.arrival.scheduledLocal)), time: clockOf(flight.arrival.scheduledLocal) })
             : st('Departs {date} at {time}', { date: day(dayOf(flight.departure.scheduledLocal)), time: clockOf(flight.departure.scheduledLocal) })}
@@ -196,17 +255,29 @@ export function FlightNumberEntry() {
             <TriangleAlert size={15} aria-hidden="true" /> {warning}
           </p>
         )}
+        {leg === 'arrival' && (
+          <button
+            type="button"
+            className="pl-flight-change"
+            onClick={() => {
+              changingDate.current = true
+              plan.openLayer('calendar')
+            }}
+          >
+            <CalendarDays size={15} aria-hidden="true" /> {st('Change date')}
+          </button>
+        )}
       </div>
     )
   }
 
   return (
     <>
-      <p className="pl-flight-hint">{st('We fill in the airport and times from your flight number. Check them before you continue.')}</p>
+      <p className="pl-flight-hint">{st('We fill in the airport, dates and times from your flight number. Check them before you continue.')}</p>
       <div className="pl-when">
         <NumberLine
           Icon={PlaneLanding}
-          label={st('Arrival flight number')}
+          label={st('Arrival flight')}
           field="flight"
           value={draft.flight}
           onChange={(flight) => {
@@ -216,7 +287,8 @@ export function FlightNumberEntry() {
         />
         <NumberLine
           Icon={PlaneTakeoff}
-          label={st('Return flight number (optional)')}
+          label={st('Return flight')}
+          note={st('Optional')}
           field="return-flight"
           value={draft.returnFlight}
           onChange={(returnFlight) => {

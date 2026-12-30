@@ -310,7 +310,10 @@ export function problemsIn(
   const problems: Problem[] = []
   const add = (field: Field, message: string) => problems.push({ field, step, message })
   if (step === 'arrival' && !draft.airport) add('airport', 'Choose your arrival airport.')
-  if (step === 'arrival' && (!isDay(draft.startDate) || draft.startDate < firstArrivalDay(known.now))) add('date', 'Choose the day you land.')
+  if (step === 'arrival' && (!isDay(draft.startDate) || draft.startDate < firstArrivalDay(known.now)))
+    // By flight number the date comes from the flight itself: no calendar is asked for.
+    if (draft.flightEntry === 'number') add('flight', 'Find your flight first, or enter the details manually.')
+    else add('date', 'Choose the day you land.')
   if (step === 'arrival' && draft.flight.trim() && !FLIGHT_NUMBER.test(draft.flight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
   if (step === 'arrival' && draft.returnFlight.trim() && !FLIGHT_NUMBER.test(draft.returnFlight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
   if (step === 'guests' && draft.ages.some((age) => age === null)) add('ages', 'Choose the age of each child.')

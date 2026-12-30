@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock } from 'lucide-react'
+import { ArrowRight, Check, ChevronLeft, ChevronRight, PlaneLanding } from 'lucide-react'
 import { addDaysIso, arrivalTimeOf } from '@safar/shared'
 import { INTL_TAG } from '../format'
 import { useLanguage } from '../language'
@@ -267,7 +267,7 @@ export function LandingTime({
   onLayerOpen,
   onLayerClose,
 }: {
-  /** What the row and its sheet call this time; the step names the day it belongs to. */
+  /** What the card and its sheet call this time. */
   label?: string
   value: string
   onChange: (clock: string) => void
@@ -330,12 +330,12 @@ export function LandingTime({
 
   return (
     <>
-      <button type="button" className="pl-date" data-field="clock" aria-haspopup="dialog" aria-expanded={open} onClick={openIt}>
-        <Clock size={20} aria-hidden="true" />
-        <span>
+      <button type="button" className="pl-date pl-time" data-field="clock" aria-haspopup="dialog" aria-expanded={open} onClick={openIt}>
+        <span className="pl-time-head">
+          <PlaneLanding size={17} aria-hidden="true" />
           <small>{st(label)}</small>
-          <b dir="ltr">{value}</b>
         </span>
+        <b dir="ltr">{value}</b>
       </button>
       <Pop
         open={open}

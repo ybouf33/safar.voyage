@@ -547,6 +547,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (index === steps.length - 1) return void submit()
     // Continue with no arrival date answers in the calendar itself: it opens on the missing
     // date, and the step does not move until one is chosen.
+    if (!draft.startDate && step === 'arrival' && draft.flightEntry === 'number') return halt(check(step))
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
     // The time sheet comes up once, with 14:00 ready, when he has never picked a time himself.
     // By flight number the lookup sets the time (or the default stands): no time sheet is mounted.

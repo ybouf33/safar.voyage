@@ -494,6 +494,16 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 [dir='rtl'] .pl-date b[dir='ltr'] { text-align: right; }
 .pl-date[data-empty] b { color: var(--note); }
 .pl-date[data-bad] { box-shadow: inset 0 0 0 2px #d0603a; }
+/* The two flight times, compact and read at a glance: plane landing / taking off,
+   one short line of label, the time itself big underneath. */
+.pl-time { flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; min-height: 64px; padding: 9px 12px; border-radius: 18px; }
+.pl-time > .pl-time-head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pl-time-head > svg { flex: none; width: 17px; height: 17px; color: var(--note); }
+.pl-time-head small { overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+.pl-time > b { font-size: 17px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.pl-time > .pl-time-value { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.pl-time .pl-time-value input { flex: none; width: 76px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pl-time-value em { overflow: hidden; color: var(--ink-2); font-size: 11px; font-style: normal; font-weight: 500; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
 .pl-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 20px; background: var(--well); color: var(--ink-2); font-size: 13px; line-height: 1.4; }
 .pl-note > svg { flex: none; }
 .pl-note p { margin: 0; }
@@ -511,6 +521,11 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-flight-head { display: flex; align-items: center; gap: 6px; color: var(--ink); }
 .pl-flight-head svg { color: var(--note); }
 .pl-flight-warn { display: flex; align-items: flex-start; gap: 6px; color: #9b3a13; font-weight: 550; }
+.pl-flight-when { color: var(--ink); font-size: 14.5px; font-weight: 650; }
+.pl-flight-change { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 8px; padding: 6px 13px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font-size: 13px; font-weight: 600; transition: scale 0.32s var(--press); }
+.pl-flight-change:active { scale: 0.95; }
+.pl-flight-change svg { color: var(--note); }
+.pl-time .pl-time-value input { letter-spacing: 0.01em; }
 .pl-flight-warn svg { flex: none; margin-top: 1px; }
 .pl-flight-choices { display: grid; gap: 8px; margin-top: 10px; }
 .pl-flight-choices > p { margin: 0 2px; color: var(--ink-2); font-size: 12.5px; }
@@ -939,18 +954,25 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-pop-foot:has(.pl-clock-done) { justify-content: flex-end; }
 
 /* ---------- Calendar (also on the trip page) ---------- */
-.pl-cal-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.pl-cal-quick button { min-height: 42px; padding: 8px 14px; border-radius: 999px; background: var(--well, #f3f4f7); font-size: 13px; font-weight: 600; }
-.pl-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
-.pl-cal-head b { font-size: clamp(15px, 4.4vw, 16.5px); font-weight: 650; }
+/* Selection speaks the planner's language: a flat cream tint for the nights (the
+   sun-tint cards use), ink numbers on it, and two filled caps the size of a cell —
+   terracotta for arrival, navy for departure, like the dock's go dot and CTA. */
+.pl-cal-quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.pl-cal-quick button { min-height: 42px; padding: 8px 15px; border-radius: 999px; background: var(--well, #f3f4f7); box-shadow: inset 0 0 0 1px var(--hair, rgba(30, 33, 57, 0.1)); color: var(--ink); font-size: 13px; font-weight: 600; transition: background-color 0.2s, color 0.2s, box-shadow 0.2s, scale 0.32s var(--press, ease); }
+.pl-cal-quick button:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.pl-cal-quick button:active { scale: 0.94; }
+.pl-cal-quick button[aria-pressed='true'] { background: var(--pick, #1e2139); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 4px 12px -5px rgba(11, 16, 36, 0.5); color: var(--pick-ink, #fff); }
+.pl-cal-quick button:focus-visible { outline: 2px solid var(--pick, #1e2139); outline-offset: 2px; }
+.pl-cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.pl-cal-head b { font-size: clamp(15px, 4.4vw, 16.5px); font-weight: 650; letter-spacing: -0.01em; }
 .pl-cal-head .pl-round { height: 42px; width: 42px; }
 .pl-cal-title { animation: pl-cal-title 0.28s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 @keyframes pl-cal-title { from { opacity: 0; transform: translateY(5px); } }
 /* Swipe sideways to change month; vertical movement still scrolls the sheet. */
 .pl-cal-swipe { touch-action: pan-y; user-select: none; -webkit-user-select: none; overflow: hidden; }
-.pl-cal-week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 2px; }
+.pl-cal-week { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 4px; }
 .pl-cal-week span { text-align: center; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
-.pl-cal-week span[data-weekend] { color: color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 72%, transparent); }
+.pl-cal-week span[data-weekend] { color: color-mix(in srgb, var(--sun-ink, #a8431a) 68%, var(--ink-2)); }
 /* The new month slides in from the side the swipe or arrow came from (mirrored in RTL). */
 .pl-cal { --pl-cal-x: 44px; display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px 0; animation: pl-cal-month 0.3s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 .pl-cal[data-dir='prev'] { --pl-cal-x: -44px; }
@@ -958,32 +980,37 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 [dir='rtl'] .pl-cal[data-dir='prev'] { --pl-cal-x: 44px; }
 @keyframes pl-cal-month { from { opacity: 0.25; transform: translateX(var(--pl-cal-x)); } }
 .pl-cal:not([data-dragging]) { transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1); }
-@media (prefers-reduced-motion: reduce) { .pl-cal, .pl-cal-title { animation: none; } }
-.pl-cal button { position: relative; display: grid; height: clamp(42px, 12vw, 46px); place-items: center; border-radius: 12px; font-size: 14.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
-.pl-cal button > span { position: relative; z-index: 1; }
-.pl-cal button:focus-visible { outline: 2px solid var(--stay, var(--sun-ink, #a8431a)); outline-offset: -2px; }
-.pl-cal button:disabled { color: color-mix(in srgb, var(--ink) 26%, transparent); }
-.pl-cal button[data-weekend]:not([data-part]):not(:disabled) { color: color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 78%, var(--ink)); }
-.pl-cal button[data-on] { background: var(--pick, #1e2139); color: #fff; font-weight: 600; }
-.pl-cal button:not([data-part]):not(:disabled):hover::after { content: ''; position: absolute; top: 50%; left: 50%; z-index: 0; height: 38px; width: 38px; translate: -50% -50%; border-radius: 50%; background: color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 12%, transparent); }
+@media (prefers-reduced-motion: reduce) { .pl-cal, .pl-cal-title { animation: none; } .pl-cal button, .pl-cal button::before, .pl-cal button::after, .pl-cal-quick button { transition: none; } }
+.pl-cal button { position: relative; display: grid; height: clamp(42px, 12vw, 46px); place-items: center; border-radius: 14px; font-size: 14.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); transition: color 0.18s; }
+.pl-cal button > span { position: relative; z-index: 1; transition: scale 0.18s var(--press, ease); }
+.pl-cal button:active:not(:disabled) > span { scale: 0.88; }
+.pl-cal button:focus-visible { outline: 2px solid var(--pick, #1e2139); outline-offset: -2px; }
+.pl-cal button:disabled { color: color-mix(in srgb, var(--ink) 24%, transparent); }
+.pl-cal button[data-weekend]:not([data-part]):not(:disabled) { color: color-mix(in srgb, var(--sun-ink, #a8431a) 62%, var(--ink)); }
+.pl-cal button:not([data-part]):not(:disabled):hover::after { content: ''; position: absolute; top: 50%; left: 50%; z-index: 0; height: 40px; width: 40px; translate: -50% -50%; border-radius: 50%; background: var(--well, rgba(30, 33, 57, 0.065)); }
 /* Today keeps its dot, on the band and on the caps alike. */
-.pl-cal button[data-today] > span::after { content: ''; position: absolute; left: 50%; bottom: -7px; height: 4px; width: 4px; translate: -50% 0; border-radius: 50%; background: var(--stay, var(--sun-ink, #a8431a)); }
+.pl-cal button[data-today] > span::after { content: ''; position: absolute; left: 50%; bottom: -7px; height: 4px; width: 4px; translate: -50% 0; border-radius: 50%; background: var(--sun, #e56720); }
 .pl-cal button[data-today][data-part='start'] > span::after, .pl-cal button[data-today][data-part='end'] > span::after { background: #fff; }
-/* The stay as one continuous ribbon: a soft band runs through every night, square where it
-   crosses a cell, rounded only at the stay's ends and where a row or month break cuts it.
-   The arrival and departure caps sit on the ribbon; a lone arrival day gets a ring instead. */
-.pl-cal button[data-part] { background: none; color: #fff; font-weight: 750; }
-.pl-cal button[data-part]:not([data-single])::before { content: ''; position: absolute; top: 50%; inset-inline: 0; z-index: 0; height: 38px; translate: 0 -50%; background: linear-gradient(to bottom, color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 20%, transparent), color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 13%, transparent)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 22%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 22%, transparent); }
+/* The stay as one connected band: flat cream tint filling the cell height, square where
+   it crosses a cell, rounded like the planner's cards only at the stay's ends and where
+   a row or month break cuts it. Numbers stay ink on the tint, never orange-on-peach. */
+.pl-cal button[data-part] { background: none; }
+.pl-cal button[data-part]:not([data-single])::before { content: ''; position: absolute; inset-block: 1px; inset-inline: 0; z-index: 0; background: color-mix(in srgb, var(--sun, #e56720) 11%, var(--card, #fff)); transition: background-color 0.18s; }
 .pl-cal button[data-part='start']:not([data-single])::before { inset-inline-start: 50%; }
 .pl-cal button[data-part='end']::before { inset-inline-end: 50%; }
-.pl-cal button[data-band-start]::before { border-start-start-radius: 999px; border-end-start-radius: 999px; }
-.pl-cal button[data-band-end]::before { border-start-end-radius: 999px; border-end-end-radius: 999px; }
-.pl-cal button[data-part]::after { content: ''; position: absolute; top: 50%; left: 50%; z-index: 0; height: 38px; width: 38px; translate: -50% -50%; border-radius: 50%; background: var(--stay, var(--sun-ink, #a8431a)); box-shadow: 0 8px 16px -8px color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 85%, transparent), inset 0 0 0 2px rgba(255, 255, 255, 0.9); }
-.pl-cal button[data-single]::after { box-shadow: 0 8px 16px -8px color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 85%, transparent), 0 0 0 2px #fff, 0 0 0 6px color-mix(in srgb, var(--stay, var(--sun-ink, #a8431a)) 24%, transparent); }
+.pl-cal button[data-band-start]::before { border-start-start-radius: 14px; border-end-start-radius: 14px; }
+.pl-cal button[data-band-end]::before { border-start-end-radius: 14px; border-end-end-radius: 14px; }
+.pl-cal button[data-part='mid'] { color: var(--ink); font-weight: 600; }
+.pl-cal button[data-part='mid']:hover::before { background: color-mix(in srgb, var(--sun, #e56720) 17%, var(--card, #fff)); }
+/* Arrival and departure caps: one filled circle sized to the cell, dock shadow, no ring. */
+.pl-cal button[data-part='start'], .pl-cal button[data-part='end'] { color: #fff; font-weight: 700; }
+.pl-cal button[data-part='start']::after, .pl-cal button[data-part='end']::after { content: ''; position: absolute; top: 50%; left: 50%; z-index: 0; height: 40px; width: 40px; translate: -50% -50%; border-radius: 50%; transition: scale 0.18s var(--press, ease), box-shadow 0.18s; }
+.pl-cal button[data-part='start']::after { background: var(--sun, #e56720); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 6px 14px -6px color-mix(in srgb, var(--sun, #e56720) 80%, transparent); }
 .pl-cal button[data-part='end'] { color: var(--pick-ink, #fff); }
-.pl-cal button[data-part='end']::after { background: var(--pick, #1e2139); box-shadow: 0 8px 16px -9px rgba(30, 33, 57, 0.85), inset 0 0 0 2px rgba(255, 255, 255, 0.9); }
-.pl-cal button[data-part='mid'] { color: var(--stay, var(--sun-ink, #a8431a)); font-weight: 700; }
-.pl-cal button[data-part='mid']::after { content: none; }
+.pl-cal button[data-part='end']::after { background: var(--pick, #1e2139); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 6px 14px -6px rgba(11, 16, 36, 0.55); }
+.pl-cal button[data-part='start']:active::after, .pl-cal button[data-part='end']:active::after { scale: 0.92; }
+/* A lone arrival day: the same cap, with a quiet sun-tint halo while it waits for departure. */
+.pl-cal button[data-single]::after { box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 6px 14px -6px color-mix(in srgb, var(--sun, #e56720) 80%, transparent), 0 0 0 5px color-mix(in srgb, var(--sun, #e56720) 16%, transparent); }
 .pl-cal-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 .pl-cal-sum b { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 600; }
 
