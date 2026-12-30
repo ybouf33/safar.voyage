@@ -362,8 +362,19 @@ export function CalendarGrid({ value, nights, end, onPick }: { value: string; ni
   // directions mirror (swipe right = next month). Vertical movement stays a scroll: the grid
   // is touch-pan-y and a mostly-vertical drag never locks onto the swipe.
   const rtl = locale === 'ar'
-  const [dragX, setDragX] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const gridRef = useRef<HTMLDivElement>(null)
+  const dragFrame = useRef(0)
+  const dragPending = useRef(0)
+  // The grid follows the finger straight in the DOM, once per frame, with no render per move.
+  const setDragX = (x: number) => {
+    dragPending.current = x
+    if (dragFrame.current) return
+    dragFrame.current = window.requestAnimationFrame(() => {
+      dragFrame.current = 0
+      if (gridRef.current) gridRef.current.style.transform = dragPending.current ? `translateX(${dragPending.current}px)` : ''
+    })
+  }
   const swipeRef = useRef<{ id: number; x: number; y: number; at: number; locked: boolean } | null>(null)
   const suppressClickUntil = useRef(0)
   const swipeHandlers = {
@@ -478,10 +489,10 @@ export function CalendarGrid({ value, nights, end, onPick }: { value: string; ni
           ))}
         </div>
         <div
+          ref={gridRef}
           key={month}
           data-dir={slideDir}
           data-dragging={dragging || undefined}
-          style={{ transform: dragX ? `translateX(${dragX}px)` : undefined }}
           className="pl-cal"
           onKeyDown={onKeyDown}
         >

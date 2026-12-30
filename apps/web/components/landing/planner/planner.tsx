@@ -133,7 +133,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
 
   const [late, setLate] = useState(false)
   useEffect(() => {
-    const timer = window.setTimeout(() => setLate(true), 2200)
+    const timer = window.setTimeout(() => setLate(true), 1000)
     return () => window.clearTimeout(timer)
   }, [])
   const enter = plan.ready && (scene === 'photo' || mapState !== 'waiting' || late)
@@ -249,15 +249,25 @@ function Panel({
   const [flush, setFlush] = useState(false)
   /** Re-reads where the sheet's top edge sits; run after every render so it tracks a drag frame by frame. */
   const flushCheck = useRef<() => void>(() => {})
+  /** The panel's height as last laid out, kept in a ref so tracking it never renders. */
+  const panelH = useRef(0)
   useEffect(() => {
     const el = panel.current
     if (!el) return
+    let was = false
     const check = () => {
-      setFlush(el.getBoundingClientRect().top <= 1)
+      const next = el.getBoundingClientRect().top <= 1
+      if (next !== was) {
+        was = next
+        setFlush(next)
+      }
     }
     flushCheck.current = check
     check()
-    const ro = new ResizeObserver(check)
+    const ro = new ResizeObserver((entries) => {
+      panelH.current = entries[0]?.contentRect.height ?? panelH.current
+      check()
+    })
     ro.observe(el)
     window.addEventListener('resize', check)
     return () => {
@@ -285,6 +295,16 @@ function Panel({
   layout.current = onLayout
   const low = plan.low && mode === 'sheet'
 
+  // The last inputs measure() acted on: identical inputs mean the sheet is already right,
+  // so observers firing mid-transition do not force another layout pass or render.
+  const measured = useRef('')
+  const heightNow = useRef<number | null>(null)
+  const applyHeight = useCallback((next: number | null) => {
+    if (heightNow.current === next) return
+    heightNow.current = next
+    setHeight(next)
+  }, [])
+
   // Everything the scene has to know about the panel is worked out here, in one place.
   const measure = useCallback(() => {
     const screen = root.current
@@ -297,9 +317,17 @@ function Panel({
     const all = screen.getBoundingClientRect()
     const rail = screen.querySelector('.pl-rail-box')?.getBoundingClientRect()
     const cards = stage.querySelector<HTMLElement>('.pl-deck')?.offsetHeight ?? 0
+    const baseNow = form.offsetHeight - body.current.offsetHeight
+    const naturalNow = Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
+    const sig = [viewKey, nextMode, staySuggestions, low, Math.round(all.width), Math.round(all.height), cards, baseNow, naturalNow, px('--bars'), px('--float'), px('--gap'), style.getPropertyValue('--full').trim()].join('|')
+    if (sig === measured.current) return
+    measured.current = sig
+    const setBand = (value: string) => {
+      if (stage.style.getPropertyValue('--band') !== value) stage.style.setProperty('--band', value)
+    }
     if (nextMode === 'side') {
       const taken = px('--gap') + form.offsetWidth + 10
-      setHeight(null)
+      applyHeight(null)
       // The panel may still be sliding in, so its place comes from the layout, not the screen.
       layout.current('side', { top: rail ? Math.round(rail.height + px('--gap')) : 20, bottom: cards ? cards + 12 : 0, left: document.documentElement.dir === 'rtl' ? 0 : taken, right: document.documentElement.dir === 'rtl' ? taken : 0 })
       return
@@ -310,13 +338,13 @@ function Panel({
     if (staySuggestions) {
       const base = form.offsetHeight - body.current.offsetHeight
       room.current = Math.max(240, Math.round(all.height - base))
-      setHeight(room.current)
+      applyHeight(room.current)
       if (low) {
         const band = Math.max(0, Math.round(all.height - form.offsetHeight))
-        stage.style.setProperty('--band', `${band}px`)
+        setBand(`${band}px`)
         layout.current('sheet', { top: rail ? Math.round(px('--bars')) : 0, bottom: Math.round(form.offsetHeight), left: 0, right: 0 })
       } else {
-        stage.style.setProperty('--band', '10px')
+        setBand('10px')
         layout.current('sheet', { top: 0, bottom: Math.round(all.height), left: 0, right: 0 })
       }
       return
@@ -326,8 +354,8 @@ function Panel({
     if (style.getPropertyValue('--full').trim() === '1') {
       // The content begins directly under the step rail: no blank band inside the sheet.
       const pad = Math.round(px('--bars') + 10)
-      setHeight(null)
-      stage.style.setProperty('--band', `${pad}px`)
+      applyHeight(null)
+      setBand(`${pad}px`)
       // The map keeps its own city framing: no cover padding, so it stays zoomed on Marrakech
       // instead of pulling back to the whole country behind the glass.
       layout.current('sheet', { top: 0, bottom: 0, left: 0, right: 0 })
@@ -358,15 +386,15 @@ function Panel({
     // sheet, with the bar pinned below it, rather than hiding the way forward under the fold.
     const space = Math.max(140, Math.floor(all.height - railTop - base - float - cards - strip))
     const shown = Math.min(Math.ceil(natural) + 2, space)
-    setHeight(shown)
+    applyHeight(shown)
     room.current = shown
     // Where the sheet's top edge sits: the cards floating above it hang from this line.
     const band = Math.max(strip, Math.floor(all.height - base - shown - float))
-    stage.style.setProperty('--band', `${band}px`)
+    setBand(`${band}px`)
     // What the map keeps clear at its foot: the sheet, the cards floating above it and the gap.
     const clear = Math.min(Math.round(all.height), Math.round(all.height - band + cards))
     layout.current('sheet', { top: railTop, bottom: clear, left: 0, right: 0 })
-  }, [root, panel, staySuggestions, low])
+  }, [root, panel, staySuggestions, low, viewKey, applyHeight])
 
   // Content that arrives after the step is drawn (a hint, a price line, a list) still has to fit:
   // the sheet is measured again whenever the step's own contents change.
@@ -375,24 +403,70 @@ function Panel({
     if (!el) return
     let queued = 0
     const look = () => {
-      window.clearTimeout(queued)
-      queued = window.setTimeout(measure, 40)
+      // Coalesce a burst of mutations into one measure on the next frame: no artificial
+      // delay before the sheet starts moving to its new height.
+      if (queued) return
+      queued = window.requestAnimationFrame(() => {
+        queued = 0
+        measure()
+      })
     }
     const mo = new MutationObserver(look)
     mo.observe(el, { childList: true, subtree: true, characterData: true })
     return () => {
       mo.disconnect()
-      window.clearTimeout(queued)
+      if (queued) window.cancelAnimationFrame(queued)
     }
   }, [measure])
 
   useLayout(() => {
     measure()
-    const observer = new ResizeObserver(measure)
-    for (const one of [root.current, inner.current, body.current, panel.current, panel.current?.querySelector('.pl-actions'), panel.current?.querySelector('.pl-head-box'), root.current?.querySelector('.pl-deck')]) if (one) observer.observe(one)
+    // Not the body or the panel: they resize on every frame of the sheet's own height
+    // transition, and measuring then only forces layout. Content (inner), chrome
+    // (head/actions), the deck and the screen itself are the real inputs.
+    let queued = 0
+    const observer = new ResizeObserver(() => {
+      if (queued) return
+      queued = window.requestAnimationFrame(() => {
+        queued = 0
+        measure()
+      })
+    })
+    for (const one of [root.current, inner.current, panel.current?.querySelector('.pl-actions'), panel.current?.querySelector('.pl-head-box'), root.current?.querySelector('.pl-deck')]) if (one) observer.observe(one)
     return () => observer.disconnect()
   }, [measure, root, panel])
   useLayout(measure, [measure, viewKey, low, mode, dir])
+
+  // Opening the full-height suggestions sheet: its height is 100dvh in CSS, which cannot
+  // transition from the preferences sheet's auto height, so it used to jump. Pin the old
+  // height for one frame, then let the panel's height transition carry it to full screen.
+  // Closing already animates through the body's own height transition.
+  useLayout(() => {
+    const form = panel.current
+    if (!form || !staySuggestions || mode !== 'sheet' || low) return
+    const target = form.offsetHeight
+    const prev = panelH.current
+    if (!prev || Math.abs(prev - target) < 2 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    // Pin the old height with transitions off for one frame first: setting it with the
+    // transition live would start a reverse transition from full height instead.
+    form.style.transition = 'none'
+    form.style.height = `${prev}px`
+    void form.offsetHeight
+    const frame = window.requestAnimationFrame(() => {
+      form.style.transition = ''
+      form.style.height = `${target}px`
+    })
+    const timer = window.setTimeout(() => {
+      form.style.height = ''
+    }, 480)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timer)
+      form.style.transition = ''
+      form.style.height = ''
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staySuggestions])
 
   // The fade under the action bar only says "there is more": a step that fits is not faded.
   useEffect(() => {
@@ -472,7 +546,7 @@ function Panel({
         <p className="pl-head-hint">{st(hint)}</p>
       </div>
       </div>
-      <div ref={body} className="pl-body" style={mode === 'sheet' && (height !== null || low || drag.height !== null) ? { height: drag.height ?? (low ? 0 : (height ?? undefined)) } : undefined} inert={low} {...drag.body}>
+      <div ref={body} className="pl-body" style={mode === 'sheet' && (height !== null || low) ? { height: low ? 0 : (height ?? undefined) } : undefined} inert={low} {...drag.body}>
         <div ref={inner}>
           <div className="pl-step" key={viewKey} data-step={plan.step} data-stay-view={plan.step === 'stay' ? plan.stayView : undefined}>
             <StepView step={plan.step} />
@@ -528,28 +602,81 @@ function Actions({ action }: { action: string }) {
  * top. It never changes the step: only the buttons do that.
  */
 function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body: React.RefObject<HTMLDivElement | null>; bar: React.RefObject<HTMLButtonElement | null>; low: boolean; setLow: (low: boolean) => void; room: React.RefObject<number>; enabled: boolean; height: number | null }) {
-  const [live, setLive] = useState<number | null>(null)
+  const [dragging, setDragging] = useState(false)
   const from = useRef<{ y: number; x: number; h: number; t: number; on: boolean } | null>(null)
+  const samples = useRef<{ y: number; t: number }[]>([])
+  const frame = useRef(0)
+  const pending = useRef<number | null>(null)
   const full = Math.min(height ?? 0, room.current || Infinity)
+  const fullNow = useRef(full)
+  fullNow.current = full
+  const lowNow = useRef(low)
+  lowNow.current = low
 
   const start = (x: number, y: number, on: boolean) => {
-    from.current = { x, y, h: low ? 0 : full, t: performance.now(), on }
+    from.current = { x, y, h: lowNow.current ? 0 : fullNow.current, t: performance.now(), on }
+    samples.current = [{ y, t: performance.now() }]
   }
+  // The finger writes the body's height straight to the DOM, once per frame: no React
+  // render per move, so the sheet tracks 1:1 even while the map is busy behind it.
   const follow = (y: number) => {
     if (!from.current) return
+    const now = performance.now()
+    samples.current = [...samples.current.filter((one) => now - one.t < 120), { y, t: now }]
     const wanted = from.current.h - (y - from.current.y)
     // Past the top it resists, like the edge of a phone list.
-    setLive(Math.max(0, wanted > full ? full + (wanted - full) * 0.18 : wanted))
+    pending.current = Math.max(0, wanted > fullNow.current ? fullNow.current + (wanted - fullNow.current) * 0.18 : wanted)
+    if (frame.current) return
+    frame.current = window.requestAnimationFrame(() => {
+      frame.current = 0
+      const node = body.current
+      if (!node || pending.current === null) return
+      setDragging((was) => was || true)
+      node.style.height = `${pending.current}px`
+      // The cards above the sheet hang from its top edge, also under a finger.
+      const stage = node.closest<HTMLElement>('.pl-stage')
+      const panel = node.parentElement
+      if (stage && panel) stage.style.setProperty('--band', `${Math.round(panel.getBoundingClientRect().top)}px`)
+    })
+  }
+  const settleGen = useRef(0)
+  const settle = (nextLow: boolean) => {
+    settleGen.current += 1
+    const gen = settleGen.current
+    setDragging(false)
+    setLow(nextLow)
+    // Hand the height back to the transition: write the resting height once the
+    // dragging attribute (which disables transitions) is gone.
+    const target = nextLow ? 0 : fullNow.current
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        if (body.current && settleGen.current === gen) body.current.style.height = `${target}px`
+      }),
+    )
   }
   const release = (y: number) => {
     const begin = from.current
     from.current = null
-    setLive(null)
+    if (frame.current) window.cancelAnimationFrame(frame.current)
+    frame.current = 0
+    pending.current = null
     if (!begin?.on) return
     const moved = y - begin.y
-    const speed = moved / Math.max(1, performance.now() - begin.t)
-    if (Math.abs(moved) < 6) return
-    setLow(speed > 0.5 ? true : speed < -0.5 ? false : begin.h - moved < full * 0.55)
+    if (Math.abs(moved) < 6) return settle(lowNow.current)
+    // Velocity from the last moments of the gesture, not the whole drag: a flick
+    // at the end decides, a slow pull that stops does not.
+    const recent = samples.current
+    const first = recent[0]
+    const speed = first && recent.length > 1 ? (y - first.y) / Math.max(1, performance.now() - first.t) : moved / Math.max(1, performance.now() - begin.t)
+    settle(speed > 0.45 ? true : speed < -0.45 ? false : begin.h - moved < fullNow.current * 0.55)
+  }
+  const cancel = () => {
+    const begin = from.current
+    from.current = null
+    if (frame.current) window.cancelAnimationFrame(frame.current)
+    frame.current = 0
+    pending.current = null
+    if (begin?.on) settle(lowNow.current)
   }
 
   const wasDrag = useRef(false)
@@ -566,22 +693,18 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body:
       if (wasDrag.current) follow(event.clientY)
     },
     onPointerUp: (event: ReactPointerEvent<HTMLElement>) => release(event.clientY),
-    onPointerCancel: () => {
-      from.current = null
-      setLive(null)
-    },
+    onPointerCancel: () => cancel(),
     onClick: () => {
+      settleGen.current += 1
       if (!wasDrag.current) setLow(!low)
       wasDrag.current = false
     },
   }
 
   // Touch events rather than pointer events here: the list must keep its own scrolling.
-  const lowNow = useRef(low)
-  lowNow.current = low
   const barNow = useRef(false)
-  const latest = useRef({ start, follow, release })
-  latest.current = { start, follow, release }
+  const latest = useRef({ start, follow, release, cancel })
+  latest.current = { start, follow, release, cancel }
   useEffect(() => {
     const node = body.current
     if (!node || !enabled) return
@@ -626,28 +749,32 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body:
       latest.current.release(event.changedTouches[0]!.clientY)
       barNow.current = false
     }
+    const onCancel = () => {
+      latest.current.cancel()
+      barNow.current = false
+    }
     const rail = bar.current
     node.addEventListener('touchstart', onStart, { passive: true })
     node.addEventListener('touchmove', onMove, { passive: false })
     node.addEventListener('touchend', onEnd)
-    node.addEventListener('touchcancel', onEnd)
+    node.addEventListener('touchcancel', onCancel)
     rail?.addEventListener('touchstart', onBarStart, { passive: true })
     rail?.addEventListener('touchmove', onMove, { passive: false })
     rail?.addEventListener('touchend', onEnd)
-    rail?.addEventListener('touchcancel', onEnd)
+    rail?.addEventListener('touchcancel', onCancel)
     return () => {
       node.removeEventListener('touchstart', onStart)
       node.removeEventListener('touchmove', onMove)
       node.removeEventListener('touchend', onEnd)
-      node.removeEventListener('touchcancel', onEnd)
+      node.removeEventListener('touchcancel', onCancel)
       rail?.removeEventListener('touchstart', onBarStart)
       rail?.removeEventListener('touchmove', onMove)
       rail?.removeEventListener('touchend', onEnd)
-      rail?.removeEventListener('touchcancel', onEnd)
+      rail?.removeEventListener('touchcancel', onCancel)
     }
   }, [body, enabled])
 
-  return { height: live, dragging: live !== null, handle, body: {} }
+  return { dragging, handle, body: {} }
 }
 
 /* ---------- What the map shows on each step ---------- */
