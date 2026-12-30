@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
-import { ArrowLeft, ArrowRight, LoaderCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, LoaderCircle, X } from 'lucide-react'
 import { AIRPORTS, cleanServiceTitle, type Airport, type HeroSlideDto, type ServiceDto } from '@safar/shared'
 import { Logo, LogoMark } from '@/components/brand/logo'
 import type { InterestDto } from '@safar/shared'
@@ -30,6 +30,7 @@ import { LEVEL_LABEL, StepInfoBody, StepInfoButton, StepView } from './steps'
 import type { LonLat, Road } from './road'
 import { cityArea, type CityArea } from './city-areas'
 import { PlannerContext, usePlan, usePlanner } from './use-planner'
+import { stayPhotos } from './stay-suggestions'
 import { CalendarPop, useDrive } from './when'
 import '../home/home.css'
 import './planner.css'
@@ -166,12 +167,14 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           data-enter={enter || undefined}
           data-low={plan.low || undefined}
           data-search={(plan.layer === 'search' && mode === 'sheet') || undefined}
-          data-picking={((plan.layer === 'calendar' || plan.layer === 'clock' || plan.layer === 'cars') && mode === 'sheet') || undefined}
+          data-picking={((plan.layer === 'calendar' || plan.layer === 'clock' || plan.layer === 'cars' || plan.layer === 'stay') && mode === 'sheet') || undefined}
           data-full={(mode === 'sheet' && plan.step === 'review') || undefined}
+          data-stay-sheet={(mode === 'sheet' && plan.step === 'stay' && plan.draft.stayMode === 'recommend' && plan.stayView === 'suggestions') || undefined}
+          data-stay-recommend={(mode === 'sheet' && plan.step === 'stay' && plan.draft.stayMode === 'recommend') || undefined}
           style={{ '--cover-t': `${cover.top}px`, '--cover-b': `${cover.bottom}px`, '--cover-l': `${cover.left}px`, '--cover-r': `${cover.right}px` } as CSSProperties}
         >
           <div className="pl-scene">
-            <PlannerMap pins={pins} road={road} area={area} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => pressPin(plan, pin)} onCard={(pin) => pressCard(plan, pin)} onDetails={(pin, card) => showPlace(subjectOf(plan, pin, st), card)} onShare={(pin) => void sharePlace({ title: pin.title, meta: pin.card?.type, lat: pin.lat, lon: pin.lon }).then((copied) => copied && plan.setNotice(st('Link copied')))} onBlank={() => plan.setFocus(null)} onReady={onMapReady} onTone={onMapTone} />
+            <PlannerMap pins={pins} road={road} area={area} shot={shot} cover={cover} shown={scene === 'map' && plan.ready} onPin={(pin) => pressPin(plan, pin)} onCard={(pin) => pressCard(plan, pin)} onDetails={(pin, card) => (pin.kind === 'stay' && plan.step === 'stay' && plan.draft.stayMode === 'recommend' ? plan.openStayDetail(pin.id) : showPlace(subjectOf(plan, pin, st), card))} onShare={(pin) => void sharePlace({ title: pin.title, meta: pin.card?.type, lat: pin.lat, lon: pin.lon }).then((copied) => copied && plan.setNotice(st('Link copied')))} onBlank={() => plan.setFocus(null)} onReady={onMapReady} onTone={onMapTone} />
             {place && mapState === 'failed' && <PhotoScene photo={slide?.backdropUrl ?? place.image} focus={focus} name={placeName(place.name, locale)} clock={plan.draft.clock} arabic={locale === 'ar'} shown />}
           </div>
 
@@ -237,8 +240,9 @@ function Panel({
   const inner = useRef<HTMLDivElement>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const headBox = useRef<HTMLDivElement>(null)
-  useStepPush(headBox, plan.step, plan.way)
-  useStepPush(inner, plan.step, plan.way, body)
+  const viewKey = plan.step === 'stay' ? `stay:${plan.draft.stayMode}:${plan.stayView}` : plan.step
+  useStepPush(headBox, viewKey, plan.way)
+  useStepPush(inner, viewKey, plan.way, body)
   /** Height of the step's own part of the sheet, in pixels; null until it has been measured. */
   const [height, setHeight] = useState<number | null>(null)
   /** True while the sheet's top edge sits at the top of the page, so its top corners read as part of the page. */
@@ -266,7 +270,17 @@ function Panel({
   })
 
   const room = useRef(0)
-  const { title: heading, hint, label } = STEP_INFO[plan.step]
+  const { title: stepHeading, hint: stepHint, label } = STEP_INFO[plan.step]
+  const staySuggestions = plan.step === 'stay' && plan.draft.stayMode === 'recommend' && plan.stayView === 'suggestions'
+  const heading = staySuggestions ? 'Stays that fit your trip' : stepHeading
+  const hint =
+    plan.step !== 'stay'
+      ? stepHint
+      : plan.draft.stayMode === 'booked'
+        ? stepHint
+        : staySuggestions
+          ? 'Ranked from everything you chose so far. Tap a stay for photos and details.'
+          : 'Tell us what you prefer, then Continue to see stays ranked for your trip.'
   const layout = useRef(onLayout)
   layout.current = onLayout
   const low = plan.low && mode === 'sheet'
@@ -288,6 +302,23 @@ function Panel({
       setHeight(null)
       // The panel may still be sliding in, so its place comes from the layout, not the screen.
       layout.current('side', { top: rail ? Math.round(rail.height + px('--gap')) : 20, bottom: cards ? cards + 12 : 0, left: document.documentElement.dir === 'rtl' ? 0 : taken, right: document.documentElement.dir === 'rtl' ? taken : 0 })
+      return
+    }
+    // Stay suggestions are their own full-height bottom sheet: header, categories and the
+    // scrollable options all live inside it, and the map is covered until it is lowered or
+    // the traveller goes back to preferences.
+    if (staySuggestions) {
+      const base = form.offsetHeight - body.current.offsetHeight
+      room.current = Math.max(240, Math.round(all.height - base))
+      setHeight(room.current)
+      if (low) {
+        const band = Math.max(0, Math.round(all.height - form.offsetHeight))
+        stage.style.setProperty('--band', `${band}px`)
+        layout.current('sheet', { top: rail ? Math.round(px('--bars')) : 0, bottom: Math.round(form.offsetHeight), left: 0, right: 0 })
+      } else {
+        stage.style.setProperty('--band', '10px')
+        layout.current('sheet', { top: 0, bottom: Math.round(all.height), left: 0, right: 0 })
+      }
       return
     }
     // A phone gives the sheet the whole screen: the map and its buttons stay behind its glass,
@@ -335,7 +366,7 @@ function Panel({
     // What the map keeps clear at its foot: the sheet, the cards floating above it and the gap.
     const clear = Math.min(Math.round(all.height), Math.round(all.height - band + cards))
     layout.current('sheet', { top: railTop, bottom: clear, left: 0, right: 0 })
-  }, [root, panel])
+  }, [root, panel, staySuggestions, low])
 
   // Content that arrives after the step is drawn (a hint, a price line, a list) still has to fit:
   // the sheet is measured again whenever the step's own contents change.
@@ -361,7 +392,7 @@ function Panel({
     for (const one of [root.current, inner.current, body.current, panel.current, panel.current?.querySelector('.pl-actions'), panel.current?.querySelector('.pl-head-box'), root.current?.querySelector('.pl-deck')]) if (one) observer.observe(one)
     return () => observer.disconnect()
   }, [measure, root, panel])
-  useLayout(measure, [measure, plan.step, low, mode, dir])
+  useLayout(measure, [measure, viewKey, low, mode, dir])
 
   // The fade under the action bar only says "there is more": a step that fits is not faded.
   useEffect(() => {
@@ -391,17 +422,18 @@ function Panel({
       return
     }
     title.current?.focus({ preventScroll: true })
-  }, [plan.step])
+  }, [viewKey])
 
   const [infoOpen, setInfoOpen] = useState(false)
-  useEffect(() => setInfoOpen(false), [plan.step])
+  useEffect(() => setInfoOpen(false), [viewKey])
 
   const bar = useRef<HTMLButtonElement | null>(null)
   const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, room, enabled: mode === 'sheet', height })
 
   // Signed in, the plan itself is the last step; otherwise it is where to send it.
   const last = plan.index === plan.steps.length - 1
-  const action = plan.opening ? st('Opening your plan…') : plan.busy ? st('Building your plan…') : plan.editing ? st('Done') : !last ? st('Continue') : plan.step === 'review' ? st('Create my plan') : st('Send it to me')
+  const stayNeedsChoice = plan.step === 'stay' && plan.draft.stayMode === 'recommend' && (plan.stayView === 'preferences' || !plan.draft.stayId)
+  const action = plan.opening ? st('Opening your plan…') : plan.busy ? st('Building your plan…') : plan.editing && !stayNeedsChoice ? st('Done') : !last ? st('Continue') : plan.step === 'review' ? st('Create my plan') : st('Send it to me')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     // Lowered to look at the map: the step comes back up first, so its answer is on screen.
@@ -411,7 +443,7 @@ function Panel({
   const layered = plan.layer !== null && plan.layer !== 'search'
 
   return (
-    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} noValidate onSubmit={submit} inert={layered}>
+    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} data-stay-suggestions={staySuggestions || undefined} noValidate onSubmit={submit} inert={layered}>
       <button type="button" className="pl-handle" ref={bar} aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>
@@ -421,7 +453,7 @@ function Panel({
         </Link>
       )}
       <div ref={headBox} className="pl-head-box">
-      <div className="pl-head" key={`head-${plan.step}`} data-step={plan.step}>
+      <div className="pl-head" key={`head-${viewKey}`} data-step={plan.step}>
         <p className="pl-count">
           <b>
             {plan.index + 1}/{plan.steps.length}
@@ -432,12 +464,17 @@ function Panel({
           {st(heading)}
         </h2>
         <StepInfoButton onOpen={() => setInfoOpen(true)} />
+        {staySuggestions && (
+          <button type="button" className="pl-stay-close" aria-label={st('Back to stay preferences')} onClick={plan.back}>
+            <X size={19} aria-hidden="true" />
+          </button>
+        )}
         <p className="pl-head-hint">{st(hint)}</p>
       </div>
       </div>
       <div ref={body} className="pl-body" style={mode === 'sheet' && (height !== null || low || drag.height !== null) ? { height: drag.height ?? (low ? 0 : (height ?? undefined)) } : undefined} inert={low} {...drag.body}>
         <div ref={inner}>
-          <div className="pl-step" key={plan.step} data-step={plan.step}>
+          <div className="pl-step" key={viewKey} data-step={plan.step} data-stay-view={plan.step === 'stay' ? plan.stayView : undefined}>
             <StepView step={plan.step} />
           </div>
         </div>
@@ -639,7 +676,7 @@ function usePins(): Pin[] {
         note: one.code,
         title: `${name}, ${one.name} (${one.code})`,
         chosen,
-        active: focus === one.code,
+        active: focus === one.code && !(step === 'stay' && draft.stayMode === 'recommend'),
         card: { title: st('{city} airport', { city: name }), price: '', meta: '', imageUrl: airportPhoto(one.code), type: `${one.name} (${one.code})`, query: one.name, chooseLabel: step !== 'arrival' ? undefined : chosen ? st('Continue') : st('Choose') },
       }
     }
@@ -691,24 +728,39 @@ function usePins(): Pin[] {
         name: title,
         note: price === null || !chosen ? kind : undefined,
         title: price !== null ? `${title}, ${plan.money(price)}` : title,
-        active: one.id === focus,
+        active: one.id === focus && !(step === 'stay' && draft.stayMode === 'recommend' && one.type === 'stay'),
         chosen,
         lit: one.id === peek && !chosen,
         // Once he has chosen, the others step back so the road and his stay lead.
+        // A kind he did not ask for also steps back, without disappearing from the suggestions.
         // On the comfort step the places of the level he looks at stand out.
-        quiet: (step === 'stay' && Boolean(chosenBed) && !chosen) || (step === 'level' && one.level !== null && one.level !== draft.level),
+        quiet:
+          (step === 'stay' && Boolean(chosenBed) && !chosen && one.id !== peek) ||
+          (step === 'stay' && draft.stayKind !== null && one.type === 'stay' && one.stayKind !== null && one.stayKind !== draft.stayKind && one.id !== peek) ||
+          (step === 'level' && one.level !== null && one.level !== draft.level),
         card: {
           title,
           price: price !== null ? plan.money(price) : st('Price on request'),
           // The kind stands on its own line; this one is the short address.
           meta: /[\p{L}]/u.test(one.location ?? '') ? one.location! : plan.cityName,
-          imageUrl: one.imageUrl,
+          imageUrl: one.type === 'stay' ? (stayPhotos(one)[0] ?? null) : one.imageUrl,
           phone: one.phone,
           website: one.website ?? one.sourceUrl,
           text: cleanText(one.description) || undefined,
           type: kind,
           facts: [one.level ? st(LEVEL_LABEL[one.level]) : '', fit !== null ? st('Up to {n} guests', { n: fit }) : ''].filter(Boolean),
-          chooseLabel: step === 'interests' && one.type === 'activity' ? st(chosen ? 'Remove' : 'Add to my trip') : one.type !== 'stay' || step !== 'stay' ? undefined : !chosen ? st('Choose') : plan.editing ? st('Done') : st('Continue'),
+          chooseLabel:
+            step === 'interests' && one.type === 'activity'
+              ? st(chosen ? 'Remove' : 'Add to my trip')
+              : one.type !== 'stay' || step !== 'stay'
+                ? undefined
+                : !chosen
+                  ? st('Choose')
+                  : plan.stayView === 'preferences'
+                    ? st('See suggestions')
+                    : plan.editing
+                      ? st('Done')
+                      : st('Continue'),
         },
       }
     }
@@ -740,7 +792,7 @@ function usePins(): Pin[] {
     const start = airport ? [landing(airport, false)] : []
 
     if (step === 'stay') {
-      if (draft.stayMode === 'recommend') return [...placed(plan.stays), ...(bed.length ? start : [])]
+      if (draft.stayMode === 'recommend') return [...placed(plan.staySuggestions.map((one) => one.service)), ...(bed.length ? start : [])]
       const found = plan.query.trim().length > 2 ? plan.places.slice(0, 6) : []
       return [
         ...bed,
@@ -774,7 +826,7 @@ function usePins(): Pin[] {
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town)]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.stays, plan.allStays, plan.matching, plan.activities, plan.outings, plan.agencies, plan.car, draft.agencyId, draft.transportMode, draft.level, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
+  }, [step, draft.airport, draft.stayMode, draft.stayPlace, draft.stayId, draft.stayKind, plan.stayView, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.staySuggestions, plan.allStays, plan.matching, plan.activities, plan.outings, plan.agencies, plan.car, draft.agencyId, draft.transportMode, draft.level, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
 }
 
 /** The drive from the airport to where he sleeps, from the moment he has chosen it. */
@@ -803,7 +855,7 @@ function useArea(): CityArea | null {
 
 /** The whole country while choosing where; closer once one place is meant, from its pin or its card. */
 function useShot(): Shot {
-  const { step, draft, city, airport, focus, peek, bed, roadEnd, road, roadKey, stays, destinations, agencies } = usePlan()
+  const { step, draft, city, airport, focus, peek, bed, roadEnd, road, roadKey, staySuggestions, destinations, agencies } = usePlan()
   return useMemo<Shot>(() => {
     if (step === 'arrival') {
       const one = AIRPORTS.find((other) => other.code === focus)
@@ -822,7 +874,7 @@ function useShot(): Shot {
     }
     if (step === 'guests' || step === 'level' || step === 'interests') return { kind: 'around', ...near }
     if (step === 'stay') {
-      const seen = draft.stayMode === 'recommend' && peek && peek !== draft.stayId ? stays.find((one) => one.id === peek) : undefined
+      const seen = draft.stayMode === 'recommend' && peek && peek !== draft.stayId ? staySuggestions.find((one) => one.service.id === peek)?.service : undefined
       if (seen && seen.lat !== null && seen.lon !== null) return { kind: 'spot', lat: seen.lat, lon: seen.lon, zoom: 14.8 }
       if (!bed || !airport) return { kind: 'around', ...near }
     }
@@ -830,7 +882,7 @@ function useShot(): Shot {
     const start: LonLat[] = airport ? [[airport.lon, airport.lat]] : []
     return { kind: 'way', id: `${step}|` + (bed ? `${roadKey}|${road ? 'road' : ''}` : `trip|${airport?.code}|${city.key}|${road ? 'road' : ''}`), points: roadEnd && road ? [...start, ...(road.line as LonLat[]), end] : [...start, end] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, city, airport, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, draft.transportMode, stays, destinations, agencies])
+  }, [step, city, airport, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, draft.transportMode, staySuggestions, destinations, agencies])
 }
 
 /** The card's own button: it makes the choice, or carries on when the choice is already made. */
@@ -858,6 +910,11 @@ function pressCard(plan: ReturnType<typeof usePlan>, pin: Pin) {
 
 /** Airports and cities are chosen by their pin, as by their card. A stay only opens its card. */
 function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
+  // Step 5 has no cards over the map: a stay pin only lights up; the options are in the sheet.
+  if (pin.kind === 'stay' && plan.step === 'stay' && plan.draft.stayMode === 'recommend') {
+    plan.setFocus(null)
+    return plan.setPeek(plan.peek === pin.id ? null : pin.id)
+  }
   if (pin.kind === 'airport') return plan.step === 'arrival' ? plan.pickAirport(pin.id) : undefined
   if (pin.kind === 'city') return plan.step === 'city' ? plan.pickCity(pin.id) : undefined
   if (pin.kind === 'stay' || pin.kind === 'activity' || pin.id.startsWith('agency:') || pin.chosen) return plan.setFocus(pin.active ? null : pin.id)
