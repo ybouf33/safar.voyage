@@ -246,7 +246,6 @@ export const START_ES: Record<string, string> = {
   "Family": "Familia",
   "Fewer": "Menos",
   "Find one for me": "Recomendar",
-  "Flight number (optional)": "Número de vuelo (opcional)",
   "Following the device": "Según el dispositivo",
   "Food": "Gastronomía",
   "Food & drink": "Gastronomía",

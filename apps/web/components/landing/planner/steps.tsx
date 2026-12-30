@@ -87,7 +87,6 @@ function ArrivalStep() {
   const { draft } = plan
   const airportProblem = plan.problemFor('airport')
   const dateProblem = plan.problemFor('date')
-  const flightProblem = plan.problemFor('flight')
   const list = (
     <CardRow chosen={draft.airport} label={st('Arrival airport')} className="pl-cards--airports">
       {AIRPORTS.map((one, i) => (
@@ -154,9 +153,8 @@ function ArrivalStep() {
         />
       </div>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
-      <div className="pl-when">
+      <div className="pl-when pl-when--one">
         <Line Icon={PlaneTakeoff} label={st('Departure time (departure day, optional)')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
-        <Line Icon={Plane} label={st('Flight number (optional)')} field="flight" dir="ltr" placeholder="AT 1234" maxLength={9} autoCapitalize="characters" value={draft.flight} problem={flightProblem && st(flightProblem)} onChange={(event) => plan.set({ flight: event.target.value.toUpperCase() })} />
       </div>
         </>
       )}
