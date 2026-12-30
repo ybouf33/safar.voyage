@@ -132,8 +132,9 @@ function ArrivalStep() {
         <>
       {mode === 'side' ? <PlaceSearch step="arrival">{list}</PlaceSearch> : list}
       <Problem>{airportProblem && st(airportProblem)}</Problem>
+      <div className="pl-when pl-when--one">{dates}</div>
+      <Problem>{dateProblem && st(dateProblem)}</Problem>
       <div className="pl-when">
-        {dates}
         <LandingTime
           label="Arrival time (arrival day)"
           value={draft.clock}
@@ -151,9 +152,6 @@ function ArrivalStep() {
             plan.closeLayer()
           }}
         />
-      </div>
-      <Problem>{dateProblem && st(dateProblem)}</Problem>
-      <div className="pl-when pl-when--one">
         <Line Icon={PlaneTakeoff} label={st('Departure time (departure day, optional)')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
       </div>
         </>
