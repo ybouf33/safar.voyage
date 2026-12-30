@@ -15,7 +15,7 @@ type Item = PlanPreviewDto['items'][number]
 const ICON: Record<ServiceType, LucideIcon> = { stay: BedDouble, activity: Compass, transport: Car }
 /** More than this in one day is a list, not a day. */
 const DAY_MAX = 3
-const LOST = 'An activity you chose is not available on that day any more, so it is not in your plan.'
+const LOST = 'An activity you chose is no longer available that day, so we left it out of your itinerary.'
 
 /** What the sheet is changing: the stay, one activity of a day, or a new one for that day. */
 type Swap = { kind: 'stay' } | { kind: 'activity'; day: number; service: ServiceDto | null }
@@ -73,7 +73,7 @@ export function PlanDays() {
   if (!shown)
     return (
       <div className="pl-days-wait" role="status">
-        <span>{st('Building your plan…')}</span>
+        <span>{st('Building your itinerary…')}</span>
         {[0, 1, 2, 3].map((one) => (
           <i key={one} aria-hidden="true" />
         ))}
@@ -158,7 +158,7 @@ export function PlanDays() {
   ]
   return (
     <>
-      {shown.nights > draft.nights && <p className="pl-hint">{st('This stay takes at least {n} nights, so your trip is that long.', { n: shown.nights })}</p>}
+      {shown.nights > draft.nights && <p className="pl-hint">{st('This stay needs a minimum of {nights}, so your trip is that long.', { nights: nights(shown.nights) })}</p>}
       {totals.messages.includes(LOST) && (
         <p className="pl-hint" role="status">
           {st(LOST)}
@@ -199,7 +199,7 @@ export function PlanDays() {
                       </span>
                       <span className="pl-item-text">
                         <small>{st('Your stay')}</small>
-                        <b>{st('Choose where you sleep')}</b>
+                        <b>{st('Choose where to stay')}</b>
                       </span>
                     </button>
                   </li>
@@ -224,7 +224,7 @@ export function PlanDays() {
       </ol>
       {outingWithDriver && (
         <p className="pl-hint">
-          {st('On a day out of town, the activity and the transport are two separate lines: the activity pays the guide and the experience, the transport pays the driver and the car that get you there and back.')}
+          {st('On a day out of town, the activity and the transport are separate lines: one pays for the guide and experience, the other for the driver and car.')}
         </p>
       )}
       <dl className="pl-bill">
@@ -238,7 +238,7 @@ export function PlanDays() {
             ),
         )}
         <div>
-          <dt>{st('Total')}</dt>
+          <dt>{st('Estimated total')}</dt>
           <dd>{plan.exact(totals.totalCents)}</dd>
         </div>
       </dl>
@@ -329,13 +329,13 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
             }}
           >
             <Trash2 size={17} aria-hidden="true" />
-            {st('Remove from my plan')}
+            {st('Remove from my itinerary')}
           </button>
         ) : undefined
       }
     >
       {swap?.kind === 'stay' ? (
-        <ul className="pl-swap">{stays.map((one) => choice(one, `${plan.money(plan.nightly(one))} ${st('per night')}`, one.id === sleeping, () => one.id !== draft.stayId && plan.pickStay(one.id)))}</ul>
+        <ul className="pl-swap">{stays.map((one) => choice(one, st('{price} per night', { price: plan.money(plan.nightly(one)) }), one.id === sleeping, () => one.id !== draft.stayId && plan.pickStay(one.id)))}</ul>
       ) : (
         <>
           {now && (
@@ -373,7 +373,7 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
           ) : (
             <ul className="pl-swap">
               {others.map((one) =>
-                choice(one, `${plan.money(one.unit === 'person' ? one.priceCents * people : one.priceCents)} ${st('in all')}`, false, () => plan.changeDay(now ? { day: at, serviceId: now.id } : null, { day: at, serviceId: one.id })),
+                choice(one, st('{price} in total', { price: plan.money(one.unit === 'person' ? one.priceCents * people : one.priceCents) }), false, () => plan.changeDay(now ? { day: at, serviceId: now.id } : null, { day: at, serviceId: one.id })),
               )}
             </ul>
           )}

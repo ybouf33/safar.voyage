@@ -13,6 +13,10 @@ const schema = z.object({
   API_PORT: z.coerce.number().int().positive().default(4000),
   API_HOST: z.string().default('0.0.0.0'),
   WEB_ORIGIN: z.string().url().default('http://localhost:3000'),
+  // Optional: AeroDataBox (RapidAPI) key for flight-number lookup in the
+  // planner. Server-side only; without it the lookup answers "unavailable"
+  // and travellers type their flight times by hand.
+  AERODATABOX_RAPIDAPI_KEY: z.string().trim().optional(),
   SESSION_SECRET: z.string().min(16),
   WHATSAPP_WEBHOOK_SECRET: z.string().optional().default(''),
 })

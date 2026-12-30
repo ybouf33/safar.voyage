@@ -483,6 +483,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-airport strong { font-size: clamp(13px, 3.8vw, 14px); line-height: 1.2; white-space: nowrap; }
 .pl-airport small { font-size: 11.5px; line-height: 1.25; letter-spacing: 0.05em; }
 .pl-when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.pl-when .pl-line { margin-top: 0; }
 .pl-date { display: flex; width: 100%; min-width: 0; min-height: 58px; align-items: center; gap: 9px; padding: 11px 12px; border-radius: 20px; background: var(--card); color: var(--ink); text-align: start; box-shadow: inset 0 0 0 1px var(--hair); transition: box-shadow 0.2s, scale 0.32s var(--press); }
 .pl-date:active { scale: 0.97; }
 .pl-date > svg { flex: none; width: clamp(20px, 6vw, 24px); height: clamp(20px, 6vw, 24px); color: var(--note); }
@@ -497,6 +498,26 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-note > svg { flex: none; }
 .pl-note p { margin: 0; }
 .pl-note button { display: block; margin-top: 6px; color: var(--note); font-weight: 600; text-decoration: underline; }
+/* step 1 by flight number: same cards and wells as manual entry */
+.pl-when--one { grid-template-columns: 1fr; }
+.pl-flight-hint { display: flex; align-items: center; gap: 6px; margin: 10px 2px 0; color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
+.pl-flight-hint svg { flex: none; color: var(--note); }
+.pl-flight-find { display: flex; width: 100%; min-height: 48px; margin-top: 10px; align-items: center; justify-content: center; gap: 8px; border-radius: 999px; background: var(--pick); color: var(--pick-ink); font-size: 14.5px; font-weight: 650; box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 8px 20px -10px var(--pick); transition: scale 0.32s var(--press), opacity 0.2s; }
+.pl-flight-find:active { scale: 0.97; }
+.pl-flight-find:disabled { opacity: 0.45; }
+.pl-flight-found { margin-top: 10px; padding: 12px 14px; border-radius: 20px; background: var(--well); color: var(--ink-2); font-size: 13px; line-height: 1.45; animation: pl-pop-near 0.35s var(--spring); }
+.pl-flight-found p { margin: 0; }
+.pl-flight-found p + p { margin-top: 3px; }
+.pl-flight-head { display: flex; align-items: center; gap: 6px; color: var(--ink); }
+.pl-flight-head svg { color: var(--note); }
+.pl-flight-warn { display: flex; align-items: flex-start; gap: 6px; color: #9b3a13; font-weight: 550; }
+.pl-flight-warn svg { flex: none; margin-top: 1px; }
+.pl-flight-choices { display: grid; gap: 8px; margin-top: 10px; }
+.pl-flight-choices > p { margin: 0 2px; color: var(--ink-2); font-size: 12.5px; }
+.pl-flight-choice { display: grid; gap: 1px; min-height: 48px; padding: 10px 14px; border-radius: 20px; background: var(--card); color: var(--ink); text-align: start; box-shadow: inset 0 0 0 1px var(--hair); transition: box-shadow 0.2s, scale 0.32s var(--press); }
+.pl-flight-choice:active { scale: 0.97; }
+.pl-flight-choice span { font-weight: 650; font-size: 14px; }
+.pl-flight-choice small { color: var(--ink-2); font-size: 12.5px; }
 /* the info button: a small mark in the corner the step count leaves free */
 .pl-info { position: absolute; top: -4px; inset-inline-end: calc(var(--pl-pad) - 4px); display: grid; place-items: center; height: 32px; width: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); cursor: pointer; transition: background-color 0.2s, scale 0.3s var(--press); }
 .pl-info:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
@@ -524,7 +545,7 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 /* The same city row once a city is picked on the stay step: smaller cards, so another city stays
    one tap away above the stay options instead of taking the room the sheet needs. */
 
-/* ---------- 3. Nights and guests ---------- */
+/* ---------- 3. Travellers ---------- */
 .pl-span { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 2px 4px; }
 .pl-span > span { display: grid; gap: 1px; }
 .pl-span > span:last-child { text-align: end; }
@@ -1266,3 +1287,6 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-stage:has(> .pl-pop[data-open]) :is(.pl-panel, .pl-deck, .pl-search-fab) { opacity: 0; pointer-events: none; }
 }
 .pl-stage[data-picking] .pl-panel { opacity: 0; pointer-events: none; }
+
+/* Trust line under the final request button. */
+.pl-trust { margin: 8px 0 0; text-align: center; font-size: 12px; line-height: 1.35; opacity: 0.75; }

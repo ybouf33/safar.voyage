@@ -16,7 +16,7 @@
     "db:seed:marrakech": "tsx src/db/seed-marrakech.ts",
     "db:seed:cars": "tsx src/db/seed-cars.ts",
     "db:studio": "drizzle-kit studio",
-    "test": "node --import tsx --test src/tests/security.test.ts",
+    "test": "node --import tsx --test src/tests/security.test.ts src/tests/flights.test.ts",
     "reset-password": "tsx src/db/reset-password.ts"
   },
   "dependencies": {

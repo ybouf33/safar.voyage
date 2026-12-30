@@ -31,7 +31,7 @@ import type { LonLat, Road } from './road'
 import { cityArea, type CityArea } from './city-areas'
 import { PlannerContext, usePlan, usePlanner } from './use-planner'
 import { stayPhotos } from './stay-suggestions'
-import { CalendarPop, useDrive } from './when'
+import { CalendarPop, useCarsAvailable, useDrive, useGuestsCap } from './when'
 import '../home/home.css'
 import './planner.css'
 
@@ -211,8 +211,10 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           onClose={plan.closeLayer}
           onConfirm={(startDate, rangeNights) => {
             // The stay is chosen: the same sheet becomes the time picker, then the step returns.
+            // By flight number there is no time picker mounted — the lookup fills the times.
             plan.set(rangeNights ? { startDate, nights: rangeNights } : { startDate })
-            plan.openLayer('clock')
+            if (plan.draft.flightEntry === 'number') plan.closeLayer()
+            else plan.openLayer('clock')
           }}
         />
       </div>
@@ -289,8 +291,8 @@ function Panel({
       : plan.draft.stayMode === 'booked'
         ? stepHint
         : staySuggestions
-          ? 'Ranked from everything you chose so far. Tap a stay for photos and details.'
-          : 'Tell us what you prefer, then Continue to see stays ranked for your trip.'
+          ? 'Best fits first, based on your choices. Tap a stay for photos and details.'
+          : 'Tell us what you prefer, then tap Continue to see stays that fit your trip.'
   const layout = useRef(onLayout)
   layout.current = onLayout
   const low = plan.low && mode === 'sheet'
@@ -507,7 +509,7 @@ function Panel({
   // Signed in, the plan itself is the last step; otherwise it is where to send it.
   const last = plan.index === plan.steps.length - 1
   const stayNeedsChoice = plan.step === 'stay' && plan.draft.stayMode === 'recommend' && (plan.stayView === 'preferences' || !plan.draft.stayId)
-  const action = plan.opening ? st('Opening your plan…') : plan.busy ? st('Building your plan…') : plan.editing && !stayNeedsChoice ? st('Done') : !last ? st('Continue') : plan.step === 'review' ? st('Create my plan') : st('Send it to me')
+  const action = plan.opening ? st('Opening your itinerary…') : plan.busy ? st('Building your itinerary…') : plan.editing && !stayNeedsChoice ? st('Done') : !last ? st('Continue') : plan.step === 'review' ? st('Send my request') : st('Send my request')
   const submit = (event: FormEvent) => {
     event.preventDefault()
     // Lowered to look at the map: the step comes back up first, so its answer is on screen.
@@ -553,7 +555,7 @@ function Panel({
           </div>
         </div>
       </div>
-      <Actions action={action} />
+      <Actions action={action} last={last} />
       <Pop open={infoOpen} title={st('Good to know')} onClose={() => setInfoOpen(false)}>
         <StepInfoBody />
       </Pop>
@@ -561,7 +563,7 @@ function Panel({
   )
 }
 
-function Actions({ action }: { action: string }) {
+function Actions({ action, last }: { action: string; last: boolean }) {
   const plan = usePlan()
   const st = useSt()
   const { index, embedded, total, showTotal } = plan
@@ -591,6 +593,7 @@ function Actions({ action }: { action: string }) {
           <i aria-hidden="true">{plan.busy ? <LoaderCircle size={19} className="pl-spin" /> : <ArrowRight size={19} className="pl-flip" />}</i>
         </button>
       </div>
+      {last && <p className="pl-trust">{st('Free to send · No payment now · No obligation')}</p>}
     </div>
   )
 }
@@ -787,6 +790,8 @@ const BIG_AIRPORTS = ['CMN', 'RAK', 'AGA', 'TNG', 'FEZ', 'RBA']
 function usePins(): Pin[] {
   const plan = usePlan()
   const st = useSt()
+  const guestsCap = useGuestsCap()
+  const carsAvailable = useCarsAvailable()
   const { locale } = useLanguage()
   const { step, draft, city, cities, airport, focus, peek } = plan
   return useMemo(() => {
@@ -875,7 +880,7 @@ function usePins(): Pin[] {
           website: one.website ?? one.sourceUrl,
           text: cleanText(one.description) || undefined,
           type: kind,
-          facts: [one.level ? st(LEVEL_LABEL[one.level]) : '', fit !== null ? st('Up to {n} guests', { n: fit }) : ''].filter(Boolean),
+          facts: [one.level ? st(LEVEL_LABEL[one.level]) : '', fit !== null ? guestsCap(fit) : ''].filter(Boolean),
           chooseLabel:
             step === 'interests' && one.type === 'activity'
               ? st(chosen ? 'Remove' : 'Add to my trip')
@@ -939,7 +944,7 @@ function usePins(): Pin[] {
       const mine = plan.car?.partnerId ?? draft.agencyId
       const desks = plan.agencies.flatMap((one): Pin[] =>
         one.place
-          ? [{ id: `agency:${one.id}`, kind: 'agency', lat: one.place.lat, lon: one.place.lon, label: plan.money(one.from), name: cleanServiceTitle(one.terms?.name ?? ''), title: cleanServiceTitle(one.terms?.name ?? ''), active: focus === `agency:${one.id}`, chosen: one.id === mine, card: { title: cleanServiceTitle(one.terms?.name ?? ''), price: `${plan.money(one.from)} ${st('a day, from')}`, meta: one.terms?.address ?? plan.cityName, type: st('Free cars: {n}', { n: one.fleet.length }), chooseLabel: st('See the cars') } }]
+          ? [{ id: `agency:${one.id}`, kind: 'agency', lat: one.place.lat, lon: one.place.lon, label: plan.money(one.from), name: cleanServiceTitle(one.terms?.name ?? ''), title: cleanServiceTitle(one.terms?.name ?? ''), active: focus === `agency:${one.id}`, chosen: one.id === mine, card: { title: cleanServiceTitle(one.terms?.name ?? ''), price: st('from {price} a day', { price: plan.money(one.from) }), meta: one.terms?.address ?? plan.cityName, type: carsAvailable(one.fleet.length), chooseLabel: st('See the cars') } }]
           : [],
       )
       return [...start, ...bed, ...desks]

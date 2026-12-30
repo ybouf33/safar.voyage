@@ -34,15 +34,15 @@ export const STEP_IDS = ['arrival', 'city', 'guests', 'level', 'stay', 'transpor
 export type StepId = (typeof STEP_IDS)[number]
 
 export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon }> = {
-  arrival: { label: 'Arrival', title: 'Where and when do you land?', hint: 'Choose your airport, then your day and time.', Icon: PlaneLanding },
-  city: { label: 'City', title: 'Which city do you want to visit?', hint: 'We open each city once local partners can deliver it.', Icon: MapPin },
-  guests: { label: 'Nights & guests', title: 'How long, and who is coming?', hint: 'We only show places that fit your whole group.', Icon: UsersRound },
-  stay: { label: 'Your stay', title: 'Where will you sleep?', hint: 'Leave it to us, pick one, or tell us what you booked.', Icon: BedDouble },
-  transport: { label: 'Transport', title: 'How will you get around?', hint: 'With a driver, in a car you drive yourself, or on your own.', Icon: Car },
-  interests: { label: 'Interests', title: 'What do you love?', hint: 'Choose one or more. We fill every day around them.', Icon: Compass },
-  level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Real prices from our partners, no added fees.', Icon: Gem },
-  review: { label: 'Your plan', title: 'Your trip, day by day', hint: 'Nothing is booked yet. Change anything you like.', Icon: ClipboardCheck },
-  details: { label: 'Your details', title: 'Where do we send your plan?', hint: 'One message with your trip link. No account needed.', Icon: UserRound },
+  arrival: { label: 'Arrival', title: 'Where and when do you land?', hint: 'Choose your airport, travel dates and landing time.', Icon: PlaneLanding },
+  city: { label: 'City', title: 'Which city do you want to visit?', hint: 'Each city opens once local partners can deliver trips there.', Icon: MapPin },
+  guests: { label: 'Travellers', title: 'Who is travelling?', hint: 'We only show stays and activities that fit your whole group.', Icon: UsersRound },
+  stay: { label: 'Your stay', title: 'Where would you like to stay?', hint: 'Choose a place, or let us recommend one for you.', Icon: BedDouble },
+  transport: { label: 'Transport', title: 'How will you get around?', hint: 'Private driver, rental car, or getting around on your own.', Icon: Car },
+  interests: { label: 'Interests', title: 'What interests you?', hint: 'Choose one or more — we plan each day around them.', Icon: Compass },
+  level: { label: 'Comfort & budget', title: 'How do you like to travel?', hint: 'Partner prices, with no Safar fee or markup added.', Icon: Gem },
+  review: { label: 'Review', title: 'Review your proposed itinerary', hint: 'Nothing is booked yet — change anything before you send your request.', Icon: ClipboardCheck },
+  details: { label: 'Your details', title: 'Who should we send updates to?', hint: 'Partner replies come to you on WhatsApp. No account needed.', Icon: UserRound },
 }
 /** Position of a step in the whole trip, whether or not the account hides one of them. */
 export const order = (step: StepId) => STEP_IDS.indexOf(step)
@@ -58,8 +58,12 @@ export type Draft = {
   cities: string[]
   startDate: string
   clock: string
+  /** How the flight details are given: typed by hand, or fetched by flight number. */
+  flightEntry: 'manual' | 'number'
   /** Optional: a driver follows the flight with it. */
   flight: string
+  /** The flight home's number, when he looks it up; only its time is sent on. */
+  returnFlight: string
   /** Take-off of the flight home on the last day, "HH:MM"; empty when he does not know it yet. */
   leaveClock: string
   nights: number
@@ -146,7 +150,9 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
       cities: start ? [start.key] : [],
       startDate: '',
       clock: '14:00',
+      flightEntry: 'manual',
       flight: '',
+      returnFlight: '',
       leaveClock: '',
       nights: 3,
       adults: 2,
@@ -207,7 +213,9 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     cities: held,
     startDate: isText(saved.startDate) && isDay(saved.startDate) ? saved.startDate : fresh.startDate,
     clock: isText(saved.clock) && isClock(saved.clock) ? saved.clock : fresh.clock,
+    flightEntry: oneOf(['manual', 'number'] as const, saved.flightEntry) ? saved.flightEntry : 'manual',
     flight: isText(saved.flight) ? saved.flight : '',
+    returnFlight: isText(saved.returnFlight) ? saved.returnFlight : '',
     leaveClock: isText(saved.leaveClock) && isClock(saved.leaveClock) ? saved.leaveClock : '',
     nights: whole(saved.nights, 1, MAX_NIGHTS) ? (saved.nights as number) : fresh.nights,
     adults: group ? (saved.adults as number) : fresh.adults,
@@ -304,6 +312,7 @@ export function problemsIn(
   if (step === 'arrival' && !draft.airport) add('airport', 'Choose your arrival airport.')
   if (step === 'arrival' && (!isDay(draft.startDate) || draft.startDate < firstArrivalDay(known.now))) add('date', 'Choose the day you land.')
   if (step === 'arrival' && draft.flight.trim() && !FLIGHT_NUMBER.test(draft.flight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
+  if (step === 'arrival' && draft.returnFlight.trim() && !FLIGHT_NUMBER.test(draft.returnFlight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
   if (step === 'guests' && draft.ages.some((age) => age === null)) add('ages', 'Choose the age of each child.')
   // A driver is only asked about when there is a car for him: without one, a chauffeur takes over.
   if (step === 'transport' && draft.transportMode === 'rental' && known.driverMin != null) {
@@ -318,7 +327,7 @@ export function problemsIn(
     // A budget has to buy at least a bed for every night and every traveller, or the plan cannot exist.
     const floor = budgetFloor(draft)
     if (!(Number(draft.budget) >= floor))
-      add('budget', 'Budget is too low for this trip. Raise it, or let us calculate it.')
+      add('budget', 'This budget is too low for this trip. Raise it, or let us estimate one for you.')
   }
   if (step === 'details') {
     if (draft.name.trim().length < 2) add('name', 'Enter your full name.')
@@ -340,7 +349,7 @@ export const STEP_OF_INPUT: Record<string, StepId> = {
   startDate: 'arrival',
   arrivalClock: 'arrival',
   flightNumber: 'arrival',
-  departureClock: 'guests',
+  departureClock: 'arrival',
   childAges: 'guests',
   driverAge: 'transport',
   activities: 'interests',

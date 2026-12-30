@@ -53,10 +53,11 @@ import type { PlaceSubject } from './place-page'
 import { focusSearch, PlaceSearch } from './search'
 import { useStage } from './stage'
 import { Pop } from './pop'
+import { FlightNumberEntry } from './flight-lookup'
 import { stayPhotos, type StayReason, type StaySuggestion } from './stay-suggestions'
 import { usePlan } from './use-planner'
 import { shortAddress } from './address'
-import { HINTS, LandingTime, useDay, useDrive, useNights, useParty, usePeople } from './when'
+import { HINTS, LandingTime, useCarsAvailable, useDay, useDrive, useNights, useParty, usePeople, useSleeps, useStaysCount } from './when'
 
 /** A line to type in, dressed as the date and time buttons it stands with. */
 function Line({ Icon, label, problem, field, ...input }: { Icon: LucideIcon; label: string; problem?: string | null; field: string } & React.InputHTMLAttributes<HTMLInputElement>) {
@@ -102,19 +103,40 @@ function ArrivalStep() {
       ))}
     </CardRow>
   )
+  const dates = (
+    <button type="button" className="pl-date" data-field="date" aria-haspopup="dialog" aria-expanded={plan.layer === 'calendar'} data-bad={dateProblem ? true : undefined} data-empty={!draft.startDate || undefined} onClick={() => plan.openLayer('calendar')}>
+      <CalendarDays size={20} aria-hidden="true" />
+      <span>
+        <small>{st('Arrival & departure')}</small>
+        <b>{draft.startDate ? `${day(draft.startDate)} → ${day(addDaysIso(draft.startDate, draft.nights))}` : st('Choose your dates')}</b>
+      </span>
+    </button>
+  )
   return (
     <>
+      <Segmented
+        label={st('Flight details')}
+        value={draft.flightEntry}
+        options={[
+          { value: 'manual', label: st('Enter manually') },
+          { value: 'number', label: st('Use flight number') },
+        ]}
+        onChange={(flightEntry) => plan.set({ flightEntry })}
+      />
+      {draft.flightEntry === 'number' ? (
+        <>
+          <div className="pl-when pl-when--one">{dates}</div>
+          <Problem>{dateProblem && st(dateProblem)}</Problem>
+          <FlightNumberEntry />
+        </>
+      ) : (
+        <>
       {mode === 'side' ? <PlaceSearch step="arrival">{list}</PlaceSearch> : list}
       <Problem>{airportProblem && st(airportProblem)}</Problem>
       <div className="pl-when">
-        <button type="button" className="pl-date" data-field="date" aria-haspopup="dialog" aria-expanded={plan.layer === 'calendar'} data-bad={dateProblem ? true : undefined} data-empty={!draft.startDate || undefined} onClick={() => plan.openLayer('calendar')}>
-          <CalendarDays size={20} aria-hidden="true" />
-          <span>
-            <small>{st('Arrival day')}</small>
-            <b>{draft.startDate ? day(draft.startDate) : st('Choose a date')}</b>
-          </span>
-        </button>
+        {dates}
         <LandingTime
+          label="Arrival time (arrival day)"
           value={draft.clock}
           city={plan.airport}
           date={draft.startDate}
@@ -132,7 +154,12 @@ function ArrivalStep() {
         />
       </div>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
-      <Line Icon={Plane} label={st('Flight number (optional)')} field="flight" dir="ltr" placeholder="AT 1234" maxLength={9} autoCapitalize="characters" value={draft.flight} problem={flightProblem && st(flightProblem)} onChange={(event) => plan.set({ flight: event.target.value.toUpperCase() })} />
+      <div className="pl-when">
+        <Line Icon={PlaneTakeoff} label={st('Departure time (departure day, optional)')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
+        <Line Icon={Plane} label={st('Flight number (optional)')} field="flight" dir="ltr" placeholder="AT 1234" maxLength={9} autoCapitalize="characters" value={draft.flight} problem={flightProblem && st(flightProblem)} onChange={(event) => plan.set({ flight: event.target.value.toUpperCase() })} />
+      </div>
+        </>
+      )}
     </>
   )
 }
@@ -152,7 +179,7 @@ function FarNote({ action, info }: { action?: boolean; info?: boolean }) {
     <div className="pl-note" role="status">
       <PlaneLanding size={18} aria-hidden="true" />
       <p>
-        {st('You land in {from}, about {km} km from {city}. The journey between the two is not in this plan.', {
+        {st('You land in {from}, about {km} km from {city}. The journey between the two is not included in this itinerary.', {
           from: placeName(plan.airport.city, locale),
           km: plan.farKm,
           city: plan.cityName,
@@ -244,7 +271,7 @@ function CityStep() {
   )
 }
 
-/* ---------- 3. Nights and guests ---------- */
+/* ---------- 3. Travellers ---------- */
 
 function GuestsStep() {
   const plan = usePlan()
@@ -293,7 +320,6 @@ function GuestsStep() {
         </div>
       )}
       <Problem>{agesProblem && st(agesProblem)}</Problem>
-      <Line Icon={PlaneTakeoff} label={st('Flight home, take-off (optional)')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
     </>
   )
 }
@@ -365,7 +391,7 @@ function StayKindChips({ inSheet = false }: { inSheet?: boolean }) {
   )
 }
 
-function reasonText(reason: StayReason, plan: ReturnType<typeof usePlan>, st: ReturnType<typeof useSt>, length: (km: number) => string): string {
+function reasonText(reason: StayReason, plan: ReturnType<typeof usePlan>, st: ReturnType<typeof useSt>, length: (km: number) => string, sleeps: (n: number) => string): string {
   switch (reason.key) {
     case 'kind':
       return st('{kind} — your preference', { kind: st(KINDS.find((row) => row.value === reason.kind)?.label ?? 'Stay') })
@@ -376,7 +402,7 @@ function reasonText(reason: StayReason, plan: ReturnType<typeof usePlan>, st: Re
     case 'budget-over':
       return st('Stay alone is {amount} over your budget', { amount: plan.money(reason.overCents) })
     case 'capacity':
-      return st('Sleeps {n}', { n: reason.capacity })
+      return sleeps(reason.capacity)
     case 'distance':
       return st('About {distance} from the airport', { distance: length(reason.km) })
     case 'lowest-price':
@@ -413,7 +439,7 @@ function StayPreferenceSummary() {
   const people = usePeople()
   const { draft } = plan
   const kind = KINDS.find((row) => row.value === draft.stayKind)?.label ?? 'Best match'
-  const basis = draft.budgetMode === 'set' ? st('Budget of {amount}', { amount: plan.money(plan.budgetCents) }) : st('{level} level', { level: st(LEVEL_LABEL[draft.level]) })
+  const basis = draft.budgetMode === 'set' ? st('Total budget {amount}', { amount: plan.money(plan.budgetCents) }) : st('{level} level', { level: st(LEVEL_LABEL[draft.level]) })
   return (
     <div className="pl-stay-pref">
       <div className="pl-stay-pref-chips" aria-label={st('Your choices so far')}>
@@ -425,8 +451,8 @@ function StayPreferenceSummary() {
         {plan.services === null
           ? st('Loading stays…')
           : draft.budgetMode === 'set'
-            ? st('Press Continue and we will rank stays by your city, dates, group, budget and distance from the airport.')
-            : st('Press Continue and we will rank stays by your city, dates, group, comfort level and distance from the airport.')}
+            ? st('Tap Continue to see stays ranked by city, dates, group, budget and distance from the airport.')
+            : st('Tap Continue to see stays ranked by city, dates, group, comfort level and distance from the airport.')}
       </p>
     </div>
   )
@@ -460,6 +486,7 @@ function StaySuggestionCard({ suggestion, index }: { suggestion: StaySuggestion;
   const plan = usePlan()
   const st = useSt()
   const nights = useNights()
+  const sleeps = useSleeps()
   const { length } = useDrive()
   const { service } = suggestion
   const on = service.id === plan.draft.stayId
@@ -510,7 +537,7 @@ function StaySuggestionCard({ suggestion, index }: { suggestion: StaySuggestion;
           <span className="pl-suggest-facts">
             {suggestion.capacity !== null && (
               <span>
-                <UsersRound size={13} aria-hidden="true" /> {st('Sleeps {n}', { n: suggestion.capacity })}
+                <UsersRound size={13} aria-hidden="true" /> {sleeps(suggestion.capacity)}
               </span>
             )}
             {suggestion.distanceKm !== null && (
@@ -523,14 +550,14 @@ function StaySuggestionCard({ suggestion, index }: { suggestion: StaySuggestion;
             <span className="pl-suggest-reasons">
               {reasons.map((reason) => (
                 <span key={reason.key}>
-                  <Check size={12} strokeWidth={3} aria-hidden="true" /> {reasonText(reason, plan, st, length)}
+                  <Check size={12} strokeWidth={3} aria-hidden="true" /> {reasonText(reason, plan, st, length, sleeps)}
                 </span>
               ))}
             </span>
           )}
           {suggestion.needsMoreNights && (
             <span className="pl-suggest-warning">
-              <TriangleAlert size={13} aria-hidden="true" /> {st('Needs at least {n} nights', { n: service.minNights })}
+              <TriangleAlert size={13} aria-hidden="true" /> {st('Minimum stay: {nights}', { nights: nights(service.minNights) })}
             </span>
           )}
           <span className="pl-suggest-price">
@@ -573,11 +600,11 @@ function StayEscape() {
     <div className="pl-suggest-escape">
       <Sparkles size={20} aria-hidden="true" />
       <span>
-        <b>{st('Let Safar choose the best fit')}</b>
-        <small>{st('No preference? Continue, and we choose the one that fits your group and budget.')}</small>
+        <b>{st('Let us choose the best fit for you')}</b>
+        <small>{st('No preference? Tap Continue and we will choose the one that fits your group and budget.')}</small>
       </span>
       <button type="button" onClick={plan.letSafarChooseStay}>
-        {st('Let Safar choose')}
+        {st('Choose for me')}
       </button>
     </div>
   )
@@ -588,6 +615,7 @@ function StaySuggestions() {
   const st = useSt()
   const nights = useNights()
   const people = usePeople()
+  const staysCount = useStaysCount()
   const [shown, setShown] = useState(8)
   const suggestions = plan.staySuggestions
   const chosenIndex = suggestions.findIndex((one) => one.service.id === plan.draft.stayId)
@@ -601,13 +629,13 @@ function StaySuggestions() {
   }, [plan.draft.stayKind, plan.draft.city, plan.draft.nights, plan.people, plan.draft.budgetMode, plan.draft.budget, plan.draft.level])
   const basis =
     plan.draft.budgetMode === 'set'
-      ? st('Budget of {amount}', { amount: plan.money(plan.budgetCents) })
+      ? st('Total budget {amount}', { amount: plan.money(plan.budgetCents) })
       : st('{level} level', { level: st(LEVEL_LABEL[plan.draft.level]) })
 
   return (
     <div className="pl-suggestions">
       <div className="pl-suggest-head">
-        <p>{plan.services === null ? st('Loading stays…') : st('{n} stays, best fit first', { n: suggestions.length })}</p>
+        <p>{plan.services === null ? st('Loading stays…') : staysCount(suggestions.length)}</p>
         <div className="pl-stay-pref-chips" aria-label={st('Your choices so far')}>
           {[plan.cityName, nights(plan.draft.nights), people(plan.people), basis].filter(Boolean).map((one) => (
             <span key={one}>{one}</span>
@@ -620,9 +648,9 @@ function StaySuggestions() {
       {plan.stayPrompt && (
         <div className="pl-stay-prompt" role="alert">
           <TriangleAlert size={17} aria-hidden="true" />
-          <span>{st('Pick a stay, or let Safar choose the best fit for you.')}</span>
+          <span>{st('Choose a stay, or let us pick the best fit for you.')}</span>
           <button type="button" onClick={plan.letSafarChooseStay}>
-            {st('Let Safar choose')}
+            {st('Choose for me')}
           </button>
         </div>
       )}
@@ -636,7 +664,7 @@ function StaySuggestions() {
         <p className="pl-empty">
           {plan.allStays.length === 0
             ? st('No stays in {city} yet: we open each city as our partners join.', { city: plan.cityName })
-            : st('No stay fits your dates and group yet. Let Safar choose, or go back and change your trip.')}
+            : st('No stay fits your dates and group yet. Let us choose for you, or go back and change your trip.')}
         </p>
       ) : (
         <>
@@ -739,6 +767,7 @@ function StayDetail() {
   const plan = usePlan()
   const st = useSt()
   const nights = useNights()
+  const sleeps = useSleeps()
   const party = useParty()
   const { length } = useDrive()
   const suggestion = plan.stayDetail
@@ -752,11 +781,11 @@ function StayDetail() {
     ? ([
         [st('Type'), st(kindLabelOf(service))],
         service.level && [st('Level'), st(LEVEL_LABEL[service.level])],
-        suggestion?.capacity !== null && suggestion?.capacity !== undefined && [st('Sleeps {n}', { n: suggestion.capacity }), party(plan.draft.adults, plan.draft.children)],
+        suggestion?.capacity !== null && suggestion?.capacity !== undefined && [sleeps(suggestion.capacity), party(plan.draft.adults, plan.draft.children)],
         service.details?.rooms && [st('Rooms'), String(service.details.rooms)],
         service.details?.baths && [st('Bathrooms'), String(service.details.baths)],
-        service.details?.areaM2 && [st('Surface'), `${service.details.areaM2} m²`],
-        service.minNights > 1 && [st('Minimum stay'), nights(service.minNights)],
+        service.details?.areaM2 && [st('Size'), `${service.details.areaM2} m²`],
+        service.minNights > 1 && [st('Minimum nights'), nights(service.minNights)],
         suggestion?.distanceKm !== null && suggestion?.distanceKm !== undefined && [st('From the airport'), length(suggestion.distanceKm)],
       ].filter(Boolean) as [string, string][])
     : []
@@ -819,20 +848,20 @@ function StayDetail() {
               <ul>
                 {suggestion.reasons.slice(0, 4).map((reason) => (
                   <li key={reason.key}>
-                    <Check size={15} strokeWidth={3} aria-hidden="true" /> {reasonText(reason, plan, st, length)}
+                    <Check size={15} strokeWidth={3} aria-hidden="true" /> {reasonText(reason, plan, st, length, sleeps)}
                   </li>
                 ))}
               </ul>
               {suggestion.needsMoreNights && (
                 <p className="pl-suggest-warning">
-                  <TriangleAlert size={14} aria-hidden="true" /> {st('Needs at least {n} nights', { n: service.minNights })}
+                  <TriangleAlert size={14} aria-hidden="true" /> {st('Minimum stay: {nights}', { nights: nights(service.minNights) })}
                 </p>
               )}
             </section>
           )}
 
           <section className="pl-stay-price">
-            <h3>{st('Price for your stay')}</h3>
+            <h3>{st('Total price for your stay')}</h3>
             {suggestion.nightlyCents !== null && suggestion.totalCents !== null ? (
               <dl>
                 <div>
@@ -922,8 +951,8 @@ function StayStep() {
           label={st('Your stay')}
           value={draft.stayMode}
           options={[
-            { value: 'recommend', label: st('Find one for me') },
-            { value: 'booked', label: st('I already booked') },
+            { value: 'recommend', label: st('Recommend for me') },
+            { value: 'booked', label: st('Already booked') },
           ]}
           onChange={(stayMode) => {
             // Whatever the search is doing, a tap on either side switches: drop its focus first.
@@ -989,7 +1018,7 @@ function Conditions({ of, hidePhotos = false }: { of: ServiceDto; hidePhotos?: b
   const terms = of.terms ?? (of.details ? { name: cleanServiceTitle(of.title), kind: of.stayKind } : null)
   return (
     <div className="pl-terms">
-      <Terms terms={terms} offer={of.details} type={of.type} say={say} money={plan.exact} title={say('Before you book')} hidePhotos={hidePhotos} />
+      <Terms terms={terms} offer={of.details} type={of.type} say={say} money={plan.exact} title={say('Before you confirm')} hidePhotos={hidePhotos} />
     </div>
   )
 }
@@ -997,8 +1026,8 @@ function Conditions({ of, hidePhotos = false }: { of: ServiceDto; hidePhotos?: b
 /* ---------- 5. Transport ---------- */
 
 const RIDES: Record<TransportMode, { label: string; hint: string; Icon: LucideIcon }> = {
-  driver: { label: 'Private driver', hint: 'Airport and outings, with a driver', Icon: Car },
-  rental: { label: 'Rent a car', hint: 'You drive, from day one to the last', Icon: CarFront },
+  driver: { label: 'Private driver', hint: 'Airport transfers and out-of-town days', Icon: Car },
+  rental: { label: 'Rent a car', hint: 'You drive, from the first day to the last', Icon: CarFront },
   none: { label: 'No transport', hint: 'You get around on your own', Icon: Footprints },
 }
 
@@ -1056,6 +1085,7 @@ function CarFilters({ fleet }: { fleet: ReturnType<typeof useFleet> }) {
 function TransportStep() {
   const plan = usePlan()
   const st = useSt()
+  const carsAvailable = useCarsAvailable()
   const { mode: stage } = useStage()
   const fleet = useFleet()
   const { draft, cars, car, agencies } = plan
@@ -1089,7 +1119,7 @@ function TransportStep() {
       {draft.transportMode === 'rental' && (
         <>
           {cars !== null && agencies.length === 0 ? (
-            <p className="pl-hint">{st('No rental car is free in {city} for your dates and group. Continue with a driver, or change your dates.', { city: plan.cityName })}</p>
+            <p className="pl-hint">{st('No rental car is available in {city} for your dates and group. Continue with a private driver, or change your dates.', { city: plan.cityName })}</p>
           ) : (
             <>
               {car ? (
@@ -1099,7 +1129,7 @@ function TransportStep() {
                   </i>
                   <span>
                     <b dir="auto">{cleanServiceTitle(car.title)}</b>
-                    <small>{[car.terms && cleanServiceTitle(car.terms.name), st('{price} in all', { price: plan.money(plan.carPrice(car).total) })].filter(Boolean).join(' · ')}</small>
+                    <small>{[car.terms && cleanServiceTitle(car.terms.name), st('{price} in total', { price: plan.money(plan.carPrice(car).total) })].filter(Boolean).join(' · ')}</small>
                   </span>
                   <button type="button" className="pl-round" aria-label={st(sheet ? 'Change car' : 'Remove')} onClick={() => (sheet ? plan.openLayer('cars') : plan.set({ carId: null }))}>
                     {sheet ? <PencilLine size={17} aria-hidden="true" /> : <X size={17} aria-hidden="true" />}
@@ -1110,7 +1140,7 @@ function TransportStep() {
                   <button type="button" className="pl-date" data-empty aria-haspopup="dialog" onClick={() => plan.openLayer('cars')}>
                     <CarFront size={20} aria-hidden="true" />
                     <span>
-                      <small>{cars === null ? st('Your car') : st('Free cars: {n}', { n: cars.length })}</small>
+                      <small>{cars === null ? st('Your car') : carsAvailable(cars.length)}</small>
                       <b>{st('Choose your car')}</b>
                     </span>
                   </button>
@@ -1144,7 +1174,7 @@ function TransportStep() {
         foot={
           <>
             <p className="pl-sum">
-              <small>{car ? cleanServiceTitle(car.title) : cars !== null && st('Free cars: {n}', { n: fleet.shown.length })}</small>
+              <small>{car ? cleanServiceTitle(car.title) : cars !== null && carsAvailable(fleet.shown.length)}</small>
               {car && <b>{plan.money(plan.carPrice(car).total)}</b>}
             </p>
             <button type="button" className="pl-cta pl-clock-done" onClick={plan.closeLayer}>
@@ -1159,7 +1189,7 @@ function TransportStep() {
         {cars === null ? (
           <CarBones />
         ) : agencies.length === 0 ? (
-          <p className="pl-empty">{st('No rental car is free in {city} for your dates and group. Continue with a driver, or change your dates.', { city: plan.cityName })}</p>
+          <p className="pl-empty">{st('No rental car is available in {city} for your dates and group. Continue with a private driver, or change your dates.', { city: plan.cityName })}</p>
         ) : (
           <>
             <CarFilters fleet={fleet} />
@@ -1221,8 +1251,8 @@ function CarCard({ one }: { one: ServiceDto }) {
         </span>
       </span>
       <span className="pl-car-price">
-        <b>{plan.money(price.day)}</b> <small>{st('a day')}</small>
-        <small>{st('{price} in all', { price: plan.money(price.total) })}</small>
+        <b>{st('{price} a day', { price: plan.money(price.day) })}</b>
+        <small>{st('{price} in total', { price: plan.money(price.total) })}</small>
       </span>
       <small>{[car.kmPerDay > 0 ? st('{n} km a day', { n: car.kmPerDay }) : st('Unlimited kilometres'), car.depositCents > 0 && st('Deposit {price}', { price: plan.money(car.depositCents) })].filter(Boolean).join(' · ')}</small>
       <span className="pl-city-go">{on ? <><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</> : st('Choose')}</span>
@@ -1235,7 +1265,7 @@ function CarCard({ one }: { one: ServiceDto }) {
 const PACE_INFO: Record<Pace, { label: string; hint: string }> = {
   relaxed: { label: 'Relaxed', hint: '1 activity a day' },
   balanced: { label: 'Balanced', hint: 'Up to 2 a day' },
-  full: { label: 'Full', hint: 'Up to 3 a day' },
+  full: { label: 'Packed', hint: 'Up to 3 a day' },
 }
 
 function InterestsStep() {
@@ -1309,9 +1339,9 @@ function InterestsStep() {
 /* ---------- 7. Comfort and budget ---------- */
 
 const LEVEL_INFO: Record<Level, { hint: string; Icon: LucideIcon }> = {
-  essential: { hint: 'Simple and clean, best prices', Icon: Leaf },
-  comfort: { hint: 'Good hotels and riads, easy transfers', Icon: Gem },
-  vip: { hint: 'Luxury stays, private guides and driver', Icon: Crown },
+  essential: { hint: 'Simple, clean stays at the best prices', Icon: Leaf },
+  comfort: { hint: 'Quality riads and hotels, smooth transfers', Icon: Gem },
+  vip: { hint: 'Luxury stays, private guide and driver', Icon: Crown },
 }
 
 function LevelStep() {
@@ -1336,17 +1366,17 @@ function LevelStep() {
     plan.budgetCents <= 0
       ? null
       : typicalLow > 0 && plan.budgetCents < typicalLow
-        ? st('That is tight for this trip — similar trips usually start around {amount}. We will adapt the plan to fit, with fewer paid activities.', { amount: plan.money(typicalLow) })
+        ? st('That is tight for this trip — similar trips usually start around {amount}. We will adapt the itinerary to fit, with fewer paid activities.', { amount: plan.money(typicalLow) })
         : typicalHigh > 0 && plan.budgetCents >= typicalHigh
-          ? st('That is a comfortable budget for this trip. We will build the plan inside it.')
-          : st('That fits this trip. We will build the plan inside your budget.')
+          ? st('That is a comfortable budget for this trip. We will build your itinerary within it.')
+          : st('That works for this trip. We will build your itinerary within your budget.')
   return (
     <>
       <Segmented
         label={st('Budget')}
         value={draft.budgetMode}
         options={[
-          { value: 'auto', label: st('Calculate it for me') },
+          { value: 'auto', label: st('Estimate for me') },
           { value: 'set', label: st('I have a budget') },
         ]}
         // One decision at a time: a budget replaces the level choice, so entering
@@ -1355,8 +1385,8 @@ function LevelStep() {
       />
       <p className="pl-hint pl-budget-hint">
         {setMode
-          ? st('Tell us your total. We build the plan inside it — no level to choose.')
-          : st('Pick how you like to travel. Prices are estimates from our partners.')}
+          ? st('Tell us your total budget for the whole trip. We build your itinerary within it.')
+          : st('Choose how you like to travel. Prices are estimates from local partners.')}
       </p>
       {!setMode && (
         <>
@@ -1494,10 +1524,10 @@ function DetailsStep() {
       <div className="pl-next">
         <b>{st('What happens next')}</b>
         <ul>
-          <li>{st('We send your request to the partners for your dates and city.')}</li>
-          <li>{st('Each partner answers with a real price, and your plan shows who has confirmed.')}</li>
-          <li>{st('You get one WhatsApp message with the link to your plan. Most answer within 24 hours.')}</li>
-          <li>{st('If a partner cannot do it, we propose a replacement rather than leave a hole.')}</li>
+          <li>{st('We send your request to local partners for your dates and city.')}</li>
+          <li>{st('Each partner replies with their price, and your itinerary shows who has confirmed.')}</li>
+          <li>{st('You receive a WhatsApp message with your itinerary link. Most partners reply within 24 hours.')}</li>
+          <li>{st('If a partner cannot do it, we suggest a replacement instead of leaving a gap.')}</li>
         </ul>
       </div>
     </div>
@@ -1555,39 +1585,39 @@ function ReviewStep() {
         </div>
       </div>
       <PlanDays />
-      <h3 className="pl-slip-head">{st('Change your choices')}</h3>
+      <h3 className="pl-slip-head">{st('Check your choices')}</h3>
       <div className="pl-slip">
         <ul className="pl-slip-rows">
           {plan.destinations.filter((one) => !one.comingSoon).length > 1 && row('city', MapPin, 'City', 'Change city', plan.citiesName || plan.cityName)}
-          {row('guests', UsersRound, 'Nights & guests', 'Change nights and guests', party(draft.adults, draft.children), draft.startDate && `${nights(draft.nights)} · ${st('Departure')}: ${day(leave)}`)}
-          {row('level', LEVEL_INFO[draft.level].Icon, 'Comfort & budget', 'Change budget', draft.budgetMode === 'set' ? st('I have a budget') : st(LEVEL_LABEL[draft.level]), draft.budgetMode === 'set' ? st('Budget of {amount}', { amount: plan.money(plan.budgetCents) }) : st('Calculated from your level'))}
+          {row('guests', UsersRound, 'Travellers', 'Change travellers', party(draft.adults, draft.children), draft.startDate && `${nights(draft.nights)} · ${st('Departure')}: ${day(leave)}${draft.leaveClock ? ` · \u2066${draft.leaveClock}\u2069` : ''}`)}
+          {row('level', LEVEL_INFO[draft.level].Icon, 'Comfort & budget', 'Change budget', draft.budgetMode === 'set' ? st('I have a budget') : st(LEVEL_LABEL[draft.level]), draft.budgetMode === 'set' ? st('Total budget {amount}', { amount: plan.money(plan.budgetCents) }) : st('Estimated from your comfort level'))}
           {draft.stayMode === 'booked'
             ? row('stay', BedDouble, 'Your stay', 'Change stay', draft.stayName, [st('Already booked by you'), drive].filter(Boolean).join(' · '))
             : plan.stay
-              ? row('stay', BedDouble, 'Your stay', 'Change stay', cleanServiceTitle(plan.stay.title), [priceOf(plan.stay.priceCents) !== null ? `${plan.money(plan.nightly(plan.stay))} ${st('per night')}` : st('Price on request'), drive].filter(Boolean).join(' · '))
-              : row('stay', kind.Icon, 'Your stay', 'Change stay', draft.stayKind ? st(kind.label) : st('We choose it for you'), st('We confirm your riad or hotel with our local partner before you pay.'))}
+              ? row('stay', BedDouble, 'Your stay', 'Change stay', cleanServiceTitle(plan.stay.title), [priceOf(plan.stay.priceCents) !== null ? st('{price} per night', { price: plan.money(plan.nightly(plan.stay)) }) : st('Price on request'), drive].filter(Boolean).join(' · '))
+              : row('stay', kind.Icon, 'Your stay', 'Change stay', draft.stayKind ? st(kind.label) : st('We will choose for you'), st('Our local partner confirms your riad or hotel before you pay anything.'))}
           {row(
             'transport',
             RIDES[draft.transportMode].Icon,
             'Transport',
             'Change transport',
             plan.car ? cleanServiceTitle(plan.car.title) : st(RIDES[draft.transportMode].label),
-            plan.car ? [plan.car.terms?.name, plan.money(plan.carPrice(plan.car).total)].filter(Boolean).join(' · ') : draft.transportMode === 'rental' ? st('We choose the car for you') : st(RIDES[draft.transportMode].hint),
+            plan.car ? [plan.car.terms?.name, plan.money(plan.carPrice(plan.car).total)].filter(Boolean).join(' · ') : draft.transportMode === 'rental' ? st('We will choose the car for you') : st(RIDES[draft.transportMode].hint),
           )}
           {row(
             'interests',
             Sparkles,
             'Interests',
             'Change interests',
-            draft.interests.length + plan.outings.length > 0 ? [...draft.interests.map((one) => plan.interestList.find((row) => row.key === one)?.label ?? st(INTEREST_INFO[one]?.label ?? one)), ...plan.outings.map((one) => cleanServiceTitle(one.title))].join(', ') : st('We choose activities for you'),
+            draft.interests.length + plan.outings.length > 0 ? [...draft.interests.map((one) => plan.interestList.find((row) => row.key === one)?.label ?? st(INTEREST_INFO[one]?.label ?? one)), ...plan.outings.map((one) => cleanServiceTitle(one.title))].join(', ') : st('We will choose activities for you'),
             `${st(PACE_INFO[draft.pace].label)} · ${st(PACE_INFO[draft.pace].hint)}`,
           )}
-          {plan.account && row('details', UserRound, 'We send it to', 'Change contact', draft.name, contact)}
+          {plan.account && row('details', UserRound, 'Send updates to', 'Change contact', draft.name, contact)}
         </ul>
       </div>
       <div className="pl-field pl-notes">
         <label className="pl-label" htmlFor="pl-notes">
-          {st('A message for your partners (optional)')}
+          {st('Message for your local partners (optional)')}
         </label>
         <textarea id="pl-notes" className="pl-input" rows={3} maxLength={500} placeholder={st('Allergies, a baby seat, reduced mobility, a celebration…')} value={draft.notes} onChange={(event) => plan.set({ notes: event.target.value })} />
       </div>
@@ -1633,7 +1663,7 @@ function stepNotes(plan: ReturnType<typeof usePlan>, st: (text: string, vars?: R
     const near = airportsForCity(plan.city.name, plan.city.lat, plan.city.lon).airports[0]!
     return (
       <span>
-        {st('You land in {from}, about {km} km from {city}. The journey between the two is not in this plan.', {
+        {st('You land in {from}, about {km} km from {city}. The journey between the two is not included in this itinerary.', {
           from: placeName(plan.airport.city, locale),
           km: plan.farKm,
           city: plan.cityName,
@@ -1651,7 +1681,7 @@ function stepNotes(plan: ReturnType<typeof usePlan>, st: (text: string, vars?: R
   }
   if (plan.step === 'guests') {
     if (plan.cities.length > 1)
-      notes.push(st('You chose {cities}. Your stay, car and days are planned in {city}, where you land.', { cities: plan.citiesName, city: plan.cityName }))
+      notes.push(st('You chose {cities}. Your stay, car and itinerary are planned in {city}, where you land.', { cities: plan.citiesName, city: plan.cityName }))
     if (draft.children > 0) notes.push(st('Children count as travellers in the price. We tell each partner how many there are.'))
   }
   if (plan.step === 'stay') {
@@ -1660,19 +1690,19 @@ function stepNotes(plan: ReturnType<typeof usePlan>, st: (text: string, vars?: R
     } else if (plan.stay) {
       notes.push(plan.far ? st('We plan every day around it.') : st('We plan around it and take you there from the airport.'))
     } else if (plan.services !== null && plan.allStays.length === 0) {
-      notes.push(st('No stays are mapped in {city} yet. We confirm a riad or hotel with our local partner before you pay.', { city: plan.cityName }))
+      notes.push(st('No stays are on the map in {city} yet. A local partner confirms your riad or hotel before you pay anything.', { city: plan.cityName }))
     } else if (plan.stayView === 'suggestions') {
-      notes.push(st('Pick a stay, or let Safar choose the best fit for you.'))
+      notes.push(st('Choose a stay, or let us pick the best fit for you.'))
     } else {
-      notes.push(st('Tell us what you prefer, then Continue to see stays ranked for your trip.'))
+      notes.push(st('Tell us what you prefer, then tap Continue to see stays that fit your trip.'))
     }
   }
   if (plan.step === 'transport') {
     if (draft.transportMode === 'driver')
-      notes.push(st('We book a local driver for the airport and for the outings out of town. The price follows the kilometres.'))
-    if (draft.transportMode === 'none') notes.push(st('We then plan only what you can reach on foot or by taxi.'))
+      notes.push(st('A local private driver for the airport and out-of-town days. The price depends on the distance.'))
+    if (draft.transportMode === 'none') notes.push(st('We will plan only places you can reach on foot or by taxi.'))
     if (draft.transportMode === 'rental' && !plan.car)
-      notes.push(st('No preference? Continue, and we choose the car that fits your group and budget.'))
+      notes.push(st('No preference? Tap Continue and we will choose a car that fits your group and budget.'))
   }
   if (plan.step === 'interests' && plan.interestsOptional)
     notes.push(
@@ -1685,16 +1715,16 @@ function stepNotes(plan: ReturnType<typeof usePlan>, st: (text: string, vars?: R
       notes.push(st('We cannot price a level in {city} yet: there are no stays or activities here to price against. The estimate appears once there are.', { city: plan.cityName }))
     else if (draft.budgetMode === 'set' && plan.budgetCents > 0 && plan.estimate > plan.budgetCents)
       notes.push(
-        st('Trips like yours usually cost around {price}. We adapt the plan so it stays within your budget.', {
+        st('Trips like yours usually cost around {price}. We adapt the itinerary so it stays within your budget.', {
           price: plan.money(plan.estimate),
         }),
       )
-    else notes.push(st('Nothing is added on top of the prices you see, and nothing is charged unless you approve the plan.'))
+    else notes.push(st('No Safar fee or markup is added, and you pay each partner directly after they confirm.'))
   }
   if (plan.step === 'review') {
     const one = far()
     if (one) notes.push(one)
-    notes.push(st('Nothing is charged unless you approve the plan.'))
+    notes.push(st('You pay each partner directly, only after they confirm.'))
     notes.push(st('Nothing to pay now. Each partner confirms their part on WhatsApp.'))
   }
   if (plan.step === 'details')

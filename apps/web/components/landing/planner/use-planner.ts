@@ -549,7 +549,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     // date, and the step does not move until one is chosen.
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
     // The time sheet comes up once, with 14:00 ready, when he has never picked a time himself.
-    if (step === 'arrival' && !clockChosen) return openLayer('clock')
+    // By flight number the lookup sets the time (or the default stands): no time sheet is mounted.
+    if (step === 'arrival' && !clockChosen && draft.flightEntry !== 'number') return openLayer('clock')
     go(steps[index + 1]!)
   }
 
@@ -708,7 +709,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (caught.status === 429) return st('Too many tries in a short time. Wait a minute, then try again.')
     // The API answers in English: show its words only when they exist in this language.
     const known = locale === 'en' || translateSt(locale, caught.message) !== caught.message
-    return caught.status < 500 && known ? st(caught.message) : st('Could not build the plan. Please try again.')
+    return caught.status < 500 && known ? st(caught.message) : st('We could not build your itinerary. Please try again.')
   }
 
   async function submit() {
@@ -742,7 +743,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (!parsed.success) {
       const at = STEP_OF_INPUT[String(parsed.error.issues[0]?.path[0])]
       if (at && at !== step) edit(at)
-      setError(st('Something here is not accepted. Please check it and try again.'))
+      setError(st('Something here needs fixing. Check it and try again.'))
       return
     }
     setBusy(true)

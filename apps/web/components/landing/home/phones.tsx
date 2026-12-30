@@ -247,7 +247,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                     <span>
                       <CalendarDays size={20} />
                       <span>
-                        <small>{st('Arrival day')}</small>
+                        <small>{st('Arrival & departure')}</small>
                         <b style={css({ '--v': 'var(--d0, 1)' })}>{day({ weekday: 'short', day: 'numeric', month: 'short' })}</b>
                       </span>
                     </span>

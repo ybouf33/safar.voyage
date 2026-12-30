@@ -304,7 +304,7 @@ export function TripCalendar({
             <p className="text-[12px] text-[#6b7280]">{st('{n} nights', { n: nights })}</p>
           </>
         ) : (
-          <p className="text-[13px] font-semibold text-[#6b7280]">{st('Choose a date')}</p>
+          <p className="text-[13px] font-semibold text-[#6b7280]">{st('Choose your dates')}</p>
         )}
       </div>
       <button
@@ -326,7 +326,7 @@ export function TripCalendar({
       <button id={id} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-14 w-full items-center gap-3 rounded-[18px] px-3 text-start">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-[#fff1e6] text-safar-orange"><CalendarDays className="h-5 w-5" aria-hidden="true" /></span>
         <span className="min-w-0 flex-1 py-2">
-          <span className={cn('block text-[15px] font-extrabold leading-tight text-[#1e2139] sm:text-[16px]', !valid && 'text-[#6b7280]')}>{valid ? format(value, { weekday: 'long', day: 'numeric', month: 'long' }) : st('Choose a date')}</span>
+          <span className={cn('block text-[15px] font-extrabold leading-tight text-[#1e2139] sm:text-[16px]', !valid && 'text-[#6b7280]')}>{valid ? format(value, { weekday: 'long', day: 'numeric', month: 'long' }) : st('Choose your dates')}</span>
           {valid && <span className="mt-0.5 block text-[13px] leading-tight text-[#6b7280]">→ {format(end, { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
         </span>
         <ChevronDown className={cn('h-5 w-5 shrink-0 text-[#1e2139] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
@@ -337,14 +337,14 @@ export function TripCalendar({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={st('Arrival day')}
+            aria-label={st('Arrival & departure')}
             onClick={(event) => event.stopPropagation()}
             className="pp-sheet w-full max-w-md overflow-hidden rounded-t-[30px] bg-white pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-24px_50px_-24px_rgba(30,33,57,0.5)]"
           >
             <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-[#e7dcd3]" aria-hidden="true" />
             <div className="flex items-start justify-between px-4 pt-2">
               <div>
-                <p className="font-serif text-[20px] font-bold leading-tight text-[#1e2139]">{st('Arrival day')}</p>
+                <p className="font-serif text-[20px] font-bold leading-tight text-[#1e2139]">{st('Arrival & departure')}</p>
                 <p className="text-[12px] text-[#6b7280]">{st('When does your trip start?')}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label={st('Close')} className="flex h-11 w-11 items-center justify-center rounded-full">
@@ -362,7 +362,7 @@ export function TripCalendar({
       ) : (
         <div
           role="dialog"
-          aria-label={st('Arrival day')}
+          aria-label={st('Arrival & departure')}
           className="tw-cal-pop absolute inset-x-0 top-[calc(100%+8px)] z-[60] overflow-hidden rounded-[22px] border border-[#f3e7de] bg-white pb-3 shadow-[0_30px_70px_-28px_rgba(30,33,57,0.55)]"
         >
           {quickPicks}

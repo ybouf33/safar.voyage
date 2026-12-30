@@ -487,7 +487,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
             </div>
           )}
           <p className="tp-about">{isOff(item) && item.declineReason ? st(item.declineReason) : cleanText(service.description)}</p>
-          {!isOff(item) && <Terms terms={service.terms} offer={service.details} type={service.type} say={moduleSay(locale)} money={(cents) => formatMoney(cents, locale)} title={moduleSay(locale)('Before you book')} />}
+          {!isOff(item) && <Terms terms={service.terms} offer={service.details} type={service.type} say={moduleSay(locale)} money={(cents) => formatMoney(cents, locale)} title={moduleSay(locale)('Before you confirm')} />}
           {isLocked(item) && offer === null && <p className="tp-note">{st('The partner already has this booking, so it can no longer be changed here.')}</p>}
           <div className="tp-acts">
             {about && (
@@ -834,7 +834,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               </span>
               <span className="tp-row-text">
                 <b>{st('No stay yet')}</b>
-                <small>{st('Choose where you sleep')}</small>
+                <small>{st('Choose where to stay')}</small>
               </span>
             </button>
             <span className="tp-key" data-main aria-hidden="true">

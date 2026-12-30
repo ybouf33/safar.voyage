@@ -44,7 +44,7 @@ export const focusSearch = () => document.getElementById(SEARCH_ID)?.focus()
 
 type Row = { id: string; mark: ReactNode; title: string; sub: string; end?: string; on?: boolean; soon?: boolean; pick: () => void }
 
-const PLACEHOLDER = { arrival: 'City or airport code', city: 'Search for a destination...', stay: 'Riad, hotel or address' } as const
+const PLACEHOLDER = { arrival: 'City or airport code', city: 'Search destinations', stay: 'Riad, hotel or address' } as const
 export type SearchStep = keyof typeof PLACEHOLDER
 export const searchStep = (step: string, booked: boolean): SearchStep | null => (step === 'arrival' || step === 'city' ? step : step === 'stay' && booked ? 'stay' : null)
 
@@ -136,7 +136,7 @@ function useRows(step: SearchStep): Row[] {
         mark: <MapPin size={18} aria-hidden="true" />,
         title: one.name,
         sub: shortAddress(one.address, one.name) || one.address,
-        end: rate ? `${new Intl.NumberFormat(locale, { style: 'currency', currency: rate.currency, maximumFractionDigits: 0 }).format(rate.amount)} ${st('per night')}` : undefined,
+        end: rate ? st('{price} per night', { price: new Intl.NumberFormat(locale, { style: 'currency', currency: rate.currency, maximumFractionDigits: 0 }).format(rate.amount) }) : undefined,
         pick: () => plan.pickPlace(one.name, { id: one.id, name: one.name, address: one.address, lat: one.lat, lon: one.lon }),
       }
     })

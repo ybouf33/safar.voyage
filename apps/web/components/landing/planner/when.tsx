@@ -23,14 +23,49 @@ export function useRange() {
     new Intl.DateTimeFormat(INTL_TAG[locale], { day: 'numeric', month: 'short', timeZone: 'UTC' }).formatRange(new Date(`${from}T00:00:00Z`), new Date(`${to}T00:00:00Z`))
 }
 
-export function useNights() {
+/**
+ * Counted nouns in every plural the languages need: Arabic takes one form for
+ * 3–10 and another from 11 up, French and Spanish the singular for 1. The
+ * "in total" keys are the 11+ form; in English they read as written.
+ */
+function useCounted() {
   const st = useSt()
-  return (nights: number) => (nights === 1 ? st('1 night') : nights === 2 ? st('2 nights') : st('{n} nights', { n: nights }))
+  const { locale } = useLanguage()
+  return (n: number, one: string, two: string, few: string, many: string) => {
+    const form = new Intl.PluralRules(INTL_TAG[locale]).select(n)
+    return form === 'one' ? st(one, { n }) : form === 'two' ? st(two, { n }) : form === 'many' ? st(many, { n }) : st(few, { n })
+  }
+}
+
+export function useNights() {
+  const counted = useCounted()
+  return (nights: number) => counted(nights, '1 night', '2 nights', '{n} nights', '{n} nights in total')
 }
 
 export function usePeople() {
-  const st = useSt()
-  return (people: number) => (people === 1 ? st('1 traveller') : people === 2 ? st('2 travellers') : st('{n} travellers', { n: people }))
+  const counted = useCounted()
+  return (people: number) => counted(people, '1 traveller', '2 travellers', '{n} travellers', '{n} travellers in total')
+}
+
+/** Property capacity: "Sleeps 4" — guests, not travellers. */
+export function useSleeps() {
+  const counted = useCounted()
+  return (n: number) => counted(n, 'Sleeps 1', 'Sleeps 2', 'Sleeps {n}', 'Sleeps {n} in total')
+}
+
+export function useGuestsCap() {
+  const counted = useCounted()
+  return (n: number) => counted(n, 'Up to 1 guest', 'Up to 2 guests', 'Up to {n} guests', 'Up to {n} guests in total')
+}
+
+export function useStaysCount() {
+  const counted = useCounted()
+  return (n: number) => counted(n, '1 stay · best fit first', '{n} stays · best fit first', '{n} stays · best fit first', '{n} stays in total · best fit first')
+}
+
+export function useCarsAvailable() {
+  const counted = useCounted()
+  return (n: number) => counted(n, '1 car available', '{n} cars available', '{n} cars available', '{n} cars available in total')
 }
 
 export const HINTS = {
@@ -41,11 +76,11 @@ export const HINTS = {
 
 /** "2 adults, 1 child". */
 export function useParty() {
-  const st = useSt()
+  const counted = useCounted()
   return (adults: number, children: number) =>
     [
-      adults === 1 ? st('1 adult') : adults === 2 ? st('2 adults') : st('{n} adults', { n: adults }),
-      children === 0 ? '' : children === 1 ? st('1 child') : children === 2 ? st('2 children') : st('{n} children', { n: children }),
+      counted(adults, '1 adult', '2 adults', '{n} adults', '{n} adults in total'),
+      children === 0 ? '' : counted(children, '1 child', '2 children', '{n} children', '{n} children in total'),
     ]
       .filter(Boolean)
       .join(' · ')
@@ -223,6 +258,7 @@ function ClockWheel({
 
 /** Landing time: the time in the middle, the common ones a tap away, and two wheels for the rest. */
 export function LandingTime({
+  label = 'Landing time',
   value,
   onChange,
   city,
@@ -231,6 +267,8 @@ export function LandingTime({
   onLayerOpen,
   onLayerClose,
 }: {
+  /** What the row and its sheet call this time; the step names the day it belongs to. */
+  label?: string
   value: string
   onChange: (clock: string) => void
   /** The city he flies to, so dawn and dusk are its own rather than a guess. */
@@ -295,13 +333,13 @@ export function LandingTime({
       <button type="button" className="pl-date" data-field="clock" aria-haspopup="dialog" aria-expanded={open} onClick={openIt}>
         <Clock size={20} aria-hidden="true" />
         <span>
-          <small>{st('Landing time')}</small>
+          <small>{st(label)}</small>
           <b dir="ltr">{value}</b>
         </span>
       </button>
       <Pop
         open={open}
-        title={st('Landing time')}
+        title={st(label)}
         onClose={closeIt}
         foot={
           <button type="button" className="pl-cta pl-clock-done" onClick={closeIt}>
@@ -570,7 +608,7 @@ export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open:
   return (
     <Pop
       open={open}
-      title={st('Which day do you land?')}
+      title={st('When do you arrive and leave?')}
       onClose={onClose}
       foot={
         <>
@@ -581,7 +619,7 @@ export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open:
                 {chosen > 0 && <span>{nightsText(chosen)}</span>}
               </>
             ) : (
-              <span>{st('Choose your arrival day.')}</span>
+              <span>{st('Choose your arrival and departure days.')}</span>
             )}
           </p>
           <button type="button" className="pl-cta pl-cta--plain" disabled={!pick} onClick={() => onConfirm(pick, chosen || undefined)}>
