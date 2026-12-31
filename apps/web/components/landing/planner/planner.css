@@ -348,43 +348,50 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   box-shadow: inset 0 1px 1px var(--rim), inset 0 0 0 1px color-mix(in srgb, var(--rim) 45%, transparent), 0 18px 50px -14px rgba(11, 16, 36, 0.45), 0 3px 12px -4px rgba(11, 16, 36, 0.2);
   transition: transform 0.45s var(--spring), opacity 0.3s, border-radius 0.3s var(--rise), height 0.38s var(--rise);
 }
-.pl-panel[data-dragging], .pl-panel[data-dragging] .pl-body { transition: none; }
+.pl-panel[data-dragging], .pl-panel[data-dragging] .pl-scroll { transition: none; }
 .pl-handle { display: grid; flex: none; height: 26px; place-items: center; background: none; border: 0; touch-action: none; cursor: grab; }
 .pl-handle span { display: block; height: 5px; width: 38px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 24%, transparent); transition: width 0.35s var(--spring), background-color 0.2s; }
 .pl-panel[data-dragging] .pl-handle span { width: 54px; background: color-mix(in srgb, var(--ink) 42%, transparent); }
 .pl-logo--panel { display: none; }
 /* a step slides in from its side (step-motion.ts); its box cuts the slide at the sheet's edge */
-.pl-head-box { position: relative; flex: none; overflow: hidden; }
+.pl-head-box { position: relative; overflow: hidden; }
 .pl-ghost { position: absolute; inset-inline: 0; top: 0; pointer-events: none; }
 .pl-head { padding: 0 var(--pl-pad) 12px; }
 .pl-count { margin: 0; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 .pl-count b { color: var(--note); font-variant-numeric: tabular-nums; }
 /* the panel keeps its own title scale: the landing .hm h2 clamp (38px+) would otherwise win */
 .pl-panel .pl-head h2 { margin: 2px 0 3px; font-size: clamp(20.5px, 4.6vw + 6.5px, 25px); font-weight: 650; letter-spacing: -0.03em; line-height: 1.12; outline: none; }
+/* the two longest questions keep to one line, sized to the phone instead of wrapping */
+.pl-panel .pl-head[data-step='arrival'] h2 { white-space: nowrap; font-size: clamp(16.5px, 5.4vw, 25px); }
+.pl-panel .pl-head[data-step='city'] h2 { white-space: nowrap; font-size: clamp(15px, 4.9vw, 23px); }
 .pl-head h2:focus, .pl-head h2:focus-visible { outline: none; }
 .pl-head-hint { margin: 0; font-size: clamp(12.5px, 3.5vw, 13.5px); line-height: 1.4; color: var(--ink-2); }
-.pl-body {
+/* One surface scrolls the whole sheet — head and step together — between the pinned
+   handle and the pinned action bar. Nothing inside it scrolls on its own. */
+.pl-scroll {
   /* the sheet grows and shrinks with the step: short enough to feel instant, long enough to read */
   transition: height 0.38s var(--rise);
   /* the step's layout never leaks into the map's, so height frames stay cheap */
   contain: layout style;
+  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 0 var(--pl-pad);
   scrollbar-width: none;
 }
 /* what runs under the action bar fades instead of being cut, only when something does run under it */
-.pl-body[data-more] {
+.pl-scroll[data-more] {
   -webkit-mask-image: linear-gradient(to top, transparent, #000 14px);
   mask-image: linear-gradient(to top, transparent, #000 14px);
 }
-.pl-body::-webkit-scrollbar { display: none; }
-.pl-body[inert] { overflow: hidden; }
-.pl-body > div { position: relative; }
-.pl-step { padding-bottom: 14px; }
-.pl-panel[data-low] .pl-head { padding-bottom: 2px; }
+.pl-scroll::-webkit-scrollbar { display: none; }
+.pl-scroll[inert] { overflow: hidden; }
+.pl-step-box { position: relative; }
+/* the keyboard overlays the sheet: the surface gains its height as end padding, so the
+   field being typed in can scroll above the keys while the sheet itself never moves */
+.pl-step-box { padding-bottom: var(--kb, 0px); }
+.pl-step { padding: 0 var(--pl-pad) 14px; }
 @media (max-width: 999px) {
   /* a short page gives the whole of itself to a step that needs it */
   .pl-panel[data-full] { inset-inline: 0; bottom: 0; max-height: 100%; }
@@ -406,7 +413,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-deck-ghost .pl-cards > * { animation: none !important; }
 @keyframes pl-sink { to { opacity: 0; transform: translateY(48px) scale(0.96); } }
 .pl-deck :is(.pl-city-pick, .pl-stay) { box-shadow: 0 0 0 0.5px rgba(11, 16, 36, 0.08), 0 14px 26px -14px rgba(11, 16, 36, 0.5); }
-.pl-deck :is(.pl-city[data-on] .pl-city-pick, .pl-stay[data-on]) { box-shadow: inset 0 0 0 2.5px var(--pick), 0 14px 26px -14px rgba(11, 16, 36, 0.5); }
+.pl-deck .pl-stay[data-on] { box-shadow: inset 0 0 0 2.5px var(--pick), 0 14px 26px -14px rgba(11, 16, 36, 0.5); }
 .pl-deck .pl-stay[data-look] { box-shadow: inset 0 0 0 2.5px color-mix(in srgb, var(--pick) 38%, transparent), 0 14px 26px -14px rgba(11, 16, 36, 0.5); }
 .pl-deck .pl-row-key { pointer-events: auto; }
 .pl-stage:not([data-enter]) .pl-deck { opacity: 0; }
@@ -502,7 +509,8 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-time-head small { overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
 .pl-time > b { font-size: 17px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .pl-time > .pl-time-value { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
-.pl-time .pl-time-value input { flex: none; width: 76px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pl-time .pl-time-value b { flex: none; font-size: 17px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.pl-time[data-unset] .pl-time-value b { color: var(--ink-2); }
 .pl-time-value em { overflow: hidden; color: var(--ink-2); font-size: 11px; font-style: normal; font-weight: 500; line-height: 1.2; white-space: nowrap; text-overflow: ellipsis; }
 .pl-note { display: flex; align-items: flex-start; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 20px; background: var(--well); color: var(--ink-2); font-size: 13px; line-height: 1.4; }
 .pl-note > svg { flex: none; }
@@ -525,7 +533,6 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-flight-change { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; margin-top: 8px; padding: 6px 13px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font-size: 13px; font-weight: 600; transition: scale 0.32s var(--press); }
 .pl-flight-change:active { scale: 0.95; }
 .pl-flight-change svg { color: var(--note); }
-.pl-time .pl-time-value input { letter-spacing: 0.01em; }
 .pl-flight-warn svg { flex: none; margin-top: 1px; }
 .pl-flight-choices { display: grid; gap: 8px; margin-top: 10px; }
 .pl-flight-choices > p { margin: 0 2px; color: var(--ink-2); font-size: 12.5px; }
@@ -534,31 +541,114 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
 .pl-flight-choice span { font-weight: 650; font-size: 14px; }
 .pl-flight-choice small { color: var(--ink-2); font-size: 12.5px; }
 /* the info button: a small mark in the corner the step count leaves free */
-.pl-info { position: absolute; top: -4px; inset-inline-end: calc(var(--pl-pad) - 4px); display: grid; place-items: center; height: 32px; width: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); cursor: pointer; transition: background-color 0.2s, scale 0.3s var(--press); }
+.pl-info { position: absolute; top: 4px; z-index: 6; inset-inline-end: calc(var(--pl-pad) - 4px); display: grid; place-items: center; height: 32px; width: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink-2); cursor: pointer; transition: background-color 0.2s, scale 0.3s var(--press); }
 .pl-info:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .pl-info:active { scale: 0.9; }
 .pl-link { display: inline-flex; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--note); font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 
-/* ---------- 2. City: tall cards he swipes ---------- */
+/* ---------- 2. City: floating cards he swipes, the photo filling the card ---------- */
 .pl-city { position: relative; width: clamp(140px, 43vw, 168px); }
-.pl-city-pick { display: grid; width: 100%; height: 100%; grid-template-rows: 1fr auto; gap: 9px; padding: 7px 7px 9px; border-radius: 26px; background: var(--card); color: var(--ink); text-align: start; box-shadow: inset 0 0 0 1px var(--hair); transition: box-shadow 0.25s, scale 0.32s var(--press); }
-.pl-city-look { display: grid; grid-template-rows: auto 1fr; gap: 9px; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pl-city-pick {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  width: 100%;
+  height: 100%;
+  min-height: 238px;
+  padding: 12px;
+  border-radius: 26px;
+  overflow: hidden;
+  /* the navy gradient is only what shows when a city has no photo */
+  background: linear-gradient(160deg, #2a3160, #141a38 72%);
+  color: #fff;
+  text-align: start;
+  box-shadow: 0 0 0 0.5px rgba(11, 16, 36, 0.08), 0 14px 26px -16px rgba(11, 16, 36, 0.45);
+  transition: scale 0.32s var(--press);
+}
+/* the foot of the photo frosts and darkens under the words: blur masked full
+   at the foot and gone by 82% of the height, navy over it */
+.pl-city-pick::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 82%);
+  mask-image: linear-gradient(to top, #000 0%, #000 45%, transparent 82%);
+  background: linear-gradient(to top, rgba(8, 10, 28, 0.86) 0%, rgba(8, 10, 28, 0.66) 38%, rgba(8, 10, 28, 0.32) 62%, transparent 100%);
+}
+/* the chosen ring rides above the photo, never under it */
+.pl-city-pick::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2.5px transparent;
+  transition: box-shadow 0.25s;
+}
+.pl-city[data-on] .pl-city-pick::after { box-shadow: inset 0 0 0 2.5px var(--sun); }
+/* static, so the photo anchors to the card itself and fills it edge to edge */
+.pl-city-look { position: static; display: block; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pl-city-look:focus-visible { outline: none; }
+.pl-city-look:focus-visible::after { content: ''; position: absolute; inset: 3px; z-index: 5; border-radius: 23px; box-shadow: inset 0 0 0 2.5px #fff; pointer-events: none; }
 .pl-city-pick:active, .pl-city:has(.pl-city-look:active, .pl-city-go:active) .pl-city-pick { scale: 0.96; }
-.pl-city[data-on] .pl-city-pick { box-shadow: inset 0 0 0 2px var(--pick); }
-.pl-city-pick img { display: block; height: clamp(80px, 25vw, 98px); width: 100%; border-radius: 20px; object-fit: cover; }
-.pl-city[data-soon] img { filter: saturate(0.35) brightness(1.04); }
-.pl-city-text { display: grid; align-content: start; gap: 2px; padding-inline: 6px; }
-.pl-city-text > b { font-size: clamp(14.5px, 4.2vw, 16px); font-weight: 650; letter-spacing: -0.01em; line-height: 1.2; }
-.pl-city-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.3; color: var(--ink-2); }
-.pl-city-text em { margin-top: 5px; padding-top: 7px; border-top: 1px solid var(--hair); font-size: 12px; font-style: normal; color: var(--ink-2); }
-.pl-city-text em b { color: var(--ink); font-size: 13.5px; font-weight: 650; }
+.pl-city-pick img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.pl-city[data-soon] img { filter: saturate(0.35) brightness(0.72); }
+.pl-city-text { position: relative; z-index: 2; display: grid; gap: 2px; }
+.pl-city-text > b { font-size: clamp(16px, 4.6vw, 18px); font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; color: #fff; text-shadow: 0 1px 8px rgba(8, 10, 28, 0.35); }
+.pl-city-text small { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 1.3; color: rgba(255, 255, 255, 0.82); }
+.pl-city-text em { margin-top: 6px; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, 0.28); font-size: 12px; font-style: normal; color: rgba(255, 255, 255, 0.82); }
+.pl-city-text em b { color: #fff; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: inherit; cursor: pointer; }
 .pl-city-go { display: flex; height: 42px; align-items: center; justify-content: center; gap: 6px; border-radius: 999px; background: var(--well); color: var(--ink); font-size: 13.5px; font-weight: 600; transition: background-color 0.25s, color 0.25s; }
-:is(.pl-city, .pl-stay)[data-on] .pl-city-go { background: var(--pick); color: var(--pick-ink); }
-.pl-city[data-soon] .pl-city-go { background: none; color: var(--ink-2); font-weight: 500; }
-.pl-city-about { position: absolute; top: 10px; inset-inline-end: 10px; height: 36px; width: 36px; background: rgba(255, 255, 255, 0.92); color: #1e2139; }
-/* The same city row once a city is picked on the stay step: smaller cards, so another city stays
-   one tap away above the stay options instead of taking the room the sheet needs. */
+.pl-stay[data-on] .pl-city-go { background: var(--pick); color: var(--pick-ink); }
+/* on a city card the choice is white glass over the photo, terracotta once chosen */
+.pl-city .pl-city-go {
+  position: relative;
+  z-index: 2;
+  margin-top: 10px;
+  background: rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
+  color: #1e2139;
+  box-shadow: inset 0 1px 0.5px #fff, 0 6px 16px -8px rgba(8, 10, 28, 0.55);
+}
+.pl-city[data-on] .pl-city-go { background: var(--sun); color: #fff; }
+.pl-city[data-soon] .pl-city-go { background: rgba(8, 10, 28, 0.45); color: rgba(255, 255, 255, 0.92); font-weight: 600; }
+.pl-city .pl-city-go:focus-visible, .pl-city-about:focus-visible { outline: 2.5px solid #fff; outline-offset: 2px; }
+.pl-city-about {
+  position: absolute;
+  top: 10px;
+  inset-inline-end: 10px;
+  z-index: 5;
+  height: 26px;
+  width: 26px;
+  background: rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  backdrop-filter: blur(12px) saturate(135%);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45), 0 4px 12px -6px rgba(8, 10, 28, 0.6);
+}
+.pl-city-about svg { width: 14px; height: 14px; }
+/* a small mark, a phone-sized finger */
+.pl-city-about::after { content: ''; position: absolute; inset: -9px; border-radius: 50%; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .pl-city-pick::before { background: linear-gradient(to top, rgba(8, 10, 28, 0.94) 0%, rgba(8, 10, 28, 0.8) 42%, rgba(8, 10, 28, 0.45) 68%, transparent 100%); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .pl-city-pick::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: linear-gradient(to top, rgba(8, 10, 28, 0.94) 0%, rgba(8, 10, 28, 0.78) 45%, rgba(8, 10, 28, 0.45) 70%, transparent 100%);
+  }
+  .pl-city .pl-city-go, .pl-city-about { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .pl-city-about { background: rgba(8, 10, 28, 0.55); }
+}
 
 /* ---------- 3. Travellers ---------- */
 .pl-span { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 2px 4px; }
@@ -649,7 +739,8 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 .pl-stay-chosen-text small { display: inline-flex; align-items: center; gap: 4px; color: var(--note); font-size: 12px; font-weight: 750; }
 .pl-stay-chosen-text b { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
 .pl-stay-chosen-text span { font-size: 12.5px; color: var(--ink-2); }
-.pl-suggestions { display: grid; gap: 10px; }
+.pl-suggestions { display: flex; flex-direction: column; gap: 10px; }
+.pl-suggestions > * { min-width: 0; }
 .pl-suggest-head { display: grid; gap: 8px; }
 .pl-suggest-head p { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
 .pl-suggest-categories { position: sticky; top: -1px; z-index: 6; margin-inline: calc(-1 * var(--pl-pad)); padding: 6px var(--pl-pad) 8px; background: color-mix(in srgb, var(--solid, #fafbfd) 94%, transparent); -webkit-backdrop-filter: blur(18px) saturate(170%); backdrop-filter: blur(18px) saturate(170%); box-shadow: 0 1px 0 var(--hair); }
@@ -657,7 +748,7 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 .pl-suggest-categories .pl-kinds::-webkit-scrollbar { display: none; }
 .pl-suggest-categories .pl-kind { flex: 0 0 auto; min-height: 40px; gap: 5px; padding: 7px 11px; font-size: 12px; line-height: 1; white-space: nowrap; }
 .pl-suggest-categories .pl-kind svg { width: 14px; height: 14px; }
-.pl-stay-close { position: absolute; top: -8px; inset-inline-end: calc(var(--pl-pad) - 6px); z-index: 2; display: grid; height: 44px; width: 44px; place-items: center; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); cursor: pointer; transition: background-color 0.2s, scale 0.3s var(--press); }
+.pl-stay-close { position: absolute; top: 0; inset-inline-end: calc(var(--pl-pad) - 6px); z-index: 6; display: grid; height: 44px; width: 44px; place-items: center; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); cursor: pointer; transition: background-color 0.2s, scale 0.3s var(--press); }
 .pl-stay-close:hover { background: color-mix(in srgb, var(--ink) 14%, transparent); }
 .pl-stay-close:active { scale: 0.9; }
 .pl-panel[data-stay-suggestions] .pl-info { inset-inline-end: calc(var(--pl-pad) + 42px); }
@@ -922,36 +1013,86 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-daysky:has(input:focus-visible) .pl-daysky-orb { box-shadow: 0 0 0 3px #fff, 0 0 18px 6px rgba(255, 214, 150, 0.7); }
 .pl-daysky-orb svg { display: block; height: 100%; width: 100%; }
 .pl-orb-rays { fill: none; stroke: var(--glow, #ffd69a); stroke-width: 1.5; stroke-linecap: round; }
-/* the time itself, big, with the sun or the moon beside it */
-.pl-clock-face { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 2px 0 14px; }
-.pl-clock-face > b { font-size: clamp(34px, 11vw, 42px); font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-.pl-clock-face .pl-daysky-orb { position: static; inset: auto; height: 32px; width: 32px; transform: none; }
-/* the hours most flights land at: one tap each */
-.pl-clock-presets { display: flex; gap: 7px; margin: 0 calc(-1 * var(--pl-pad)) 12px; padding: 2px var(--pl-pad); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-.pl-clock-presets::-webkit-scrollbar { display: none; }
-.pl-clock-presets button { display: grid; flex: none; gap: 1px; min-width: 74px; padding: 8px 12px; border-radius: 16px; background: var(--well); color: var(--ink); text-align: start; transition: background-color 0.2s, color 0.2s, scale 0.32s var(--press); }
-.pl-clock-presets button small { font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
-.pl-clock-presets button b { font-size: 14.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.pl-clock-presets button[data-on] { background: var(--pick); color: var(--pick-ink); }
-.pl-clock-presets button[data-on] small { color: color-mix(in srgb, var(--pick-ink) 70%, transparent); }
+/* the time itself, big, with its sun or moon beside it: a clean glyph on the
+   sheet, no disc behind it, no ring around it, no halo */
+.pl-clock { --wheel-row: 52px; }
+.pl-clock-face { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0 0 14px; animation: pl-clock-rise 0.55s var(--spring) backwards; }
+.pl-clock-face > b { font-size: clamp(46px, 13vw, 56px); font-weight: 800; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; animation: pl-clock-settle 0.34s var(--spring); }
+.pl-clock-face > b[data-unset] { opacity: 0.42; }
+@keyframes pl-clock-settle { from { opacity: 0.35; transform: translateY(7px) scale(0.96); } }
+@keyframes pl-clock-rise { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+.pl-orb { flex: none; height: 46px; width: 46px; animation: pl-orb-float 3.6s ease-in-out infinite alternate; }
+.pl-orb svg { display: block; height: 100%; width: 100%; overflow: visible; }
+@keyframes pl-orb-float { from { transform: translateY(1.5px); } to { transform: translateY(-2.5px); } }
+.pl-orb-disc { stroke-width: 1.8; transition: fill 0.45s ease, stroke 0.45s ease; }
+.pl-orb-bite { transition: cx 0.45s ease; }
+.pl-orb-rays { fill: none; stroke-width: 1.8; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform 0.45s ease, opacity 0.45s ease, stroke 0.45s ease; }
+.pl-orb-stars { fill: #becceb; transition: opacity 0.45s ease; }
+.pl-orb-stars path { fill: none; stroke: #becceb; stroke-width: 1.5; stroke-linecap: round; }
+/* the hours most flights land and leave at: one slim segmented row, all of it in view */
+.pl-clock-presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 0 0 14px; padding: 4px; border-radius: 999px; background: var(--well); animation: pl-clock-rise 0.55s var(--spring) 0.06s backwards; }
+.pl-clock-presets button { display: grid; min-width: 0; padding: 7px 2px; border-radius: 999px; background: none; color: var(--ink-2); text-align: center; transition: background-color 0.25s, color 0.25s, scale 0.32s var(--press); }
+.pl-clock-presets button small { overflow: hidden; font-size: clamp(10px, 2.9vw, 11.5px); font-weight: 550; line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+.pl-clock-presets button b { font-size: 13.5px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.pl-clock-presets button[data-on] { background: var(--pick); color: var(--pick-ink); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.35), 0 4px 12px -5px rgba(11, 16, 36, 0.5); }
+.pl-clock-presets button[data-on] small { color: color-mix(in srgb, var(--pick-ink) 72%, transparent); }
 .pl-clock-presets button:active { scale: 0.94; }
 .pl-clock-presets button:disabled { opacity: 0.32; cursor: not-allowed; }
-/* two wheels: the hour and the minutes, the chosen one under the middle */
-.pl-clock-wheels { display: flex; gap: 10px; }
+.pl-clock-presets button:focus-visible { outline: 2px solid var(--pick); outline-offset: 2px; }
+/* two drums straight on the sheet: no well behind them, no pill under the
+   chosen row — hairlines and a terracotta tick at each end mark it instead */
+.pl-clock-wheels { position: relative; display: flex; gap: 8px; animation: pl-clock-rise 0.55s var(--spring) 0.12s backwards; }
 .pl-wheel { display: grid; flex: 1; min-width: 0; gap: 6px; }
-.pl-wheel-key { font-size: 12px; font-weight: 600; color: var(--ink-2); text-align: center; }
-.pl-wheel-frame { position: relative; border-radius: 20px; background: var(--well); }
-/* The chosen row keeps its place: the numbers run under it while the thumb drags. */
-.pl-wheel-band { position: absolute; inset-inline: 0; top: calc(50% - 23px); height: 46px; border-radius: 14px; background: var(--pick); pointer-events: none; }
-.pl-wheel-box { position: relative; display: flex; height: 230px; flex-direction: column; padding: 92px 0; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; border-radius: 20px; }
+.pl-wheel-key { height: 16px; font-size: 11px; font-weight: 700; letter-spacing: 0.14em; line-height: 16px; text-transform: uppercase; color: var(--ink-2); text-align: center; }
+.pl[lang='ar'] .pl-wheel-key { font-size: 12px; letter-spacing: 0; text-transform: none; }
+.pl-wheel-frame { position: relative; }
+.pl-wheel-box {
+  position: relative;
+  display: flex;
+  height: calc(var(--wheel-row) * 5);
+  flex-direction: column;
+  padding: calc(var(--wheel-row) * 2) 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  perspective: 650px;
+  cursor: grab;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 16%, #000 84%, transparent);
+}
+.pl-wheel-box[data-dragging] { scroll-snap-type: none; cursor: grabbing; }
 .pl-wheel-box::-webkit-scrollbar { display: none; }
-.pl-wheel-box:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--pick); }
-.pl-wheel-item { flex: none; height: 46px; background: none; color: color-mix(in srgb, var(--ink-2) 74%, transparent); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; scroll-snap-align: center; transition: color 0.18s, font-size 0.18s; }
-/* Under the band: bigger and in the theme's own colour, so the eye lands on it. */
-.pl-wheel-item[data-on] { color: var(--pick-ink); font-size: 21px; font-weight: 750; letter-spacing: -0.01em; }
-.pl-wheel-item:disabled { opacity: 0.3; cursor: not-allowed; }
-/* the one way on */
+.pl-wheel-box:focus-visible { outline: 2px solid color-mix(in srgb, var(--pick) 55%, transparent); outline-offset: -2px; border-radius: 24px; }
+.pl-wheel-item { flex: none; height: var(--wheel-row); background: none; color: color-mix(in srgb, var(--ink-2) 82%, transparent); font-size: 36px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; scroll-snap-align: center; transform-origin: center; transition: color 0.18s; }
+.pl-wheel-item[data-on] { color: var(--ink); font-weight: 800; }
+.pl-wheel-item:disabled { cursor: not-allowed; }
+.pl-wheel-band {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% - var(--wheel-row) / 2);
+  height: var(--wheel-row);
+  pointer-events: none;
+  background:
+    linear-gradient(color-mix(in srgb, var(--ink) 16%, transparent), color-mix(in srgb, var(--ink) 16%, transparent)) top / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--ink) 16%, transparent), color-mix(in srgb, var(--ink) 16%, transparent)) bottom / 100% 1px no-repeat;
+}
+.pl-wheel-band i { position: absolute; top: 50%; height: 20px; width: 3.5px; border-radius: 99px; background: var(--sun); transform: translateY(-50%); }
+.pl-wheel-band i:first-child { inset-inline-start: 2px; }
+.pl-wheel-band i:last-child { inset-inline-end: 2px; }
+.pl-clock-colon { position: absolute; left: 50%; top: calc(22px + var(--wheel-row) * 2.5); z-index: 2; transform: translate(-50%, -50%); font-size: 34px; font-weight: 800; line-height: 1; color: var(--ink); pointer-events: none; }
+.pl-clock-hint { margin-top: 12px; text-align: center; animation: pl-clock-rise 0.55s var(--spring) 0.18s backwards; }
+[dir='rtl'] .pl-clock-hint { text-align: center; }
+/* the way out, and for the departure the way back to unset */
+.pl-clock-clear { display: inline-flex; flex: none; align-items: center; height: 52px; padding-inline: 22px; border-radius: 999px; background: var(--well); color: var(--ink); font-size: 15px; font-weight: 600; transition: scale 0.32s var(--press), background-color 0.2s; }
+.pl-clock-clear:active { scale: 0.95; }
 .pl-pop-foot:has(.pl-clock-done) { justify-content: flex-end; }
+.pl-pop-foot:has(.pl-clock-clear) { justify-content: space-between; }
+@media (prefers-reduced-motion: reduce) {
+  .pl-clock-face, .pl-clock-face > b, .pl-clock-presets, .pl-clock-wheels, .pl-clock-hint, .pl-orb { animation: none; }
+  .pl-orb-disc, .pl-orb-bite, .pl-orb-rays, .pl-orb-stars { transition: none; }
+}
 
 /* ---------- Calendar (also on the trip page) ---------- */
 /* Selection speaks the planner's language: a flat cream tint for the nights (the
@@ -1045,11 +1186,8 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-search-fab svg { width: 20px; height: 20px; }
 .pl-search-fab:active { scale: 0.86; }
 .pl-search-fab:focus-visible { outline: 3px solid var(--sun); outline-offset: 2px; }
-/* The destination step shows the field itself, full width and pinned above the city cards, so the
-   cards can scroll under it and the search is never the thing he has to hunt for. */
-.pl-search-fab--wide { inset-inline: 12px; width: auto; height: 48px; border-radius: 26px; display: flex; align-items: center; justify-content: flex-start; gap: 10px; padding-inline: 16px; font-size: clamp(14.5px, 4.2vw, 16px); font-weight: 500; }
-.pl-search-fab--wide svg { flex: none; }
-.pl-search-fab--wide span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.78; }
+/* a query left in the closed search: one orange dot on the circle, mirrored in RTL */
+.pl-search-dot { position: absolute; top: 1px; inset-inline-end: 1px; z-index: 1; height: 11px; width: 11px; border: 2px solid #fff; border-radius: 50%; background: var(--sun, #e56720); }
 .pl-search--float { position: absolute; inset-inline: 12px; top: calc(60px + env(safe-area-inset-top)); z-index: 38; margin: 0; }
 .pl-search--float .pl-search-bar { padding: 2px 8px 2px 5px; overflow: hidden; border-radius: 26px; }
 .pl-search--float .pl-search-bar input { height: 48px; font-weight: 500; color: inherit; animation: pl-ink-in 0.3s 0.05s both; }
@@ -1149,7 +1287,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-head { padding: 22px 22px 14px; }
   .pl-panel .pl-head h2 { font-size: 27px; }
   .pl-head-hint { font-size: 14.5px; }
-  .pl-body { padding-inline: 22px; min-height: 0; }
+  .pl-scroll { flex: 1 1 auto; min-height: 0; }
   .pl-row { margin-inline: -22px; }
   .pl-cards { padding-inline: 22px; scroll-padding-inline: 22px; }
   .pl-kinds { margin-inline: -22px; padding-inline: 22px; }
@@ -1158,7 +1296,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-deck .pl-cards { padding-inline: 20px; scroll-padding-inline: 20px; }
   .pl-city { width: 176px; }
   .pl-love small { display: block; }
-  .pl-city-pick img { height: 108px; }
+  .pl-city-pick { min-height: 254px; }
   .pl-mapkey { height: 40px; width: 40px; }
   .pl-map-keys { inset-inline-end: 24px; --keys-h: 178px; }
   .pl-toast { inset-inline: calc(var(--gap) + var(--side) + 20px) auto; width: 420px; bottom: 24px; }
@@ -1201,7 +1339,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   }
   .pl-stage[data-full] .pl-handle { display: none; }
   /* the step takes the room between the head and the bar, and scrolls in it */
-  .pl-stage[data-full] .pl-body { flex: 1 1 auto; min-height: 0; height: auto !important; }
+  .pl-stage[data-full] .pl-scroll { flex: 1 1 auto; min-height: 0; height: auto !important; }
   .pl-stage[data-full] .pl-actions { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   /* the map buttons stay in the strip, in front of the glass so they still work */
   .pl-stage[data-full] .pl-map-keys { z-index: 30; }
@@ -1238,13 +1376,13 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   }
   .pl-panel[data-stay-suggestions][data-low], .pl-panel[data-stay-suggestions][data-dragging] { height: auto; }
   .pl-panel[data-stay-suggestions] .pl-handle { height: 44px; }
-  .pl-panel[data-stay-suggestions]:not([data-low]):not([data-dragging]) .pl-body { flex: 1 1 auto; min-height: 0; height: auto !important; }
+  .pl-panel[data-stay-suggestions]:not([data-low]):not([data-dragging]) .pl-scroll { flex: 1 1 auto; min-height: 0; height: auto !important; }
   .pl-panel[data-stay-suggestions] .pl-actions { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 }
 /* Beside the map, the same suggestions take the panel's full height. */
 @media (min-width: 1000px) {
   .pl-panel[data-stay-suggestions] { height: calc(100% - var(--bars) - var(--gap)); max-height: calc(100% - var(--bars) - var(--gap)); }
-  .pl-panel[data-stay-suggestions] .pl-body { flex: 1 1 auto; min-height: 0; height: auto !important; }
+  .pl-panel[data-stay-suggestions] .pl-scroll { flex: 1 1 auto; min-height: 0; height: auto !important; }
   .pl-panel[data-stay-suggestions] .pl-stay-close { top: 14px; inset-inline-end: 16px; }
   .pl-panel[data-stay-suggestions] .pl-info { top: 20px; inset-inline-end: 66px; }
 }
@@ -1262,14 +1400,11 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-head-hint { display: none; }
   .pl-deck .pl-cards { padding: 2px 12px 10px; scroll-padding-inline: 12px; }
   .pl-deck .pl-city { width: 142px; }
-  .pl-deck .pl-city-pick { gap: 5px; padding: 5px 5px 6px; border-radius: 20px; }
-  .pl-deck .pl-city-look { gap: 5px; }
-  .pl-deck .pl-city-pick img { height: 50px; border-radius: 15px; }
-  .pl-deck .pl-city-text { padding-inline: 4px; }
+  .pl-deck .pl-city-pick { min-height: 176px; padding: 10px; border-radius: 20px; }
   .pl-deck .pl-city-text > b { font-size: 14px; }
   .pl-deck .pl-city-text small { -webkit-line-clamp: 1; font-size: 11px; }
   .pl-deck .pl-city-text em { margin-top: 2px; padding-top: 3px; font-size: 11px; }
-  .pl-deck .pl-city-go { height: 28px; font-size: 12px; }
+  .pl-deck .pl-city .pl-city-go { height: 30px; margin-top: 8px; font-size: 12.5px; }
   .pl-deck .pl-stay { width: 152px; gap: 2px; padding: 8px; border-radius: 20px; }
   .pl-deck .pl-stay-top { margin-bottom: 2px; }
   .pl-deck .pl-stay-top i { height: 30px; width: 30px; border-radius: 11px; }
@@ -1280,7 +1415,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-deck .pl-car-photo { height: 58px; margin-bottom: 3px; }
   .pl-actions { padding: 4px 12px 8px; }
   /* a shorter window scrolls more often: a deeper fade says there is more below */
-  .pl-body[data-more] { -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }
+  .pl-scroll[data-more] { -webkit-mask-image: linear-gradient(to top, transparent, #000 22px); mask-image: linear-gradient(to top, transparent, #000 22px); }
 }
 
 @media (max-width: 639px) {

@@ -167,7 +167,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           data-enter={enter || undefined}
           data-low={plan.low || undefined}
           data-search={(plan.layer === 'search' && mode === 'sheet') || undefined}
-          data-picking={((plan.layer === 'calendar' || plan.layer === 'clock' || plan.layer === 'cars' || plan.layer === 'stay') && mode === 'sheet') || undefined}
+          data-picking={((plan.layer === 'calendar' || plan.layer === 'clock' || plan.layer === 'leave' || plan.layer === 'cars' || plan.layer === 'stay') && mode === 'sheet') || undefined}
           data-full={(mode === 'sheet' && plan.step === 'review') || undefined}
           data-stay-sheet={(mode === 'sheet' && plan.step === 'stay' && plan.draft.stayMode === 'recommend' && plan.stayView === 'suggestions') || undefined}
           data-stay-recommend={(mode === 'sheet' && plan.step === 'stay' && plan.draft.stayMode === 'recommend') || undefined}
@@ -243,10 +243,20 @@ function Panel({
   const title = useRef<HTMLHeadingElement>(null)
   const headBox = useRef<HTMLDivElement>(null)
   const viewKey = plan.step === 'stay' ? `stay:${plan.draft.stayMode}:${plan.stayView}` : plan.step
-  useStepPush(headBox, viewKey, plan.way)
+  useStepPush(headBox, viewKey, plan.way, body)
   useStepPush(inner, viewKey, plan.way, body)
-  /** Height of the step's own part of the sheet, in pixels; null until it has been measured. */
+  /** Height of the sheet's one scrolling surface (head and step together); null until measured. */
   const [height, setHeight] = useState<number | null>(null)
+  /** The head's own height: lowered, the sheet peeks at exactly this much of the surface. */
+  const [peek, setPeek] = useState(0)
+  const peekNow = useRef(0)
+  const applyPeek = useCallback((next: number) => {
+    if (peekNow.current === next) return
+    peekNow.current = next
+    setPeek(next)
+  }, [])
+  /** How much of the screen the on-screen keyboard covers; while it is up the sheet itself never moves. */
+  const keyboard = useRef(0)
   /** True while the sheet's top edge sits at the top of the page, so its top corners read as part of the page. */
   const [flush, setFlush] = useState(false)
   /** Re-reads where the sheet's top edge sits; run after every render so it tracks a drag frame by frame. */
@@ -312,15 +322,19 @@ function Panel({
     const screen = root.current
     const stage = screen?.firstElementChild as HTMLElement | null
     const form = panel.current
-    if (!screen || !stage || !form || !body.current || !inner.current) return
+    if (!screen || !stage || !form || !body.current || !inner.current || !headBox.current) return
     const style = getComputedStyle(stage)
     const nextMode = style.getPropertyValue('--mode').trim() === 'side' ? 'side' : 'sheet'
+    applyPeek(headBox.current.offsetHeight)
+    // The keyboard overlays the sheet; it never resizes it. Whatever changed while it
+    // was up is measured again when it closes (see the keyboard effect below).
+    if (keyboard.current !== 0 && nextMode === 'sheet') return
     const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0
     const all = screen.getBoundingClientRect()
     const rail = screen.querySelector('.pl-rail-box')?.getBoundingClientRect()
     const cards = stage.querySelector<HTMLElement>('.pl-deck')?.offsetHeight ?? 0
     const baseNow = form.offsetHeight - body.current.offsetHeight
-    const naturalNow = Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
+    const naturalNow = headBox.current.offsetHeight + Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
     const sig = [viewKey, nextMode, staySuggestions, low, Math.round(all.width), Math.round(all.height), cards, baseNow, naturalNow, px('--bars'), px('--float'), px('--gap'), style.getPropertyValue('--full').trim()].join('|')
     if (sig === measured.current) return
     measured.current = sig
@@ -365,12 +379,14 @@ function Panel({
     }
     // Cards floating above the sheet take their part of the map too.
     const railTop = rail && rail.height > 0 ? Math.round(px('--bars')) : 0
-    // The chrome around the step: the handle, the head and the action bar.
+    // The chrome around the scrolling surface: the handle and the action bar. The head
+    // scrolls with the step, so its height is part of what the surface has to hold and
+    // the sheet's size and the map band at rest are exactly what they were.
     const base = form.offsetHeight - body.current.offsetHeight
-    // The step's own box is what the sheet has to hold: measured on the inner element, so the
-    // number does not follow the body's height (that would chase itself), and its scroll height
-    // counts the margins the offset height leaves out.
-    const natural = Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
+    // Measured on the head and the inner element, so the number does not follow the
+    // surface's height (that would chase itself), and the scroll height counts the
+    // margins the offset height leaves out.
+    const natural = headBox.current.offsetHeight + Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
     const float = px('--float')
     // The interests step is a grid of tiles, not a question with a hint: it keeps only a strip of
     // map, so every interest in the list is on screen at once instead of the last row hiding below.
@@ -396,7 +412,7 @@ function Panel({
     // What the map keeps clear at its foot: the sheet, the cards floating above it and the gap.
     const clear = Math.min(Math.round(all.height), Math.round(all.height - band + cards))
     layout.current('sheet', { top: railTop, bottom: clear, left: 0, right: 0 })
-  }, [root, panel, staySuggestions, low, viewKey, applyHeight])
+  }, [root, panel, staySuggestions, low, viewKey, applyHeight, applyPeek])
 
   // Content that arrives after the step is drawn (a hint, a price line, a list) still has to fit:
   // the sheet is measured again whenever the step's own contents change.
@@ -476,7 +492,8 @@ function Panel({
     if (!el) return
     const look = () => {
       // A few pixels are a collapsed margin, not something to scroll to: only real overflow fades.
-      if (el.scrollHeight > el.clientHeight + 12) el.dataset.more = ''
+      // Lowered to the head, the peek is read whole: nothing under it fades its last line.
+      if (!el.closest('.pl-panel')?.hasAttribute('data-low') && el.scrollHeight > el.clientHeight + 12) el.dataset.more = ''
       else delete el.dataset.more
     }
     const ro = new ResizeObserver(look)
@@ -504,7 +521,9 @@ function Panel({
   useEffect(() => setInfoOpen(false), [viewKey])
 
   const bar = useRef<HTMLButtonElement | null>(null)
-  const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, room, enabled: mode === 'sheet', height })
+  const peekShown = height !== null ? Math.min(peek, height) : peek
+  const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, room, enabled: mode === 'sheet' && plan.step !== 'review', height, peek: peekShown })
+  useKeyboardScroll({ body, panel, keyboard, measure })
 
   // Signed in, the plan itself is the last step; otherwise it is where to send it.
   const last = plan.index === plan.steps.length - 1
@@ -528,28 +547,28 @@ function Panel({
           <Logo label="" />
         </Link>
       )}
-      <div ref={headBox} className="pl-head-box">
-      <div className="pl-head" key={`head-${viewKey}`} data-step={plan.step}>
-        <p className="pl-count">
-          <b>
-            {plan.index + 1}/{plan.steps.length}
-          </b>{' '}
-          {st(label)}
-        </p>
-        <h2 ref={title} tabIndex={-1}>
-          {st(heading)}
-        </h2>
-        <StepInfoButton onOpen={() => setInfoOpen(true)} />
-        {staySuggestions && (
-          <button type="button" className="pl-stay-close" aria-label={st('Back to stay preferences')} onClick={plan.back}>
-            <X size={19} aria-hidden="true" />
-          </button>
-        )}
-        <p className="pl-head-hint">{st(hint)}</p>
-      </div>
-      </div>
-      <div ref={body} className="pl-body" style={mode === 'sheet' && (height !== null || low) ? { height: low ? 0 : (height ?? undefined) } : undefined} inert={low} {...drag.body}>
-        <div ref={inner}>
+      <div ref={body} className="pl-scroll" style={mode === 'sheet' && (height !== null || low) ? { height: low ? peekShown : (height ?? undefined) } : undefined} inert={low} {...drag.body}>
+        <div ref={headBox} className="pl-head-box">
+          <div className="pl-head" key={`head-${viewKey}`} data-step={plan.step}>
+            <p className="pl-count">
+              <b>
+                {plan.index + 1}/{plan.steps.length}
+              </b>{' '}
+              {st(label)}
+            </p>
+            <h2 ref={title} tabIndex={-1}>
+              {st(heading)}
+            </h2>
+            <StepInfoButton onOpen={() => setInfoOpen(true)} />
+            {staySuggestions && (
+              <button type="button" className="pl-stay-close" aria-label={st('Back to stay preferences')} onClick={plan.back}>
+                <X size={19} aria-hidden="true" />
+              </button>
+            )}
+            <p className="pl-head-hint">{st(hint)}</p>
+          </div>
+        </div>
+        <div ref={inner} className="pl-step-box">
           <div className="pl-step" key={viewKey} data-step={plan.step} data-stay-view={plan.step === 'stay' ? plan.stayView : undefined}>
             <StepView step={plan.step} />
           </div>
@@ -598,26 +617,138 @@ function Actions({ action, last }: { action: string; last: boolean }) {
   )
 }
 
+/* ---------- The keyboard overlays the sheet; only the field moves ---------- */
+
+/**
+ * On a phone the keyboard is drawn over the sheet (interactive-widget=overlays-content),
+ * so the sheet keeps its place and size. What gives way is the scroll surface: it gains
+ * end padding the height of the keyboard (--kb) and scrolls just enough that the field
+ * being typed in sits above the keys. Every input in the sheet gets this — the flight
+ * number, the search, the budget, the contact fields.
+ */
+function useKeyboardScroll({ body, panel, keyboard, measure }: { body: React.RefObject<HTMLDivElement | null>; panel: React.RefObject<HTMLFormElement | null>; keyboard: { current: number }; measure: () => void }) {
+  const measureNow = useRef(measure)
+  measureNow.current = measure
+  useEffect(() => {
+    const scroller = body.current
+    const form = panel.current
+    if (!scroller || !form) return
+    const viewport = window.visualViewport
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let focused: HTMLElement | null = null
+    let focusedAt = 0
+    let frame = 0
+    let timers: number[] = []
+    const typing = (node: EventTarget | null): HTMLElement | null => {
+      if (!(node instanceof HTMLElement) || node.closest('.pl-pop')) return null
+      if (node instanceof HTMLTextAreaElement) return node
+      return node instanceof HTMLInputElement && ['', 'text', 'search', 'tel', 'email', 'number', 'password', 'url'].includes(node.type) ? node : null
+    }
+    const clearTimers = () => {
+      timers.forEach((timer) => window.clearTimeout(timer))
+      timers = []
+    }
+    // One pass: read the keyboard off the visual viewport, pad the surface by that much,
+    // and lift the field to 16px above the keys. Instant, pass after pass, so the field
+    // rides the keyboard's own animation instead of chasing it.
+    const pass = () => {
+      frame = 0
+      const height = viewport ? viewport.height : window.innerHeight
+      const top = viewport ? viewport.offsetTop : 0
+      const covered = Math.max(0, Math.round(window.innerHeight - height - top))
+      const was = keyboard.current
+      if (covered > 0) {
+        keyboard.current = covered
+        scroller.style.setProperty('--kb', `${covered}px`)
+        if (focused && document.activeElement === focused) {
+          const overlap = focused.getBoundingClientRect().bottom - (top + height - 16)
+          if (overlap > 0) scroller.scrollTop += overlap
+        }
+        return
+      }
+      scroller.style.removeProperty('--kb')
+      // The keys are gone: the padding goes with them, nothing is scrolled back, and
+      // whatever changed under the keyboard is measured now the sheet may move again.
+      // A keyboard that never arrived (a hardware one) releases the sheet the same way.
+      if (was > 0 || (was < 0 && (!focused || performance.now() - focusedAt > 400))) {
+        keyboard.current = 0
+        measureNow.current()
+      }
+    }
+    const queue = () => {
+      if (!frame) frame = window.requestAnimationFrame(pass)
+    }
+    const onFocusIn = (event: FocusEvent) => {
+      const field = typing(event.target)
+      if (!field) return
+      focused = field
+      focusedAt = performance.now()
+      // Hold the sheet still from the tap itself, before the keyboard is reported:
+      // a browser that shrinks the layout first must not move it either. -1 is the
+      // keyboard on its way; a pass replaces it with its real height.
+      if (keyboard.current === 0 && window.matchMedia('(pointer: coarse)').matches) keyboard.current = -1
+      clearTimers()
+      queue()
+      // The keyboard takes about 300ms to arrive and the visual viewport reports it in
+      // steps; keep passing until it has settled.
+      timers = [60, 140, 220, 300, 450].map((at) => window.setTimeout(queue, at))
+      // Still hidden once it has settled: bring the field to the middle of what is visible.
+      timers.push(
+        window.setTimeout(() => {
+          if (!focused || document.activeElement !== focused || keyboard.current === 0) return
+          const height = viewport ? viewport.height : window.innerHeight
+          const top = viewport ? viewport.offsetTop : 0
+          if (focused.getBoundingClientRect().bottom > top + height - 16) focused.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
+        }, 350),
+      )
+    }
+    const onFocusOut = (event: FocusEvent) => {
+      if (typing(event.relatedTarget)) return
+      focused = null
+      clearTimers()
+      // The keyboard closing is a visual-viewport resize and passes on its own; this
+      // covers the blur that closes nothing (a desktop, an already-hidden keyboard).
+      timers = [320].map((at) => window.setTimeout(queue, at))
+    }
+    form.addEventListener('focusin', onFocusIn)
+    form.addEventListener('focusout', onFocusOut)
+    viewport?.addEventListener('resize', queue)
+    viewport?.addEventListener('scroll', queue)
+    return () => {
+      form.removeEventListener('focusin', onFocusIn)
+      form.removeEventListener('focusout', onFocusOut)
+      viewport?.removeEventListener('resize', queue)
+      viewport?.removeEventListener('scroll', queue)
+      if (frame) window.cancelAnimationFrame(frame)
+      clearTimers()
+      keyboard.current = 0
+      scroller.style.removeProperty('--kb')
+    }
+  }, [body, panel, keyboard])
+}
+
 /* ---------- Dragging the sheet ---------- */
 
 /**
  * The sheet follows a finger on its handle, or one pulling down a list that is already at its
  * top. It never changes the step: only the buttons do that.
  */
-function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body: React.RefObject<HTMLDivElement | null>; bar: React.RefObject<HTMLButtonElement | null>; low: boolean; setLow: (low: boolean) => void; room: React.RefObject<number>; enabled: boolean; height: number | null }) {
+function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: { body: React.RefObject<HTMLDivElement | null>; bar: React.RefObject<HTMLButtonElement | null>; low: boolean; setLow: (low: boolean) => void; room: React.RefObject<number>; enabled: boolean; height: number | null; peek: number }) {
   const [dragging, setDragging] = useState(false)
   const from = useRef<{ y: number; x: number; h: number; t: number; on: boolean } | null>(null)
   const samples = useRef<{ y: number; t: number }[]>([])
   const frame = useRef(0)
   const pending = useRef<number | null>(null)
-  const full = Math.min(height ?? 0, room.current || Infinity)
+  const full = Math.max(peek, Math.min(height ?? 0, room.current || Infinity))
   const fullNow = useRef(full)
   fullNow.current = full
+  const peekNow = useRef(peek)
+  peekNow.current = peek
   const lowNow = useRef(low)
   lowNow.current = low
 
   const start = (x: number, y: number, on: boolean) => {
-    from.current = { x, y, h: lowNow.current ? 0 : fullNow.current, t: performance.now(), on }
+    from.current = { x, y, h: lowNow.current ? peekNow.current : fullNow.current, t: performance.now(), on }
     samples.current = [{ y, t: performance.now() }]
   }
   // The finger writes the body's height straight to the DOM, once per frame: no React
@@ -627,8 +758,8 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body:
     const now = performance.now()
     samples.current = [...samples.current.filter((one) => now - one.t < 120), { y, t: now }]
     const wanted = from.current.h - (y - from.current.y)
-    // Past the top it resists, like the edge of a phone list.
-    pending.current = Math.max(0, wanted > fullNow.current ? fullNow.current + (wanted - fullNow.current) * 0.18 : wanted)
+    // Past the top it resists, like the edge of a phone list; below, the head stays in view.
+    pending.current = Math.max(peekNow.current, wanted > fullNow.current ? fullNow.current + (wanted - fullNow.current) * 0.18 : wanted)
     if (frame.current) return
     frame.current = window.requestAnimationFrame(() => {
       frame.current = 0
@@ -650,7 +781,7 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body:
     setLow(nextLow)
     // Hand the height back to the transition: write the resting height once the
     // dragging attribute (which disables transitions) is gone.
-    const target = nextLow ? 0 : fullNow.current
+    const target = nextLow ? peekNow.current : fullNow.current
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => {
         if (body.current && settleGen.current === gen) body.current.style.height = `${target}px`
@@ -671,7 +802,7 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height }: { body:
     const recent = samples.current
     const first = recent[0]
     const speed = first && recent.length > 1 ? (y - first.y) / Math.max(1, performance.now() - first.t) : moved / Math.max(1, performance.now() - begin.t)
-    settle(speed > 0.45 ? true : speed < -0.45 ? false : begin.h - moved < fullNow.current * 0.55)
+    settle(speed > 0.45 ? true : speed < -0.45 ? false : begin.h - moved - peekNow.current < (fullNow.current - peekNow.current) * 0.55)
   }
   const cancel = () => {
     const begin = from.current

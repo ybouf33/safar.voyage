@@ -23,7 +23,6 @@ import {
   PencilLine,
   Plane,
   PlaneLanding,
-  PlaneTakeoff,
   Search,
   Settings2,
   Sparkles,
@@ -57,28 +56,11 @@ import { FlightNumberEntry } from './flight-lookup'
 import { stayPhotos, type StayReason, type StaySuggestion } from './stay-suggestions'
 import { usePlan } from './use-planner'
 import { shortAddress } from './address'
-import { HINTS, LandingTime, useCarsAvailable, useDay, useDrive, useNights, useParty, usePeople, useSleeps, useStaysCount } from './when'
+import { DepartureTime, HINTS, LandingTime, useCarsAvailable, useDay, useDrive, useNights, useParty, usePeople, useSleeps, useStaysCount } from './when'
 
 /** A line to type in, dressed as the date and time buttons it stands with. */
-function Line({ Icon, label, problem, field, compact, note, ...input }: { Icon: LucideIcon; label: string; problem?: string | null; field: string; compact?: boolean; note?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+function Line({ Icon, label, problem, field, ...input }: { Icon: LucideIcon; label: string; problem?: string | null; field: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   const id = useId()
-  if (compact) {
-    return (
-      <>
-        <label className="pl-date pl-line pl-time" htmlFor={id} data-bad={problem ? true : undefined}>
-          <span className="pl-time-head">
-            <Icon size={17} aria-hidden="true" />
-            <small>{label}</small>
-          </span>
-          <span className="pl-time-value">
-            <input id={id} data-field={field} autoComplete="off" aria-invalid={problem ? true : undefined} {...input} />
-            {note && <em>{note}</em>}
-          </span>
-        </label>
-        <Problem>{problem ?? null}</Problem>
-      </>
-    )
-  }
   return (
     <>
       <label className="pl-date pl-line" htmlFor={id} data-bad={problem ? true : undefined}>
@@ -166,7 +148,15 @@ function ArrivalStep() {
             plan.closeLayer()
           }}
         />
-        <Line compact Icon={PlaneTakeoff} label={st('Departure time')} note={st('Optional')} field="leave" type="time" dir="ltr" value={draft.leaveClock} onChange={(event) => plan.set({ leaveClock: event.target.value })} />
+        <DepartureTime
+          value={draft.leaveClock}
+          city={plan.airport}
+          date={draft.startDate ? addDaysIso(draft.startDate, draft.nights) : null}
+          onChange={(leaveClock) => plan.set({ leaveClock })}
+          layerOpen={plan.layer === 'leave'}
+          onLayerOpen={() => plan.openLayer('leave')}
+          onLayerClose={plan.closeLayer}
+        />
       </div>
         </>
       )}
@@ -389,7 +379,7 @@ function StayKindChips({ inSheet = false }: { inSheet?: boolean }) {
             onPick={() => {
               plan.pickKind(value)
               // Re-ranked in place: show the new best fits from the top of the sheet.
-              if (inSheet) row.current?.closest('.pl-body')?.scrollTo({ top: 0, behavior: 'smooth' })
+              if (inSheet) row.current?.closest('.pl-scroll')?.scrollTo({ top: 0, behavior: 'smooth' })
             }}
           >
             <Icon size={16} aria-hidden="true" />

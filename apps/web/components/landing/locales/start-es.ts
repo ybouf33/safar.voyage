@@ -177,6 +177,7 @@ export const START_ES: Record<string, string> = {
   "City centre": "Centro de la ciudad",
   "City or airport code": "Ciudad o código de aeropuerto",
   "City Tours": "Visitas por la ciudad",
+  "Clear": "Borrar",
   "Clear filters": "Borrar filtros",
   "Clear search": "Borrar la búsqueda",
   "Close": "Cerrar",

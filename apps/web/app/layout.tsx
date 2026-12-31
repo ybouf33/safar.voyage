@@ -1,4 +1,4 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Cairo, Fraunces, Instrument_Sans, Public_Sans } from 'next/font/google'
 import { cookies } from 'next/headers'
 import { isLocale } from '@/components/landing/dictionary'
@@ -40,6 +40,14 @@ const arabic = Cairo({
   variable: '--font-cairo',
   display: 'swap',
 })
+
+// The on-screen keyboard is drawn over the page instead of resizing it: the planner's
+// sheet keeps its place and only the field being typed in scrolls above the keys.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  interactiveWidget: 'overlays-content',
+}
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),

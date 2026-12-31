@@ -200,6 +200,18 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
   useEffect(() => {
     if (floating && !open) input.current?.blur()
   }, [floating, open])
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (floating && !open && refocus.current) {
+      refocus.current = false
+      fab.current?.focus({ preventScroll: true })
+    }
+  }, [floating, open])
+  const collapse = (clear: boolean) => {
+    if (clear) plan.setQuery('')
+    refocus.current = true
+    plan.closeLayer()
+  }
 
   // Something was picked in the sheet or on the map meanwhile: its card takes the search's place.
   const { focus } = plan
@@ -221,8 +233,8 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
     if (event.key === 'Escape' && open) {
       event.preventDefault()
       event.stopPropagation()
-      plan.setQuery('')
-      if (floating) plan.closeLayer()
+      if (floating) collapse(true)
+      else plan.setQuery('')
       return
     }
     if (event.key === 'Enter' && event.target === input.current) {
@@ -244,16 +256,13 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
   const showRows = open && typed
   // Closed on the map: the search is one round glass button, and pressing it opens the field.
   if (floating && !open) {
-    // On the destination step the field itself is what he is looking for: it shows as the field,
-    // full width under the rail and above the city cards, instead of a lone glass button that the
-    // cards hide. Every other step keeps the one round button.
-    const wide = step === 'city'
     return (
       <button
         ref={fab}
         type="button"
-        className={cn('pl-search-fab pl-liquid', wide && 'pl-search-fab--wide')}
-        aria-label={st('Search')}
+        className="pl-search-fab pl-liquid"
+        aria-expanded={false}
+        aria-label={st(PLACEHOLDER[step])}
         onClick={() => {
           // An open card would sit under the results.
           plan.setFocus(null)
@@ -262,15 +271,26 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         }}
       >
         <Search size={18} strokeWidth={2.2} aria-hidden="true" />
-        {wide && <span>{st(PLACEHOLDER.city)}</span>}
+        {plan.query.trim() !== '' && <span className="pl-search-dot" aria-hidden="true" />}
       </button>
     )
   }
   return (
-    <div ref={root} className={cn('pl-search', floating && 'pl-search--float')} data-open={open || undefined} data-mode={mode} onKeyDown={onKeyDown}>
+    <div
+      ref={root}
+      className={cn('pl-search', floating && 'pl-search--float')}
+      data-open={open || undefined}
+      data-mode={mode}
+      onKeyDown={onKeyDown}
+      onBlur={(event) => {
+        if (!floating || !open || plan.query.trim() !== '') return
+        if (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget)) return
+        plan.closeLayer()
+      }}
+    >
       <div ref={bar} className={cn('pl-search-bar', floating && 'pl-liquid')} data-attn={attention || undefined}>
         {floating && open ? (
-          <button type="button" className="pl-search-key" aria-label={st('Close')} onClick={() => plan.closeLayer()}>
+          <button type="button" className="pl-search-key" aria-expanded={true} aria-label={st('Close')} onClick={() => collapse(false)}>
             <ArrowLeft size={20} className="pl-flip" aria-hidden="true" />
           </button>
         ) : (
@@ -299,6 +319,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
             className="pl-search-key"
             aria-label={st('Clear search')}
             onClick={() => {
+              if (floating) return collapse(true)
               plan.setQuery('')
               input.current?.focus()
             }}

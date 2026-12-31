@@ -52,7 +52,7 @@ import {
 import { rankStaySuggestions } from './stay-suggestions'
 
 /** Something open over the step. It has its own history entry, so the phone's Back key closes it. */
-export type Layer = 'search' | 'calendar' | 'clock' | 'countries' | 'place' | 'cars' | 'swap' | 'stay'
+export type Layer = 'search' | 'calendar' | 'clock' | 'leave' | 'countries' | 'place' | 'cars' | 'swap' | 'stay'
 export type StayView = 'preferences' | 'suggestions'
 type Entry = { trip: string; step: StepId; depth: number; prev: StepId | null; layer?: Layer; stayView?: StayView }
 export type Rate = { provider: string; amount: number; currency: string }
@@ -1028,7 +1028,7 @@ function focusField(field: Field) {
 
 /** Scrolls only the step's own list, never the page around it. */
 export function reveal(node: HTMLElement) {
-  const body = node.closest<HTMLElement>('.pl-body')
+  const body = node.closest<HTMLElement>('.pl-scroll')
   if (!body) return
   const at = node.getBoundingClientRect()
   const box = body.getBoundingClientRect()
