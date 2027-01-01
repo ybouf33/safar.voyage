@@ -916,6 +916,27 @@ test('the id of a trip alone never gives its token, its contact or a way to take
   assert.equal((await alice.req('POST', claim, {})).statusCode, 200, 'twice is fine')
 })
 
+test('the language of a trip follows its link or its owner, never its id alone', async () => {
+  const alice = await createUser('alice@test.local', 'traveller', 'Alice')
+  const plan = await createPlanRow(null, 'Salma')
+  const owned = await createPlanRow(alice.id, 'Alice')
+  const localeOf = async (id: string) => (await db.select().from(plans).where(eq(plans.id, id)).limit(1))[0]!.locale
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const url = `/v1/plans/${plan.id}/locale`
+
+  const before = await localeOf(plan.id)
+  assert.equal((await visitor.req('PATCH', url, { locale: 'ar' })).statusCode, 401)
+  assert.equal(await localeOf(plan.id), before)
+
+  assert.equal((await visitor.req('PATCH', url, { locale: 'ar' }, { planToken: plan.publicToken })).statusCode, 200)
+  assert.equal(await localeOf(plan.id), 'ar')
+
+  const aliceClient = await loginAs('alice@test.local')
+  assert.equal((await aliceClient.req('PATCH', `/v1/plans/${owned.id}/locale`, { locale: 'es' })).statusCode, 200)
+  assert.equal(await localeOf(owned.id), 'es')
+})
+
 test('logout clears the session row and logout-all revokes every session', async () => {
   const user = await createUser('sessions@test.local', 'traveller')
   const first = await loginAs('sessions@test.local')

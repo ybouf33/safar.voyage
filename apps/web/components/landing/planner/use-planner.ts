@@ -755,7 +755,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       if (account && phone && !isWhatsapp(account.phone)) {
         void apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
-      rememberTrip(created.plan.id)
+      rememberTrip(created.plan.id, created.plan.publicToken)
       setOpening(true)
       // The traveller page reads the plan by its public token, not by its id.
       router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)

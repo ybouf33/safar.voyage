@@ -942,7 +942,7 @@ export function TripWizard({
       if (account && !isWhatsappNumber(account.phone)) {
         await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
-      rememberTrip(created.plan.id)
+      rememberTrip(created.plan.id, created.plan.publicToken)
       router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : st('Could not build the plan.'))

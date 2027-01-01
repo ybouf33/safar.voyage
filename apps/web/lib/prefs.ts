@@ -85,20 +85,29 @@ function myTrips(): string[] {
   }
 }
 
-/** Trips created in this browser, so their WhatsApp messages follow the language picked here. */
-export function rememberTrip(id: string) {
+/**
+ * Trips created in this browser, so their WhatsApp messages follow the language picked here.
+ * Kept as "id.token": the API only changes a trip for whoever holds the token of its link.
+ */
+export function rememberTrip(id: string, token: string) {
   try {
-    window.localStorage.setItem(TRIPS_KEY, JSON.stringify([id, ...myTrips().filter((other) => other !== id)].slice(0, 10)))
+    const others = myTrips().filter((other) => other.split('.')[0] !== id)
+    window.localStorage.setItem(TRIPS_KEY, JSON.stringify([`${id}.${token}`, ...others].slice(0, 10)))
   } catch {
     // Storage can be blocked; the trip keeps the language it was created in.
   }
 }
 
-/** WhatsApp messages of the open trip and of the trips made in this browser switch to this language. */
+/** WhatsApp messages of the trips made in this browser switch to this language. */
 export function syncTripLocale(locale: string) {
-  const open = /^\/plan\/([0-9a-f-]{36})/.exec(window.location.pathname)?.[1]
-  for (const id of new Set([...(open ? [open] : []), ...myTrips()])) {
-    void apiFetch(apiPath(`/plans/${encodeURIComponent(id)}/locale`), { method: 'PATCH', body: JSON.stringify({ locale }) }).catch(() => undefined)
+  for (const trip of myTrips()) {
+    // Trips remembered before the token was kept have only an id: those still work for their signed-in owner.
+    const [id = '', token = ''] = trip.split('.')
+    void apiFetch(apiPath(`/plans/${encodeURIComponent(id)}/locale`), {
+      method: 'PATCH',
+      headers: token ? { 'x-plan-token': token } : {},
+      body: JSON.stringify({ locale }),
+    }).catch(() => undefined)
   }
 }
 
