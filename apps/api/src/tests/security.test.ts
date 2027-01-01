@@ -873,6 +873,49 @@ test('the plan can be read before any name or number is given, and nothing is sa
   assert.equal((await visitor.req('POST', '/v1/plans/preview', { ...trip, budgetMode: 'set' })).statusCode, 400)
 })
 
+test('the id of a trip alone never gives its token, its contact or a way to take it', async () => {
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const partner = await createPartnerRow(owner.id, 'Riad Key')
+  const room = await createServiceRow(partner.id, 'Key room')
+  const plan = await createPlanRow(null, 'Salma')
+  await db.update(plans).set({ whatsapp: '+33600000071' }).where(eq(plans.id, plan.id))
+  await createItemRow(plan.id, room.id, partner.id, 'sent')
+  await createUser('alice@test.local', 'traveller', 'Alice')
+  await createUser('admin@test.local', 'admin', 'Admin')
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const alice = await loginAs('alice@test.local')
+  const partnerClient = await loginAs('owner@test.local')
+  const admin = await loginAs('admin@test.local')
+  const url = `/v1/plans/${plan.id}`
+
+  // Nobody, another traveller, and the partner who was asked: the trip, and nothing to act with.
+  for (const client of [visitor, alice, partnerClient]) {
+    const res = await client.req('GET', url)
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.json().plan.publicToken, '')
+    for (const secret of [plan.publicToken, '+33600000071', 'traveller@example.test']) assert.ok(!res.body.includes(secret), secret)
+    assert.equal((await client.req('POST', `${url}/cancel`, {})).statusCode, 401)
+  }
+  for (const path of ['/v1/partner/items', '/v1/partners/me/inbox']) {
+    const res = await partnerClient.req('GET', path)
+    assert.equal(res.statusCode, 200, path)
+    assert.ok(res.body.includes(plan.id), path)
+    assert.ok(!res.body.includes(plan.publicToken), path)
+  }
+
+  // The link and the team still see all of it.
+  assert.equal((await visitor.req('GET', url, undefined, { planToken: plan.publicToken })).json().plan.whatsapp, '+33600000071')
+  assert.equal((await admin.req('GET', url)).json().plan.publicToken, plan.publicToken)
+
+  // An account takes the trip with its link, not with its id.
+  const claim = `/v1/me/plans/${plan.id}/claim`
+  assert.equal((await alice.req('POST', claim, {})).statusCode, 404)
+  assert.equal((await alice.req('POST', claim, {}, { planToken: plan.publicToken })).statusCode, 200)
+  assert.equal((await alice.req('GET', url)).json().plan.publicToken, plan.publicToken)
+  assert.equal((await alice.req('POST', claim, {})).statusCode, 200, 'twice is fine')
+})
+
 test('logout clears the session row and logout-all revokes every session', async () => {
   const user = await createUser('sessions@test.local', 'traveller')
   const first = await loginAs('sessions@test.local')

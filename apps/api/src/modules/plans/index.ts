@@ -7,6 +7,7 @@ import type { PlanRow } from '../../db/schema.js'
 import { serializeEvent } from '../serialize.js'
 import { authenticate } from '../../plugins/session.js'
 import { safeEqual } from '../../lib/crypto.js'
+import { holdsPlanToken } from '../../lib/plan-token.js'
 import {
   acceptItem,
   addEvent,
@@ -33,14 +34,13 @@ import { notifyPlanConfirmed, notifyPlanCreated } from './notify.js'
  * edit, cancel and price rights along with the traveller's name and number.
  */
 async function mayChange(request: FastifyRequest, plan: PlanRow): Promise<boolean> {
-  const header = request.headers['x-plan-token']
-  const given = Array.isArray(header) ? header[0] : header
-  if (given && safeEqual(given, plan.publicToken)) return true
+  if (holdsPlanToken(request, plan)) return true
   const query = (request.query as { token?: string } | null)?.token
   if (query && safeEqual(query, plan.publicToken)) return true
   const user = await authenticate(request)
   if (!user) return false
-  return user.role !== 'traveller' || plan.userId === user.id
+  // A partner is not the team: he knows the id of every trip he is asked about.
+  return user.role === 'admin' || plan.userId === user.id
 }
 
 const NO_TOKEN = { error: 'Unauthorized', message: 'This plan can only be changed from its own link.' }
@@ -66,9 +66,12 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
 
   app.get('/plans/:id', async (request, reply) => {
     const { id } = request.params as { id: string }
-    const response = await buildPlanResponse(id)
-    if (!response) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
-    return response
+    const plan = await getPlanRow(id)
+    if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (await mayChange(request, plan)) return buildPlanResponse(id)
+    // The id alone (an older link) shows the trip, never the key that changes it or how to reach the traveller.
+    const response = await buildPlanResponse(id, true)
+    return response && { ...response, plan: { ...response.plan, publicToken: '' } }
   })
 
   app.patch('/plans/:id', async (request, reply) => {
@@ -111,7 +114,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     return buildPlanResponse(id)
   })
 
-  // The traveller's yes or no to what the partner proposes instead. Open like the rest of the trip: its id is the key.
+  // The traveller's yes or no to what the partner proposes instead. The token of his link is the key.
   app.post('/plans/:id/items/:itemId/price', async (request, reply) => {
     const { id, itemId } = request.params as { id: string; itemId: string }
     const plan = await getPlanRow(id)

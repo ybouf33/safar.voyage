@@ -20,6 +20,7 @@ import {
   type TripMessageDto,
 } from '@safar/shared'
 import { db } from '../../db/index.js'
+import { holdsPlanToken } from '../../lib/plan-token.js'
 import {
   events,
   invites,
@@ -182,7 +183,11 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
   // Saves a trip made without an account. A trip that already belongs to someone else stays theirs.
   app.post('/me/plans/:id/claim', { preHandler: guard('POST /v1/me/plans/:id/claim') }, async (request) => {
     const userId = request.user!.id
-    await db.update(plans).set({ userId }).where(and(eq(plans.id, idOf(request)), isNull(plans.userId)))
+    const plan = await anyPlan(request)
+    // A trip without an account goes to whoever holds its link, not to whoever knows its id.
+    if (!plan.userId && holdsPlanToken(request, plan)) {
+      await db.update(plans).set({ userId }).where(and(eq(plans.id, plan.id), isNull(plans.userId)))
+    }
     await ownPlan(request)
     return { ok: true }
   })

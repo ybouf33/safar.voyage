@@ -199,7 +199,8 @@ export type PlanDto = {
 /** What a partner needs to answer and to prepare. Never on the page a traveller shares. */
 type ForPartners = 'flightNumber' | 'departureClock' | 'childAges' | 'driverAge' | 'notes';
 export type PublicPlanDto = Omit<PlanDto, 'travellerContact' | 'whatsapp' | 'stayName' | ForPartners>;
-export type PartnerPlanDto = PublicPlanDto & Pick<PlanDto, ForPartners>;
+/** Without the token: it is the traveller's key to change the trip and to answer prices. */
+export type PartnerPlanDto = Omit<PublicPlanDto, 'publicToken'> & Pick<PlanDto, ForPartners>;
 export type PlanItemDto = {
     id: string;
     planId: string;

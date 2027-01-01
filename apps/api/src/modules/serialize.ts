@@ -120,7 +120,8 @@ export function toPublicPlan(plan: PlanDto): PublicPlanDto {
 /** The same, with what a partner needs to prepare the booking. */
 export function toPartnerPlan(plan: PlanDto): PartnerPlanDto {
   const { flightNumber, departureClock, childAges, driverAge, notes } = plan
-  return { ...toPublicPlan(plan), flightNumber, departureClock, childAges, driverAge, notes }
+  const { publicToken: _token, ...rest } = toPublicPlan(plan)
+  return { ...rest, flightNumber, departureClock, childAges, driverAge, notes }
 }
 
 /** `offered` holds the other offers partners propose, for who gets to read them. */

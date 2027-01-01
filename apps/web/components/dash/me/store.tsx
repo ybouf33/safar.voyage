@@ -159,14 +159,15 @@ export function MeProvider({ user, children }: { user: UserDto; children: ReactN
     const refresh = () => {
       if (document.visibilityState === 'visible') void reload()
     }
-    // "Save to my account" on a trip made without an account leads here with its id.
+    // "Save to my account" on a trip made without an account leads here with its id and the token of its link.
     const url = new URL(window.location.href)
     const claim = url.searchParams.get('claim')
     if (claim) {
       url.searchParams.delete('claim')
       window.history.replaceState(window.history.state, '', url)
-      apiFetch(apiPath(`/me/plans/${encodeURIComponent(claim)}/claim`), { method: 'POST' })
-        .then(() => say(w('The trip is saved to your account'), { href: `/me/plans/${claim}` }))
+      const [planId = '', token = ''] = claim.split('.')
+      apiFetch(apiPath(`/me/plans/${encodeURIComponent(planId)}/claim`), { method: 'POST', headers: { 'x-plan-token': token } })
+        .then(() => say(w('The trip is saved to your account'), { href: `/me/plans/${planId}` }))
         .catch(() => say(w('This trip already belongs to another account.'), { bad: true }))
         .finally(() => void reload())
     } else void reload()
