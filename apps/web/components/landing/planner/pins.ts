@@ -35,11 +35,11 @@ const svg = (inner: string) => `<svg viewBox="0 0 24 24" fill="currentColor" ari
 const BED = svg('<path d="M7 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12-6h-6a2 2 0 0 0-2 2v5H3V5H1v15h2v-3h18v3h2v-9a4 4 0 0 0-4-4z"/>')
 const COMPASS = svg('<path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm2.6 12.6L6.5 17.5l2.9-8.1 8.1-2.9z"/>')
 const PLANE = svg('<path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z"/>')
-const TOWN = svg('<path d="M15 11V5l-3-3-3 3v2H3v14h18V11h-6zm-8 8H5v-2h2v2zm0-4H5v-2h2v2zm0-4H5V9h2v2zm6 8h-2v-2h2v2zm0-4h-2v-2h2v2zm0-4h-2V9h2v2zm0-4h-2V5h2v2zm6 12h-2v-2h2v2zm0-4h-2v-2h2v2z"/>')
+const FLAG = svg('<path d="M6 2a1 1 0 0 1 1 1v18a1 1 0 0 1-2 0V3a1 1 0 0 1 1-1zm2 2.2C10.5 3 12 5.2 14.6 5.2c1.9 0 2.9-1 5.4-1v8.6c-2.5 0-3.5 1-5.4 1C12 13.8 10.5 11.6 8 12.8z"/>')
 const SHARE = svg('<path d="M18 16a3 3 0 0 0-2.2 1L8.9 12.9a3.2 3.2 0 0 0 0-1.8l6.9-4a3 3 0 1 0-.9-2.1c0 .3 0 .5.1.8L8 9.8a3 3 0 1 0 0 4.4l7 4.1-.1.7A3 3 0 1 0 18 16z"/>')
 const CAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.9 6c-.2-.6-.8-1-1.4-1h-11c-.7 0-1.2.4-1.4 1L3 12v8c0 .6.5 1 1 1h1c.6 0 1-.4 1-1v-1h12v1c0 .6.5 1 1 1h1c.6 0 1-.4 1-1v-8l-2.1-6zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg>'
 const SPOT = svg('<path d="M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.800 7-13a7 7 0 0 0-7-7zm0 9.5A2.500 2.500 0 1 1 12 6.500a2.500 2.500 0 0 1 0 5z"/>')
-const GLYPH: Record<PinKind, string> = { airport: PLANE, city: TOWN, stay: BED, place: BED, activity: COMPASS, agency: CAR, spot: SPOT }
+const GLYPH: Record<PinKind, string> = { airport: PLANE, city: FLAG, stay: BED, place: BED, activity: COMPASS, agency: CAR, spot: SPOT }
 
 const make = (tag: string, className: string, text?: string) => {
   const node = document.createElement(tag)
@@ -60,7 +60,9 @@ export function createPin(el: HTMLElement, kind: PinKind, onPress: () => void): 
   const drop = make('span', 'pl-g-drop')
   drop.innerHTML = `<svg viewBox="0 0 40 52" width="40" height="52" aria-hidden="true"><path d="M20 1C9.5 1 1 9.4 1 19.8c0 13.2 14.6 21.6 17.3 30.2a1.8 1.8 0 0 0 3.4 0C24.4 41.4 39 33 39 19.8 39 9.4 30.5 1 20 1z"/></svg><i>${GLYPH[kind]}</i>`
   const name = make('span', 'pl-g-name')
-  hit.append(make('span', 'pl-g-spot'), pill, tail, drop, name)
+  const check = make('span', 'pl-g-check')
+  check.innerHTML = svg('<path d="M9.2 16.6 4.8 12.2l-1.6 1.6 6 6L21 8l-1.6-1.6z"/>')
+  hit.append(make('span', 'pl-g-spot'), pill, tail, drop, check, name)
   el.append(hit)
   hit.addEventListener('click', (event) => {
     event.stopPropagation()
@@ -362,7 +364,11 @@ function buildCard(pin: Pin, on: CardKeys): HTMLElement {
   const share = button('pl-gcard-share', on.words.share, on.share)
   share.insertAdjacentHTML('afterbegin', SHARE)
   keys.append(share, button('pl-gcard-more', on.words.details, () => on.details(card)))
-  if (info.chooseLabel) keys.append(button('pl-gcard-choose', info.chooseLabel, on.choose))
+  if (info.chooseLabel) {
+    const choose = button('pl-gcard-choose', info.chooseLabel, on.choose)
+    if (pin.chosen) choose.dataset.chosen = ''
+    keys.append(choose)
+  }
   card.append(photo, text, keys)
   return card
 }

@@ -2252,8 +2252,14 @@ html.lang-switching::view-transition-new(root) {
 .tw-rail-label { animation: tw-rail-label 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 @keyframes tw-rail-label { from { opacity: 0; transform: translateY(5px); } }
 @media (min-width: 640px) { .tw-rail-dot { opacity: 1; transform: none; } }
+/* Calendar month change: the new month slides in from the side the swipe/arrows came from. */
+.tw-cal-month { --tw-cal-x: 44px; animation: tw-cal-month 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.tw-cal-month[data-dir="prev"] { --tw-cal-x: -44px; }
+[dir="rtl"] .tw-cal-month { --tw-cal-x: -44px; }
+[dir="rtl"] .tw-cal-month[data-dir="prev"] { --tw-cal-x: 44px; }
+@keyframes tw-cal-month { from { opacity: 0.25; transform: translateX(var(--tw-cal-x)); } }
 @media (prefers-reduced-motion: reduce) {
-  .tw-step, .tw-step > *, .tw-rail-pulse, .tw-rail-label { animation: none; }
+  .tw-step, .tw-step > *, .tw-rail-pulse, .tw-rail-label, .tw-cal-month { animation: none; }
   .tw-rail-dot { opacity: 1; transform: none; transition: none; }
   .tw-rail-fill { transition: none; }
 }

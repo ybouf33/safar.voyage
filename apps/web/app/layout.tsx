@@ -1,8 +1,9 @@
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Cairo, Fraunces, Instrument_Sans, Public_Sans } from 'next/font/google'
 import { cookies } from 'next/headers'
 import { isLocale } from '@/components/landing/dictionary'
 import { LocaleStart } from '@/lib/locale'
+import { SITE_ORIGIN } from '@/lib/site'
 import './globals.css'
 
 // Display serif for the editorial headlines (landing hero, section titles) and a
@@ -40,10 +41,28 @@ const arabic = Cairo({
   display: 'swap',
 })
 
+// The on-screen keyboard is drawn over the page instead of resizing it: the planner's
+// sheet keeps its place and only the field being typed in scrolls above the keys.
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  interactiveWidget: 'overlays-content',
+}
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_ORIGIN),
   title: 'Safar — Morocco trips planned from partners who confirm every line',
   description:
     'Tell us the city, dates, nights, travellers and budget. Safar builds a day-by-day plan from partners we work with, at their own prices with nothing added on top, and nothing is confirmed until the partner confirms it.',
+  openGraph: {
+    type: 'website',
+    siteName: 'Safar',
+    url: SITE_ORIGIN,
+    title: 'Safar — Morocco trips planned from partners who confirm every line',
+    description:
+      'A day-by-day Morocco plan at partner prices, with nothing added on top and nothing confirmed until the partner confirms it.',
+  },
+  twitter: { card: 'summary_large_image' },
 }
 
 // Applied before first paint so a saved light-mode admin never flashes dark. Kept in the root

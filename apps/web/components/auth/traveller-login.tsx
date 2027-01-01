@@ -82,11 +82,23 @@ export function TravellerLogin() {
           setBusy(false)
           return
         }
+        let sent: Awaited<ReturnType<typeof requestPhoneCode>>
         try {
-          await requestPhoneCode({ phone, email, locale })
+          sent = await requestPhoneCode({ phone, email, locale })
         } catch (caught) {
           setSendFailed(true)
           throw caught
+        }
+        if (sent && sent.whatsappAvailable === false) {
+          // No WhatsApp line is linked, so no code can arrive: open the account with the
+          // email and password instead of leaving the traveller waiting for one.
+          const me = await apiFetch<UserDto>(apiPath('/auth/traveller/register'), {
+            method: 'POST',
+            body: JSON.stringify({ email, password, name: name.trim(), phone, locale }),
+          })
+          router.replace(safeNextFor(params.get('next'), me.role))
+          router.refresh()
+          return
         }
         setCodeError(null)
         setStage('code')

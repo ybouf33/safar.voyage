@@ -49,11 +49,12 @@ import {
   type StepId,
   type TripPrefill,
 } from './model'
-
+import { rankStaySuggestions } from './stay-suggestions'
 
 /** Something open over the step. It has its own history entry, so the phone's Back key closes it. */
-export type Layer = 'search' | 'calendar' | 'clock' | 'countries' | 'place' | 'cars' | 'swap'
-type Entry = { trip: string; step: StepId; depth: number; prev: StepId | null; layer?: Layer }
+export type Layer = 'search' | 'calendar' | 'clock' | 'leave' | 'countries' | 'place' | 'cars' | 'swap' | 'stay'
+export type StayView = 'preferences' | 'suggestions'
+type Entry = { trip: string; step: StepId; depth: number; prev: StepId | null; layer?: Layer; stayView?: StayView }
 export type Rate = { provider: string; amount: number; currency: string }
 
 const entry = () => ((window.history.state as { safarPlanner?: Entry } | null)?.safarPlanner ?? null)
@@ -76,6 +77,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  /** The plan exists and the status page is on its way: the button says so instead of "building". */
+  const [opening, setOpening] = useState(false)
   // Opened from the review: Continue goes straight back there instead of through every step.
   const [editing, setEditing] = useState(false)
   const [low, setLow] = useState(false)
@@ -84,6 +87,10 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [focus, setFocus] = useState<string | null>(null)
   /** The card he has swiped to: the map turns to it, nothing is chosen. */
   const [peek, setPeek] = useState<string | null>(null)
+  /** Step 5 has two screens: preferences first, then the stays ranked from them. */
+  const [stayView, setStayView] = useState<StayView>('preferences')
+  const [stayDetailId, setStayDetailId] = useState<string | null>(null)
+  const [stayPrompt, setStayPrompt] = useState(false)
   const trip = useRef('')
   const asked = useMemo(() => JSON.stringify(prefill), [prefill])
   const set = (patch: Partial<Draft>) => {
@@ -175,14 +182,27 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const covered = useMemo(() => new Set(activities.flatMap((one) => one.interests)), [activities])
   const interestsOptional = services !== null && covered.size === 0
   const allStays = useMemo(() => fitting.filter((one) => one.type === 'stay'), [fitting])
-  const stays = useMemo(
+  const budgetCents = Math.round(Number(draft.budget) * 100) || 0
+  const staySuggestions = useMemo(
     () =>
-      allStays
-        .filter((one) => draft.stayKind === null || one.stayKind === draft.stayKind)
-        .sort((a, b) => Number(b.level === draft.level) - Number(a.level === draft.level) || (priceOf(a.priceCents) ?? Number.MAX_SAFE_INTEGER) - (priceOf(b.priceCents) ?? Number.MAX_SAFE_INTEGER)),
-    [allStays, draft.stayKind, draft.level],
+      rankStaySuggestions(allStays, {
+        city: cityKey,
+        kind: draft.stayKind,
+        level: draft.level,
+        budgetMode: draft.budgetMode,
+        budgetCents,
+        people,
+        nights: draft.nights,
+        startDate: draft.startDate,
+        airport,
+        interests: draft.interests,
+        keepId: draft.stayId,
+      }),
+    [allStays, cityKey, draft.stayKind, draft.level, draft.budgetMode, budgetCents, people, draft.nights, draft.startDate, airport, draft.interests, draft.stayId],
   )
+  const stays = useMemo(() => staySuggestions.map((one) => one.service), [staySuggestions])
   const stay = draft.stayId ? (allStays.find((one) => one.id === draft.stayId) ?? null) : null
+  const stayDetail = stayDetailId ? (staySuggestions.find((one) => one.service.id === stayDetailId) ?? null) : null
 
   // More travellers than the picked stay can hold: say so instead of quietly dropping it.
   const lostStay = services !== null && draft.stayId !== null && stay === null
@@ -286,7 +306,6 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     }
   }, [tripKey])
   const estimate = estimates?.[draft.level] ?? 0
-  const budgetCents = Math.round(Number(draft.budget) * 100) || 0
 
   /* ---------- The plan itself, before he says who he is ---------- */
 
@@ -422,6 +441,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   }
 
   function move(target: StepId, how: 'push' | 'replace' = 'push') {
+    const nextStayView: StayView = draft.stayMode === 'recommend' && draft.stayId ? 'suggestions' : 'preferences'
     setWay(order(target) >= order(step) ? 1 : -1)
     setStep(target)
     setLayer(null)
@@ -430,10 +450,32 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setPeek(null)
     setError(null)
     setLow(false)
+    setStayPrompt(false)
+    setStayDetailId(null)
+    if (target === 'stay') setStayView(nextStayView)
     const here = entry()
+    const nextEntry: Entry = {
+      trip: trip.current,
+      step: target,
+      depth: how === 'replace' || here?.layer ? (here?.depth ?? 0) : (here?.depth ?? 0) + 1,
+      prev: how === 'replace' || here?.layer ? (here?.prev ?? null) : step,
+      ...(target === 'stay' ? { stayView: nextStayView } : {}),
+    }
     // An open list or calendar gives its history entry to the next step.
-    if (how === 'replace' || here?.layer) write('replaceState', { trip: trip.current, step: target, depth: here?.depth ?? 0, prev: here?.prev ?? null })
-    else write('pushState', { trip: trip.current, step: target, depth: (here?.depth ?? 0) + 1, prev: step })
+    write(how === 'replace' || here?.layer ? 'replaceState' : 'pushState', nextEntry)
+  }
+
+  function openStaySuggestions() {
+    if (step !== 'stay' || draft.stayMode !== 'recommend') return
+    setWay(1)
+    setStayView('suggestions')
+    setStayPrompt(false)
+    setFocus(null)
+    setLow(false)
+    const here = entry()
+    if (here?.step === 'stay' && here.stayView === 'suggestions' && !here.layer) return
+    if (here?.layer) write('replaceState', { ...here, step: 'stay', layer: undefined, stayView: 'suggestions' })
+    else write('pushState', { trip: trip.current, step: 'stay', depth: (here?.depth ?? 0) + 1, prev: 'stay', stayView: 'suggestions' })
   }
 
   function halt(problems: Problem[]) {
@@ -464,8 +506,35 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setClockChosen(true)
   }
 
+  function advanceFromStay() {
+    if (editing) {
+      const wrong = check(step)
+      if (wrong.length > 0) return halt(wrong)
+      if (!go('review')) return
+      setEditing(false)
+      setEditContact(false)
+      return
+    }
+    go(steps[index + 1]!)
+  }
+
   function next() {
     if (busy) return
+    // Step 5 first asks what he prefers. Continue there shows the ranked stays; only
+    // Continue from those suggestions, with a stay chosen, moves on to transport.
+    if (step === 'stay' && draft.stayMode === 'recommend') {
+      if (stayView === 'preferences') {
+        const stop = stopBefore('transport')
+        if (stop) return halt(stop)
+        return openStaySuggestions()
+      }
+      if (!draft.stayId) {
+        setStayPrompt(true)
+        setLow(false)
+        return
+      }
+      return advanceFromStay()
+    }
     if (editing) {
       // His details come after the plan, so going back to it does not look at them by itself.
       const wrong = check(step)
@@ -478,13 +547,31 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (index === steps.length - 1) return void submit()
     // Continue with no arrival date answers in the calendar itself: it opens on the missing
     // date, and the step does not move until one is chosen.
+    if (!draft.startDate && step === 'arrival' && draft.flightEntry === 'number') return halt(check(step))
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
     // The time sheet comes up once, with 14:00 ready, when he has never picked a time himself.
-    if (step === 'arrival' && !clockChosen) return openLayer('clock')
+    // By flight number the lookup sets the time (or the default stands): no time sheet is mounted.
     go(steps[index + 1]!)
   }
 
   function back() {
+    if (step === 'stay' && draft.stayMode === 'recommend' && stayView === 'suggestions') {
+      const here = entry()
+      setWay(-1)
+      setStayPrompt(false)
+      setFocus(null)
+      setPeek(null)
+      if (here?.step === 'stay' && here.stayView === 'suggestions' && here.depth > 0 && !here.layer) return window.history.back()
+      setStayView('preferences')
+      write('replaceState', {
+        trip: trip.current,
+        step: 'stay',
+        depth: here?.depth ?? 0,
+        prev: here?.prev ?? null,
+        stayView: 'preferences',
+      })
+      return
+    }
     const target = editing ? 'review' : steps[index - 1]
     if (!target) return
     const here = entry()
@@ -504,7 +591,15 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   function openLayer(name: Layer, over: StepId = step) {
     const here = entry()
     if (here?.layer) write('replaceState', { ...here, layer: name })
-    else write('pushState', { trip: trip.current, step: over, depth: (here?.depth ?? 0) + 1, prev: over, layer: name })
+    else
+      write('pushState', {
+        trip: trip.current,
+        step: over,
+        depth: (here?.depth ?? 0) + 1,
+        prev: over,
+        layer: name,
+        ...(over === 'stay' ? { stayView } : {}),
+      })
     setLayer(name)
   }
 
@@ -535,7 +630,13 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (gap) nextStep = gap
     setDraft((now) => ({ ...nextDraft, name: nextDraft.name || now.name, email: nextDraft.email || now.email, whatsapp: nextDraft.whatsapp || now.whatsapp }))
     setStep(nextStep)
-    write('replaceState', { trip: trip.current, step: nextStep, depth: same ? here!.depth : 0, prev: same ? here!.prev : null })
+    write('replaceState', {
+      trip: trip.current,
+      step: nextStep,
+      depth: same ? here!.depth : 0,
+      prev: same ? here!.prev : null,
+      ...(nextStep === 'stay' ? { stayView: 'preferences' as const } : {}),
+    })
     setReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -568,17 +669,24 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     let target = steps.includes(here.step) ? here.step : 'review'
     const stop = order(target) > order(step) ? stopBefore(target) : null
     if (stop) target = stop[0]!.step
-    setWay(order(target) >= order(step) ? 1 : -1)
+    const nextStayView: StayView =
+      here.stayView ?? (draft.stayMode === 'recommend' && draft.stayId ? 'suggestions' : 'preferences')
+    setWay(target === step && target === 'stay' ? (nextStayView === 'suggestions' ? 1 : -1) : order(target) >= order(step) ? 1 : -1)
     setStep(target)
     setLayer(here.layer ?? null)
     setQuery('')
     setError(null)
     setLow(false)
+    setStayPrompt(false)
+    if (target === 'stay') setStayView(nextStayView)
     if (target !== step) {
       setFocus(null)
       setPeek(null)
       setTried([])
       setEditing(false)
+    } else if (target === 'stay' && nextStayView === 'preferences' && !here.layer) {
+      setFocus(null)
+      setPeek(null)
     }
   }
   useEffect(() => {
@@ -592,7 +700,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     const timer = window.setTimeout(() => setNotice(null), 6500)
     return () => window.clearTimeout(timer)
   }, [notice])
-  useEffect(() => setNotice(null), [step])
+  useEffect(() => setNotice(null), [step, stayView])
 
   /* ---------- Send ---------- */
 
@@ -601,7 +709,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (caught.status === 429) return st('Too many tries in a short time. Wait a minute, then try again.')
     // The API answers in English: show its words only when they exist in this language.
     const known = locale === 'en' || translateSt(locale, caught.message) !== caught.message
-    return caught.status < 500 && known ? st(caught.message) : st('Could not build the plan. Please try again.')
+    return caught.status < 500 && known ? st(caught.message) : st('We could not build your itinerary. Please try again.')
   }
 
   async function submit() {
@@ -635,18 +743,20 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (!parsed.success) {
       const at = STEP_OF_INPUT[String(parsed.error.issues[0]?.path[0])]
       if (at && at !== step) edit(at)
-      setError(st('Something here is not accepted. Please check it and try again.'))
+      setError(st('Something here needs fixing. Check it and try again.'))
       return
     }
     setBusy(true)
     setError(null)
     try {
       const created = await apiFetch<{ plan: { id: string; publicToken: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(parsed.data) })
-      // First number given by a signed-in traveller: keep it for the next trip.
+      // First number given by a signed-in traveller: keep it for the next trip. It must not
+      // hold him on this screen — the plan already exists, so it saves behind the redirect.
       if (account && phone && !isWhatsapp(account.phone)) {
-        await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
+        void apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
       rememberTrip(created.plan.id)
+      setOpening(true)
       // The traveller page reads the plan by its public token, not by its id.
       router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)
     } catch (caught) {
@@ -691,7 +801,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     }
     setNotice(null)
     setTried([])
-    setFocus(dest.key)
+    setFocus(draft.cities.includes(dest.key) ? null : dest.key)
     setPeek(null)
     setDraft((now) => {
       const next = now.cities.includes(dest.key) ? now.cities.filter((other) => other !== dest.key) : [...now.cities, dest.key]
@@ -721,9 +831,43 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     // The same row again gives the choice back to us.
     const next = id === draft.stayId ? null : id
     set({ stayId: next, stayMode: 'recommend' })
+    setStayPrompt(false)
     // Chosen: its card makes way for the road that leads to it.
     setFocus(null)
     setPeek(null)
+  }
+
+  /** The explicit Choose button on a suggestion or in its detail: never a toggle. */
+  function chooseStay(id: string) {
+    set({ stayId: id, stayMode: 'recommend' })
+    setStayPrompt(false)
+    setFocus(null)
+    setPeek(null)
+  }
+
+  /** The explicit escape from the suggestions: Safar keeps the choice, as before. */
+  function letSafarChooseStay() {
+    set({ stayId: null, stayMode: 'recommend' })
+    setStayPrompt(false)
+    setFocus(null)
+    setPeek(null)
+    advanceFromStay()
+  }
+
+  function pickStayMode(stayMode: Draft['stayMode']) {
+    setStayView('preferences')
+    setStayPrompt(false)
+    setStayDetailId(null)
+    setFocus(null)
+    setPeek(null)
+    set({ stayMode })
+  }
+
+  function openStayDetail(id: string) {
+    setStayDetailId(id)
+    setFocus(null)
+    setPeek(id)
+    openLayer('stay')
   }
 
   /** An outing he adds to his trip, or takes out again, from its card on the map. */
@@ -753,9 +897,16 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   }
 
   function pickKind(kind: StayKind | null) {
+    setStayPrompt(false)
     // A picked stay of another kind would contradict the new wish.
     set({ stayKind: kind, stayId: stay && kind !== null && stay.stayKind !== kind ? null : draft.stayId })
   }
+
+  // A detail whose stay left the catalogue must not leave the panel inert behind it.
+  useEffect(() => {
+    if (layer === 'stay' && services !== null && !stayDetail) closeLayer()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layer, services, stayDetail])
 
   return {
     embedded,
@@ -774,6 +925,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     closeLayer,
     editing,
     busy,
+    opening,
     error,
     notice,
     setNotice,
@@ -791,6 +943,10 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     allStays,
     stays,
     stay,
+    stayView,
+    staySuggestions,
+    stayDetail,
+    stayPrompt,
     cars,
     car,
     agencies,
@@ -838,6 +994,10 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     lookCity,
     peekCity,
     pickStay,
+    chooseStay,
+    letSafarChooseStay,
+    pickStayMode,
+    openStayDetail,
     pickPlace,
     focus,
     setFocus,
@@ -867,7 +1027,7 @@ function focusField(field: Field) {
 
 /** Scrolls only the step's own list, never the page around it. */
 export function reveal(node: HTMLElement) {
-  const body = node.closest<HTMLElement>('.pl-body')
+  const body = node.closest<HTMLElement>('.pl-scroll')
   if (!body) return
   const at = node.getBoundingClientRect()
   const box = body.getBoundingClientRect()

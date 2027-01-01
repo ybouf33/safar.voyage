@@ -23,6 +23,22 @@ export type Destination = {
   comingSoon?: boolean
 }
 
+/** City names in Arabic, for the Arabic site; other locales use the catalogue name. */
+export const CITY_NAMES_AR: Record<string, string> = {
+  marrakech: 'مراكش',
+  chefchaouen: 'شفشاون',
+  merzouga: 'مرزوكة',
+  agadir: 'أكادير',
+  essaouira: 'الصويرة',
+  fes: 'فاس',
+  tangier: 'طنجة',
+  casablanca: 'الدار البيضاء',
+  rabat: 'الرباط',
+  ouarzazate: 'ورزازات',
+  dakhla: 'الداخلة',
+  taghazout: 'تغازوت',
+}
+
 export const DESTINATIONS: Destination[] = [
   {
     key: 'marrakech',
@@ -98,7 +114,9 @@ export const DESTINATIONS: Destination[] = [
  * nothing the built-in list is used as-is.
  */
 export function buildDestinations(cities: CityRow[]): Destination[] {
-  if (cities.length === 0) return DESTINATIONS
+  // No catalogue data means nothing is known to be bookable: show every city as coming
+  // soon rather than claiming trips we cannot deliver.
+  if (cities.length === 0) return DESTINATIONS.map((dest) => ({ ...dest, comingSoon: true }))
   return cities.map((row) => {
     const key =
       row.slug ||
@@ -123,7 +141,8 @@ export function buildDestinations(cities: CityRow[]): Destination[] {
       lon: row.lon || fallback?.lon || DESTINATIONS[0].lon,
       description: row.description || fallback?.description || '',
       activities: (row as { activities?: string[] }).activities ?? fallback?.activities ?? [],
-      comingSoon: Boolean(row.comingSoon),
+      // A city with no bookable services is coming soon, whatever the flag says.
+      comingSoon: Boolean(row.comingSoon) || !(row.serviceCount > 0),
     }
   })
 }

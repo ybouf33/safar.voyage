@@ -5,6 +5,7 @@ import { partners, services, users } from './schema.js'
 import { ensureCityPhotos } from './city-photos.js'
 import { ensureHeroSlides } from './hero-seed.js'
 import { ensureHeroCopy } from './hero-copy-seed.js'
+import { ensureInterests } from './seed-interests.js'
 
 const DEMO_NOTE = 'DEMO DATA - not a real partner. For local development only.'
 // Every login an earlier seed ever created. None of them may survive: a seeded account is a
@@ -62,6 +63,7 @@ async function ensureService(
     minNights: number
     season: 'low' | 'high' | 'all'
     description: string
+    interests?: string[]
   },
 ) {
   const existing = await db.select().from(services).where(eq(services.title, title)).limit(1)
@@ -87,6 +89,7 @@ async function ensureService(
     capacity: values.capacity,
     minNights: values.minNights,
     season: values.season,
+    interests: values.interests ?? [],
     active: true,
   })
   const inserted = await db.select().from(services).where(eq(services.id, id)).limit(1)
@@ -136,6 +139,7 @@ async function main() {
     minNights: 1,
     season: 'all',
     description: 'Demo guided walk in the city centre.',
+    interests: ['culture', 'food'],
   })
   await ensureService(activity.id, 'DEMO Atlas Mountains day trip', {
     type: 'activity',
@@ -145,6 +149,7 @@ async function main() {
     minNights: 1,
     season: 'all',
     description: 'Demo trip outside the city centre.',
+    interests: ['nature', 'adventure'],
   })
   await ensureService(cars.id, 'DEMO Airport transfer', {
     type: 'transport',
@@ -164,6 +169,10 @@ async function main() {
     season: 'all',
     description: 'Demo transport day for activities outside the city centre.',
   })
+
+  // The planner's interests step reads this table; without it every interest is "Coming soon".
+  const interestCount = await ensureInterests()
+  console.log(`Seeded ${interestCount} interests.`)
 
   const heroCount = await ensureHeroSlides()
   await ensureCityPhotos()

@@ -288,7 +288,7 @@ function Screen({ children }: { children: ReactNode }) {
         <SearchBox />
         <div className="sd-tools">
           <button type="button" className="sd-icon sd-find" aria-label={w('Search')} aria-expanded={searching} onClick={() => setSearching(!searching)}><Search size={21} strokeWidth={1.7} aria-hidden="true" /></button>
-          <span className="sd-wide"><LanguageMenu /><ThemeToggle /></span>
+          <LanguageMenu /><span className="sd-wide"><ThemeToggle /></span>
           <NotesMenu />
           <MailLink />
           <AccountMenu />

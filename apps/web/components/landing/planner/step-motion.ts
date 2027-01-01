@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 
 const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect
 const CURVE = 'cubic-bezier(0.32, 0.72, 0, 1)'
-const TIME = 520
+const TIME = 340
 
 /**
  * Steps move like screens in an iOS app: the next one slides in over the old, which drifts back

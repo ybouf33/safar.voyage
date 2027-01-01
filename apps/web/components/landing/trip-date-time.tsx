@@ -92,7 +92,76 @@ export function TripCalendar({
       document.removeEventListener('keydown', onKey)
     }
   }, [open, phone])
-  const goToMonth = (iso: string) => setMonth(`${iso.slice(0, 7)}-01`)
+  // Which way the month grid slides in: set by the arrows, the quick picks and the swipe alike.
+  const [slideDir, setSlideDir] = useState<'next' | 'prev'>('next')
+  const shiftMonth = (delta: 1 | -1) => {
+    if (delta === -1 && !canGoBack) return
+    setSlideDir(delta === 1 ? 'next' : 'prev')
+    setMonth(isoOf(year, monthIndex + delta, 1))
+  }
+  const goToMonth = (iso: string) => {
+    setSlideDir(iso.slice(0, 7) >= month.slice(0, 7) ? 'next' : 'prev')
+    setMonth(`${iso.slice(0, 7)}-01`)
+  }
+  // Swipe the grid sideways to change month; the content follows the finger, so in RTL the
+  // directions mirror (swipe right = next month). Vertical movement stays a scroll: the grid
+  // is touch-pan-y and a mostly-vertical drag never locks onto the swipe.
+  const rtl = locale === 'ar'
+  const [dragX, setDragX] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const swipeRef = useRef<{ id: number; x: number; y: number; at: number; locked: boolean } | null>(null)
+  const suppressClickUntil = useRef(0)
+  const swipeHandlers = {
+    onPointerDown: (event: React.PointerEvent) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      swipeRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, at: Date.now(), locked: false }
+    },
+    onPointerMove: (event: React.PointerEvent) => {
+      const swipe = swipeRef.current
+      if (!swipe || swipe.id !== event.pointerId) return
+      const dx = event.clientX - swipe.x
+      const dy = event.clientY - swipe.y
+      if (!swipe.locked) {
+        if (Math.abs(dy) > 12 && Math.abs(dy) >= Math.abs(dx)) {
+          swipeRef.current = null // a scroll, not a swipe
+          return
+        }
+        if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.2) return
+        swipe.locked = true
+        setDragging(true)
+      }
+      // Resistance at the first month: there is nowhere earlier to swipe to.
+      const wantsPrev = rtl ? dx < 0 : dx > 0
+      const eased = wantsPrev && !canGoBack ? dx * 0.3 : dx
+      setDragX(Math.max(-110, Math.min(110, eased)))
+    },
+    onPointerUp: (event: React.PointerEvent) => {
+      const swipe = swipeRef.current
+      swipeRef.current = null
+      setDragging(false)
+      setDragX(0)
+      if (!swipe || swipe.id !== event.pointerId || !swipe.locked) return
+      const dx = event.clientX - swipe.x
+      const dy = event.clientY - swipe.y
+      // A real swipe must not also tap the day under the finger.
+      suppressClickUntil.current = Date.now() + 350
+      const quick = Date.now() - swipe.at < 450 && Math.abs(dx) >= 28
+      if ((Math.abs(dx) >= 48 || quick) && Math.abs(dx) > Math.abs(dy)) {
+        shiftMonth((dx < 0) !== rtl ? 1 : -1)
+      }
+    },
+    onPointerCancel: () => {
+      swipeRef.current = null
+      setDragging(false)
+      setDragX(0)
+    },
+    onClickCapture: (event: React.MouseEvent) => {
+      if (Date.now() < suppressClickUntil.current) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+    },
+  }
   const quick = min
     ? [
         { label: 'Tomorrow', day: addDaysIso(min, min > today() ? 0 : 1) },
@@ -104,70 +173,97 @@ export function TripCalendar({
   const grid = (
     <div className="p-3 sm:px-4">
       <div className="flex items-center justify-between gap-2">
-        <button type="button" className={arrow} disabled={!canGoBack} aria-label={st('Previous month')} onClick={() => setMonth(isoOf(year, monthIndex - 1, 1))}>
+        <button type="button" className={arrow} disabled={!canGoBack} aria-label={st('Previous month')} onClick={() => shiftMonth(-1)}>
           <ChevronLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         </button>
         <p key={month} aria-live="polite" className="tw-rail-label font-serif text-[18px] font-bold capitalize text-[#1e2139]">
           {format(month, { month: 'long', year: 'numeric' })}
         </p>
-        <button type="button" className={arrow} aria-label={st('Next month')} onClick={() => setMonth(isoOf(year, monthIndex + 1, 1))}>
+        <button type="button" className={arrow} aria-label={st('Next month')} onClick={() => shiftMonth(1)}>
           <ChevronRight className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
         </button>
       </div>
-      <div className="mt-3 grid grid-cols-7 text-center">
-        {/* 1 January 2024 is a Monday */}
-        {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} className={cn('pb-1.5 text-[12px] font-bold uppercase tracking-wider', i >= 5 ? 'text-safar-orangeInk/70' : 'text-[#9ca3af]')} aria-hidden="true">
-            {format(isoOf(2024, 0, 1 + i), { weekday: 'narrow' })}
-          </span>
-        ))}
-      </div>
-      <div key={month} className="tw-step grid grid-cols-7 gap-y-1 text-center">
-        {Array.from({ length: total }, (_, i) => {
-          const day = isoOf(year, monthIndex, i + 1)
-          const past = min !== '' && day < min
-          const start = pickedValid && day === picked
-          const last = pickedValid && day === pickedEnd
-          const inside = pickedValid && day > picked && day < pickedEnd
-          const isToday = day === today()
-          return (
-            <span
-              key={day}
-              style={i === 0 ? { gridColumnStart: blanks + 1 } : undefined}
-              className={cn(
-                'relative',
-                (inside || (start && pickedEnd !== picked) || last) && 'bg-[#fff1e6]',
-                start && 'rounded-s-full',
-                last && 'rounded-e-full',
-              )}
-            >
-              <button
-                type="button"
-                disabled={past}
-                aria-pressed={start}
-                aria-label={format(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-                onClick={() => pick(day)}
-                className={cn(
-                  'relative mx-auto flex h-10 w-10 flex-col items-center justify-center rounded-full text-[14px] font-semibold tabular-nums transition-all duration-200 active:scale-90',
-                  past && 'cursor-not-allowed text-[#d6d8de] line-through decoration-[#e5e7eb]',
-                  start && 'font-bold text-white shadow-[0_8px_18px_-8px_rgba(168,67,26,0.9)] bg-safar-orange',
-                  last && 'bg-[#1e2139] font-bold text-white',
-                  inside && 'text-safar-orangeInk',
-                  !past && !start && !last && !inside && 'text-[#1e2139] hover:bg-[#fff1e6] hover:text-safar-orangeInk',
-                )}
-              >
-                {i + 1}
-                {isToday && !start && !last && <span className="absolute bottom-1 h-1 w-1 rounded-full bg-safar-orange" aria-hidden="true" />}
-              </button>
+      {/* Swipe sideways anywhere on the grid to change month; vertical stays a scroll. */}
+      <div {...swipeHandlers} className="touch-pan-y select-none overflow-hidden">
+        <div className="mt-3 grid grid-cols-7 text-center">
+          {/* 1 January 2024 is a Monday */}
+          {Array.from({ length: 7 }, (_, i) => (
+            <span key={i} className={cn('pb-1.5 text-[12px] font-bold uppercase tracking-wider', i >= 5 ? 'text-safar-orangeInk/70' : 'text-[#9ca3af]')} aria-hidden="true">
+              {format(isoOf(2024, 0, 1 + i), { weekday: 'narrow' })}
             </span>
-          )
-        })}
+          ))}
+        </div>
+        <div
+          key={month}
+          data-dir={slideDir}
+          style={{ transform: dragX ? `translateX(${dragX}px)` : undefined }}
+          className={cn('tw-cal-month grid grid-cols-7 text-center', !dragging && 'transition-transform duration-300 ease-out')}
+        >
+          {Array.from({ length: total }, (_, i) => {
+            const day = isoOf(year, monthIndex, i + 1)
+            const past = min !== '' && day < min
+            const start = pickedValid && day === picked
+            const last = pickedValid && day === pickedEnd
+            const inside = pickedValid && day > picked && day < pickedEnd
+            const single = start && pickedEnd === picked
+            const inRange = pickedValid && pickedEnd !== picked && day >= picked && day <= pickedEnd
+            const col = (blanks + i) % 7
+            const weekend = col >= 5
+            // The band is one continuous ribbon: square where it runs through a row, rounded
+            // only where the stay starts/ends or the ribbon breaks at a row or month edge.
+            const bandStart = inRange && (start || col === 0 || i === 0)
+            const bandEnd = inRange && (last || col === 6 || i === total - 1)
+            const isToday = day === today()
+            return (
+              <span
+                key={day}
+                style={i === 0 ? { gridColumnStart: blanks + 1 } : undefined}
+                className="relative flex h-11 items-center justify-center"
+              >
+                {inRange && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      'absolute inset-x-0 inset-y-[1px] bg-[#fcefe6]',
+                      bandStart && 'rounded-s-[14px]',
+                      bandEnd && 'rounded-e-[14px]',
+                    )}
+                  />
+                )}
+                <button
+                  type="button"
+                  disabled={past}
+                  aria-pressed={start}
+                  aria-label={format(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                  onClick={() => pick(day)}
+                  className={cn(
+                    'relative flex h-10 w-10 flex-col items-center justify-center rounded-full text-[14px] font-semibold tabular-nums outline-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[#1e2139] focus-visible:ring-offset-1 active:scale-90',
+                    past && 'cursor-not-allowed font-medium text-[#cfd2da]',
+                    start && 'bg-safar-orange font-bold text-white shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.35),0_6px_14px_-6px_rgba(229,103,32,0.8)]',
+                    single && 'ring-[5px] ring-[#e56720]/15',
+                    last && !start && 'bg-[#1e2139] font-bold text-white shadow-[inset_0_1px_0.5px_rgba(255,255,255,0.35),0_6px_14px_-6px_rgba(11,16,36,0.55)]',
+                    inside && 'font-semibold text-[#1e2139]',
+                    !past && !start && !last && !inside && (weekend ? 'text-[#8a5a44] hover:bg-[#f3f4f7]' : 'text-[#1e2139] hover:bg-[#f3f4f7]'),
+                  )}
+                >
+                  {i + 1}
+                  {isToday && (
+                    <span
+                      className={cn('absolute bottom-[5px] h-1 w-1 rounded-full', start || last ? 'bg-white' : 'bg-safar-orange')}
+                      aria-hidden="true"
+                    />
+                  )}
+                </button>
+              </span>
+            )
+          })}
+        </div>
       </div>
       {/* Legend: the stay is painted from the landing day to the day you leave. */}
       <div className="mt-3 flex items-center justify-center gap-4 text-[12px] font-semibold text-[#6b7280]">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-safar-orange" />{st('Arrival')}</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-5 rounded-full bg-[#fff1e6] ring-1 ring-[#fde0c8]" />{st('{n} nights', { n: nights })}</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#1e2139]" />{st('Departure')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-safar-orange" />{st('Arrival')}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-6 rounded-[4px] bg-[#fcefe6]" />{st('{n} nights', { n: nights })}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-[#1e2139]" />{st('Departure')}</span>
       </div>
     </div>
   )
@@ -208,7 +304,7 @@ export function TripCalendar({
             <p className="text-[12px] text-[#6b7280]">{st('{n} nights', { n: nights })}</p>
           </>
         ) : (
-          <p className="text-[13px] font-semibold text-[#6b7280]">{st('Choose a date')}</p>
+          <p className="text-[13px] font-semibold text-[#6b7280]">{st('Choose your dates')}</p>
         )}
       </div>
       <button
@@ -230,7 +326,7 @@ export function TripCalendar({
       <button id={id} type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-14 w-full items-center gap-3 rounded-[18px] px-3 text-start">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-[#fff1e6] text-safar-orange"><CalendarDays className="h-5 w-5" aria-hidden="true" /></span>
         <span className="min-w-0 flex-1 py-2">
-          <span className={cn('block text-[15px] font-extrabold leading-tight text-[#1e2139] sm:text-[16px]', !valid && 'text-[#6b7280]')}>{valid ? format(value, { weekday: 'long', day: 'numeric', month: 'long' }) : st('Choose a date')}</span>
+          <span className={cn('block text-[15px] font-extrabold leading-tight text-[#1e2139] sm:text-[16px]', !valid && 'text-[#6b7280]')}>{valid ? format(value, { weekday: 'long', day: 'numeric', month: 'long' }) : st('Choose your dates')}</span>
           {valid && <span className="mt-0.5 block text-[13px] leading-tight text-[#6b7280]">→ {format(end, { weekday: 'long', day: 'numeric', month: 'long' })}</span>}
         </span>
         <ChevronDown className={cn('h-5 w-5 shrink-0 text-[#1e2139] transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
@@ -241,14 +337,14 @@ export function TripCalendar({
           <div
             role="dialog"
             aria-modal="true"
-            aria-label={st('Arrival day')}
+            aria-label={st('Arrival & departure')}
             onClick={(event) => event.stopPropagation()}
             className="pp-sheet w-full max-w-md overflow-hidden rounded-t-[30px] bg-white pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-24px_50px_-24px_rgba(30,33,57,0.5)]"
           >
             <div className="mx-auto mt-2 h-1 w-10 rounded-full bg-[#e7dcd3]" aria-hidden="true" />
             <div className="flex items-start justify-between px-4 pt-2">
               <div>
-                <p className="font-serif text-[20px] font-bold leading-tight text-[#1e2139]">{st('Arrival day')}</p>
+                <p className="font-serif text-[20px] font-bold leading-tight text-[#1e2139]">{st('Arrival & departure')}</p>
                 <p className="text-[12px] text-[#6b7280]">{st('When does your trip start?')}</p>
               </div>
               <button type="button" onClick={() => setOpen(false)} aria-label={st('Close')} className="flex h-11 w-11 items-center justify-center rounded-full">
@@ -266,7 +362,7 @@ export function TripCalendar({
       ) : (
         <div
           role="dialog"
-          aria-label={st('Arrival day')}
+          aria-label={st('Arrival & departure')}
           className="tw-cal-pop absolute inset-x-0 top-[calc(100%+8px)] z-[60] overflow-hidden rounded-[22px] border border-[#f3e7de] bg-white pb-3 shadow-[0_30px_70px_-28px_rgba(30,33,57,0.55)]"
         >
           {quickPicks}

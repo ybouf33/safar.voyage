@@ -7,6 +7,7 @@ import type { ReactNode } from 'react'
 import { CITY_PHOTOS } from '@safar/shared'
 import { ArrowRight, Mail, UserRound } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
+import { CONTACT_EMAIL } from '@/lib/site'
 import { fill } from './format'
 import { LanguageSwitch } from './language-switch'
 import { useLanguage } from './language'
@@ -84,12 +85,18 @@ export function SiteFooter() {
             <ul>
               <li><RoleLink role="partner" className={LINK}>{f.partners}</RoleLink></li>
             </ul>
+            <h2 className="mt-6 text-[15px] font-bold text-white">{f.legal}</h2>
+            <ul>
+              <li><Link href="/terms" className={LINK}>{f.terms}</Link></li>
+              <li><Link href="/privacy" className={LINK}>{f.privacy}</Link></li>
+              <li><Link href="/cancellation" className={LINK}>{f.cancellation}</Link></li>
+            </ul>
           </Group>
 
           <Group title={f.contact} className="min-w-0 lg:col-span-3">
-            <a href={`mailto:${f.contactValue}`} dir="ltr" className={`${LINK} max-w-full gap-2 font-semibold text-white`}>
+            <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr" className={`${LINK} max-w-full gap-2 font-semibold text-white`}>
               <Mail className="hidden h-4 w-4 shrink-0 text-[#F59C54] sm:block" aria-hidden="true" />
-              <span className="min-w-0 break-words">{f.contactValue}</span>
+              <span className="min-w-0 break-words">{CONTACT_EMAIL}</span>
             </a>
           </Group>
         </div>

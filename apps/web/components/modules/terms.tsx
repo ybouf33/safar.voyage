@@ -79,10 +79,10 @@ export function termLines(terms: PartnerTerms, type: ServiceType, say: Say, mone
 }
 
 /** Photos, facts, conditions and priced services of a partner. `offer` adds what only this room, car or outing has. */
-export function Terms({ terms, type, say, money, title, offer }: { terms: PartnerTerms | null | undefined; type: ServiceType; say: Say; money: (cents: number) => string; title?: string; offer?: ServiceDetails | null }) {
+export function Terms({ terms, type, say, money, title, offer, hidePhotos = false }: { terms: PartnerTerms | null | undefined; type: ServiceType; say: Say; money: (cents: number) => string; title?: string; offer?: ServiceDetails | null; hidePhotos?: boolean }) {
   if (!terms) return null
   const lines = termLines(terms, type, say, money, offer)
-  const photos = [...new Set([...(offer?.photos ?? []), ...(terms.photos ?? [])])]
+  const photos = hidePhotos ? [] : [...new Set([...(offer?.photos ?? []), ...(terms.photos ?? [])])]
   const extras = terms.extras ?? []
   if (lines.length === 0 && photos.length === 0 && extras.length === 0 && !terms.moreRules && !terms.intro) return null
   return (

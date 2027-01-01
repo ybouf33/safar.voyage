@@ -16,7 +16,7 @@ export declare const registerSchema: z.ZodObject<{
     password: z.ZodString;
     name: z.ZodString;
     phone: z.ZodPipe<z.ZodString, z.ZodTransform<string, string>>;
-    code: z.ZodString;
+    code: z.ZodOptional<z.ZodString>;
     locale: z.ZodOptional<z.ZodEnum<{
         ar: "ar";
         fr: "fr";

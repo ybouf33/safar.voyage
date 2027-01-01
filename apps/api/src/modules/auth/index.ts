@@ -131,6 +131,11 @@ const accountHolder = (userId: string) => `u:${userId.replace(/-/g, '').slice(0,
 
 const NOT_LINKED = 'We cannot send WhatsApp messages right now. Try again in a few minutes.'
 
+/** No WhatsApp line is linked, so no code can be sent or checked: sign-up falls back to
+ *  email + password (the number is still collected for the trip), and a password reset
+ *  token is issued for email delivery. Test runs keep the code path so it stays covered. */
+const whatsappDown = () => env.NODE_ENV !== 'test' && !whatsappReady()
+
 /** A fresh code for this holder. Only the newest one works. */
 async function makeCode(holder: string, ip: string): Promise<{ id: string; code: string }> {
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0')
@@ -151,6 +156,10 @@ async function handleSendPhoneCode(request: FastifyRequest, reply: FastifyReply)
     const taken = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
     if (taken[0]) return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
   }
+
+  // No line linked: say so plainly and let the sign-up continue with email + password,
+  // instead of failing the traveller with a gateway error he cannot act on.
+  if (whatsappDown()) return reply.send({ whatsappAvailable: false, expiresInSeconds: 0, resendInSeconds: 0 })
 
   const last = (
     await db
@@ -186,7 +195,7 @@ async function handleSendPhoneCode(request: FastifyRequest, reply: FastifyReply)
     request.log.warn({ error }, 'sign-up code not sent')
     return reply.status(502).send({ error: 'BadGateway', message: whatsappReady() ? 'We could not send the WhatsApp code.' : NOT_LINKED })
   }
-  return reply.send({ expiresInSeconds: CODE_TTL_MS / 1000, resendInSeconds: CODE_RESEND_MS / 1000 })
+  return reply.send({ whatsappAvailable: true, expiresInSeconds: CODE_TTL_MS / 1000, resendInSeconds: CODE_RESEND_MS / 1000 })
 }
 
 /** Checks the code of this holder; marks it used when right, counts the try when wrong. */
@@ -217,8 +226,16 @@ async function handleRegister(request: FastifyRequest, reply: FastifyReply) {
     return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
   }
 
-  const codeProblem = await checkCode(input.phone, input.code)
-  if (codeProblem) return reply.status(400).send({ error: 'BadRequest', message: codeProblem })
+  if (input.code) {
+    const codeProblem = await checkCode(input.phone, input.code)
+    if (codeProblem) return reply.status(400).send({ error: 'BadRequest', message: codeProblem })
+  } else if (!whatsappDown()) {
+    // WhatsApp can send codes, so the number must be proven as before.
+    return reply.status(400).send({ error: 'BadRequest', message: 'Enter the 6-digit code.' })
+  } else if (!allowPerHour(`register-ip:${request.ip}`, CODES_PER_IP_PER_HOUR) || !allowPerHour(`register:${input.email}`, CODES_PER_PHONE_PER_HOUR)) {
+    // The email-only path has no code to slow it down, so it is rate-limited instead.
+    return reply.status(429).send({ error: 'TooManyRequests', message: 'Too many accounts asked. Try again in an hour.' })
+  }
 
   const userId = randomUUID()
   await db.insert(users).values({
@@ -300,6 +317,10 @@ export async function authModule(app: FastifyInstance): Promise<void> {
   // Returns the CSRF token the web app must echo in x-csrf-token on state-changing requests.
   app.get('/auth/csrf', async (request) => ({ token: request.csrfToken }))
 
+  // Whether WhatsApp codes can be sent right now, so sign-up and password screens can
+  // offer the email path instead of a code that will never arrive.
+  app.get('/auth/methods', async () => ({ whatsapp: !whatsappDown() }))
+
   // Role-separated registration endpoints
   // Sign-up step 1: send a 6-digit code to the phone number by WhatsApp.
   app.post('/auth/phone/code', (request, reply) => handleSendPhoneCode(request, reply))
@@ -337,7 +358,18 @@ export async function authModule(app: FastifyInstance): Promise<void> {
     if (!allowPerHour(`forgot-ip:${request.ip}`, CODES_PER_IP_PER_HOUR) || !allowPerHour(`forgot:${input.email}`, CODES_PER_PHONE_PER_HOUR)) {
       return reply.status(429).send({ error: 'TooManyRequests', message: 'Too many codes asked. Try again in an hour.' })
     }
-    if (env.NODE_ENV !== 'test' && !whatsappReady()) return reply.status(503).send({ error: 'ServiceUnavailable', message: NOT_LINKED })
+    if (whatsappDown()) {
+      // No WhatsApp line: issue the usual hashed, expiring reset token for email delivery
+      // instead of failing. There is no email provider yet, so delivery is logged for the
+      // operator; the answer stays 204 either way and reveals nothing about the email.
+      void (async () => {
+        const [user] = await db.select().from(users).where(eq(users.email, input.email)).limit(1)
+        if (!user?.active) return
+        await issueResetToken(user.id)
+        request.log.warn({ userId: user.id }, 'password reset token issued; no WhatsApp line and no email provider to deliver it')
+      })().catch((error) => request.log.error(error, 'password reset token not issued'))
+      return reply.status(204).send()
+    }
     void sendResetCode(request, input.email, input.locale).catch((error) => request.log.error(error, 'password code not sent'))
     return reply.status(204).send()
   })

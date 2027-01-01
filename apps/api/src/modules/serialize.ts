@@ -168,7 +168,7 @@ export function serializeHeroCopy(row: HeroCopyRow): HeroCopyDto {
   }
 }
 
-export function serializeHeroSlide(row: HeroSlideRow, city?: CityRow | null): HeroSlideDto {
+export function serializeHeroSlide(row: HeroSlideRow, city?: CityRow | null, cityServiceCount?: number): HeroSlideDto {
   return {
     id: row.id,
     title: row.title,
@@ -182,7 +182,8 @@ export function serializeHeroSlide(row: HeroSlideRow, city?: CityRow | null): He
     cityId: row.cityId ?? null,
     cityName: city?.name ?? null,
     citySlug: city?.slug ?? null,
-    comingSoon: Boolean(city?.comingSoon),
+    // A linked city with nothing bookable is coming soon, whatever the admin flag says.
+    comingSoon: Boolean(city?.comingSoon) || (city != null && cityServiceCount !== undefined && cityServiceCount === 0),
     sortOrder: row.sortOrder,
     active: row.active,
     createdAt: row.createdAt.toISOString(),
@@ -235,8 +236,24 @@ export function serializeCity(row: CityRow): CityDto {
   }
 }
 
-/** Public shape of a city: `city` carries the name and `serviceCount` the active services in it. */
-export function toCatalogCity(row: CityRow, serviceCount: number): CatalogCityDto {
+/**
+ * Public shape of a city: `city` carries the name and `serviceCount` the active services in it.
+ * A city with nothing bookable is never presented as live, whatever the admin flag says, and
+ * the rating shown is computed from real traveller reviews only — the stored rating/reviews
+ * columns are legacy marketing numbers with no source, so they are not served to tourists.
+ */
+export function toCatalogCity(
+  row: CityRow,
+  serviceCount: number,
+  realRating?: { average: number; count: number },
+): CatalogCityDto {
   const { id: _id, active: _active, createdAt: _createdAt, updatedAt: _updatedAt, name, ...rest } = serializeCity(row)
-  return { city: name, serviceCount, ...rest }
+  return {
+    city: name,
+    serviceCount,
+    ...rest,
+    comingSoon: row.comingSoon || serviceCount === 0,
+    rating: realRating && realRating.count > 0 ? Math.round(realRating.average * 10) / 10 : 0,
+    reviews: realRating && realRating.count > 0 ? String(realRating.count) : '',
+  }
 }

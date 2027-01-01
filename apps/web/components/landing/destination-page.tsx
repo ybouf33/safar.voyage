@@ -3,11 +3,20 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, MapPin, Plane } from 'lucide-react'
-import type { Destination } from './destinations-data'
+import { CITY_NAMES_AR, type Destination } from './destinations-data'
 import { LanguageProvider, useLanguage } from './language'
 import { useSt } from './start-i18n'
 import { SiteNav } from './site-nav'
 import { SiteFooter } from './site-footer'
+
+/** The city's name and tagline in the reader's language. */
+function useCityWords() {
+  const { locale, t } = useLanguage()
+  return {
+    name: (city: Destination) => (locale === 'ar' ? CITY_NAMES_AR[city.key] ?? city.name : city.name),
+    tagline: (city: Destination) => t.hero.cityTaglines[city.key as keyof typeof t.hero.cityTaglines] ?? city.tagline,
+  }
+}
 
 /** "Live now" and "Coming soon" are the two honest states a city can be in. */
 function StatusPill({ live }: { live: boolean }) {
@@ -28,6 +37,7 @@ function StatusPill({ live }: { live: boolean }) {
 
 function CityLinks({ cities }: { cities: Destination[] }) {
   const st = useSt()
+  const words = useCityWords()
   if (cities.length === 0) return null
   return (
     <ul className="mt-5 grid gap-2 sm:grid-cols-2">
@@ -38,7 +48,7 @@ function CityLinks({ cities }: { cities: Destination[] }) {
             className="flex items-center justify-between gap-3 rounded-[16px] border border-[#f2e3d6] bg-white px-4 py-3 transition-colors hover:border-[#f7c7a4]"
           >
             <span className="min-w-0">
-              <span className="block truncate text-[14px] font-bold text-[#1e2139]">{city.name}</span>
+              <span className="block truncate text-[14px] font-bold text-[#1e2139]">{words.name(city)}</span>
               <span className="block truncate text-[12px] text-[#6b7280]">{city.comingSoon ? st('Coming soon') : st('Live now')}</span>
             </span>
             <ArrowRight className="h-4 w-4 shrink-0 text-safar-orangeInk rtl:rotate-180" aria-hidden="true" />
@@ -61,6 +71,7 @@ export function DestinationView({ city, others }: { city: Destination; others: D
 function DestinationBody({ city, others }: { city: Destination; others: Destination[] }) {
   const st = useSt()
   const { locale, dir } = useLanguage()
+  const words = useCityWords()
   const live = !city.comingSoon
   const liveCity = others.find((other) => !other.comingSoon)
   return (
@@ -72,14 +83,14 @@ function DestinationBody({ city, others }: { city: Destination; others: Destinat
             {st('Destinations')}
           </Link>
           <span aria-hidden="true"> / </span>
-          <span className="text-[#1e2139]">{city.name}</span>
+          <span className="text-[#1e2139]">{words.name(city)}</span>
         </nav>
 
         <div className="relative overflow-hidden rounded-[26px] border-[3px] border-white shadow-[0_24px_58px_rgba(195,120,70,0.18)]">
           <div className="relative h-[300px] w-full sm:h-[380px]">
             <Image
               src={city.image}
-              alt={city.name}
+              alt={words.name(city)}
               fill
               priority
               sizes="(max-width: 1100px) 100vw, 1100px"
@@ -93,8 +104,8 @@ function DestinationBody({ city, others }: { city: Destination; others: Destinat
             />
             <div className="absolute inset-x-0 bottom-0 p-5 sm:p-7">
               <StatusPill live={live} />
-              <h1 className="mt-2 font-display text-[38px] font-bold leading-none tracking-[-0.02em] text-white sm:text-[52px]">{city.name}</h1>
-              {city.tagline ? <p className="mt-2 text-[15px] font-medium text-white/90">{city.tagline}</p> : null}
+              <h1 className="mt-2 font-display text-[38px] font-bold leading-none tracking-[-0.02em] text-white sm:text-[52px]">{words.name(city)}</h1>
+              {words.tagline(city) ? <p className="mt-2 text-[15px] font-medium text-white/90">{words.tagline(city)}</p> : null}
             </div>
           </div>
         </div>
@@ -111,11 +122,11 @@ function DestinationBody({ city, others }: { city: Destination; others: Destinat
             </h2>
             {live ? (
               <p className="mt-2 max-w-[60ch] text-[14.5px] leading-relaxed text-[#4D5968]">
-                {st('Yes. We plan trips to {city} today. Every stay, activity and transfer in a plan comes from a partner we work with there, and nothing is booked until that partner confirms it.', { city: city.name })}
+                {st('Yes. We plan trips to {city} today. Every stay, activity and transfer in a plan comes from a partner we work with there, and nothing is booked until that partner confirms it.', { city: words.name(city) })}
               </p>
             ) : (
               <p className="mt-2 max-w-[60ch] text-[14.5px] leading-relaxed text-[#4D5968]">
-                {st('We are still signing partners in {city}. A city goes live on this site when we can confirm every line of a plan in it, so we do not sell trips here yet and we will not pretend otherwise.', { city: city.name })}
+                {st('We are still signing partners in {city}. A city goes live on this site when we can confirm every line of a plan in it, so we do not sell trips here yet and we will not pretend otherwise.', { city: words.name(city) })}
               </p>
             )}
 
@@ -125,7 +136,7 @@ function DestinationBody({ city, others }: { city: Destination; others: Destinat
                 className="inline-flex h-12 items-center gap-2 rounded-full px-6 text-[14px] font-bold text-white shadow-[0_16px_30px_-12px_rgba(168,67,26,0.9)] transition-all hover:brightness-105 active:scale-[0.98] bg-safar-orange"
               >
                 <Plane className="h-4 w-4" aria-hidden="true" />
-                {live ? st('Start a trip in {city}', { city: city.name }) : st('Start a trip in {city}', { city: liveCity?.name ?? 'Marrakech' })}
+                {live ? st('Start a trip in {city}', { city: words.name(city) }) : st('Start a trip in {city}', { city: liveCity ? words.name(liveCity) : 'Marrakech' })}
               </Link>
               <Link
                 href="/destinations"
@@ -159,6 +170,7 @@ export function DestinationsIndex({ cities }: { cities: Destination[] }) {
 function IndexBody({ cities }: { cities: Destination[] }) {
   const st = useSt()
   const { locale, dir } = useLanguage()
+  const words = useCityWords()
   const live = cities.filter((city) => !city.comingSoon)
   const soon = cities.filter((city) => city.comingSoon)
   return (
@@ -187,8 +199,8 @@ function IndexBody({ cities }: { cities: Destination[] }) {
                   </span>
                 </span>
                 <span className="block p-4">
-                  <span className="block font-display text-[19px] font-bold text-[#162332]">{city.name}</span>
-                  <span className="mt-0.5 block text-[13px] text-[#52606F]">{city.tagline}</span>
+                  <span className="block font-display text-[19px] font-bold text-[#162332]">{words.name(city)}</span>
+                  <span className="mt-0.5 block text-[13px] text-[#52606F]">{words.tagline(city)}</span>
                 </span>
               </Link>
             </li>
