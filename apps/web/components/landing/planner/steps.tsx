@@ -27,7 +27,9 @@ import {
   Settings2,
   Sparkles,
   Store,
+  Tag,
   TriangleAlert,
+  Wallet,
   X,
   UserRound,
   UsersRound,
@@ -130,34 +132,37 @@ function ArrivalStep() {
       <Problem>{airportProblem && st(airportProblem)}</Problem>
       <div className="pl-when pl-when--one">{dates}</div>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
-      <div className="pl-when">
-        <LandingTime
-          label="Arrival time"
-          value={draft.clock}
-          city={plan.airport}
-          date={draft.startDate}
-          onChange={(clock) => {
-            plan.set({ clock })
-            plan.chooseClock()
-          }}
-          layerOpen={plan.layer === 'clock'}
-          onLayerOpen={() => plan.openLayer('clock')}
-          onLayerClose={() => {
-            // Keeping the 14:00 already in the sheet is a choice too.
-            plan.chooseClock()
-            plan.closeLayer()
-          }}
-        />
-        <DepartureTime
-          value={draft.leaveClock}
-          city={plan.airport}
-          date={draft.startDate ? addDaysIso(draft.startDate, draft.nights) : null}
-          onChange={(leaveClock) => plan.set({ leaveClock })}
-          layerOpen={plan.layer === 'leave'}
-          onLayerOpen={() => plan.openLayer('leave')}
-          onLayerClose={plan.closeLayer}
-        />
-      </div>
+      <button type="button" className="pl-add-time" onClick={() => plan.openLayer('clock')}>
+        <PlaneLanding size={17} aria-hidden="true" />
+        <span>{plan.clockChosen ? `${st('Arrival time')} · ${draft.clock}` : st('Add arrival time (optional)')}</span>
+      </button>
+      <LandingTime
+        hideField
+        label="Arrival time"
+        value={draft.clock}
+        city={plan.airport}
+        date={draft.startDate}
+        onChange={(clock) => {
+          plan.set({ clock })
+          plan.chooseClock()
+        }}
+        layerOpen={plan.layer === 'clock'}
+        onLayerOpen={() => plan.openLayer('clock')}
+        onLayerClose={() => {
+          plan.chooseClock()
+          plan.closeLayer()
+        }}
+      />
+      <DepartureTime
+        hideField
+        value={draft.leaveClock}
+        city={plan.airport}
+        date={draft.startDate ? addDaysIso(draft.startDate, draft.nights) : null}
+        onChange={(leaveClock) => plan.set({ leaveClock })}
+        layerOpen={plan.layer === 'leave'}
+        onLayerOpen={() => plan.openLayer('leave')}
+        onLayerClose={plan.closeLayer}
+      />
         </>
       )}
     </>
@@ -204,7 +209,7 @@ function CityCards() {
   const cities = [...plan.destinations].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
   const { airport } = plan
   return (
-  <CardRow chosen={plan.draft.city} label={st('Destinations')} className="pl-cards--cities" onSettle={plan.peekCity}>
+  <CardRow chosen={plan.draft.city} label={st('Destinations')} className="pl-cards--cities">
     {cities.map((one, i) => {
       const on = plan.cities.some((dest) => dest.key === one.key)
       const name = placeName(one.name, locale)
@@ -412,6 +417,31 @@ function reasonText(reason: StayReason, plan: ReturnType<typeof usePlan>, st: Re
   }
 }
 
+const LEVEL_ICON: Record<Level, LucideIcon> = { essential: Leaf, comfort: Gem, vip: Crown }
+
+/** One compact icon chip per reason, all on a single line; the full wording stays as its label. */
+function reasonChip(reason: StayReason, plan: ReturnType<typeof usePlan>, st: ReturnType<typeof useSt>, length: (km: number) => string, sleeps: (n: number) => string): { Icon: LucideIcon; short: string; full: string } {
+  const full = reasonText(reason, plan, st, length, sleeps)
+  switch (reason.key) {
+    case 'kind':
+      return { Icon: KIND_ICON[reason.kind], short: st(KINDS.find((row) => row.value === reason.kind)?.label ?? 'Stay'), full }
+    case 'level':
+      return { Icon: LEVEL_ICON[reason.level], short: st('{level} level', { level: st(LEVEL_LABEL[reason.level]) }), full }
+    case 'budget-share':
+      return { Icon: Wallet, short: `${reason.percent}%`, full }
+    case 'budget-over':
+      return { Icon: TriangleAlert, short: `+${plan.money(reason.overCents)}`, full }
+    case 'capacity':
+      return { Icon: UsersRound, short: String(reason.capacity), full }
+    case 'distance':
+      return { Icon: MapPin, short: length(reason.km), full }
+    case 'lowest-price':
+      return { Icon: Tag, short: st('Lowest price'), full }
+    case 'interests':
+      return { Icon: Sparkles, short: String(reason.count), full }
+  }
+}
+
 /** The first real photo, or a branded placeholder when the partner has not added one yet. */
 function StayPhoto({ service, className }: { service: ServiceDto; className?: string }) {
   const [broken, setBroken] = useState(false)
@@ -537,22 +567,25 @@ function StaySuggestionCard({ suggestion, index }: { suggestion: StaySuggestion;
           <span className="pl-suggest-facts">
             {suggestion.capacity !== null && (
               <span>
-                <UsersRound size={13} aria-hidden="true" /> {sleeps(suggestion.capacity)}
+<UsersRound size={13} aria-hidden="true" /> {suggestion.capacity}
               </span>
             )}
             {suggestion.distanceKm !== null && (
               <span>
-                <MapPin size={13} aria-hidden="true" /> {st('About {distance} from the airport', { distance: length(suggestion.distanceKm) })}
+<MapPin size={13} aria-hidden="true" /> {length(suggestion.distanceKm)}
               </span>
             )}
           </span>
           {reasons.length > 0 && (
             <span className="pl-suggest-reasons">
-              {reasons.map((reason) => (
-                <span key={reason.key}>
-                  <Check size={12} strokeWidth={3} aria-hidden="true" /> {reasonText(reason, plan, st, length, sleeps)}
-                </span>
-              ))}
+              {reasons.map((reason) => {
+                const chip = reasonChip(reason, plan, st, length, sleeps)
+                return (
+                  <span key={reason.key} title={chip.full} aria-label={chip.full}>
+                    <chip.Icon size={13} aria-hidden="true" /> {chip.short}
+                  </span>
+                )
+              })}
             </span>
           )}
           {suggestion.needsMoreNights && (

@@ -360,6 +360,17 @@ export function PlannerMap({
       made.on('movestart', (event) => {
         if ((event as { originalEvent?: Event }).originalEvent) setMoved(true)
       })
+      // An open card stays correctly anchored while the camera flies: re-place it on
+      // every move frame, not only when the movement ends, so it never sits offset
+      // from its pin and then jumps into place.
+      made.on('move', () => {
+        const screen = screenOf(made, latest.current.cover)
+        live.current.forEach((one) => {
+          if (!one.mark.card) return
+          const at = made.project([one.pin.lon, one.pin.lat])
+          placeCard(one.mark, at.x, at.y, screen)
+        })
+      })
       made.on('moveend', () => settle.current())
       made.on('style.load', () => {
         hideTownNames(made)
@@ -607,7 +618,7 @@ export function PlannerMap({
     const ids = pins.map((pin) => pin.id).join()
     const was = lastShot.current
     lastShot.current = { kind: shot.kind, ids }
-    if (was.kind === 'spot' && (shot.kind === 'all' || shot.kind === 'around') && was.ids === ids) return setMoved(true) // and offers the way back
+    if (was.kind === 'spot' && shot.kind === 'around' && was.ids === ids) return setMoved(true) // and offers the way back
     const timer = window.setTimeout(() => frameNow.current(quick), 40)
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps

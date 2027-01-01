@@ -30,6 +30,7 @@ import { LEVEL_LABEL, StepInfoBody, StepInfoButton, StepView } from './steps'
 import type { LonLat, Road } from './road'
 import { cityArea, type CityArea } from './city-areas'
 import { PlannerContext, usePlan, usePlanner } from './use-planner'
+import { KeyboardMirror } from './keyboard-mirror'
 import { stayPhotos } from './stay-suggestions'
 import { CalendarPop, useCarsAvailable, useDrive, useGuestsCap } from './when'
 import '../home/home.css'
@@ -79,7 +80,7 @@ function subjectOf(plan: ReturnType<typeof usePlan>, pin: Pin, st: ReturnType<ty
     pressCard(plan, pin)
     plan.closeLayer()
   }
-  const action = card?.chooseLabel && !pin.chosen ? { label: card.chooseLabel, run } : undefined
+  const action = card?.chooseLabel && (!pin.chosen || pin.kind === 'city') ? { label: card.chooseLabel, run } : undefined
   return { kind: pin.kind, osm: pin.osm, title: card?.title ?? pin.title, query: card?.query, lat: pin.lat, lon: pin.lon, meta: card?.meta, type: card?.type, facts: card?.facts, price: card?.price, text: card?.text, imageUrl: card?.imageUrl, phone: card?.phone, website: card?.website, action }
 }
 
@@ -204,17 +205,20 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           <PlacePage place={spot?.place ?? null} from={spot?.from} open={plan.layer === 'place'} side={mode === 'side'} onClose={plan.closeLayer} onCopied={() => plan.setNotice(st('Link copied'))} />
         </div>
 
+        <KeyboardMirror />
+
         <CalendarPop
           open={plan.layer === 'calendar'}
           value={plan.draft.startDate}
           nights={plan.draft.nights}
           onClose={plan.closeLayer}
           onConfirm={(startDate, rangeNights) => {
-            // The stay is chosen: the same sheet becomes the time picker, then the step returns.
+            // Dates chosen: the departure-time picker appears. Arrival time is
+            // optional, added only from its own choice in the sheet.
             // By flight number there is no time picker mounted — the lookup fills the times.
             plan.set(rangeNights ? { startDate, nights: rangeNights } : { startDate })
             if (plan.draft.flightEntry === 'number') plan.closeLayer()
-            else plan.openLayer('clock')
+            else plan.openLayer('leave')
           }}
         />
       </div>
@@ -257,6 +261,18 @@ function Panel({
   }, [])
   /** How much of the screen the on-screen keyboard covers; while it is up the sheet itself never moves. */
   const keyboard = useRef(0)
+  const [kbOpen, setKbOpen] = useState(false)
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const read = () => {
+      const covered = viewport ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
+      setKbOpen((now) => (now === covered > 120 ? now : covered > 120))
+    }
+    read()
+    viewport?.addEventListener('resize', read)
+    viewport?.addEventListener('scroll', read)
+    return () => { viewport?.removeEventListener('resize', read); viewport?.removeEventListener('scroll', read) }
+  }, [])
   /** True while the sheet's top edge sits at the top of the page, so its top corners read as part of the page. */
   const [flush, setFlush] = useState(false)
   /** Re-reads where the sheet's top edge sits; run after every render so it tracks a drag frame by frame. */
@@ -294,6 +310,7 @@ function Panel({
   const room = useRef(0)
   const { title: stepHeading, hint: stepHint, label } = STEP_INFO[plan.step]
   const staySuggestions = plan.step === 'stay' && plan.draft.stayMode === 'recommend' && plan.stayView === 'suggestions'
+  const flightMode = plan.step === 'arrival' && plan.draft.flightEntry === 'number'
   const heading = staySuggestions ? 'Stays that fit your trip' : stepHeading
   const hint =
     plan.step !== 'stay'
@@ -328,14 +345,14 @@ function Panel({
     applyPeek(headBox.current.offsetHeight)
     // The keyboard overlays the sheet; it never resizes it. Whatever changed while it
     // was up is measured again when it closes (see the keyboard effect below).
-    if (keyboard.current !== 0 && nextMode === 'sheet') return
+    if (keyboard.current !== 0 && nextMode === 'sheet' && !flightMode) return
     const px = (name: string) => parseFloat(style.getPropertyValue(name)) || 0
     const all = screen.getBoundingClientRect()
     const rail = screen.querySelector('.pl-rail-box')?.getBoundingClientRect()
     const cards = stage.querySelector<HTMLElement>('.pl-deck')?.offsetHeight ?? 0
     const baseNow = form.offsetHeight - body.current.offsetHeight
     const naturalNow = headBox.current.offsetHeight + Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
-    const sig = [viewKey, nextMode, staySuggestions, low, Math.round(all.width), Math.round(all.height), cards, baseNow, naturalNow, px('--bars'), px('--float'), px('--gap'), style.getPropertyValue('--full').trim()].join('|')
+    const sig = [viewKey, nextMode, staySuggestions, flightMode, kbOpen, low, Math.round(all.width), Math.round(all.height), cards, baseNow, naturalNow, px('--bars'), px('--float'), px('--gap'), style.getPropertyValue('--full').trim()].join('|')
     if (sig === measured.current) return
     measured.current = sig
     const setBand = (value: string) => {
@@ -402,8 +419,15 @@ function Panel({
     // The sheet is its content, and the action bar under it is always on screen: the step is the
     // only thing that gives way, so a phone too short to hold a step scrolls that step inside the
     // sheet, with the bar pinned below it, rather than hiding the way forward under the fold.
-    const space = Math.max(140, Math.floor(all.height - railTop - base - float - cards - strip))
-    const shown = Math.min(Math.ceil(natural) + 2, space)
+    // The budget step shows everything at once: its sheet grows up to just under the
+    // rail instead of reserving a map strip and scrolling the last level away.
+    const space =
+      stepId === 'level' || flightMode
+        ? Math.max(140, Math.floor(all.height - base - float - cards - railTop - 8))
+        : Math.max(140, Math.floor(all.height - railTop - base - float - cards - strip))
+    // Flight-number mode: the sheet fits its content normally and grows to the
+    // full height under the rail only while the keyboard is up, then settles back.
+    const shown = flightMode && kbOpen && !low ? space : Math.min(Math.ceil(natural) + 2, space)
     applyHeight(shown)
     room.current = shown
     // Where the sheet's top edge sits: the cards floating above it hang from this line.
@@ -412,7 +436,7 @@ function Panel({
     // What the map keeps clear at its foot: the sheet, the cards floating above it and the gap.
     const clear = Math.min(Math.round(all.height), Math.round(all.height - band + cards))
     layout.current('sheet', { top: railTop, bottom: clear, left: 0, right: 0 })
-  }, [root, panel, staySuggestions, low, viewKey, applyHeight, applyPeek])
+  }, [root, panel, staySuggestions, flightMode, kbOpen, low, viewKey, applyHeight, applyPeek])
 
   // Content that arrives after the step is drawn (a hint, a price line, a list) still has to fit:
   // the sheet is measured again whenever the step's own contents change.
@@ -538,7 +562,7 @@ function Panel({
   const layered = plan.layer !== null && plan.layer !== 'search'
 
   return (
-    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} data-stay-suggestions={staySuggestions || undefined} noValidate onSubmit={submit} inert={layered}>
+    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} data-stay-suggestions={staySuggestions || undefined} data-flight-full={flightMode || undefined} noValidate onSubmit={submit} inert={layered}>
       <button type="button" className="pl-handle" ref={bar} aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>
@@ -640,7 +664,7 @@ function useKeyboardScroll({ body, panel, keyboard, measure }: { body: React.Ref
     let frame = 0
     let timers: number[] = []
     const typing = (node: EventTarget | null): HTMLElement | null => {
-      if (!(node instanceof HTMLElement) || node.closest('.pl-pop')) return null
+      if (!(node instanceof HTMLElement) || node.closest('.pl-pop') || node.closest('[data-kb-mirror]')) return null
       if (node instanceof HTMLTextAreaElement) return node
       return node instanceof HTMLInputElement && ['', 'text', 'search', 'tel', 'email', 'number', 'password', 'url'].includes(node.type) ? node : null
     }
@@ -969,7 +993,7 @@ function usePins(): Pin[] {
             query: one.name,
             text: one.description,
             imageUrl: one.image,
-            chooseLabel: one.comingSoon ? undefined : one.key === city?.key ? st('Continue') : st('Choose'),
+            chooseLabel: one.comingSoon ? undefined : cities.some((dest) => dest.key === one.key) ? st('Selected') : st('Choose'),
           },
         }
       })
@@ -1166,7 +1190,8 @@ function pressCard(plan: ReturnType<typeof usePlan>, pin: Pin) {
   if (pin.kind === 'place' && !pin.chosen) return pressPin(plan, pin)
   if (pin.kind === 'stay' && !pin.chosen) return plan.pickStay(pin.id)
   if (pin.kind === 'airport' && !pin.chosen) return plan.pickAirport(pin.id)
-  if (pin.kind === 'city' && !pin.chosen) return plan.pickCity(pin.id)
+  // The city info card toggles: Choisir selects, Sélectionné deselects, never advances.
+  if (pin.kind === 'city') return plan.pickCity(pin.id)
   // The same way on as the button in the sheet, so a change made from the review returns there.
   plan.next()
 }

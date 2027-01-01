@@ -284,7 +284,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
       onKeyDown={onKeyDown}
       onBlur={(event) => {
         if (!floating || !open || plan.query.trim() !== '') return
-        if (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget)) return
+        if (event.relatedTarget instanceof Node && (root.current?.contains(event.relatedTarget) || (event.relatedTarget as HTMLElement).closest?.('[data-kb-mirror]'))) return
         plan.closeLayer()
       }}
     >

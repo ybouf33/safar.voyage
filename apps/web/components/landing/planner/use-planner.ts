@@ -551,7 +551,6 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
     // The time sheet comes up once, with 14:00 ready, when he has never picked a time himself.
     // By flight number the lookup sets the time (or the default stands): no time sheet is mounted.
-    if (step === 'arrival' && !clockChosen && draft.flightEntry !== 'number') return openLayer('clock')
     go(steps[index + 1]!)
   }
 
@@ -802,7 +801,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     }
     setNotice(null)
     setTried([])
-    setFocus(dest.key)
+    setFocus(draft.cities.includes(dest.key) ? null : dest.key)
     setPeek(null)
     setDraft((now) => {
       const next = now.cities.includes(dest.key) ? now.cities.filter((other) => other !== dest.key) : [...now.cities, dest.key]

@@ -481,6 +481,7 @@ function ClockPicker({
   layerOpen,
   onLayerOpen,
   onLayerClose,
+  hideField,
 }: {
   label: string
   field: string
@@ -492,6 +493,7 @@ function ClockPicker({
   city: { lat: number; lon: number } | null
   /** The day itself: the sun moves with the season, and landing today blocks what has gone. */
   date: string | null
+  hideField?: boolean
 } & TimeLayer) {
   const st = useSt()
   const shown = value || '12:00'
@@ -522,6 +524,7 @@ function ClockPicker({
 
   return (
     <>
+      {!hideField && (
       <button
         type="button"
         className="pl-date pl-time"
@@ -544,6 +547,7 @@ function ClockPicker({
           <b dir="ltr">{value}</b>
         )}
       </button>
+      )}
       <Pop
         open={open}
         title={st(label)}
@@ -602,12 +606,12 @@ function ClockPicker({
 }
 
 /** Landing time, with the hours already gone today closed to him. */
-export function LandingTime(props: { label?: string; value: string; onChange: (clock: string) => void; city: { lat: number; lon: number } | null; date: string | null } & TimeLayer) {
+export function LandingTime(props: { label?: string; value: string; onChange: (clock: string) => void; city: { lat: number; lon: number } | null; date: string | null; hideField?: boolean } & TimeLayer) {
   return <ClockPicker {...props} label={props.label ?? 'Landing time'} field="clock" Icon={PlaneLanding} />
 }
 
 /** Departure time: the same picker, but it may be left unset. */
-export function DepartureTime(props: { value: string; onChange: (clock: string) => void; city: { lat: number; lon: number } | null; date: string | null } & TimeLayer) {
+export function DepartureTime(props: { value: string; onChange: (clock: string) => void; city: { lat: number; lon: number } | null; date: string | null; hideField?: boolean } & TimeLayer) {
   return <ClockPicker {...props} label="Departure time" field="leave" Icon={PlaneTakeoff} optional />
 }
 
