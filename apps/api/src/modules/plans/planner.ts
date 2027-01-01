@@ -785,6 +785,7 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       departureAirport: input.departureAirport && input.departureAirport !== input.arrivalAirport ? input.departureAirport : null,
       arrivalClock: input.arrivalClock ?? null,
       flightNumber: input.flightNumber ? input.flightNumber.toUpperCase() : null,
+      returnFlightNumber: input.returnFlightNumber ? input.returnFlightNumber.toUpperCase() : null,
       departureClock: input.departureClock ?? null,
       childAges: input.childAges.slice(0, input.children),
       driverAge: input.transportMode === 'rental' ? (input.driverAge ?? null) : null,

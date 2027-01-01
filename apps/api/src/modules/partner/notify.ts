@@ -270,7 +270,7 @@ export function requestMessage(rows: Row[], locale: WaLocale, reminder: boolean)
       guest(plan, locale),
       `${t.party(plan.people - plan.children, plan.children)}${ages}`,
       landing && `${t.arrives}: ${plan.arrivalClock ?? t.unknown}${plan.arrivalAirport ? ` (${plan.arrivalAirport})` : ''}${plan.flightNumber ? ` · ${plan.flightNumber}` : ''}`,
-      leaving && `${t.leaves}: ${plan.departureClock ?? t.unknown}${plan.departureAirport ? ` (${plan.departureAirport})` : ''}`,
+      leaving && `${t.leaves}: ${plan.departureClock ?? t.unknown}${plan.departureAirport ? ` (${plan.departureAirport})` : ''}${plan.returnFlightNumber ? ` · ${plan.returnFlightNumber}` : ''}`,
       plan.driverAge !== null && rows.some((row) => row.service.details?.car) && t.driver(plan.driverAge),
       plan.notes && `“${oneLine(plan.notes, 300)}”`,
     ),

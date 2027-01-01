@@ -418,7 +418,7 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   contain: layout style;
   min-height: 0;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -428,7 +428,10 @@ body:has(.pl-lang .lg-drop) .pl-search-fab { opacity: 0; pointer-events: none; }
   -webkit-mask-image: linear-gradient(to top, transparent, #000 14px);
   mask-image: linear-gradient(to top, transparent, #000 14px);
 }
-.pl-scroll::-webkit-scrollbar { display: none; }
+.pl-scroll { scrollbar-width: thin; scrollbar-color: var(--go, #1e2139) color-mix(in srgb, var(--go, #1e2139) 14%, transparent); }
+.pl-scroll::-webkit-scrollbar { width: 10px; }
+.pl-scroll::-webkit-scrollbar-track { border-radius: 999px; background: color-mix(in srgb, var(--go, #1e2139) 14%, transparent); }
+.pl-scroll::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 999px; background: var(--go, #1e2139); background-clip: padding-box; }
 .pl-scroll[inert] { overflow: hidden; }
 .pl-step-box { position: relative; }
 /* the keyboard overlays the sheet: the surface gains its height as end padding, so the
@@ -1161,7 +1164,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   height: calc(var(--wheel-row) * 5);
   flex-direction: column;
   padding: calc(var(--wheel-row) * 2) 0;
-  overflow-y: auto;
+  overflow-y: scroll;
   overscroll-behavior: contain;
   scroll-snap-type: y mandatory;
   -webkit-overflow-scrolling: touch;
@@ -1541,7 +1544,10 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 @media (max-width: 999px) {
   /* The planner is the visible screen, not the layout viewport: a phone's browser bar sits
      below the bottom edge of the sheet instead of over the last line of it. */
-  .hm.pl { height: 100dvh; }
+  /* svh, not dvh: dvh shrinks when the keyboard opens on some phones, which
+     resized the whole planner and the map with it (zoomed-out map, white strip).
+     svh is stable, so the map never moves while typing. */
+  .hm.pl { height: 100svh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1567,7 +1573,7 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 .pl-kb-mirror {
   position: fixed;
   inset-inline: 10px;
-  z-index: 90;
+  z-index: 9999;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1633,9 +1639,14 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
 /* The copy exists only while the keyboard is actually up, sitting on its top edge. */
 .pl-kb-mirror { opacity: 0; visibility: hidden; pointer-events: none; translate: 0 10px; transition: opacity 0.18s ease-out, translate 0.18s ease-out, visibility 0s linear 0.18s; }
 .pl-kb-mirror[data-shown] { opacity: 1; visibility: visible; pointer-events: auto; translate: 0 0; transition: opacity 0.18s ease-out, translate 0.18s ease-out; }
-.pl-kb-mirror { visibility: visible; }
-.pl-kb-mirror[data-shown] { pointer-events: none; }
 .pl-kb-mirror-done { pointer-events: auto; }
+/* While typing on a phone the sheet drops away and only the copy above the
+   keyboard stays, so the field being typed in is never behind the keys. */
+.pl[data-kb-typing] .pl-panel { opacity: 0; pointer-events: none; transform: translateY(calc(100% + 24px)); }
+/* While typing the planner and map keep the exact pixel height they had
+   before the keyboard opened: no resize, no pan/zoom, no white strip. */
+.pl[data-kb-typing] { height: var(--pl-fixed-h, 100svh) !important; }
+.pl[data-kb-typing] .pl-map, .pl[data-kb-typing] .pl-map-box { pointer-events: none; }
 .pl-kb-mirror-text { flex: 1; min-width: 0; overflow: hidden; padding: 6px 2px; font-size: 16px; font-weight: 550; line-height: 1.3; text-overflow: ellipsis; white-space: nowrap; }
 .pl-kb-mirror-text[data-empty] { opacity: 0.45; }
 .pl-kb-mirror-text i { display: inline-block; width: 2px; height: 1em; margin-inline-start: 2px; vertical-align: -0.12em; background: var(--sun, #d9480f); animation: pl-kb-caret 1.1s steps(1) infinite; }
@@ -1683,3 +1694,23 @@ button.pl-item:focus-visible { outline: 2px solid var(--pick); outline-offset: -
   .pl-actions .pl-sum small { font-size: 11px; }
 }
 @media (max-width: 639px) { .pl-suggest-badge { font-size: 10px; line-height: 1.15; white-space: normal; } }
+
+/* Arrival / Return choices on step 1: each opens its own sheet. */
+.pl-leg-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.pl-leg-choice { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 10px 12px; border: 0; border-radius: 24px; background: var(--card, #fff); color: var(--ink); font: inherit; text-align: start; cursor: pointer; box-shadow: inset 0 0 0 1px var(--hair, rgba(11,16,36,.08)); }
+.pl-leg-choice-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.pl-leg-choice-text small { font-size: 11px; font-weight: 600; color: var(--ink-2, #5a6076); }
+.pl-leg-choice-text b { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pl-leg-done { width: 100%; min-height: 48px; border: 0; border-radius: 999px; background: var(--sun, #d9480f); color: #fff; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+
+/* Arrival/Return sheet: the map above it stays tappable, pins choose the airport. */
+.pl-pop[data-map-through] { pointer-events: none; }
+.pl-pop[data-map-through] .pl-pop-shade { display: none; }
+.pl-pop[data-map-through] .pl-pop-card { pointer-events: auto; }
+
+/* Nights per city, clearly readable at the bottom of step 2. */
+.pl-city-nights { margin-top: 6px; }
+.pl-city-nights .pl-step-count { padding: 14px; }
+.pl-city-nights .pl-count-text b { font-size: 16px; }
+
+.pl-city-nights { margin-bottom: 18px; }

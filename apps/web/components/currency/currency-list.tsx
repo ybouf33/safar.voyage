@@ -5,6 +5,7 @@ import { INTL_TAG } from '@/components/landing/format'
 import type { Locale } from '@/components/landing/dictionary'
 import { CURRENCY_SIGN, useCurrency } from '@/lib/currency'
 import { currencyName, CURRENCY_WORDS } from './words'
+import { CurrencyFlag } from './currency-flag'
 import './currency.css'
 
 /** "1 € = 10.85 MAD" */
@@ -40,7 +41,7 @@ export function CurrencyList({ locale, onPick }: { locale: Locale; onPick?: () =
               onPick?.()
             }}
           >
-            <b>{code}</b>
+            <span className="cur-code"><CurrencyFlag code={code} /><b>{code}</b></span>
             {CURRENCY_SIGN[code] !== code && <span aria-hidden="true">{CURRENCY_SIGN[code]}</span>}
           </button>
         ))}

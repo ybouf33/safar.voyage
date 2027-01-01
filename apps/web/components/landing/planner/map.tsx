@@ -341,6 +341,9 @@ export function PlannerMap({
           minZoom: 3.6,
           attributionControl: { compact: true },
           renderWorldCopies: false,
+          // We resize manually below, skipping while typing so the keyboard
+          // never reframes the map.
+          trackResize: false,
           cooperativeGestures: calm,
           locale: {
             'CooperativeGesturesHandler.WindowsHelpText': latest.current.st('Hold Ctrl and scroll to zoom the map'),
@@ -447,9 +450,16 @@ export function PlannerMap({
   // The canvas follows its box: a turned phone, a resized window.
   useEffect(() => {
     if (!box.current) return
-    const observer = new ResizeObserver(() => map.current?.resize())
+    const observer = new ResizeObserver(() => {
+      // While typing, the keyboard must not move the map: some browsers shrink
+      // the viewport, and resizing the canvas then reframes/zooms the map.
+      if (document.querySelector('.pl[data-kb-typing]')) return
+      map.current?.resize()
+    })
     observer.observe(box.current)
-    return () => observer.disconnect()
+    const catchUp = () => map.current?.resize()
+    window.addEventListener('pl-kb-done', catchUp)
+    return () => { observer.disconnect(); window.removeEventListener('pl-kb-done', catchUp) }
   }, [])
 
   // Pins are kept and updated rather than rebuilt, so choosing one can animate.

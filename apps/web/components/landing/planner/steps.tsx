@@ -93,6 +93,9 @@ function ArrivalStep() {
   const { locale } = useLanguage()
   const { mode } = useStage()
   const { draft } = plan
+  const [findTried, setFindTried] = useState(false)
+  const leg = plan.legOpen
+  const setLeg = plan.setLegOpen
   const airportProblem = plan.problemFor('airport')
   const dateProblem = plan.problemFor('date')
   const list = (
@@ -119,41 +122,49 @@ function ArrivalStep() {
       </span>
     </button>
   )
-  return (
+  const timeButton = (layer: 'clock' | 'leave', Icon: LucideIcon, label: string, time: string, empty: string) => (
+    <div className="pl-add-times">
+      <button type="button" className="pl-add-time" data-on={time ? true : undefined} aria-haspopup="dialog" onClick={() => plan.openLayer(layer)}>
+        <Icon size={18} aria-hidden="true" />
+        <span>
+          <small>{st(label)}</small>
+          {time ? <b dir="ltr">{time}</b> : <b>{st(empty)}</b>}
+        </span>
+      </button>
+    </div>
+  )
+  const arrivalAirport = plan.airports.find((one) => one.code === draft.airport)
+  const returnAirport = plan.airports.find((one) => one.code === (draft.home ?? draft.airport))
+  const legChoice = (which: 'arrival' | 'return', Icon: LucideIcon, label: string, airport: typeof arrivalAirport, time: string) => (
+    <button type="button" className="pl-leg-choice" aria-haspopup="dialog" aria-expanded={leg === which} onClick={() => setLeg(which)}>
+      <i className="pl-airport-mark"><Icon size={16} aria-hidden="true" /></i>
+      <span className="pl-leg-choice-text">
+        <small>{st(label)}</small>
+        <b>{airport ? `${placeName(airport.city, locale)} · ${airport.code}` : st(label === 'Arrival' ? 'Arrival city' : 'Departure city')}</b>
+        <small>{time ? <span dir="ltr">{time}</span> : st(label === 'Arrival' ? 'Add a time' : 'Optional')}</small>
+      </span>
+      <ChevronRight size={18} aria-hidden="true" />
+    </button>
+  )
+  const manual = (
     <>
-      {plan.flightLookup && <Segmented
-        label={st('Flight details')}
-        value={draft.flightEntry}
-        options={[
-          { value: 'manual', label: st('Enter manually') },
-          { value: 'number', label: st('Use flight number') },
-        ]}
-        onChange={(flightEntry) => plan.set({ flightEntry })}
-      />}
-      {plan.flightLookup && draft.flightEntry === 'number' ? (
-        /* No date asked here: it comes with the flight, from its number. */
-        <FlightNumberEntry />
-      ) : (
-        <>
-      {mode === 'side' ? <PlaceSearch step="arrival">{list}</PlaceSearch> : list}
-      <Problem>{airportProblem && st(airportProblem)}</Problem>
+      {/* Dates first, then two choices: Arrival and Return. Each opens its own
+          sheet with the city cards and its hour; the choice shows what was picked. */}
       <div className="pl-when pl-when--one">{dates}</div>
       <Problem>{dateProblem && st(dateProblem)}</Problem>
-      <FlyHome airports={plan.airports} code={draft.airport} home={draft.home} onPick={plan.pickHome} />
-      <div className="pl-add-times">
-        {([
-          ['clock', PlaneLanding, 'Arrival time', plan.clockChosen ? draft.clock : '', 'Add a time'],
-          ['leave', PlaneTakeoff, 'Departure time', draft.leaveClock, 'Optional'],
-        ] as const).map(([layer, Icon, label, time, empty]) => (
-          <button key={layer} type="button" className="pl-add-time" data-on={time ? true : undefined} aria-haspopup="dialog" onClick={() => plan.openLayer(layer)}>
-            <Icon size={18} aria-hidden="true" />
-            <span>
-              <small>{st(label)}</small>
-              {time ? <b dir="ltr">{time}</b> : <b>{st(empty)}</b>}
-            </span>
-          </button>
-        ))}
+      <div className="pl-leg-choices">
+        {legChoice('arrival', PlaneLanding, 'Arrival', arrivalAirport, plan.clockChosen ? draft.clock : '')}
+        {legChoice('return', PlaneTakeoff, 'Return', returnAirport, draft.leaveClock)}
       </div>
+      <Problem>{airportProblem && st(airportProblem)}</Problem>
+      <Pop mapThrough open={leg === 'arrival'} title={st('Arrival')} onClose={() => setLeg(null)} foot={<button type="button" className="pl-leg-done" onClick={() => setLeg('return')}>{st('Done')}</button>}>
+        {mode === 'side' ? <PlaceSearch step="arrival">{list}</PlaceSearch> : list}
+        {timeButton('clock', PlaneLanding, 'Arrival time', plan.clockChosen ? draft.clock : '', 'Add a time')}
+      </Pop>
+      <Pop mapThrough open={leg === 'return'} title={st('Return')} onClose={() => setLeg(null)} foot={<button type="button" className="pl-leg-done" onClick={() => { setLeg(null); plan.next() }}>{st('Done')}</button>}>
+        <FlyHome airports={plan.airports} code={draft.airport} home={draft.home} onPick={plan.pickHome} />
+        {timeButton('leave', PlaneTakeoff, 'Departure time', draft.leaveClock, 'Optional')}
+      </Pop>
       <FlightTimes
         tab={plan.layer === 'leave' || plan.layer === 'clock' ? plan.layer : null}
         onTab={plan.openLayer}
@@ -168,7 +179,46 @@ function ArrivalStep() {
         from={draft.startDate || null}
         to={draft.startDate ? addDaysIso(draft.startDate, draft.nights) : null}
       />
+    </>
+  )
+  return (
+    <>
+      <Segmented
+        label={st('Flight details')}
+        value={draft.flightEntry}
+        options={[
+          { value: 'manual', label: st('Enter manually') },
+          { value: 'number', label: st('Use flight number') },
+        ]}
+        onChange={(flightEntry) => plan.set({ flightEntry })}
+      />
+      {draft.flightEntry === 'number' && plan.flightLookup ? (
+        /* No date asked here: it comes with the flight, from its number. */
+        <FlightNumberEntry />
+      ) : draft.flightEntry === 'number' ? (
+        <>
+          {/* The layout he asked for, with the lookup not on yet: the numbers travel with the
+              request for the partner, nothing is confirmed from them, and the dates are still
+              chosen here while the airports stay one tap away in manual entry. */}
+          <div className="pl-when pl-when--one">{dates}</div>
+          <Problem>{dateProblem && st(dateProblem)}</Problem>
+          <p className="pl-flight-hint">{st('Flight lookup is not available yet. Add your flight numbers and we will pass them to the local partner with your request. Please also choose your dates here, and your airports in manual entry.')}</p>
+          <div className="pl-when">
+            <Line Icon={PlaneLanding} label={st('Arrival flight number')} field="flight" placeholder="AT 1234" dir="ltr" value={draft.flight} onChange={(event) => plan.set({ flight: event.target.value })} />
+            <Line Icon={PlaneTakeoff} label={`${st('Return flight number')} (${st('Optional').toLowerCase()})`} field="return-flight" placeholder="AT 1234" dir="ltr" value={draft.returnFlight} onChange={(event) => plan.set({ returnFlight: event.target.value })} />
+          </div>
+          <Problem>{plan.problemFor('flight') ? st(plan.problemFor('flight')!) : null}</Problem>
+          <button type="button" className="pl-flight-find" disabled={!draft.flight.trim()} onClick={() => setFindTried(true)}>
+            <Search size={17} aria-hidden="true" />
+            <span>{st('Find flight details')}</span>
+          </button>
+          {findTried && <p className="pl-flight-found">{st('Flight lookup is unavailable right now. Enter the details manually.')}</p>}
+          <p className="pl-flight-hint">
+            <Plane size={14} aria-hidden="true" /> {st('You can still change everything by switching to manual entry.')}
+          </p>
         </>
+      ) : (
+        manual
       )}
     </>
   )
@@ -283,10 +333,11 @@ function CityCards() {
   <CardRow chosen={plan.draft.city} label={st('Destinations')} className="pl-cards--cities">
     {cities.map((one, i) => {
       const on = plan.cities.some((dest) => dest.key === one.key)
+      const endpoint = one.key === plan.arrivalKey || one.key === plan.homeKey
       const name = placeName(one.name, locale)
       const km = airport ? distanceKm(airport.lat, airport.lon, one.lat, one.lon) : null
       return (
-        <div key={one.key} data-card-id={one.key} className="pl-city" data-on={on || undefined} data-soon={one.comingSoon || undefined}>
+        <div key={one.key} data-card-id={one.key} className="pl-city" data-on={on || (endpoint && one.comingSoon) || undefined} data-soon={one.comingSoon || undefined}>
           <div className="pl-city-pick">
             {/* The picture and the name show where the city is; the chip under them makes the choice. */}
             <button
@@ -301,7 +352,7 @@ function CityCards() {
               <span className="pl-city-text">
                 <b>{name}</b>
                 <small>{placeTagline(one.tagline, locale)}</small>
-                {one.key === plan.arrivalKey || one.key === plan.homeKey ? (
+                {endpoint ? (
                   <em>
                     <b>{st(one.key === plan.arrivalKey ? 'Arrival city' : 'Departure city')}</b>
                   </em>
@@ -313,7 +364,9 @@ function CityCards() {
               </span>
             </button>
             {one.comingSoon ? (
-              <span className="pl-city-go">{st('Coming soon')}</span>
+              <span className="pl-city-go">{endpoint ? <><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')} · {st('Coming soon')}</> : st('Coming soon')}</span>
+            ) : on && endpoint ? (
+              <span className="pl-city-go"><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</span>
             ) : on ? (
               <button type="button" className="pl-city-go" aria-label={st('Remove {city}', { city: name })} onClick={() => plan.pickCity(one.key)}><Check size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}</button>
             ) : (
@@ -362,8 +415,8 @@ function CityNights() {
   if (plan.legs.length < 2) return null
   return (
     <>
-      <p className="pl-hint">{st('We put your cities in the shortest order, from your arrival to your flight home. Set the nights in each.')}</p>
-      <div className="pl-counts">
+      <p className="pl-swap-label">{st('Nights')}</p>
+      <div className="pl-counts pl-city-nights">
         {plan.legs.map((leg, i) => (
           <Stepper
             key={leg.key}
@@ -1752,6 +1805,7 @@ function ReviewStep() {
               {draft.startDate && day(draft.startDate, { day: 'numeric', month: 'short' })}
               {' · '}
               {plan.clockChosen ? <bdi dir="ltr">{draft.clock}</bdi> : st('Time to confirm')}
+              {draft.flight.trim() && <> · <bdi dir="ltr">{draft.flight.trim()}</bdi></>}
             </i>
           </span>
           <PlaneLanding size={26} className="pl-flip" aria-hidden="true" />
@@ -1771,7 +1825,7 @@ function ReviewStep() {
       <div className="pl-slip">
         <ul className="pl-slip-rows">
           {plan.destinations.filter((one) => !one.comingSoon).length > 1 && row('city', MapPin, 'Your route', 'Change city', plan.citiesName || plan.cityName, plan.legs.length > 1 ? plan.legs.map((leg) => `${placeName(leg.city, locale)}: ${nights(leg.nights)}`).join(' · ') : undefined)}
-          {row('guests', UsersRound, 'Travellers', 'Change travellers', party(draft.adults, draft.children), draft.startDate && `${nights(draft.nights)} · ${st('Departure')}: ${day(leave)} · ${plan.leavesFrom && plan.leavesFrom !== airport ? `${placeName(plan.leavesFrom.city, locale)} · ` : ''}${draft.leaveClock ? `\u2066${draft.leaveClock}\u2069` : st('Time to confirm')}`)}
+          {row('guests', UsersRound, 'Travellers', 'Change travellers', party(draft.adults, draft.children), draft.startDate && `${nights(draft.nights)} · ${st('Departure')}: ${day(leave)} · ${plan.leavesFrom && plan.leavesFrom !== airport ? `${placeName(plan.leavesFrom.city, locale)} · ` : ''}${draft.leaveClock ? `\u2066${draft.leaveClock}\u2069` : st('Time to confirm')}${draft.returnFlight.trim() ? ` · \u2066${draft.returnFlight.trim()}\u2069` : ''}`)}
           {row('level', LEVEL_INFO[plan.level].Icon, 'Comfort & budget', 'Change budget', draft.budgetMode === 'set' ? st('I have a budget') : st(LEVEL_LABEL[draft.level]), draft.budgetMode === 'set' ? st('Total budget {amount}', { amount: plan.money(plan.budgetCents) }) : st('Estimated from your comfort level'))}
           {draft.stayMode === 'booked' && plan.legs.length === 1
             ? row('stay', BedDouble, 'Your stay', 'Change stay', draft.stayName, [st('Already booked by you'), drive].filter(Boolean).join(' · '))

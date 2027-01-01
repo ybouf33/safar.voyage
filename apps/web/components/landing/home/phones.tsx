@@ -226,7 +226,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                   <p className="ap-label">
                     <b>1/9</b> {st('Arrival')}
                   </p>
-                  <h4>{st('Your arrival city and dates')}</h4>
+                  <h4>{st('Your arrival & return')}</h4>
                   <p>{st('Choose your airport, then your day and time.')}</p>
                   <div className="ap-chips">
                     {[

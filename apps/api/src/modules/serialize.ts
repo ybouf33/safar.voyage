@@ -112,6 +112,7 @@ export function serializePlan(row: PlanRow): PlanDto {
     journeys: journeysOf(row),
     stayName: row.stayName,
     flightNumber: row.flightNumber,
+    returnFlightNumber: row.returnFlightNumber ?? null,
     departureClock: row.departureClock,
     childAges: row.childAges ?? [],
     driverAge: row.driverAge,
@@ -124,16 +125,16 @@ export function serializePlan(row: PlanRow): PlanDto {
 }
 
 export function toPublicPlan(plan: PlanDto): PublicPlanDto {
-  const { travellerContact: _contact, whatsapp: _whatsapp, stayName: _stayName, flightNumber: _flight, departureClock: _home, childAges: _ages, driverAge: _driver, notes: _notes, cityBooked, ...rest } = plan
+  const { travellerContact: _contact, whatsapp: _whatsapp, stayName: _stayName, flightNumber: _flight, returnFlightNumber: _returnFlight, departureClock: _home, childAges: _ages, driverAge: _driver, notes: _notes, cityBooked, ...rest } = plan
   // That he sleeps in his own place shows; where that is does not.
   return { ...rest, cityBooked: cityBooked?.map((one) => (one === null ? null : '')) ?? null }
 }
 
 /** The same, with what a partner needs to prepare the booking. */
 export function toPartnerPlan(plan: PlanDto): PartnerPlanDto {
-  const { flightNumber, departureClock, childAges, driverAge, notes } = plan
+  const { flightNumber, returnFlightNumber, departureClock, childAges, driverAge, notes } = plan
   const { publicToken: _token, ...rest } = toPublicPlan(plan)
-  return { ...rest, flightNumber, departureClock, childAges, driverAge, notes }
+  return { ...rest, flightNumber, returnFlightNumber, departureClock, childAges, driverAge, notes }
 }
 
 /** `offered` holds the other offers partners propose, for who gets to read them. */

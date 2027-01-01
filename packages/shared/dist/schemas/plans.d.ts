@@ -93,6 +93,7 @@ export declare const createPlanSchema: z.ZodObject<{
     departureAirport: z.ZodOptional<z.ZodString>;
     departureClock: z.ZodOptional<z.ZodString>;
     flightNumber: z.ZodOptional<z.ZodString>;
+    returnFlightNumber: z.ZodOptional<z.ZodString>;
     childAges: z.ZodDefault<z.ZodArray<z.ZodNumber>>;
     driverAge: z.ZodOptional<z.ZodNumber>;
     notes: z.ZodOptional<z.ZodString>;

@@ -195,6 +195,7 @@ export type PlanDto = {
   /** Name or address of a place the traveller booked. Hidden on the shared page. */
   stayName: string | null
   flightNumber: string | null
+  returnFlightNumber: string | null
   /** Take-off of the flight home, "HH:MM". */
   departureClock: string | null
   childAges: number[]
@@ -207,7 +208,7 @@ export type PlanDto = {
 }
 
 /** What a partner needs to answer and to prepare. Never on the page a traveller shares. */
-type ForPartners = 'flightNumber' | 'departureClock' | 'childAges' | 'driverAge' | 'notes'
+type ForPartners = 'flightNumber' | 'returnFlightNumber' | 'departureClock' | 'childAges' | 'driverAge' | 'notes'
 export type PublicPlanDto = Omit<PlanDto, 'travellerContact' | 'whatsapp' | 'stayName' | ForPartners>
 /** Without the token: it is the traveller's key to change the trip and to answer prices. */
 export type PartnerPlanDto = Omit<PublicPlanDto, 'publicToken'> & Pick<PlanDto, ForPartners>

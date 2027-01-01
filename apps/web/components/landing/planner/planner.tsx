@@ -214,9 +214,10 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           nights={plan.draft.nights}
           onClose={plan.closeLayer}
           onConfirm={(startDate, rangeNights) => {
-            // The times are optional: their two buttons wait on the step, nothing opens by itself.
             plan.pickDates(startDate, rangeNights)
             plan.closeLayer()
+            // Straight into the Arrival sheet: city and hour next, no extra tap.
+            if (plan.step === 'arrival' && plan.draft.flightEntry === 'manual') plan.setLegOpen('arrival')
           }}
         />
       </div>
@@ -314,7 +315,7 @@ function Panel({
   const heading = stepHeading
   const hint =
     plan.step === 'city' && plan.arrivalKey && plan.draft.cities.includes(plan.arrivalKey)
-      ? 'Your arrival city is already included. Add any other cities — we plan stays and transfers for each.'
+      ? 'Choose your cities and nights.'
     : plan.step !== 'stay'
       ? stepHint
       : staySuggestions
@@ -973,7 +974,7 @@ function usePins(): Pin[] {
         card: { title: st('{city} airport', { city: name }), price: '', meta: '', imageUrl: airportPhoto(one.code), type: `${one.name} (${one.code})`, query: one.name, chooseLabel: step !== 'arrival' ? undefined : chosen ? st('Continue') : st('Choose') },
       }
     }
-    if (step === 'arrival') return plan.airports.map((one) => landing(one, one.code === draft.airport))
+    if (step === 'arrival') return plan.airports.map((one) => landing(one, one.code === (plan.legOpen === 'return' ? (draft.home ?? draft.airport) : draft.airport)))
 
     if (step === 'city') {
       return plan.destinations.map((one) => {
@@ -1119,7 +1120,7 @@ function usePins(): Pin[] {
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town), ...(step === 'transport' ? others : [])]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.home, draft.stayMode, draft.stayPlace, draft.stayId, draft.stayKind, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.staySuggestions, plan.allStays, plan.matching, plan.activities, plan.outings, plan.agencies, plan.car, draft.agencyId, draft.transportMode, draft.level, plan.places, plan.query, draft.startDate, draft.nights, locale, st])
+  }, [step, draft.airport, draft.home, draft.stayMode, draft.stayPlace, draft.stayId, draft.stayKind, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.staySuggestions, plan.allStays, plan.matching, plan.activities, plan.outings, plan.agencies, plan.car, draft.agencyId, draft.transportMode, draft.level, plan.places, plan.query, plan.legOpen, draft.startDate, draft.nights, locale, st])
 }
 
 const WHOLE_TRIP = ['transport', 'review', 'details']
@@ -1228,7 +1229,7 @@ function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
     plan.setFocus(null)
     return plan.setPeek(plan.peek === pin.id ? null : pin.id)
   }
-  if (pin.kind === 'airport') return plan.step === 'arrival' ? plan.pickAirport(pin.id) : undefined
+  if (pin.kind === 'airport') return plan.step === 'arrival' ? (plan.legOpen === 'return' ? plan.pickHome(pin.id) : plan.pickAirport(pin.id)) : undefined
   if (pin.kind === 'city') return plan.step === 'city' ? plan.pickCity(pin.id) : undefined
   if (pin.kind === 'stay' || pin.kind === 'activity' || pin.id.startsWith('agency:') || pin.chosen) return plan.setFocus(pin.active ? null : pin.id)
   const found = plan.places.find((one) => one.id === pin.id)

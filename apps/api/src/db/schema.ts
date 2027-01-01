@@ -114,6 +114,7 @@ export const plans = mysqlTable('plans', {
   departureAirport: varchar('departure_airport', { length: 3 }),
   arrivalClock: varchar('arrival_clock', { length: 5 }),
   flightNumber: varchar('flight_number', { length: 12 }),
+  returnFlightNumber: varchar('return_flight_number', { length: 12 }),
   departureClock: varchar('departure_clock', { length: 5 }),
   childAges: json('child_ages').$type<number[]>(),
   driverAge: int('driver_age'),

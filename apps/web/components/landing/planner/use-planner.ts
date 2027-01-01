@@ -39,9 +39,8 @@ import { placeKey, placeName } from '../home/names'
 import { useLanguage } from '../language'
 import { translateSt, useSt } from '../start-i18n'
 import {
-  NO_PICKS,
-  cityOfAirport,
   orderCities,
+  withAutoCities,
   withCities,
   unnamedStays,
   STEP_IDS,
@@ -55,7 +54,6 @@ import {
   minutesClock,
   newDraft,
   nightsPerCity,
-  openCities,
   order,
   problemsIn,
   toInternational,
@@ -93,6 +91,9 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [step, setStep] = useState<StepId>('arrival')
   const [way, setWay] = useState<1 | -1>(1)
   const [layer, setLayer] = useState<Layer | null>(null)
+  // Which half of step 1 is open (Arrival / Return sheet), so a map pin tap
+  // chooses the airport for that half.
+  const [legOpen, setLegOpen] = useState<'arrival' | 'return' | null>(null)
   /** The landing time starts on 14:00 by default: that is not a time he chose. */
   const [clockChosen, setClockChosen] = useState(Boolean(prefill.arrive))
   const [ready, setReady] = useState(false)
@@ -207,10 +208,10 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const airport = airports.find((one) => one.code === draft.airport) ?? null
   /** Landing at an airport of another city: nothing in the plan covers the way between the two. */
   /** The card of the city he lands in, when it is one he can visit. */
-  const arrivalKey = airport ? (destinations.find((dest) => !dest.comingSoon && placeKey(dest.name) === placeKey(airport.city))?.key ?? null) : null
+  const arrivalKey = airport ? (destinations.find((dest) => placeKey(dest.name) === placeKey(airport.city))?.key ?? null) : null
   /** Where he flies home from. */
   const leavesFrom = airports.find((one) => one.code === draft.home) ?? airport
-  const homeKey = cityOfAirport(leavesFrom, destinations)?.key ?? null
+  const homeKey = leavesFrom ? (destinations.find((dest) => placeKey(dest.name) === placeKey(leavesFrom.city))?.key ?? null) : null
   const far = Boolean(airport && city && !airportServes(airport.code, city.name, city.lat, city.lon, airports))
   /** The trip as the shared rules read it: its cities, its roads and the days of the car. */
   const route = {
@@ -571,7 +572,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   /* ---------- Moving between the steps ---------- */
 
-  const check = (id: StepId): Problem[] => problemsIn(id, draft, { city, now: new Date(), interestsOptional, account: account ?? null, driverMin, cars: cars?.length === 0 ? 'none' : carsFailed ? 'failed' : null })
+  const check = (id: StepId): Problem[] => problemsIn(id, draft, { city, now: new Date(), interestsOptional, account: account ?? null, driverMin, cars: cars?.length === 0 ? 'none' : carsFailed ? 'failed' : null, flightLookup })
   const problemFor = (field: Field) => (tried.includes(field) ? (check(step).find((one) => one.field === field)?.message ?? null) : null)
   /** What stops the traveller before this step, if anything. */
   const stopBefore = (target: StepId) => {
@@ -694,7 +695,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (index === steps.length - 1) return void submit()
     // Continue with no arrival date answers in the calendar itself: it opens on the missing
     // date, and the step does not move until one is chosen.
-    if (!draft.startDate && step === 'arrival' && draft.flightEntry === 'number') return halt(check(step))
+    if (!draft.startDate && step === 'arrival' && draft.flightEntry === 'number' && flightLookup) return halt(check(step))
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
     // The time sheet comes up once, with 14:00 ready, when he has never picked a time himself.
     // By flight number the lookup sets the time (or the default stands): no time sheet is mounted.
@@ -847,6 +848,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       ...tripInput,
       children: draft.children,
       flightNumber: draft.flight.trim() || undefined,
+      returnFlightNumber: draft.returnFlight.trim() || undefined,
       childAges: draft.ages.filter((age): age is number => age !== null),
       driverAge: draft.transportMode === 'rental' && Number(draft.driverAge) >= 18 ? Number(draft.driverAge) : undefined,
       notes: draft.notes.trim() || undefined,
@@ -892,26 +894,17 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   function pickAirport(code: string) {
     const one = airports.find((airport) => airport.code === code)
-    const open = openCities(destinations)
-    // The city he lands in comes with the airport, so step 2 opens with it already chosen.
-    const served = one ? open.find((dest) => placeKey(dest.name) === placeKey(one.city)) : undefined
-    // A city that is not open yet cannot be chosen: step 2 falls back on Marrakech, the city that is.
-    // Only if Marrakech itself is not open does the set stay empty, and Continue asks for a city.
-    const pick = served ?? open.find((dest) => placeKey(dest.name) === 'marrakech') ?? null
     const changed = code !== draft.airport
     set({ airport: code })
     setFocus(code)
     setTried([])
-    if (!changed) return
+    if (!changed || !one) return
     setDraft((now) => {
-      // A new airport is a new arrival: the city set opens on the city he lands in, and on the one he
-      // flies home from. Picking the airport he already has leaves the cities he chose alone.
+      // The city he lands in is chosen for him in step 2, with the one he flies home from;
+      // the cities he chose himself stay. Picking the airport he already has changes nothing.
       const back = now.home === code ? null : now.home
-      if (!pick) return { ...now, home: back, cities: [], city: null, ...NO_PICKS }
       const leaving = airports.find((airport) => airport.code === back)
-      const last = cityOfAirport(leaving, destinations)?.key
-      const keys = last && last !== pick.key && now.nights > 1 ? [pick.key, last] : [pick.key]
-      return withCities({ ...now, home: back }, orderCities(keys, destinations, one, leaving))
+      return withAutoCities({ ...now, home: back }, destinations, one, leaving)
     })
   }
 
@@ -922,10 +915,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setTried([])
     setDraft((now) => {
       const back = code === now.airport ? null : code
-      const last = cityOfAirport(one, destinations)?.key
-      const keys = now.cities.filter((key) => key === arrivalKey || key !== homeKey)
-      if (last && !keys.includes(last) && keys.length < now.nights) keys.push(last)
-      return withCities({ ...now, home: back }, orderCities(keys.length > 0 ? keys : now.cities, destinations, airport, one))
+      return withAutoCities({ ...now, home: back }, destinations, airport, one)
     })
   }
 
@@ -951,6 +941,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       setNotice(st('{city} is not open yet. We open each city as soon as we can deliver a trip there.', { city: placeName(dest.name, locale) }))
       return
     }
+    // Arrival and departure cities stay chosen: they are where he lands and leaves.
+    if (draft.cities.includes(dest.key) && draft.autoCities.includes(dest.key)) return
     if (!draft.cities.includes(dest.key) && draft.cities.length >= draft.nights) return setNotice(st('Each city needs at least one night. Remove a city, or choose longer dates.'))
     setNotice(null)
     setTried([])
@@ -959,7 +951,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setDraft((now) => {
       // The city he lands in comes first; the others follow along the road to his flight home.
       const next = now.cities.includes(dest.key) ? now.cities.filter((other) => other !== dest.key) : [...now.cities, dest.key]
-      return withCities(now, orderCities(next, destinations, airport, leavesFrom))
+      // Taking an auto city out by hand is his choice: it stops being auto, so it is not put back.
+      return withCities({ ...now, autoCities: now.autoCities.filter((key) => key !== dest.key) }, orderCities(next, destinations, airport, leavesFrom))
     })
   }
 
@@ -1084,6 +1077,8 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     low,
     setLow,
     layer,
+    legOpen,
+    setLegOpen,
     openLayer,
     closeLayer,
     editing,

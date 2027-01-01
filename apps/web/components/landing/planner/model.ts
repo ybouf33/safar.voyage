@@ -48,8 +48,8 @@ export const STEP_IDS = ['arrival', 'city', 'guests', 'interests', 'level', 'sta
 export type StepId = (typeof STEP_IDS)[number]
 
 export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon }> = {
-  arrival: { label: 'Arrival', title: 'Your arrival city and dates', hint: 'Your arrival airport and travel dates. You choose the cities to visit in the next step.', Icon: PlaneLanding },
-  city: { label: 'Your route', title: 'Cities you’ll visit', hint: 'Choose every city you want to visit. We plan stays and transfers for each.', Icon: MapPin },
+  arrival: { label: 'Arrival', title: 'Your arrival & return', hint: 'Your arrival and return flights and travel dates. You choose the cities to visit in the next step.', Icon: PlaneLanding },
+  city: { label: 'Your route', title: 'Cities you’ll visit', hint: 'Choose your cities and nights.', Icon: MapPin },
   guests: { label: 'Travellers', title: 'Who is travelling?', hint: 'We only show stays and activities that fit your whole group.', Icon: UsersRound },
   stay: { label: 'Your stay', title: 'Where would you like to stay?', hint: 'Choose a place, or let us recommend one for you.', Icon: BedDouble },
   transport: { label: 'Transport', title: 'How will you get around?', hint: 'Private driver, rental car, or getting around on your own.', Icon: Car },
@@ -72,6 +72,8 @@ export type Draft = {
   city: string | null
   /** Every city he chose, in the order of the road from his arrival to his flight home. */
   cities: string[]
+  /** The cities chosen for him because he lands or flies home there; the rest of `cities` he chose himself. */
+  autoCities: string[]
   /** Nights in each of `cities`, once he has shared them out himself; read them with `nightsPerCity`. */
   cityNights: number[]
   /** The stay he picked in each city, by its key. */
@@ -169,7 +171,22 @@ export function withCities(draft: Draft, cities: string[]): Draft {
   const kept = <T,>(of: Record<string, T>) => Object.fromEntries(Object.entries(of).filter(([key]) => cities.includes(key)))
   const same = cities.length === draft.cities.length && cities.every((key, i) => key === draft.cities[i])
   if (same) return draft
-  return { ...draft, cities, city, cityNights: [], cityStays: kept(draft.cityStays), cityBooked: kept(draft.cityBooked), dayPicks: null, ...(city === draft.city ? {} : { agencyId: null, carId: null, outings: [] }) }
+  return { ...draft, cities, city, autoCities: draft.autoCities.filter((key) => cities.includes(key)), cityNights: [], cityStays: kept(draft.cityStays), cityBooked: kept(draft.cityBooked), dayPicks: null, ...(city === draft.city ? {} : { agencyId: null, carId: null, outings: [] }) }
+}
+
+/**
+ * The trip with the cities of his two flights chosen for him: he lands in one and flies home
+ * from the other, so both are in the visit list (once, when they are the same city). Changing
+ * a flight swaps its auto city and keeps every city he chose himself, as far as the nights
+ * allow — each city needs one. A flight city that is not open yet is never added as a
+ * bookable visit and never swapped for another city: its card only says it is his arrival or
+ * departure city, coming soon.
+ */
+export function withAutoCities(draft: Draft, destinations: Destination[], landing: Airport | null | undefined, leaving: Airport | null | undefined): Draft {
+  const auto = [...new Set([cityOfAirport(landing, destinations)?.key, cityOfAirport(leaving, destinations)?.key].filter((key): key is string => Boolean(key)))]
+  const manual = draft.cities.filter((key) => !draft.autoCities.includes(key) && !auto.includes(key))
+  const keys = [...auto, ...manual].slice(0, Math.max(1, draft.nights))
+  return withCities({ ...draft, autoCities: auto }, orderCities(keys, destinations, landing, leaving))
 }
 
 /** What a link asked for, laid over a draft. */
@@ -196,8 +213,13 @@ export function withPrefill(draft: Draft, destinations: Destination[], prefill: 
     ...(prefill.budget ? { budget: String(prefill.budget), budgetMode: 'set' as const } : {}),
     ...(prefill.interests ? { interests: prefill.interests } : {}),
   }
+  // The cities his flights name are chosen for him; a city asked for by name stays his own choice.
+  const auto = [cityOfAirport(landing, destinations)?.key, end?.key].filter((key): key is string => Boolean(key && next.cities.includes(key)))
+  const based: Draft = { ...next, autoCities: landing ? auto : next.autoCities.filter((key) => next.cities.includes(key)) }
   // He also visits the city he leaves from, when there is a night for it.
-  return end && !next.cities.includes(end.key) && next.cities.length < next.nights ? withCities(next, orderCities([...next.cities, end.key], destinations, landing, leaving)) : next
+  return end && !based.cities.includes(end.key) && based.cities.length < based.nights
+    ? withCities({ ...based, autoCities: [...based.autoCities, end.key] }, orderCities([...based.cities, end.key], destinations, landing, leaving))
+    : based
 }
 
 export function newDraft(destinations: Destination[], prefill: TripPrefill, airports: Airport[]): Draft {
@@ -214,6 +236,7 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill, airp
       home: null,
       city: start?.key ?? null,
       cities: start ? [start.key] : [],
+      autoCities: start ? [start.key] : [],
       cityNights: [],
       cityStays: {},
       cityBooked: {},
@@ -303,6 +326,15 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     // A city that has closed since is asked again, never swapped for another one.
     city: first,
     cities: held,
+    // A draft saved before auto cities were told apart: the cities of his two flights were the auto ones.
+    autoCities: (Array.isArray(saved.autoCities)
+      ? (saved.autoCities as unknown[]).filter(isText)
+      : [saved.airport, saved.home].flatMap((code) => {
+          const flown = AIRPORTS.find((airport) => airport.code === code)
+          const dest = flown ? openCities(destinations).find((one) => placeKey(one.name) === placeKey(flown.city)) : undefined
+          return dest ? [dest.key] : []
+        })
+    ).filter((key) => held.includes(key)),
     cityNights: [],
     cityStays: {},
     cityBooked: first && saved.stayMode === 'booked' && !saved.cityBooked && isText(saved.stayName) ? { [first]: { on: true, name: saved.stayName, place: null } } : readBooked(saved.cityBooked, held),
@@ -405,15 +437,17 @@ export const toInternational = (value: string) => {
 export function problemsIn(
   step: StepId,
   draft: Draft,
-  known: { city: Destination | null; now: Date; interestsOptional: boolean; account: UserDto | null; driverMin?: number | null; cars?: 'none' | 'failed' | null },
+  known: { city: Destination | null; now: Date; interestsOptional: boolean; account: UserDto | null; driverMin?: number | null; cars?: 'none' | 'failed' | null; flightLookup?: boolean },
 ): Problem[] {
   const problems: Problem[] = []
   const add = (field: Field, message: string) => problems.push({ field, step, message })
   if (step === 'arrival' && !draft.airport) add('airport', 'Choose your arrival airport.')
   if (step === 'arrival' && (!isDay(draft.startDate) || draft.startDate < firstArrivalDay(known.now)))
     // By flight number the date comes from the flight itself: no calendar is asked for.
-    if (draft.flightEntry === 'number') add('flight', 'Find your flight first, or enter the details manually.')
+    // Without the lookup the calendar stands below the flight numbers, so the date is asked as usual.
+    if (draft.flightEntry === 'number' && known.flightLookup) add('flight', 'Find your flight first, or enter the details manually.')
     else add('date', 'Choose the day you land.')
+  if (step === 'arrival' && draft.flightEntry === 'number' && !draft.flight.trim()) add('flight', 'Enter your arrival flight number, or enter the details manually.')
   if (step === 'arrival' && draft.flight.trim() && !FLIGHT_NUMBER.test(draft.flight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
   if (step === 'arrival' && draft.returnFlight.trim() && !FLIGHT_NUMBER.test(draft.returnFlight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
   if (step === 'guests' && draft.ages.some((age) => age === null)) add('ages', 'Choose the age of each child.')

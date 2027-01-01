@@ -86,6 +86,8 @@ const planFields = z.object({
   departureClock: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   // What only the partners need: nothing here changes the plan or its price.
   flightNumber: z.string().trim().regex(FLIGHT_NUMBER).optional(),
+  // The flight home, when he gave its number too.
+  returnFlightNumber: z.string().trim().regex(FLIGHT_NUMBER).optional(),
   childAges: z.array(z.number().int().min(0).max(12)).max(19).default([]),
   // Who drives the rental car.
   driverAge: z.number().int().min(18).max(99).optional(),
