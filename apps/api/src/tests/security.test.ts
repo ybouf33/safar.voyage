@@ -76,7 +76,7 @@ beforeEach(async () => {
 })
 
 type Client = {
-  req: (method: string, url: string, body?: unknown, opts?: { csrf?: boolean }) => Promise<LightMyRequestResponse>
+  req: (method: string, url: string, body?: unknown, opts?: { csrf?: boolean; planToken?: string }) => Promise<LightMyRequestResponse>
   cookies: Map<string, string>
   json: <T = any>(res: LightMyRequestResponse) => Promise<T>
 }
@@ -98,8 +98,9 @@ function makeClient(): Client {
     }
   }
 
-  async function req(method: string, url: string, body?: unknown, opts: { csrf?: boolean } = {}) {
+  async function req(method: string, url: string, body?: unknown, opts: { csrf?: boolean; planToken?: string } = {}) {
     const headers: Record<string, string> = {}
+    if (opts.planToken) headers['x-plan-token'] = opts.planToken
     if (cookies.size > 0) {
       headers.cookie = [...cookies.entries()].map(([name, value]) => `${name}=${value}`).join('; ')
     }
@@ -312,7 +313,10 @@ test('another price is only booked when the traveller accepts it', async () => {
   assert.deepEqual([waiting.status, waiting.offeredPriceCents, waiting.confirmedPriceCents], ['sent', 25000, null])
 
   // He can only answer the price that counts now.
-  const answer = (id: string, accept: boolean, priceCents: number) => traveller.req('POST', `/v1/plans/${plan.id}/items/${id}/price`, { accept, priceCents })
+  const answer = (id: string, accept: boolean, priceCents: number) => traveller.req('POST', `/v1/plans/${plan.id}/items/${id}/price`, { accept, priceCents }, { planToken: plan.publicToken })
+  // The id of the trip is not enough to answer for him.
+  assert.equal((await traveller.req('POST', `/v1/plans/${plan.id}/items/${item.id}/price`, { accept: true, priceCents: 25000 })).statusCode, 401)
+  assert.equal((await read(item.id)).status, 'sent')
   assert.equal((await answer(item.id, true, 22500)).statusCode, 409)
   assert.equal((await answer(item.id, true, 25000)).statusCode, 200)
   const booked = await read(item.id)
@@ -369,7 +373,7 @@ test('a partner proposes another day or another room, and only the traveller can
   assert.equal(bedSeen.service.title, 'Patio Room', 'nothing has changed yet')
 
   // Only what he read can be accepted.
-  const answer = (id: string, body: object) => traveller.req('POST', `/v1/plans/${plan.id}/items/${id}/price`, body)
+  const answer = (id: string, body: object) => traveller.req('POST', `/v1/plans/${plan.id}/items/${id}/price`, body, { planToken: plan.publicToken })
   assert.equal((await answer(bed.id, { accept: true, priceCents: 28000, offeredAt: new Date(0).toISOString() })).statusCode, 409)
   assert.equal((await answer(bed.id, { accept: true, priceCents: 28000, offeredAt: bedSeen.offeredAt })).statusCode, 200)
   const booked = await read(bed.id)
@@ -750,15 +754,16 @@ test('the traveller confirms, the partner is asked, and his answer is saved and 
   const { answerAsPartner } = await import('../modules/plans/planner.js')
   const { id: partnerId } = await createPartnerRow(null, 'Riad Chain')
   const offers = [await createServiceRow(partnerId, 'Room by the patio', 9000), await createServiceRow(partnerId, 'Dinner on the terrace', 3000)]
-  const { id: planId } = await createPlanRow(null, 'Nadia')
+  const { id: planId, publicToken: planToken } = await createPlanRow(null, 'Nadia')
   await db.update(plans).set({ whatsapp: '+33600000031', locale: 'fr' }).where(eq(plans.id, planId))
   for (const offer of offers) await createItemRow(planId, offer.id, partnerId, 'proposed')
 
   const visitor = makeClient()
   await visitor.req('GET', '/v1/auth/csrf')
-  // The link in his WhatsApp message carries the id of the trip.
+  // The link in his WhatsApp message carries the token of the trip; its id alone reads but changes nothing.
   assert.equal((await visitor.req('GET', `/v1/plans/${planId}`)).statusCode, 200)
-  const sent = await visitor.req('POST', `/v1/plans/${planId}/send`)
+  for (const action of ['send', 'cancel']) assert.equal((await visitor.req('POST', `/v1/plans/${planId}/${action}`, {})).statusCode, 401, action)
+  const sent = await visitor.req('POST', `/v1/plans/${planId}/send`, undefined, { planToken })
   assert.equal(sent.statusCode, 200, sent.body)
   assert.ok(sent.json().items.every((item: { status: string }) => item.status === 'sent'))
 
@@ -790,7 +795,7 @@ test('the traveller confirms, the partner is asked, and his answer is saved and 
   assert.equal(await answerAsPartner(planId, partnerId, 'declined'), 0)
 
   // Cancelled: what still waited in line is out of date, and both sides are told once.
-  for (let i = 0; i < 2; i += 1) assert.equal((await visitor.req('POST', `/v1/plans/${planId}/cancel`, {})).statusCode, 200)
+  for (let i = 0; i < 2; i += 1) assert.equal((await visitor.req('POST', `/v1/plans/${planId}/cancel`, {}, { planToken })).statusCode, 200)
   const last = await until(2)
   await new Promise((resolve) => setTimeout(resolve, 200))
   assert.deepEqual((await queue()).map((row) => row.kind).sort(), ['client', 'partner'], JSON.stringify(last))
@@ -862,9 +867,53 @@ test('the plan can be read before any name or number is given, and nothing is sa
   const { items, totals, nights } = preview.json()
   assert.equal(nights, 2)
   assert.equal(items[0].service.title, 'Room with a view')
-  assert.equal(totals.totalCents, Math.round(items.reduce((sum: number, item: { proposedTotalCents: number }) => sum + item.proposedTotalCents, 0) * 1.15))
+  // No service fee: the total is the sum of the lines.
+  assert.equal(totals.totalCents, items.reduce((sum: number, item: { proposedTotalCents: number }) => sum + item.proposedTotalCents, 0))
   assert.equal((await db.select().from(plans)).length, 0)
   assert.equal((await visitor.req('POST', '/v1/plans/preview', { ...trip, budgetMode: 'set' })).statusCode, 400)
+})
+
+test('the id of a trip alone never gives its token, its contact or a way to take it', async () => {
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const partner = await createPartnerRow(owner.id, 'Riad Key')
+  const room = await createServiceRow(partner.id, 'Key room')
+  const plan = await createPlanRow(null, 'Salma')
+  await db.update(plans).set({ whatsapp: '+33600000071' }).where(eq(plans.id, plan.id))
+  await createItemRow(plan.id, room.id, partner.id, 'sent')
+  await createUser('alice@test.local', 'traveller', 'Alice')
+  await createUser('admin@test.local', 'admin', 'Admin')
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const alice = await loginAs('alice@test.local')
+  const partnerClient = await loginAs('owner@test.local')
+  const admin = await loginAs('admin@test.local')
+  const url = `/v1/plans/${plan.id}`
+
+  // Nobody, another traveller, and the partner who was asked: the trip, and nothing to act with.
+  for (const client of [visitor, alice, partnerClient]) {
+    const res = await client.req('GET', url)
+    assert.equal(res.statusCode, 200)
+    assert.equal(res.json().plan.publicToken, '')
+    for (const secret of [plan.publicToken, '+33600000071', 'traveller@example.test']) assert.ok(!res.body.includes(secret), secret)
+    assert.equal((await client.req('POST', `${url}/cancel`, {})).statusCode, 401)
+  }
+  for (const path of ['/v1/partner/items', '/v1/partners/me/inbox']) {
+    const res = await partnerClient.req('GET', path)
+    assert.equal(res.statusCode, 200, path)
+    assert.ok(res.body.includes(plan.id), path)
+    assert.ok(!res.body.includes(plan.publicToken), path)
+  }
+
+  // The link and the team still see all of it.
+  assert.equal((await visitor.req('GET', url, undefined, { planToken: plan.publicToken })).json().plan.whatsapp, '+33600000071')
+  assert.equal((await admin.req('GET', url)).json().plan.publicToken, plan.publicToken)
+
+  // An account takes the trip with its link, not with its id.
+  const claim = `/v1/me/plans/${plan.id}/claim`
+  assert.equal((await alice.req('POST', claim, {})).statusCode, 404)
+  assert.equal((await alice.req('POST', claim, {}, { planToken: plan.publicToken })).statusCode, 200)
+  assert.equal((await alice.req('GET', url)).json().plan.publicToken, plan.publicToken)
+  assert.equal((await alice.req('POST', claim, {})).statusCode, 200, 'twice is fine')
 })
 
 test('logout clears the session row and logout-all revokes every session', async () => {
@@ -1566,7 +1615,7 @@ test('the desk and the money page count what is in the database', async () => {
   assert.deepEqual([desk.months.length, desk.months.at(-1)!.requests, desk.months.at(-1)!.confirmedCents], [12, 1, 20000])
   const [plan] = await db.select().from(plans).limit(1)
   const money = (await admin.req('GET', `/v1/admin/finance?year=${plan!.startDate.slice(0, 4)}`)).json() as { partners: unknown[] }
-  assert.deepEqual(money.partners, [{ partnerId: partner.id, name: 'Riad One', type: 'stay', city: 'Marrakech', bookings: 1, confirmedCents: 20000, feeCents: 3000 }])
+  assert.deepEqual(money.partners, [{ partnerId: partner.id, name: 'Riad One', type: 'stay', city: 'Marrakech', bookings: 1, confirmedCents: 20000, feeCents: 0 }])
   const system = (await admin.req('GET', '/v1/admin/system')).json() as { counts: Record<string, number> }
   assert.deepEqual([system.counts.businesses, system.counts.trips, system.counts.admins], [2, 1, 1])
 })

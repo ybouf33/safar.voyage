@@ -147,7 +147,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     [st],
   )
 
-  // The links on WhatsApp carry the plan's own id, a shared link its public token; every change addresses the plan by its id.
+  // The traveller's links carry the public token, older WhatsApp links the plan's id (read only); every change addresses the plan by its id.
   const planId = data?.plan.id ?? id
   /**
    * The plan's own link token. The API asks for it on every change, so a leaked id on its own can no
@@ -190,7 +190,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   const days = useMemo(() => (data ? buildTimeline(data.items, data.plan.startDate, data.plan.nights) : []), [data])
   const over = data ? addDaysIso(data.plan.startDate, data.plan.nights) < moroccoToday() : false
-  const editable = Boolean(data) && data!.plan.status !== 'cancelled' && !over
+  const editable = Boolean(data) && Boolean(planToken) && data!.plan.status !== 'cancelled' && !over
   const shaping = editable && data!.plan.status === 'planned'
 
   // One idea per free moment, never the same one twice on the page.
@@ -362,7 +362,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
         return [`${dayName(day)} · ${dayText(day.date)}`, ...lines].join('\n')
       })
       .join('\n\n')
-    const url = `${window.location.origin}/status/${plan.publicToken}`
+    const url = planToken ? `${window.location.origin}/status/${planToken}` : window.location.href
     download('safar-trip.ics', 'text/calendar;charset=utf-8', tripCalendar({ id: plan.id, title: `Safar · ${cityText}`, startDate: plan.startDate, nights: plan.nights, notes, url }))
   }
   function print() {
@@ -388,7 +388,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           ? st('Every booking is confirmed. Have a wonderful trip.')
           : stage === 2
             ? st('{n} of {total} confirmed. Answers appear here on their own.', { n: accepted, total: live.length })
-            : st('Swap, move or remove anything. Nothing is booked until you confirm.')
+            : planToken
+              ? st('Swap, move or remove anything. Nothing is booked until you confirm.')
+              : ''
 
   const spin = <Loader2 size={17} className="animate-spin" aria-hidden="true" />
   const chooser = (service: ServiceDto, onPick: () => void, side: React.ReactNode) => {
@@ -940,9 +942,11 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               Safar
             </Link>
           )}
-          <button type="button" className="tp-glass tp-glass--round" aria-label={st('Share')} onClick={() => void share()}>
-            <Share2 size={18} aria-hidden="true" />
-          </button>
+          {planToken && (
+            <button type="button" className="tp-glass tp-glass--round" aria-label={st('Share')} onClick={() => void share()}>
+              <Share2 size={18} aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -1059,12 +1063,14 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               {st('Add')}
             </button>
           )}
-          <button type="button" onClick={() => void share()}>
-            <i>
-              <Share2 size={19} aria-hidden="true" />
-            </i>
-            {st('Share')}
-          </button>
+          {planToken && (
+            <button type="button" onClick={() => void share()}>
+              <i>
+                <Share2 size={19} aria-hidden="true" />
+              </i>
+              {st('Share')}
+            </button>
+          )}
           <button type="button" onClick={toCalendar}>
             <i>
               <CalendarPlus size={20} aria-hidden="true" />
@@ -1077,8 +1083,8 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
             </i>
             {st('Print')}
           </button>
-          {!embedded && (
-            <Link href={`/me?claim=${plan.id}`} aria-label={st('Save to my account')}>
+          {!embedded && planToken && (
+            <Link href={`/me?claim=${plan.id}.${planToken}`} aria-label={st('Save to my account')}>
               <i>
                 <BookmarkPlus size={20} aria-hidden="true" />
               </i>

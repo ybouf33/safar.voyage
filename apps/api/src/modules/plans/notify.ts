@@ -131,7 +131,8 @@ const PLACEHOLDER_NUMBER = '212612345678'
 const OWN_NOTE = /^(Accepted|Confirmed|Declined) by /
 
 const localeOfPlan = (plan: PlanRow): WaLocale => asLocale(plan.locale)
-const planLink = (plan: PlanRow) => publicLink(`/plan/${plan.id}`)
+/** The traveller's own link: its token lets him answer, edit and cancel. Only ever sent to him. */
+const planLink = (plan: PlanRow) => publicLink(`/plan/${plan.publicToken}`)
 /** "*Marrakech* · 12–15 janv. · 👥 2": says which trip a message is about. */
 const head = (plan: PlanRow) => `*${plan.city}* · ${days(plan.startDate, plan.nights, localeOfPlan(plan))} · 👥 ${plan.people}`
 

@@ -937,13 +937,13 @@ export function TripWizard({
         arrivalAirport: airport?.code,
         locale,
       })
-      const created = await apiFetch<{ plan: { id: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(input) })
+      const created = await apiFetch<{ plan: { id: string; publicToken: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(input) })
       // First number given by a signed-in traveller: keep it for the next trip.
       if (account && !isWhatsappNumber(account.phone)) {
         await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
       rememberTrip(created.plan.id)
-      router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.id}`)
+      router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : st('Could not build the plan.'))
       setBusy(false)
