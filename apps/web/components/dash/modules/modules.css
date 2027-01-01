@@ -21,12 +21,18 @@
 .pm-lines dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 
 /* ---------- The one choice of a business ---------- */
-.pm-setup { display: grid; gap: 14px; margin-bottom: 20px; }
+.pm-ask { width: min(560px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 0; border-radius: 34px; background: none; color: var(--ink); overflow-y: auto; scrollbar-width: none; animation: pm-ask 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.1); }
+.pm-ask::backdrop { background: rgb(11 16 36 / 0.5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); animation: sd-fade 0.25s; }
+@keyframes pm-ask { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+.pm-setup { display: grid; gap: 14px; }
+.sd--pro .pm-ask h2 { font-size: 21px; line-height: 1.25; }
+.sd--pro .pm-ask .pro-kinds button { min-height: 128px; padding: 14px 10px; }
+.sd--pro .pm-setup > .pm-once { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13.5px; }
+.sd--pro .pm-setup > .pm-problem { margin: 0; font-size: 13.5px; font-weight: 600; color: rgb(var(--r-bad)); }
 .sd--pro .pm-setup > p { margin-top: -8px; color: var(--ink-2); }
 .pro-kinds[data-n='2'] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.pro-kinds small { font-weight: 450; color: inherit; opacity: 0.85; }
+.sd--pro .pro-kinds small { font-weight: 450; color: inherit; opacity: 0.85; }
 .pm-setup footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-.pm-setup footer > span { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink-2); }
 .pm-locked { display: flex; align-items: center; gap: 13px; min-height: 62px; padding: 8px 18px 8px 12px; border-radius: 22px; background: rgb(var(--r-ink) / 0.045); }
 [dir='rtl'] .pm-locked { padding: 8px 12px 8px 18px; }
 .pm-locked .sd-two { flex: 1; }
@@ -275,3 +281,41 @@
 @media (prefers-reduced-motion: reduce) {
   .ob-step, .ob-offers > li.sd-card, .pm-photos li { animation: none; }
 }
+
+/* Airbnb and Booking.com */
+.pm-sites { display: grid; gap: 10px; margin-top: 14px; }
+.pm-sites > li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 22px; background: rgb(var(--r-ink) / 0.035); }
+.pm-sites .sd-two { flex: 1 1 220px; min-width: 0; }
+.pm-sites .sd-main, .pm-sites .sd-soft { min-height: 42px; }
+.pm-clash { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 100%; margin: 0; padding: 10px 14px; border-radius: 16px; background: rgb(200 40 50 / 0.09); font-size: 14px; line-height: 1.45; }
+.pm-clash[data-soft] { background: rgb(225 130 30 / 0.12); }
+.pm-clash svg { flex: none; margin-top: 2px; }
+.pm-site { display: grid; gap: 16px; padding: 22px; }
+.pm-site > header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.pm-site > header b { font-size: 20px; }
+.pm-site > footer { display: flex; flex-wrap: wrap; gap: 10px; }
+.pm-tell { font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.pm-feed { display: flex; gap: 8px; }
+.pm-feed input { flex: 1; min-width: 0; text-overflow: ellipsis; }
+.pm-unlink { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pm-unlink p { flex: 1 1 100%; }
+.pm-channels { grid-template-columns: minmax(0, 1fr); }
+.pm-channels > * { min-width: 0; }
+.pm-channels h2 { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.pm-channels .pro-pane > header { display: flex; align-items: center; gap: 12px; }
+@media (max-width: 640px) {
+  .pm-sites > li > .sd-main, .pm-sites > li > .sd-soft { margin-inline-start: auto; }
+  .pm-feed { flex-direction: column; align-items: stretch; }
+  .pm-feed input { flex: none; }
+}
+.pm-channels .pro-pane { grid-template-columns: minmax(0, 1fr); }
+.pm-channels .pro-pane > * { min-width: 0; max-width: 100%; }
+.pm-channels .sd-tabs { overflow-x: auto; scrollbar-width: none; }
+.pm-channels .pro-pane > ul { margin-inline: 0; }
+.pm-sites .pm-unlink { flex: 1 1 100%; }
+.pm-site > .pm-clash { flex: none; }
+.pm-steps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; counter-reset: step; font-size: 14.5px; line-height: 1.5; }
+.pm-steps li { display: flex; gap: 10px; counter-increment: step; }
+.pm-steps li::before { content: counter(step); display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: rgb(var(--r-ink) / 0.07); font-size: 13px; font-weight: 600; }
+.pm-agree { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.45; }
+.pm-agree input { flex: none; width: 18px; height: 18px; margin-top: 1px; }

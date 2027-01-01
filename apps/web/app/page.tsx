@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
+import type { Airport, HeroCopyDto, HeroSlideDto } from '@safar/shared'
 import { Landing } from '@/components/landing/landing'
 import type { ActivityCard, CityRow } from '@/components/landing/types'
 
@@ -132,12 +132,25 @@ async function getActivities(): Promise<ActivityCard[]> {
   }
 }
 
+/** Where a traveller can land; empty falls back to the built-in ones. */
+async function getAirports(): Promise<Airport[]> {
+  try {
+    const response = await fetch(`${API_BASE}/v1/catalog/airports`, { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+    if (!response.ok) return []
+    const rows = (await response.json()) as Airport[]
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return []
+  }
+}
+
 export default async function HomePage() {
-  const [cities, slides, heroCopy, activities] = await Promise.all([
+  const [cities, slides, heroCopy, activities, airports] = await Promise.all([
     getCities(),
     getHeroSlides(),
     getHeroCopy(),
     getActivities(),
+    getAirports(),
   ])
-  return <Landing cities={cities} slides={slides} heroCopy={heroCopy} activities={activities} />
+  return <Landing cities={cities} slides={slides} heroCopy={heroCopy} activities={activities} airports={airports} />
 }

@@ -1,11 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { and, asc, eq, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNull, lt, ne, or } from 'drizzle-orm'
 import type { Interest, PlanDto, PlanPreviewDto, PlanResponse, PreviewPlanInput, ServiceType, TotalsDto } from '@safar/shared'
-import { AIRPORTS, ANSWER_TARGET_DISCLAIMER, addDaysIso, airportServes, distanceKm, isEveningTitle, isFullDayTitle, LEVELS, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto, type UpdatePlanInput, weekdayOf } from '@safar/shared'
+import { ANSWER_TARGET_DISCLAIMER, addDaysIso, airportServes, distanceKm, isEveningTitle, isFullDayTitle, carCity, carPeriod, citiesOn, farEnds, fillsDay, homeAirport, legOn, LEVELS, stretchCarDays, tripJourneys, type CarDays, type FarEnds, type Journey,  stretchNights, tripLegs, type TripLeg, type CreatePlanInput, type EstimatePlanInput, type Level, type PlanEstimateDto, type UpdatePlanInput, weekdayOf } from '@safar/shared'
 import { db } from '../../db/index.js'
+import { airportNamed, openAirports } from '../../lib/airports.js'
 import { bookable } from '../../lib/availability.js'
-import { priceLine, ROAD_FACTOR, type PriceLine, type TripFacts } from '../../lib/offer-price.js'
-import { events, partners, planItems, plans, services, whatsappOutbox } from '../../db/schema.js'
+import { hasRoom, stayLoads } from '../../lib/stay-nights.js'
+import { freshen } from '../channels/sync.js'
+import { priceLine, rideKm, ROAD_FACTOR, type PriceLine, type TripFacts } from '../../lib/offer-price.js'
+import { events, partners, planItems, plans, rentals, services, whatsappOutbox } from '../../db/schema.js'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
 import { httpError } from '../../lib/http-error.js'
 import { openPayload, signPayload } from '../../lib/crypto.js'
@@ -13,7 +16,7 @@ import { offeredServices } from '../../lib/offered-services.js'
 import { cityPoint } from '../../lib/places.js'
 import { isHighSeason } from '../catalog/index.js'
 import { notifyPartnerAnswer, notifyPlanCancelled } from './notify.js'
-import { askedPartners, askPartners, tellPartners, type Proposal } from '../partner/notify.js'
+import { askedPartners, askPartners, CANCEL_WINDOW_MS, tellPartners, type Proposal } from '../partner/notify.js'
 import { serializeEvent, serializeItem, serializeOffer, serializePlan, toPublicPlan } from '../serialize.js'
 
 // The service fee is gone from the product. The rate stays at 0 so every total keeps its shape
@@ -32,6 +35,10 @@ type DraftItem = {
   proposedTotalCents: number
   kind: ServiceType
   title: string
+  /** The road behind a fare, when it sets the price. */
+  roadKm?: number | null
+  /** His rental car. */
+  car?: boolean
 }
 
 /** A service with a real price. A null price means "price on request" and never enters a budget. */
@@ -108,7 +115,7 @@ async function tariffsOf(rows: ServiceRow[]): Promise<TripFacts['tariffs']> {
 
 /** Kilometres by road, roughly, from the airport to a place or else to the city itself. */
 async function roadFromAirport(airport: string | null | undefined, city: string, place?: ServiceRow | null): Promise<number | null> {
-  const from = AIRPORTS.find((one) => one.code === airport)
+  const from = await airportNamed(airport)
   if (!from) return null
   if (place?.lat != null && place.lon != null) return distanceKm(from.lat, from.lon, place.lat, place.lon) * ROAD_FACTOR
   const row = await cityPoint(city)
@@ -116,9 +123,42 @@ async function roadFromAirport(airport: string | null | undefined, city: string,
 }
 
 /** What every price of a saved trip depends on. */
-export async function factsOf(plan: Pick<PlanRow, 'startDate' | 'nights' | 'people' | 'city' | 'arrivalAirport' | 'arrivalClock'>, rows: ServiceRow[], bed?: ServiceRow | null): Promise<TripFacts> {
-  const [tariffs, km] = await Promise.all([tariffsOf(rows), roadFromAirport(plan.arrivalAirport, plan.city, bed)])
-  return { startDate: plan.startDate, nights: plan.nights, people: plan.people, clock: plan.arrivalClock, km, tariffs }
+export async function factsOf(plan: Pick<PlanRow, 'startDate' | 'nights' | 'people' | 'city' | 'arrivalAirport' | 'departureAirport' | 'arrivalClock'>, rows: ServiceRow[], bed?: ServiceRow | null): Promise<TripFacts> {
+  const other = plan.departureAirport && plan.departureAirport !== plan.arrivalAirport
+  const [tariffs, km, kmBack] = await Promise.all([tariffsOf(rows), roadFromAirport(plan.arrivalAirport, plan.city, bed), other ? roadFromAirport(plan.departureAirport, plan.city, bed) : undefined])
+  return { startDate: plan.startDate, nights: plan.nights, people: plan.people, clock: plan.arrivalClock, km, kmBack, tariffs }
+}
+
+/** The road between two cities, roughly. A long one fills the day he travels. */
+async function roadBetween(from: string, to: string): Promise<number | null> {
+  const [a, b] = await Promise.all([cityPoint(from), cityPoint(to)])
+  return a && b ? distanceKm(a.lat, a.lon, b.lat, b.lon) * ROAD_FACTOR : null
+}
+
+/** The ends of the trip whose road from or to the airport is a journey too. */
+async function endsOf(trip: { city: string; cities?: string[]; cityNights?: number[]; nights: number; arrivalAirport?: string; departureAirport?: string }): Promise<FarEnds> {
+  const legs = tripLegs(trip)
+  const [airport, home, first, last] = await Promise.all([airportNamed(trip.arrivalAirport), airportNamed(homeAirport(trip)), cityPoint(legs[0]!.city), cityPoint(legs[legs.length - 1]!.city)])
+  return farEnds(airport, home, first, last)
+}
+
+type Trip = Pick<PlanRow, 'city' | 'cities' | 'cityNights' | 'startDate' | 'nights' | 'people' | 'arrivalAirport' | 'departureAirport' | 'arrivalClock' | 'carDays'>
+
+/** The same facts for one line of a trip with several cities: its own nights, its own road. */
+export async function factsAt(trip: Trip, facts: TripFacts, service: ServiceRow, dayIndex: number, rows: ServiceRow[] = []): Promise<TripFacts> {
+  const legs = tripLegs(trip)
+  if (service.details?.car) {
+    const days = carPeriod(trip.nights, trip.carDays)
+    return { ...facts, startDate: addDaysIso(trip.startDate, days.from), nights: days.to - days.from }
+  }
+  if (legs.length === 1) return facts
+  const leg = legOn(legs, dayIndex)
+  if (service.type === 'stay') return { ...facts, startDate: addDaysIso(trip.startDate, leg.from), nights: leg.nights }
+  if (service.details?.ride !== 'fare') return facts
+  const bedIn = (city: string) => rows.find((row) => row.type === 'stay' && row.city === city)
+  if (dayIndex === 0 || dayIndex >= trip.nights) return { ...facts, kmBack: undefined, km: await roadFromAirport(dayIndex === 0 ? trip.arrivalAirport : homeAirport(trip), leg.city, bedIn(leg.city)) }
+  const before = legOn(legs, leg.from - 1)
+  return { ...facts, clock: null, kmBack: undefined, km: await roadBetween(before.city, leg.city) }
 }
 
 type PlannerInput = EstimatePlanInput & Pick<CreatePlanInput, 'level' | 'budgetMode' | 'budgetCents'> & { previewToken?: string; children?: number }
@@ -128,8 +168,8 @@ type DayPlan = { index: number; daytime: number; evening: number; picks: PricedS
 /** False when the traveller lands at an airport that does not serve the city, where its transfer cannot collect them. */
 async function landsNearby(airport: string | undefined, city: string): Promise<boolean> {
   if (!airport) return true
-  const row = await cityPoint(city)
-  return !row || airportServes(airport, city, row.lat, row.lon)
+  const [row, open] = await Promise.all([cityPoint(city), openAirports()])
+  return !row || airportServes(airport, city, row.lat, row.lon, open)
 }
 
 /**
@@ -152,6 +192,7 @@ function catalogueKey(input: PlannerInput): string {
     nights: input.nights,
     people: input.people,
     arrivalAirport: input.arrivalAirport ?? null,
+    departureAirport: input.departureAirport ?? null,
     arrivalClock: input.arrivalClock ?? null,
   })
 }
@@ -165,7 +206,7 @@ async function loadCatalogue(input: PlannerInput): Promise<Catalogue> {
   if (!isHighSeason(input.startDate)) conditions.push(ne(services.season, 'high'))
   const found = await db.select().from(services).where(and(...conditions)).orderBy(asc(services.priceCents))
   const rows = priced(await bookable(found, input.startDate, input.nights))
-  const facts = await factsOf({ ...input, arrivalAirport: input.arrivalAirport ?? null, arrivalClock: input.arrivalClock ?? null }, rows)
+  const facts = await factsOf({ ...input, arrivalAirport: input.arrivalAirport ?? null, departureAirport: input.departureAirport ?? null, arrivalClock: input.arrivalClock ?? null }, rows)
 
   if (catalogues.size >= CATALOGUE_MAX) {
     const oldest = [...catalogues.entries()].sort((a, b) => a[1].at - b[1].at)[0]
@@ -182,17 +223,24 @@ async function loadCatalogue(input: PlannerInput): Promise<Catalogue> {
 function allocationKey(input: PlannerInput): string {
   return JSON.stringify({
     ...JSON.parse(catalogueKey(input)),
+    route: tripLegs(input),
+    cityStays: input.cityStays ?? null,
+    // Only which ones: the names are not known to the preview.
+    cityBooked: input.cityBooked?.map((one) => one !== null) ?? null,
     children: input.children ?? 0,
     activities: [...input.activities].sort(),
     interests: [...input.interests].sort(),
     dayPicks: input.dayPicks?.map((one) => `${one.day}:${one.serviceId}`).sort() ?? null,
     pace: input.pace,
     arrivalTime: input.arrivalTime,
+    departureClock: input.departureClock ?? null,
     stayMode: input.stayMode,
     stayKind: input.stayKind ?? null,
     stayServiceId: input.stayServiceId ?? null,
     transportMode: input.transportMode,
     carServiceId: input.carServiceId ?? null,
+    carDays: input.carDays ?? null,
+    journeys: input.journeys ?? null,
     level: input.level,
     budgetMode: input.budgetMode,
     budgetCents: input.budgetMode === 'set' ? (input.budgetCents ?? 0) : null,
@@ -202,7 +250,7 @@ function allocationKey(input: PlannerInput): string {
 /** How long a previewed plan may be carried into the create call. */
 const PINNED_TTL_MS = 6 * 60 * 60 * 1000
 
-type Pinned = { nights: number; messages: string[]; drafts: DraftItem[] }
+type Pinned = { nights: number; messages: string[]; drafts: DraftItem[]; journeys: Journey[] }
 
 /**
  * The plan the traveller approved on step 8, signed by this server. Nothing is trusted from the
@@ -213,7 +261,7 @@ async function pinnedPlan(input: PlannerInput): Promise<Pinned | null> {
   if (!input.previewToken) return null
   const raw = openPayload(input.previewToken)
   if (!raw) return null
-  let held: { v?: number; at?: number; key?: string; nights?: number; messages?: string[]; drafts?: unknown[] }
+  let held: { v?: number; at?: number; key?: string; nights?: number; messages?: string[]; drafts?: unknown[]; journeys?: Journey[] }
   try {
     held = JSON.parse(raw) as typeof held
   } catch {
@@ -229,7 +277,16 @@ async function pinnedPlan(input: PlannerInput): Promise<Pinned | null> {
 
   const ids = [...new Set(pins.map((pin) => pin[0]))]
   const rows = ids.length > 0 ? await db.select().from(services).where(inArray(services.id, ids)) : []
-  const free = new Map(priced(await bookable(rows, input.startDate, held.nights ?? input.nights)).map((row) => [row.id, row]))
+  // Each stay has to be free on its own nights, everything else on the whole trip.
+  const stays = rows.filter((row) => row.type === 'stay')
+  const rented = carPeriod(input.nights, input.carDays)
+  const legs = tripLegs(input)
+  const open = await Promise.all([
+    bookable(rows.filter((row) => row.type !== 'stay' && !row.details?.car), input.startDate, held.nights ?? input.nights),
+    bookable(rows.filter((row) => row.details?.car), addDaysIso(input.startDate, rented.from), rented.to - rented.from),
+    ...legs.map((leg) => bookable(stays.filter((row) => legs.length === 1 || row.city === leg.city), addDaysIso(input.startDate, leg.from), leg.nights)),
+  ])
+  const free = new Map(priced(open.flat()).map((row) => [row.id, row]))
   // A service that is gone, paused or now booked is not pinned any more: the whole plan is rebuilt.
   if (pins.some((pin) => !free.has(pin[0]))) return null
 
@@ -243,14 +300,133 @@ async function pinnedPlan(input: PlannerInput): Promise<Pinned | null> {
     kind: free.get(serviceId)!.type,
     title: free.get(serviceId)!.title,
   }))
-  return { nights: held.nights ?? input.nights, messages: Array.isArray(held.messages) ? held.messages : [], drafts }
+  return { nights: held.nights ?? input.nights, messages: Array.isArray(held.messages) ? held.messages : [], drafts, journeys: Array.isArray(held.journeys) ? held.journeys : [] }
+}
+
+/** A car of his own: the one he picked, or the closest to his level that is free. */
+function chooseCar({ rows, facts }: Catalogue, input: PlannerInput, left: number) {
+  const costOf = (service: PricedService) => priceLine(service, facts).proposedTotalCents ?? service.priceCents
+  const cars = input.transportMode === 'rental' ? rows.filter((s) => s.type === 'transport' && s.details?.car && costOf(s) <= left) : []
+  const picked = cars.find((s) => s.id === input.carServiceId)
+  const car = picked ?? cars.sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || costOf(a) - costOf(b))[0]
+  const messages: string[] = []
+  if (car && input.carServiceId && !picked) messages.push('The car you chose is not free for your dates, group or budget, so we suggest another one.')
+  if (!car && input.transportMode === 'rental') messages.push('No rental car is free for your dates, group and budget, so a driver takes you instead.')
+  return { car, picked, messages }
+}
+
+const NO_ROAD = 'No driver is available between two of your cities, so that journey is not priced in your plan yet.'
+
+/**
+ * The whole trip. One city is planned as it is; several are planned one after the other, each with its
+ * own stay, days and share of the budget, and a priced ride from one to the next.
+ */
+export async function generatePlan(asked: PlannerInput) {
+  const legs = tripLegs(asked)
+  const far = await endsOf(asked)
+  const planned = tripJourneys(asked, far)
+  const input: PlannerInput = { ...asked, journeys: planned }
+  const ends = { first: planned.find((one) => one.day === 0), last: far?.last ? planned.find((one) => one.day === asked.nights) : undefined }
+  const rented = carPeriod(input.nights, input.carDays)
+  /** Without a car after all, a driver takes the roads he meant to drive. */
+  const settled = (car: boolean): Journey[] => planned.map((one) => (one.mode === 'rental' && !car ? { ...one, mode: 'driver' } : one))
+  if (legs.length === 1) {
+    const city = legs[0]!.city
+    const whole = await planLeg({ ...input, city, arrivalTime: await landingAt(ends.first, input.arrivalTime) }, { first: true, last: true, ends, rented })
+    return { ...whole, journeys: settled(whole.drafts.some((item) => item.car)) }
+  }
+  const auto = input.budgetMode === 'auto'
+  let left = auto ? Number.MAX_SAFE_INTEGER : (input.budgetCents ?? 0)
+  const messages: string[] = []
+  const drafts: DraftItem[] = []
+  const inputOf = (leg: TripLeg): PlannerInput => ({ ...input, city: leg.city, startDate: addDaysIso(input.startDate, leg.from), nights: leg.nights })
+  const draft = (service: PricedService, facts: TripFacts, dayIndex: number) => {
+    const { quantity, unitPriceCents, proposedTotalCents } = priceLine(service, facts)
+    const amount = proposedTotalCents ?? service.priceCents
+    left -= amount
+    drafts.push({ serviceId: service.id, partnerId: service.partnerId, dayIndex, quantity, unitPriceCents: unitPriceCents ?? service.priceCents, proposedTotalCents: amount, kind: service.type, title: service.title, roadKm: roadKmOf(service, facts) })
+  }
+
+  // One car, from the city he is in on the day he picks it up.
+  let car: PricedService | null = null
+  if (input.transportMode === 'rental') {
+    const garage = await loadCatalogue({ ...input, city: carCity(input, far), startDate: addDaysIso(input.startDate, rented.from), nights: rented.to - rented.from })
+    const choice = chooseCar(garage, input, left)
+    messages.push(...choice.messages)
+    car = choice.car ?? null
+    if (car) draft(car, garage.facts, rented.from)
+  }
+  const journeys = settled(car !== null)
+  const roadTo = (leg: TripLeg) => journeys.find((one) => one.day === leg.from && one.to === leg.city)
+
+  // The rides between the cities come first: no stay or activity may spend their money.
+  const roads = await Promise.all(legs.map((leg, i) => (i === 0 ? null : roadBetween(legs[i - 1]!.city, leg.city))))
+  for (const [i, leg] of legs.entries()) {
+    const km = roads[i]
+    if (i === 0 || roadTo(leg)?.mode !== 'driver') continue
+    const { rows, facts } = await loadCatalogue(inputOf(legs[i - 1]!))
+    const there: TripFacts = { ...facts, km: km ?? null, kmBack: undefined, clock: null }
+    const costOf = (service: PricedService) => priceLine(service, there).proposedTotalCents ?? service.priceCents
+    const driver = rows
+      .filter((s) => s.details?.ride === 'fare' && facts.tariffs.has(s.partnerId) && costOf(s) <= left)
+      .sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || costOf(a) - costOf(b))[0]
+    if (driver && km != null) draft(driver, there, leg.from)
+    else messages.push(NO_ROAD)
+  }
+
+  let nightsLeft = input.nights
+  for (const [i, leg] of legs.entries()) {
+    const last = i === legs.length - 1
+    const share = auto ? undefined : Math.max(0, Math.floor((left * leg.nights) / nightsLeft))
+    const part = await planLeg(
+      {
+        ...inputOf(leg),
+        budgetCents: share,
+        stayMode: input.cityBooked ? ((input.cityBooked[i] ?? null) === null ? 'recommend' : 'booked') : input.stayMode,
+        stayServiceId: input.cityStays?.[i] ?? (i === 0 ? input.stayServiceId : undefined),
+        arrivalTime: i === 0 ? await landingAt(ends.first, input.arrivalTime) : fillsDay(roadTo(leg)!, roads[i] ?? null) ? 'evening' : 'afternoon',
+        dayPicks: input.dayPicks?.filter(({ day }) => day >= leg.from && (day < leg.from + leg.nights || last)).map((one) => ({ ...one, day: one.day - leg.from })),
+      },
+      { first: i === 0, last, car, ends, rented: { from: rented.from - leg.from, to: rented.to - leg.from } },
+    )
+    drafts.push(...part.drafts.map((item) => ({ ...item, dayIndex: item.dayIndex + leg.from })))
+    messages.push(...part.messages)
+    left -= part.totals.totalCents
+    nightsLeft -= leg.nights
+  }
+
+  const said = [...new Set(messages)]
+  const lines = drafts.map((item) => ({ kind: item.kind, amount: item.proposedTotalCents }))
+  const budgetCents = auto ? computeTotals(lines, 0).totalCents : (input.budgetCents ?? 0)
+  return { drafts, nights: input.nights, journeys, totals: computeTotals(lines, budgetCents, [], said), messages: said, publicToken: randomBytes(16).toString('hex') }
+}
+
+const roadKmOf = (service: ServiceRow, facts: TripFacts, going?: 'there' | 'back') => {
+  const km = rideKm(facts, going)
+  return service.details?.ride === 'fare' && km !== null && facts.tariffs.has(service.partnerId) ? Math.round(km) : null
+}
+
+/** The part of a trip spent in one city. `car` is what he drives when that was settled for the whole trip. */
+type LegRole = {
+  first: boolean
+  last: boolean
+  car?: PricedService | null
+  /** The roads from and to an airport too far for a transfer. */
+  ends: { first?: Journey; last?: Journey }
+  /** The days he has the car, counted from the first day of this part. */
+  rented: CarDays
+}
+
+/** What is left of the arrival day when the road from the airport is a journey of its own. */
+async function landingAt<T extends PlannerInput['arrivalTime']>(road: Journey | undefined, landing: T): Promise<T | 'evening'> {
+  return road && fillsDay(road, await roadBetween(road.from, road.to)) ? 'evening' : landing
 }
 
 /**
  * Builds a day-by-day plan from the catalogue: stay, airport transfers both ways, then activities.
  * Every day gets one activity before any day gets a second one, so a trip is never front-loaded.
  */
-export async function generatePlan(input: PlannerInput) {
+async function planLeg(input: PlannerInput, role: LegRole) {
   const messages: string[] = []
   const { rows, facts } = await loadCatalogue(input)
   const ofType = (type: ServiceType) => rows.filter((service) => service.type === type)
@@ -263,9 +439,9 @@ export async function generatePlan(input: PlannerInput) {
   const drafts: DraftItem[] = []
   const lineOf = (service: PricedService, going?: 'there' | 'back') => priceLine(service, facts, going)
   const costOf = (service: PricedService, going?: 'there' | 'back') => lineOf(service, going).proposedTotalCents ?? service.priceCents
-  const add = (service: PricedService, dayIndex: number, going?: 'there' | 'back') => {
-    const amount = costOf(service, going)
-    const { quantity, unitPriceCents } = lineOf(service, going)
+  const add = (service: PricedService, dayIndex: number, going?: 'there' | 'back', on = facts) => {
+    const { quantity, unitPriceCents, proposedTotalCents } = priceLine(service, on, going)
+    const amount = proposedTotalCents ?? service.priceCents
     drafts.push({
       serviceId: service.id,
       partnerId: service.partnerId,
@@ -275,6 +451,8 @@ export async function generatePlan(input: PlannerInput) {
       proposedTotalCents: amount,
       kind: service.type,
       title: service.title,
+      roadKm: roadKmOf(service, facts, going),
+      car: Boolean(service.details?.car),
     })
     left -= amount
     chosen.push(service)
@@ -293,6 +471,8 @@ export async function generatePlan(input: PlannerInput) {
     // Keep the stay inside its share of the budget, so the days still have something to spend.
     const insideShare = affordable.filter((s) => stayCost(s) <= Math.max(comfortable, left * 0.25))
     const kindGap = (s: PricedService) => Number(input.stayKind !== undefined && s.stayKind !== input.stayKind)
+    // A stay without a level comes after the ones at the level he asked for, as in the suggestions he reads.
+    const stayGap = (s: PricedService) => (s.level === null ? 0.5 : levelGap(s, input.level))
     picked = affordable.find((s) => s.id === input.stayServiceId)
     stay = picked ?? [...(insideShare.length > 0 ? insideShare : affordable)].sort((a, b) => {
       const overA = Number(stayCost(a) > comfortable)
@@ -300,7 +480,7 @@ export async function generatePlan(input: PlannerInput) {
       return (
         kindGap(a) - kindGap(b) ||
         overA - overB ||
-        (overA ? 0 : levelGap(a, input.level) - levelGap(b, input.level)) ||
+        (overA ? 0 : stayGap(a) - stayGap(b)) ||
         a.priceCents - b.priceCents
       )
     })[0]
@@ -310,6 +490,7 @@ export async function generatePlan(input: PlannerInput) {
       add(stay, 0)
       // The road is known better once the place is.
       facts.km = (await roadFromAirport(input.arrivalAirport, input.city, stay)) ?? facts.km
+      if (facts.kmBack !== undefined) facts.kmBack = (await roadFromAirport(homeAirport(input), input.city, stay)) ?? facts.kmBack
       if (input.stayServiceId && !picked) {
         messages.push('The stay you chose does not fit your dates, group or budget, so we suggest another one.')
       } else if (!picked && kindGap(stay) > 0) {
@@ -324,39 +505,53 @@ export async function generatePlan(input: PlannerInput) {
   }
 
   // Airport to stay on day one, and back on the last day, when that airport is the city's own.
-  const nearby = await landsNearby(input.arrivalAirport, input.city)
+  const [nearby, nearHome] = await Promise.all([landsNearby(input.arrivalAirport, input.city), landsNearby(homeAirport(input) ?? undefined, input.city)])
   const transport = ofType('transport').filter((s) => !s.details?.car)
-  // A car of his own: the one he picked, or the closest to his level that is free.
-  const cars = input.transportMode === 'rental' ? ofType('transport').filter((s) => s.details?.car && costOf(s) <= left) : []
-  const pickedCar = cars.find((s) => s.id === input.carServiceId)
-  const car = pickedCar ?? cars.sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || costOf(a) - costOf(b))[0]
-  if (car) {
-    add(car, 0)
-    if (input.carServiceId && !pickedCar) messages.push('The car you chose is not free for your dates, group or budget, so we suggest another one.')
-  } else if (input.transportMode === 'rental') {
-    messages.push('No rental car is free for your dates, group and budget, so a driver takes you instead.')
-  }
+  const { rented } = role
+  const garage = role.car === undefined && input.transportMode === 'rental' ? await loadCatalogue({ ...input, startDate: addDaysIso(input.startDate, rented.from), nights: rented.to - rented.from }) : { rows, facts }
+  const choice = role.car === undefined ? chooseCar(garage, input, left) : { car: role.car ?? undefined, picked: undefined, messages: [] }
+  const { car, picked: pickedCar } = choice
+  if (car && role.car === undefined) add(car, rented.from, 'there', garage.facts)
+  messages.push(...choice.messages)
   const driven = input.transportMode === 'driver' || (input.transportMode === 'rental' && !car)
-  const transfers = transport
+  /** Whether his own car stands at the door that day. */
+  const hasCar = (day: number) => car !== undefined && day >= rented.from && day <= rented.to
+  /** A driver takes him from or to the airport: always with a driver, and on days without his car. */
+  const wantsRide = (end: 'first' | 'last') => {
+    if (!role[end]) return false
+    const mode = role.ends[end]?.mode
+    if (mode) return mode === 'driver' || (mode === 'rental' && !car)
+    return driven || (input.transportMode === 'rental' && !hasCar(end === 'first' ? 0 : nights))
+  }
+  const there = wantsRide('first')
+  const back = wantsRide('last')
+  const transfersFor = (near: boolean) => transport
     // A driver who is paid by the kilometre also goes to the airport of another city.
-    .filter((s) => s.details?.ride === 'fare' || (nearby && !s.details?.ride && /transfer|airport/i.test(`${s.title} ${s.description ?? ''}`)))
+    .filter((s) => s.details?.ride === 'fare' || (near && !s.details?.ride && /transfer|airport/i.test(`${s.title} ${s.description ?? ''}`)))
     .sort((a, b) => levelGap(a, input.level) - levelGap(b, input.level) || costOf(a) - costOf(b))
   // Best level that fits both ways within a quarter of what is left, otherwise the cheapest.
-  const transfer = driven ? (transfers.find((s) => costOf(s) * 2 <= left * 0.25) ?? [...transfers].sort((a, b) => costOf(a) - costOf(b))[0]) : undefined
+  const best = (list: PricedService[], going: 'there' | 'back') => list.find((s) => costOf(s, going) * 2 <= left * 0.25) ?? [...list].sort((a, b) => costOf(a, going) - costOf(b, going))[0]
+  const outward = transfersFor(nearby)
+  const homeward = transfersFor(nearHome)
+  const transfers = [...new Set([...outward, ...homeward])]
+  const transfer = there ? best(outward, 'there') : undefined
   const canArrive = transfer !== undefined && costOf(transfer) <= left
   if (transfer && canArrive) add(transfer, 0)
-  const canLeave = transfer !== undefined && canArrive && costOf(transfer, 'back') <= left
-  if (transfer && canLeave) add(transfer, nights, 'back')
-  if (!driven) {
+  // The same driver brings him back, when he goes to that airport.
+  const rideHome = back ? (transfer && homeward.includes(transfer) ? transfer : best(homeward, 'back')) : undefined
+  const canLeave = rideHome !== undefined && costOf(rideHome, 'back') <= left
+  if (rideHome && canLeave) add(rideHome, nights, 'back')
+  if (!there && !back) {
     // He drives himself, or told us he manages: nothing is missing.
-  } else if (!nearby && !transfer) messages.push('You land at an airport of another city, so the journey between the two is not in this plan.')
-  else if (!canLeave) messages.push('An airport transfer is missing because none fits your group and budget.')
+  } else if (there && !nearby && !transfer) messages.push('You land at an airport of another city, so the journey between the two is not in this plan.')
+  else if (back && !nearHome && !rideHome) messages.push('You fly home from an airport of another city, so the journey to it is not in this plan.')
+  else if ((there && !canArrive) || (back && !canLeave)) messages.push('An airport transfer is missing because none fits your group and budget.')
 
   // Activities.
   const vehicle = driven ? transport.find((s) => s.unit === 'day' && !transfers.includes(s)) : undefined
   /** Out of town he needs wheels: his own, or a car with a driver. */
-  const reach = car !== undefined || vehicle !== undefined
-  const ridesTo = (service: ServiceRow) => isOutsideCentre(service) && car === undefined
+  const reach = (day: number) => hasCar(day) || vehicle !== undefined
+  const ridesTo = (service: ServiceRow, day: number) => isOutsideCentre(service) && !hasCar(day)
   const interests = new Set<string>(input.interests)
   const requested = input.activities
   const daytimeSlots = input.pace === 'relaxed' ? 1 : 2
@@ -367,7 +562,8 @@ export async function generatePlan(input: PlannerInput) {
   // The arrival day only has room after landing; the last day is for the way home.
   if (nights > 1 && input.arrivalTime !== 'evening') addDay(0, input.arrivalTime === 'morning' ? 1 : 0, 1)
   // A one-night trip only has its departure day, so keep it light.
-  if (nights === 1) addDay(1, 1, 1)
+  // An early flight home leaves no morning for it.
+  if (nights === 1 && role.first && role.last && !(input.departureClock && input.departureClock < '15:00')) addDay(1, 1, 1)
   for (let index = 1; index < nights; index += 1) addDay(index, daytimeSlots, dayTotal)
 
   const used = new Set<string>()
@@ -396,8 +592,8 @@ export async function generatePlan(input: PlannerInput) {
     let best: { service: PricedService; score: number } | undefined
     for (const service of ofType('activity')) {
       if (used.has(service.id) || !fits(service, day)) continue
-      if (isOutsideCentre(service) && !reach) continue
-      const cost = costOf(service) + (ridesTo(service) ? (vehicle?.priceCents ?? 0) : 0)
+      if (isOutsideCentre(service) && !reach(day.index)) continue
+      const cost = costOf(service) + (ridesTo(service, day.index) ? (vehicle?.priceCents ?? 0) : 0)
       if (cost > ceiling) continue
       const matched = matches(service)
       const asked = requested.length > 0 && serviceMatchesRequest(service, requested)
@@ -425,7 +621,7 @@ export async function generatePlan(input: PlannerInput) {
 
   function place(service: PricedService, day: (typeof days)[number]) {
     add(service, day.index)
-    if (ridesTo(service) && vehicle) add(vehicle, day.index)
+    if (ridesTo(service, day.index) && vehicle) add(vehicle, day.index)
     used.add(service.id)
     keyWords(service.title).forEach((word) => usedWords.add(word))
     day.picks.push(service)
@@ -450,7 +646,7 @@ export async function generatePlan(input: PlannerInput) {
       add(service, day)
       used.add(serviceId)
       // One car with a driver covers the whole day.
-      if (ridesTo(service) && vehicle && !driving.has(day)) {
+      if (ridesTo(service, day) && vehicle && !driving.has(day)) {
         add(vehicle, day)
         driving.add(day)
       }
@@ -498,7 +694,7 @@ export async function generatePlan(input: PlannerInput) {
 
 /** The whole plan as it would be built, without saving anything: he reads it before he says who he is. */
 export async function previewPlan(input: PreviewPlanInput): Promise<PlanPreviewDto> {
-  const { drafts, nights, totals, messages } = await generatePlan(input)
+  const { drafts, nights, totals, messages, journeys } = await generatePlan(input)
   const ids = [...new Set(drafts.map((item) => item.serviceId))]
   const rows = ids.length > 0 ? await db.select({ service: services, partner: partners }).from(services).innerJoin(partners, eq(services.partnerId, partners.id)).where(inArray(services.id, ids)) : []
   const byId = new Map(rows.map(({ service, partner }) => [service.id, serializeOffer(service, partner)]))
@@ -511,12 +707,14 @@ export async function previewPlan(input: PreviewPlanInput): Promise<PlanPreviewD
       key: allocationKey(input),
       nights,
       messages,
+      journeys,
       drafts: drafts.map((item) => [item.serviceId, item.partnerId, item.dayIndex, item.quantity, item.unitPriceCents, item.proposedTotalCents]),
     }),
   )
   return {
     nights,
     previewToken,
+    journeys,
     totals,
     items: drafts.map((item, index) => ({
       id: `${index}`,
@@ -524,6 +722,7 @@ export async function previewPlan(input: PreviewPlanInput): Promise<PlanPreviewD
       quantity: item.quantity,
       unitPriceCents: item.unitPriceCents,
       proposedTotalCents: item.proposedTotalCents,
+      roadKm: item.roadKm ?? null,
       service: byId.get(item.serviceId) ?? null,
     })),
   }
@@ -548,6 +747,7 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
     ? {
         drafts: pinned.drafts,
         nights: pinned.nights,
+        journeys: pinned.journeys,
         messages: pinned.messages,
         publicToken: randomBytes(16).toString('hex'),
         totals: computeTotals(
@@ -571,6 +771,8 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       city: input.city,
       // The list as sent, or just the one city when an older client sends no list.
       cities: input.cities.length > 0 ? input.cities : [input.city],
+      cityNights: tripLegs(input).length > 1 ? (input.cityNights ?? null) : null,
+      cityBooked: tripLegs(input).length > 1 ? (input.cityBooked ?? null) : null,
       startDate: input.startDate,
       nights: generated.nights,
       people: input.people,
@@ -580,6 +782,7 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       budgetMode: input.budgetMode,
       level: input.level,
       arrivalAirport: input.arrivalAirport ?? null,
+      departureAirport: input.departureAirport && input.departureAirport !== input.arrivalAirport ? input.departureAirport : null,
       arrivalClock: input.arrivalClock ?? null,
       flightNumber: input.flightNumber ? input.flightNumber.toUpperCase() : null,
       departureClock: input.departureClock ?? null,
@@ -589,6 +792,8 @@ export async function createPlan(input: CreatePlanInput, ownerId: string | null 
       interests: input.interests,
       stayMode: input.stayMode,
       transportMode: input.transportMode,
+      carDays: input.transportMode === 'rental' ? (input.carDays ?? null) : null,
+      journeys: generated.journeys.length > 0 ? generated.journeys.map(({ from, to, mode }) => ({ from, to, mode })) : null,
       stayName: input.stayMode === 'booked' ? input.stayName || null : null,
       locale: input.locale,
       status: 'planned',
@@ -698,14 +903,21 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
   const rows = ids.length > 0 ? await db.select().from(services).where(inArray(services.id, ids)) : []
   const byId = new Map(rows.map((row) => [row.id, row]))
   const bed = rows.find((row) => row.type === 'stay')
-  const facts = await factsOf({ ...plan, startDate, nights, people }, rows, bed)
-  const line = (service: ServiceRow, dayIndex: number): PriceLine & { serviceId: string; partnerId: string } => ({
+  const before = tripLegs(plan)
+  const cityNights = before.length > 1 && nights !== plan.nights ? stretchNights(plan.cityNights!, nights) : (plan.cityNights ?? null)
+  if (before.length > 1 && !cityNights) return 'Each city needs at least one night. Choose a longer trip.'
+  const carDays = stretchCarDays(plan.carDays, plan.nights, nights)
+  const trip = { ...plan, startDate, nights, people, cityNights, carDays }
+  const legs = tripLegs(trip)
+  const facts = await factsOf(trip, rows, bed)
+  const line = async (service: ServiceRow, dayIndex: number): Promise<PriceLine & { serviceId: string; partnerId: string }> => ({
     serviceId: service.id,
     partnerId: service.partnerId,
-    ...priceLine(service, facts, dayIndex === nights ? 'back' : 'there'),
+    ...priceLine(service, await factsAt(trip, facts, service, dayIndex, rows), dayIndex === nights ? 'back' : 'there'),
   })
   const tooSmall = (service: ServiceRow) => service.capacity !== null && service.capacity < people
-  const bookableHere = (service: ServiceRow | undefined): service is ServiceRow => Boolean(service?.active && service.city === plan.city)
+  const isThere = (service: ServiceRow, dayIndex: number) => citiesOn(legs, dayIndex).includes(service.city)
+  const bookableHere = (service: ServiceRow | undefined, dayIndex: number): service is ServiceRow => Boolean(service?.active && isThere(service, dayIndex))
   const GONE = 'This is no longer available. Choose something else.'
   const FULL = 'Something in this trip is too small for your group. Swap it first.'
 
@@ -713,20 +925,27 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
   const change: { id: string; set: Partial<typeof planItems.$inferInsert> }[] = []
   for (const item of current) {
     const ask = wanted?.get(item.id)
-    const before = byId.get(item.serviceId)
+    const was = byId.get(item.serviceId)
     if (wanted && !ask) {
       if (locked(item)) return 'A partner already has this booking, so it cannot change here.'
       drop.push(item.id)
       continue
     }
-    const service = ask ? byId.get(ask.serviceId) : before
+    const service = ask ? byId.get(ask.serviceId) : was
     if (!service) return GONE
     const swapped = service.id !== item.serviceId
     let dayIndex = ask?.dayIndex ?? item.dayIndex
     if (ask?.dayIndex === undefined && nights !== plan.nights) {
       // The ride home follows the last day; activities on days that no longer exist come off.
-      if (service.type === 'transport' && item.dayIndex === plan.nights) dayIndex = nights
+      const leg = before.findIndex((one) => one.from > 0 && one.from === item.dayIndex)
+      if (service.details?.car) dayIndex = carPeriod(nights, carDays).from
+      else if (service.type === 'transport' && item.dayIndex === plan.nights) dayIndex = nights
+      // A stay and the ride to it follow the day he reaches that city.
+      else if (leg > 0 && service.type !== 'activity') dayIndex = legs[leg]!.from
       else if (service.type !== 'stay' && nights < plan.nights && item.dayIndex >= nights) {
+        drop.push(item.id)
+        continue
+      } else if (legs.length > 1 && service.type === 'activity' && !isThere(service, dayIndex)) {
         drop.push(item.id)
         continue
       }
@@ -737,12 +956,13 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
       if (swapped || moved) return 'A partner already has this booking, so it cannot change here.'
       continue
     }
-    if (swapped && !bookableHere(service)) return GONE
+    if (swapped && !bookableHere(service, dayIndex)) return GONE
+    if (moved && legs.length > 1 && !isThere(service, dayIndex)) return 'You are in another city that day. Choose another one.'
     if ((swapped || people !== plan.people) && tooSmall(service)) return FULL
     if (!swapped && !moved && !reshaped) continue
-    const fresh = line(service, dayIndex)
+    const fresh = await line(service, dayIndex)
     // Other nights can have other prices, even when their number stays the same.
-    const resized = fresh.quantity !== item.quantity || (service.type === 'stay' && startDate !== plan.startDate)
+    const resized = fresh.quantity !== item.quantity || (service.type === 'stay' && (moved || startDate !== plan.startDate))
     change.push({
       id: item.id,
       set: {
@@ -757,15 +977,15 @@ export async function updatePlan(plan: PlanRow, input: UpdatePlanInput): Promise
   const extra: (typeof planItems.$inferInsert)[] = []
   for (const ask of input.addItems ?? []) {
     const service = byId.get(ask.serviceId)
-    if (!bookableHere(service)) return GONE
+    if (!bookableHere(service, ask.dayIndex)) return GONE
     if (tooSmall(service)) return FULL
     if (ask.dayIndex > nights) return 'This trip has changed. Reload the page and try again.'
-    extra.push({ planId: plan.id, dayIndex: ask.dayIndex, status: 'proposed', ...line(service, ask.dayIndex) })
+    extra.push({ planId: plan.id, dayIndex: ask.dayIndex, status: 'proposed', ...(await line(service, ask.dayIndex)) })
   }
 
   await db.transaction(async (tx) => {
     if (reshaped || input.budgetCents) {
-      await tx.update(plans).set({ startDate, nights, people, children, ...(children !== plan.children ? { childAges: null } : {}), budgetCents: input.budgetCents ?? plan.budgetCents }).where(eq(plans.id, plan.id))
+      await tx.update(plans).set({ startDate, nights, cityNights, carDays, people, children, ...(children !== plan.children ? { childAges: null } : {}), budgetCents: input.budgetCents ?? plan.budgetCents }).where(eq(plans.id, plan.id))
     }
     if (drop.length > 0) await tx.delete(planItems).where(inArray(planItems.id, drop))
     for (const one of change) await tx.update(planItems).set(one.set).where(eq(planItems.id, one.id))
@@ -806,7 +1026,7 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
     .where(
       and(
         eq(services.active, true),
-        eq(services.city, plan.city),
+        eq(services.city, currentService.city),
         eq(services.type, currentService.type),
         ne(services.id, currentService.id),
         or(isNull(services.capacity), gte(services.capacity, plan.people))!,
@@ -819,21 +1039,23 @@ export async function proposeReplacement(item: PlanItemRow): Promise<PlanItemRow
   const taken = new Set(inPlan.map((row) => row.serviceId))
   const wanted = new Set(plan.interests ?? [])
   const interestCount = (service: ServiceRow) => (service.interests ?? []).filter((interest) => wanted.has(interest)).length
-  const candidate = priced(await bookable(candidates, plan.startDate, plan.nights))
+  const rented = carPeriod(plan.nights, plan.carDays)
+  const leg = currentService.type === 'stay' ? legOn(tripLegs(plan), item.dayIndex) : currentService.details?.car ? { from: rented.from, nights: rented.to - rented.from } : { from: 0, nights: plan.nights }
+  const candidate = priced(await bookable(candidates, addDaysIso(plan.startDate, leg.from), leg.nights))
     .filter((service) => !taken.has(service.id) && (service.type === 'activity' || service.unit === currentService.unit) && Boolean(service.details?.car) === Boolean(currentService.details?.car))
     .sort((a, b) => interestCount(b) - interestCount(a) || levelGap(a, plan.level) - levelGap(b, plan.level) || a.priceCents - b.priceCents)[0]
   if (!candidate) {
     await addEvent(plan.id, 'replacement_unavailable', {
       itemId: item.id,
       type: currentService.type,
-      city: plan.city,
+      city: currentService.city,
       message: 'No active catalogue replacement is available. No item was invented.',
     })
     return null
   }
 
   const itemId = randomUUID()
-  const price = priceLine(candidate, await factsOf(plan, [candidate]), item.dayIndex === plan.nights ? 'back' : 'there')
+  const price = priceLine(candidate, await factsAt(plan, await factsOf(plan, [candidate]), candidate, item.dayIndex, [candidate]), item.dayIndex === plan.nights ? 'back' : 'there')
   await db.insert(planItems).values({
     id: itemId,
     planId: plan.id,
@@ -962,15 +1184,44 @@ export async function remindPartner(item: PlanItemRow): Promise<void> {
  * `tell: false` when the caller writes to the traveller himself, once for several lines. `change` is
  * what a proposal of the partner makes different, saved together with the yes.
  */
+/** Throws when the last room of this kind is taken on one of the nights, here or on another site. */
+export async function assertRoom(item: PlanItemRow, { serviceId = item.serviceId, nights = item.quantity }: { serviceId?: string; nights?: number } = {}, reader: Pick<typeof db, 'select'> = db): Promise<void> {
+  const [service] = await reader.select().from(services).where(eq(services.id, serviceId)).limit(1)
+  const [plan] = await reader.select({ from: plans.startDate }).from(plans).where(eq(plans.id, item.planId)).limit(1)
+  if (!service || !plan || service.type !== 'stay') return
+  const from = addDaysIso(plan.from, item.dayIndex)
+  const to = addDaysIso(from, Math.max(1, nights))
+  const loads = await stayLoads([service], from, to, { item: item.id }, reader)
+  if (!hasRoom(loads.get(service.id), from, to)) throw httpError(409, 'Conflict', 'No room is left on these dates. They are already booked on Safar, Airbnb or Booking.com.')
+}
+
+/** The same yes from WhatsApp, where no page shows why it was not possible: the request stays open. */
+export async function acceptIfFree(...args: Parameters<typeof acceptItem>): ReturnType<typeof acceptItem> {
+  try {
+    return await acceptItem(...args)
+  } catch (error) {
+    if ((error as { statusCode?: number }).statusCode === 409) return undefined
+    throw error
+  }
+}
+
 export async function acceptItem(itemId: string, confirmedPriceCents: number | null, message?: string | null, tell = true, change: Partial<Pick<PlanItemRow, 'dayIndex' | 'serviceId' | 'quantity' | 'unitPriceCents'>> = {}) {
   const found = await db.select().from(planItems).where(eq(planItems.id, itemId)).limit(1)
   const item = found[0]
   if (!item) return undefined
 
-  const [accepted] = await db
+  const serviceId = change.serviceId ?? item.serviceId
+  await freshen(serviceId)
+  const accepted = await db.transaction(async (tx) => {
+    // One yes at a time for a room: two of them at once would both see the last one free.
+    await tx.select({ id: services.id }).from(services).where(eq(services.id, serviceId)).for('update')
+    await assertRoom(item, { serviceId, nights: change.quantity }, tx)
+    const [done] = await tx
     .update(planItems)
     .set({ ...change, status: 'accepted', confirmedPriceCents, answeredAt: new Date(), declineReason: null, ...NO_OFFER })
     .where(and(eq(planItems.id, itemId), eq(planItems.status, 'sent')))
+    return done
+  })
   if (!accepted.affectedRows) return undefined
   await addEvent(item.planId, 'item_accepted', {
     itemId,
@@ -1000,6 +1251,28 @@ export async function declineItem(itemId: string, reason: string, tell = true) {
   return { ...item, replaced: replacement !== null }
 }
 
+/** A partner takes back a booking he confirmed less than a day ago. The traveller is told, and offered something else. */
+export async function cancelByPartner(planId: string, partnerId: string, itemId: string): Promise<boolean> {
+  const [item] = await db.select().from(planItems).where(and(eq(planItems.id, itemId), eq(planItems.planId, planId), eq(planItems.partnerId, partnerId))).limit(1)
+  const plan = item && (await getPlanRow(planId))
+  if (!item || !plan || plan.status === 'cancelled') return false
+  const [rental] = await db.select().from(rentals).where(eq(rentals.planItemId, itemId)).limit(1)
+  // The car has already left with him.
+  if (rental && ['out', 'back'].includes(rental.status)) return false
+  const reason = 'Cancelled by the partner'
+  const [cancelled] = await db
+    .update(planItems)
+    .set({ status: 'declined', answeredAt: new Date(), declineReason: reason })
+    .where(and(eq(planItems.id, itemId), eq(planItems.status, 'accepted'), gt(planItems.answeredAt, new Date(Date.now() - CANCEL_WINDOW_MS))))
+  if (!cancelled.affectedRows) return false
+  if (rental) await db.update(rentals).set({ status: 'cancelled' }).where(eq(rentals.id, rental.id))
+  await addEvent(planId, 'item_declined', { itemId, reason })
+  const replacement = await proposeReplacement(item)
+  await recomputePlanStatus(planId)
+  void notifyPartnerAnswer(planId, [itemId], 'withdrawn', null, replacement !== null)
+  return true
+}
+
 /**
  * The partner's yes or no to everything he was asked about one trip, from WhatsApp: at the prices
  * the traveller read. Returns how many bookings it really changed; the traveller gets one message.
@@ -1016,7 +1289,7 @@ export async function answerAsPartner(planId: string, partnerId: string, answer:
     if (answer === 'confirmed') {
       // His proposal is with the traveller: a yes to the first request no longer decides.
       if (item.offeredPriceCents !== null) continue
-      if (await acceptItem(item.id, item.proposedTotalCents, 'Confirmed by the partner on WhatsApp', false)) done.push(item.id)
+      if (await acceptIfFree(item.id, item.proposedTotalCents, 'Confirmed by the partner on WhatsApp', false)) done.push(item.id)
     } else {
       const declined = await declineItem(item.id, 'Declined by the partner on WhatsApp', false)
       if (!declined) continue

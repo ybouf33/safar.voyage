@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, count, desc, eq, gte, max, sql, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, max, or, sql, type SQL } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import {
   NEW_SETUP,
@@ -7,6 +7,8 @@ import {
   adminServicesQuerySchema,
   categoryInputSchema,
   categoryUpdateSchema,
+  airportInputSchema,
+  airportUpdateSchema,
   interestInputSchema,
   interestUpdateSchema,
   cityInputSchema,
@@ -21,14 +23,18 @@ import {
   mapSettingsSchema,
   updatePartnerSchema,
   type CreatePartnerInput,
+  channexKeySchema,
 } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { categories, cities, heroSlides, interests, invites, partners, planItems, plans, services, users, type InviteRow } from '../../db/schema.js'
+import { airports, categories, cities, heroSlides, interests, invites, partners, planItems, plans, services, users, type InviteRow } from '../../db/schema.js'
+import { airportRows, openAirports, toAirportDto } from '../../lib/airports.js'
 import { assertKnownCategory } from '../../lib/category.js'
 import { assertKnownCity } from '../../lib/city.js'
+import { channexState, clearChannexKey, saveChannexKey, tryChannex } from '../../lib/channex.js'
 import { clearGeocoderKey, getGeocoderKeyState, saveGeocoderKey } from '../../lib/geocoder-settings.js'
 import { getMapSettings, saveMapSettings } from '../../lib/map-settings.js'
 import { httpError } from '../../lib/http-error.js'
+import { placeLike } from '../../lib/places.js'
 import { hashPassword } from '../../lib/password.js'
 import { tellApproval } from '../partner/invite.js'
 import { tellPartnerState } from '../partner/notify.js'
@@ -57,6 +63,14 @@ import { z } from 'zod'
 import { serializeCategory, serializeCity, serializeEvent, serializeHeroSlide, serializeItem, serializePlan, serializeService } from '../serialize.js'
 
 /** Lowercase dashed key for a city name, e.g. "Aït Benhaddou" -> "ait-benhaddou". */
+/** Where the planner puts the pin and counts the road from: as written, or else the place of that name. */
+function cityPosition(name: string, { lat, lon }: { lat: number; lon: number }): { lat: number; lon: number } {
+  if (lat !== 0 || lon !== 0) return { lat, lon }
+  const place = placeLike(name)
+  if (!place) throw httpError(400, 'BadRequest', 'We do not know where this city is. Write its latitude and longitude.')
+  return { lat: place.lat, lon: place.lon }
+}
+
 function slugifyCity(value: string): string {
   const slug = value
     .normalize('NFD')
@@ -432,6 +446,50 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
     return Number(row?.value ?? 0)
   }
 
+  /* ---------- Airports: where a traveller can land ---------- */
+
+  /** True when hiding or deleting this one would leave travellers with nowhere to land. */
+  const lastOpen = async (code: string) => {
+    const open = await openAirports()
+    return open.length === 1 && open[0]!.code === code
+  }
+  const LAST_AIRPORT = { error: 'Conflict', message: 'Travellers need at least one airport. Show another one first.' }
+
+  app.get('/admin/airports', { preHandler: guard('GET /v1/admin/airports') }, async () => (await airportRows()).map(toAirportDto))
+
+  app.post('/admin/airports', { preHandler: guard('POST /v1/admin/airports') }, async (request, reply) => {
+    const input = airportInputSchema.parse(request.body)
+    const [clash] = await db.select({ code: airports.code }).from(airports).where(eq(airports.code, input.code)).limit(1)
+    if (clash) return reply.status(409).send({ error: 'Conflict', message: 'An airport with this code already exists.' })
+    await db.insert(airports).values(input)
+    const [created] = await db.select().from(airports).where(eq(airports.code, input.code)).limit(1)
+    return reply.status(201).send(toAirportDto(created!))
+  })
+
+  app.patch('/admin/airports/:code', { preHandler: guard('PATCH /v1/admin/airports/:code') }, async (request, reply) => {
+    const { code } = request.params as { code: string }
+    // Without the defaults of a new airport: only what was sent changes.
+    const sent = airportUpdateSchema.parse(request.body)
+    const input = Object.fromEntries(Object.entries(sent).filter(([key]) => key in (request.body as object))) as typeof sent
+    const [existing] = await db.select().from(airports).where(eq(airports.code, code)).limit(1)
+    if (!existing) return reply.status(404).send({ error: 'NotFound', message: 'Airport not found.' })
+    if (input.active === false && (await lastOpen(code))) return reply.status(409).send(LAST_AIRPORT)
+    if (Object.keys(input).length > 0) await db.update(airports).set(input).where(eq(airports.code, code))
+    const [saved] = await db.select().from(airports).where(eq(airports.code, code)).limit(1)
+    return toAirportDto(saved!)
+  })
+
+  app.delete('/admin/airports/:code', { preHandler: guard('DELETE /v1/admin/airports/:code') }, async (request, reply) => {
+    const { code } = request.params as { code: string }
+    const [existing] = await db.select().from(airports).where(eq(airports.code, code)).limit(1)
+    if (!existing) return reply.status(404).send({ error: 'NotFound', message: 'Airport not found.' })
+    const [used] = await db.select({ id: plans.id }).from(plans).where(or(eq(plans.arrivalAirport, code), eq(plans.departureAirport, code))).limit(1)
+    if (used) return reply.status(409).send({ error: 'Conflict', message: 'Trips land at this airport. Hide it instead.' })
+    if (await lastOpen(code)) return reply.status(409).send(LAST_AIRPORT)
+    await db.delete(airports).where(eq(airports.code, code))
+    return { deleted: true }
+  })
+
   /* ---------- Interests: what a traveller can ask for ---------- */
 
   const interestRow = (row: typeof interests.$inferSelect) => ({
@@ -598,6 +656,7 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
   app.post('/admin/cities', { preHandler: guard('POST /v1/admin/cities') }, async (request, reply) => {
     const input = cityInputSchema.parse(request.body)
     const slug = input.slug ?? slugifyCity(input.name)
+    const point = cityPosition(input.name, input)
     await assertKnownCategory(input.category)
 
     const [nameClash] = await db.select({ id: cities.id }).from(cities).where(eq(cities.name, input.name)).limit(1)
@@ -616,8 +675,7 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
       focus: input.focus || '50% 50%',
       rating: input.rating,
       reviews: input.reviews,
-      lat: input.lat,
-      lon: input.lon,
+      ...point,
       description: input.description || null,
       active: input.active,
       comingSoon: input.comingSoon,
@@ -658,8 +716,7 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
           focus: input.focus === undefined ? undefined : input.focus || '50% 50%',
           rating: input.rating,
           reviews: input.reviews,
-          lat: input.lat,
-          lon: input.lon,
+          ...(input.lat === undefined || input.lon === undefined ? { lat: input.lat, lon: input.lon } : cityPosition(input.name ?? existing.name, { lat: input.lat, lon: input.lon })),
           description: input.description === undefined ? undefined : input.description || null,
           active: input.active,
           comingSoon: input.comingSoon,
@@ -689,7 +746,7 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
     if (used > 0) {
       return reply.status(409).send({
         error: 'Conflict',
-        message: 'This city is used by partners, services or plans. Deactivate it instead of deleting it.',
+        message: 'This city is used by partners, services or plans. Switch it off for travellers instead of deleting it.',
       })
     }
 
@@ -731,6 +788,23 @@ export async function adminModule(app: FastifyInstance): Promise<void> {
   })
 
   app.delete('/admin/settings/geocoder', { preHandler: guard('DELETE /v1/admin/settings/geocoder') }, async () => clearGeocoderKey())
+
+  app.get('/admin/settings/channex', { preHandler: guard('GET /v1/admin/settings/channex') }, async () => channexState())
+
+  // Tried at Channex first: a key that does not work is never saved.
+  app.post('/admin/settings/channex', { preHandler: guard('POST /v1/admin/settings/channex') }, async (request) => {
+    const { key, server } = channexKeySchema.parse(request.body)
+    const answer = await tryChannex({ key, server })
+    if (answer === 'refused') throw httpError(400, 'BadRequest', 'Channex refuses this key. Check that it belongs to the server you chose.')
+    if (answer === 'unreachable') throw httpError(503, 'Unavailable', 'Channex does not answer now. Try again in a few minutes.')
+    await saveChannexKey({ key, server })
+    return channexState()
+  })
+
+  app.delete('/admin/settings/channex', { preHandler: guard('DELETE /v1/admin/settings/channex') }, async () => {
+    await clearChannexKey()
+    return channexState()
+  })
 
   app.get('/admin/settings/map', { preHandler: guard('GET /v1/admin/settings/map') }, async () => getMapSettings())
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, BedDouble, Check, LoaderCircle, MapPin, PencilLine, Search, X } from 'lucide-react'
-import { AIRPORTS, airportsForCity, cleanServiceTitle } from '@safar/shared'
+import { airportsForCity, cleanServiceTitle } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { placeKey, placeName, placeTagline } from '../home/names'
 import { useLanguage } from '../language'
@@ -57,7 +57,7 @@ function useRows(step: SearchStep): Row[] {
 
   if (step === 'arrival') {
     if (!wanted) return []
-    const found = AIRPORTS
+    const found = plan.airports
       .filter((one) => !wanted || has(one.code, one.city, one.name, placeName(one.city, locale)))
       .map((one) => ({
         id: one.code,
@@ -73,7 +73,7 @@ function useRows(step: SearchStep): Row[] {
         ? []
         : plan.destinations
             .filter((one) => has(one.name, placeName(one.name, locale)))
-            .map((one) => ({ one, near: airportsForCity(one.name, one.lat, one.lon).airports[0] ?? null }))
+            .map((one) => ({ one, near: airportsForCity(one.name, one.lat, one.lon, plan.airports).airports[0] ?? null }))
             // the airport list above may already answer this city: never list the same thing twice
             .filter(({ near }) => !near || !found.some((row) => row.id === near.code))
             .slice(0, 3)
@@ -136,7 +136,7 @@ function useRows(step: SearchStep): Row[] {
         mark: <MapPin size={18} aria-hidden="true" />,
         title: one.name,
         sub: shortAddress(one.address, one.name) || one.address,
-        end: rate ? st('{price} per night', { price: new Intl.NumberFormat(locale, { style: 'currency', currency: rate.currency, maximumFractionDigits: 0 }).format(rate.amount) }) : undefined,
+        end: rate ? st('{price} per night', { price: plan.money(Math.round(rate.amount * 100)) }) : undefined,
         pick: () => plan.pickPlace(one.name, { id: one.id, name: one.name, address: one.address, lat: one.lat, lon: one.lon }),
       }
     })

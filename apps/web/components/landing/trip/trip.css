@@ -114,7 +114,7 @@ button.tp-facts:active { scale: 0.975; }
 .tp-tile[data-type='stay'] { background: #d93025; color: #fff; }
 .tp-tile[data-type='flight'] { background: #1a73e8; color: #fff; }
 .tp-tile[data-type='transport'] { background: #4b5170; color: #fff; }
-.tp-row[data-quiet] { gap: 13px; padding: 9px 14px; }
+.tp-row[data-quiet] { gap: 13px; padding-block: 9px; padding-inline: 14px 8px; }
 .tp-row[data-off] b { text-decoration: line-through; color: var(--ink-2); }
 .tp-row[data-off] .tp-tile { filter: grayscale(1); opacity: 0.6; }
 /* A free moment is an invitation, not a booking. */
@@ -124,6 +124,15 @@ button.tp-facts:active { scale: 0.975; }
 .tp-key { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: var(--ink-2); transition: background-color 0.2s, scale 0.5s var(--press); }
 .tp-key:hover { background: var(--well); }
 .tp-key:active { scale: 0.86; }
+.tp-key[aria-pressed='true'] { background: var(--sun-tint); color: var(--sun-ink); }
+/* the number of a visit, the same as on its pin */
+.tp-tile { position: relative; }
+.tp-tile em { position: absolute; inset-block-start: -3px; inset-inline-end: -4px; display: grid; min-width: 19px; height: 19px; place-items: center; border-radius: 10px; background: var(--ink); box-shadow: 0 0 0 2px var(--paper); color: var(--paper); font-size: 11px; font-style: normal; font-weight: 700; line-height: 1; }
+/* the drive to this stop, on the line that parts it from the one before */
+.tp-drive { position: absolute; top: 0; inset-inline-start: 70px; z-index: 1; display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 2px 9px; border-radius: 999px; background: #e8f1fe; color: #0b55b5; font-size: 12px; font-weight: 650; line-height: 1.4; translate: 0 -50%; white-space: nowrap; }
+.tp-row:has(> .tp-drive) { padding-top: 7px; }
+.tp-row:first-child > .tp-drive { top: 10px; translate: none; }
+.tp-row:first-child:has(> .tp-drive) { padding-top: 27px; }
 .tp-key[data-main] { width: 42px; height: 42px; margin-inline: 0 2px; background: var(--sun-tint); color: var(--sun-ink); }
 .tp-add { position: relative; display: flex; width: 100%; align-items: center; gap: 13px; min-height: 52px; padding-inline: 27px 16px; font-size: 14.5px; font-weight: 600; color: var(--sun-ink); }
 .tp-add svg { margin-inline-end: 13px; }
@@ -172,6 +181,26 @@ button.tp-facts:active { scale: 0.975; }
 .tp-dock-sum b { font-size: 19px; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .tp-dock-sum b[data-over] { color: #a32020; }
 .tp-dock .tp-tag { margin: 0 8px 0; }
+
+/* ---------- The day at the foot of the map ---------- */
+.tp-route { position: absolute; inset-inline: 16px 76px; bottom: 16px; z-index: 30; display: flex; width: fit-content; max-width: calc(100% - 92px); align-items: center; gap: 6px; padding: 7px; border-radius: 26px; background: rgba(255, 255, 255, 0.9); box-shadow: inset 0 0 0 1px rgba(30, 33, 57, 0.07), 0 14px 34px -16px rgba(11, 16, 36, 0.55); -webkit-backdrop-filter: blur(18px) saturate(180%); backdrop-filter: blur(18px) saturate(180%); color: #1e2139; animation: tp-in 0.45s var(--ease) both; }
+.tp-route .tp-key:disabled { opacity: 0.3; }
+.tp-route-day { display: grid; flex: none; padding-inline: 2px 12px; border-inline-end: 1px solid rgba(30, 33, 57, 0.12); line-height: 1.3; }
+.tp-route-day b { font-size: 14.5px; font-weight: 700; white-space: nowrap; }
+.tp-route-day small { font-size: 12.5px; color: #545a76; white-space: nowrap; }
+.tp-route ol { display: flex; flex: 1; min-width: 0; align-items: center; gap: 4px; margin: 0; padding: 2px 4px; overflow-x: auto; list-style: none; scrollbar-width: none; }
+.tp-route ol::-webkit-scrollbar { display: none; }
+.tp-route li { flex: none; }
+.tp-route li button { display: flex; align-items: center; gap: 7px; min-height: 42px; padding-inline: 6px 12px; border-radius: 999px; font-size: 13.5px; font-weight: 600; transition: background-color 0.2s; }
+.tp-route li button:hover { background: rgba(30, 33, 57, 0.06); }
+.tp-route li button[aria-pressed='true'] { background: #1e2139; color: #fff; }
+.tp-route li span { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-route li i { display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 50%; background: #0b7a75; color: #fff; font-size: 13px; font-style: normal; font-weight: 700; }
+.tp-route [data-kind='airport'] i { background: #1a73e8; }
+.tp-route [data-kind='stay'] i { background: #d93025; }
+.tp-route [data-kind='city'] i { background: #4b5170; }
+.tp-route-leg { display: inline-flex; align-items: center; gap: 4px; min-width: 14px; color: #0b55b5; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+.tp-route-leg::before, .tp-route-leg::after { content: ''; width: 7px; border-top: 2px dotted currentcolor; }
 
 /* ---------- Message with the way back ---------- */
 .tp-toasts { position: fixed; inset-inline: 12px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 40; display: grid; justify-items: center; gap: 8px; pointer-events: none; }
@@ -270,6 +299,7 @@ html:has(.tp-sheet[open]) { overflow: hidden; }
   .tp-map { grid-area: 1 / 2; top: 20px; height: calc(100dvh - 40px); border-radius: 34px; }
   .tp-map .pl-mapkey--zoom { display: grid; }
   .tp-map .pl-map-keys { bottom: 34px; }
+  .tp-map:has(.tp-route) .pl-map-keys { bottom: 106px; }
   .tp-panel { grid-area: 1 / 1; margin: 0; padding: 6px var(--pad) 104px; border-radius: 0; box-shadow: none; animation-name: tp-in; }
   .tp-rail { margin-inline: 0; }
   .tp-rail > div { padding-inline: 0; }

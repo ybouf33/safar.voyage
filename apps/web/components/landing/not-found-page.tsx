@@ -53,7 +53,7 @@ function NotFoundBody() {
             className="inline-flex h-12 items-center gap-2 rounded-full px-4 text-[14px] font-semibold text-[#8a5a3c] transition-colors hover:text-safar-orangeInk"
           >
             <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden="true" />
-            {st('Back to safar.voyage')}
+            {st('Back to the Safar home page')}
           </Link>
         </div>
       </main>

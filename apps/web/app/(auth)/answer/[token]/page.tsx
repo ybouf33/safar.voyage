@@ -6,5 +6,6 @@ export const metadata: Metadata = { title: 'Booking request — Safar', descript
 
 export default async function AnswerRequestPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ do?: string | string[] }> }) {
   const { token } = await params
-  return <AnswerPage token={decodeURIComponent(token)} change={(await searchParams).do === 'change'} />
+  const { do: what } = await searchParams
+  return <AnswerPage token={decodeURIComponent(token)} change={what === 'change'} cancel={what === 'cancel'} />
 }

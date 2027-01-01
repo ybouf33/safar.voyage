@@ -14,7 +14,7 @@ function eligible(node: EventTarget | null): Field | null {
   return field && !field.disabled && !field.readOnly ? field : null
 }
 function labelOf(field: Field): string {
-  const head = field.closest('label')?.querySelector('.pl-time-head small, small, .pl-label')?.textContent?.trim()
+  const head = field.closest('label')?.querySelector('small, .pl-label')?.textContent?.trim()
   if (head) return head
   const aria = field.getAttribute('aria-label')?.trim()
   if (aria) return aria

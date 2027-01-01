@@ -2,12 +2,14 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { bedsIn, CAR_FEATURES, CAR_GROUPS, EFFORTS, FUELS, GEARBOXES, INTERESTS, LEVELS, MAX_OFFER_PHOTOS, MEALS, moduleOf, NOT_FOR, OUTING_ASKS, OUTINGS, ROOM_FEATURES, SEASONS, SPOKEN, STAY_KINDS, type Car, type CarGroup, type Outing, type OutingKind, type PartnerKind, type PartnerProfileDto, type Interest, type Level, type PartnerModule, type Season, type ServiceDetails, type ServiceDto, type StayKind, type Town, type Unit } from '@safar/shared'
+import { bedsIn, CAR_FEATURES, CAR_GROUPS, EFFORTS, FUELS, GEARBOXES, INTERESTS, LEVELS, MAX_OFFER_PHOTOS, MEALS, moduleOf, NOT_FOR, OUTING_ASKS, OUTINGS, quoteIn, ROOM_FEATURES, SEASONS, SPOKEN, STAY_KINDS, type Car, type CarGroup, type Outing, type OutingKind, type PartnerKind, type PartnerProfileDto, type Interest, type Level, type PartnerModule, type Season, type ServiceDetails, type ServiceDto, type StayKind, type Town, type Unit } from '@safar/shared'
+import { useKnownAirports } from '@/lib/airports'
 import { CAR_FEATURE, EFFORT, FUEL, GEAR_NAME, GEARBOX, LANGUAGE, LEVEL, MEAL, NOT_FOR_NAME, OUTING_NUMBER, OUTING_YES, ROOM_FEATURE, SPECIALTY } from '@/components/modules/labels'
 import { airportStops, CityField } from '@/components/places/city-field'
 import { PlacePicker } from '@/components/places/place-picker'
 import type { Spot } from '@/components/places/use-spots'
 import { apiFetch, apiPath } from '@/lib/api'
+import { useCurrency } from '@/lib/currency'
 import type { DashKey } from '../dict'
 import { useDash } from '../i18n'
 import { TYPE_ICON, TYPE_TONE, useDates } from '../me/parts'
@@ -16,7 +18,7 @@ import { IconTile, P_INPUT, PButton, PError, refreshPartnerChrome } from '../par
 import { Sheet } from '../pro/parts'
 import { usePro } from '../pro/store'
 import { BedCounts } from './business'
-import { Chips, Choice, Field, Num, Yes } from './fields'
+import { Chips, Choice, CurrencyPick, Field, Num, PricesIn, Yes } from './fields'
 import { Photos } from './photos'
 
 const MODULE_TYPE = { stay: 'stay', driver: 'transport', rental: 'transport', activity: 'activity' } as const
@@ -145,14 +147,21 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
   const w = useW()
   const { t, locale } = useDash()
   const { show } = useDates()
-  const airports = useMemo(() => airportStops(locale), [locale])
+  const known = useKnownAirports()
+  const airports = useMemo(() => airportStops(locale, known), [locale, known])
   const { profile: saved, services, say } = usePro()
   const profile = business ?? saved
   const own = profile ? moduleOf(profile) : 'stay'
   // An offer from before the modules can be of another type: it keeps its own fields.
   const module: PartnerModule = !service || service.type === profile?.type ? own : service.type === 'transport' ? 'driver' : service.type
   const type = MODULE_TYPE[module]
-  const [form, setForm] = useState(() => draftFrom(module, service, profile?.city || services?.[0]?.city || '', profile))
+  const { exchange } = useCurrency()
+  const [form, setForm] = useState(() => {
+    const start = draftFrom(module, service, profile?.city || services?.[0]?.city || '', profile)
+    // A new offer is priced like the others, or in the currency he reads prices in.
+    const currency = profile?.details?.quote?.currency ?? services?.find((one) => one.details?.quote)?.details?.quote?.currency ?? exchange.currency
+    return service || !exchange.rates ? start : { ...start, details: { ...start.details, quote: quoteIn({ priceCents: start.priceCents, ...start.details }, currency, exchange.rates) } }
+  })
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const set = (next: Partial<Draft>) => setForm((now) => ({ ...now, ...next }))
@@ -208,7 +217,7 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
     }
   }
 
-  const price = (label: string, hint?: string) => <Field label={label} hint={hint} id="o-price"><Num id="o-price" money placeholder={PRICE_LIKE[module]} value={form.priceCents} onChange={(priceCents) => set({ priceCents })} /></Field>
+  const price = (label: string, hint?: string) => <Field label={label} hint={hint} id="o-price"><Num id="o-price" money placeholder={PRICE_LIKE[module]} path="priceCents" value={form.priceCents} onChange={(priceCents) => set({ priceCents })} /></Field>
   const level = <Choice label="Service level" options={LEVELS} value={form.level} name={(one) => LEVEL[one]} onChange={(next) => set({ level: next })} />
 
   return (
@@ -219,6 +228,7 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
           <h2>{w(service ? words.edit : words.add)}</h2>
           <button type="button" className="sd-icon" onClick={onClose} disabled={busy} aria-label={t('common.close')}><X size={20} aria-hidden="true" /></button>
         </header>
+        <PricesIn target={{ priceCents: form.priceCents, ...form.details }} quote={form.details.quote} onQuote={(change) => setForm((now) => ({ ...now, details: { ...now.details, quote: change(now.details.quote) } }))}>
         <div className="pro-form">
           {error && <PError message={error} />}
           <Part title="Photos"><Photos value={photos} max={MAX_OFFER_PHOTOS} onChange={(next) => more({ photos: next })} /></Part>
@@ -274,10 +284,11 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
                 )}
               </Part>
               <Part title="Price of the night">
+                <CurrencyPick />
                 <div className="pm-grid">
                   {price('Every night')}
-                  <Field label="Friday and Saturday" hint="Empty: the same price." id="o-weekend"><Num id="o-weekend" money placeholder={form.priceCents ? String(form.priceCents / 100) : '70'} value={form.details.weekendCents || undefined} onChange={(weekendCents) => more({ weekendCents: weekendCents ?? 0 })} /></Field>
-                  <Field label="June to September" hint="Empty: the same price." id="o-high"><Num id="o-high" money placeholder={form.priceCents ? String(form.priceCents / 100) : '80'} value={form.details.highCents || undefined} onChange={(highCents) => more({ highCents: highCents ?? 0 })} /></Field>
+                  <Field label="Friday and Saturday" hint="Empty: the same price." id="o-weekend"><Num id="o-weekend" money placeholder={form.priceCents ? String(form.priceCents / 100) : '70'} path="weekendCents" value={form.details.weekendCents || undefined} onChange={(weekendCents) => more({ weekendCents: weekendCents ?? 0 })} /></Field>
+                  <Field label="June to September" hint="Empty: the same price." id="o-high"><Num id="o-high" money placeholder={form.priceCents ? String(form.priceCents / 100) : '80'} path="highCents" value={form.details.highCents || undefined} onChange={(highCents) => more({ highCents: highCents ?? 0 })} /></Field>
                   <Field label="Minimum stay" id="o-min"><Num id="o-min" placeholder="1" min={1} max={60} value={form.minNights} onChange={(minNights) => set({ minNights })} /></Field>
                 </div>
               </Part>
@@ -295,6 +306,7 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
               ) : (
                 <Field label="City you start from" id="o-city"><CityField id="o-city" value={form.city} locale={locale} inputClass={P_INPUT} onChange={(city) => set({ city })} /></Field>
               )}
+              <CurrencyPick />
               <div className="pm-grid">
                 {price('Price')}
                 <Field label="Passenger seats" id="o-seats"><Num id="o-seats" placeholder="5" min={1} max={60} value={form.capacity} onChange={(capacity) => set({ capacity })} /></Field>
@@ -304,13 +316,14 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
 
           {module === 'rental' && (
             <Part title="Price of the rental">
+              <CurrencyPick />
               <div className="pm-grid">
                 {price('Price per day')}
                 <Field label="Less from 7 days on" id="o-week"><Num id="o-week" placeholder="10" end="%" max={90} value={car.weekPercent} onChange={(weekPercent) => setCar({ weekPercent: weekPercent ?? 0 })} /></Field>
                 <Field label="Minimum days" id="o-min"><Num id="o-min" placeholder="1" min={1} max={60} value={form.minNights} onChange={(minNights) => set({ minNights })} /></Field>
-                <Field label="Deposit" id="o-deposit"><Num id="o-deposit" placeholder="300" money value={car.depositCents} onChange={(depositCents) => setCar({ depositCents: depositCents ?? 0 })} /></Field>
+                <Field label="Deposit" id="o-deposit"><Num id="o-deposit" placeholder="300" money path="car.depositCents" value={car.depositCents} onChange={(depositCents) => setCar({ depositCents: depositCents ?? 0 })} /></Field>
                 <Field label="Kilometres per day" hint="0 is unlimited." id="o-km"><Num id="o-km" placeholder="200" end="km" max={5000} value={car.kmPerDay} onChange={(kmPerDay) => setCar({ kmPerDay: kmPerDay ?? 0 })} /></Field>
-                {car.kmPerDay > 0 && <Field label="Each kilometre more" id="o-extra"><Num id="o-extra" placeholder="0.20" money value={car.extraKmCents} onChange={(extraKmCents) => setCar({ extraKmCents: extraKmCents ?? 0 })} /></Field>}
+                {car.kmPerDay > 0 && <Field label="Each kilometre more" id="o-extra"><Num id="o-extra" placeholder="0.20" money path="car.extraKmCents" value={car.extraKmCents} onChange={(extraKmCents) => setCar({ extraKmCents: extraKmCents ?? 0 })} /></Field>}
               </div>
             </Part>
           )}
@@ -337,6 +350,7 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
                 <Chips label="Languages of the outing" options={SPOKEN} value={form.details.languages} name={(one) => LANGUAGE[one]} onChange={(languages) => more({ languages })} />
               </Part>
               <Part title="Price">
+                <CurrencyPick />
                 <Choice label="Sold by" options={['person', 'group'] as const} value={form.unit === 'group' ? 'group' : 'person'} name={(one) => t(`unit.${one}.one` as DashKey)} onChange={(unit) => set({ unit })} />
                 {price('Price')}
               </Part>
@@ -370,6 +384,7 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
             <Yes label="Can be booked" on={form.active} onChange={(active) => set({ active })} />
           </Part>
         </div>
+        </PricesIn>
         <footer>
           <PButton variant="ghost" onClick={onClose} disabled={busy}>{t('services.cancel')}</PButton>
           <PButton type="submit" disabled={busy}>{busy ? t('services.saving') : service ? t('services.save') : w('Add')}</PButton>

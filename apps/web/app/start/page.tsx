@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import { INTERESTS, type HeroSlideDto, type InterestDto } from '@safar/shared'
+import { INTERESTS, type Airport, type HeroSlideDto, type InterestDto } from '@safar/shared'
 import { LanguageProvider } from '@/components/landing/language'
 import { TripPlanner } from '@/components/landing/planner/planner'
 import { buildDestinations } from '@/components/landing/destinations-data'
@@ -69,13 +69,19 @@ function readPrefill(params: Record<string, string | string[] | undefined>, rows
   const start = text('start')
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Casablanca' }).format(new Date())
   const known: readonly string[] = rows.length ? rows.map((row) => row.key) : INTERESTS
+  const clock = (key: string) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(text(key) ?? '') ? text(key) : undefined)
   const interests = known.filter((interest) => text('interests')?.split(',').includes(interest))
   return {
     city: text('city'),
     // A past arrival day is ignored like any other out-of-range value.
     start: start && /^\d{4}-\d{2}-\d{2}$/.test(start) && start >= today ? start : undefined,
     nights: whole('nights', 1, 60),
+    airport: text('airport'),
+    arrive: clock('arrive'),
+    leave: clock('leave'),
+    home: text('home'),
     people: whole('people', 1, 20),
+    children: whole('children', 1, 19),
     budget: whole('budget', 10, 1_000_000),
     interests: interests.length ? interests : undefined,
   }
@@ -93,15 +99,27 @@ async function getInterests(): Promise<InterestDto[]> {
   }
 }
 
+/** Where a traveller can land; empty falls back to the built-in ones. */
+async function getAirports(): Promise<Airport[]> {
+  try {
+    const response = await fetch(`${API_BASE}/v1/catalog/airports`, { cache: 'no-store', signal: AbortSignal.timeout(2500) })
+    if (!response.ok) return []
+    const rows = (await response.json()) as Airport[]
+    return Array.isArray(rows) ? rows : []
+  } catch {
+    return []
+  }
+}
+
 export default async function StartPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const [cities, slides, rows, params] = await Promise.all([getCities(), getHeroSlides(), getInterests(), searchParams])
+  const [cities, slides, rows, airports, params] = await Promise.all([getCities(), getHeroSlides(), getInterests(), getAirports(), searchParams])
   return (
     <LanguageProvider>
-      <TripPlanner destinations={buildDestinations(cities)} prefill={readPrefill(params, rows)} photos={slides} interests={rows} />
+      <TripPlanner destinations={buildDestinations(cities, true)} prefill={readPrefill(params, rows)} photos={slides} interests={rows} airports={airports} />
     </LanguageProvider>
   )
 }

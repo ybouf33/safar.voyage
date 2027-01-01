@@ -11,7 +11,7 @@ import { useLanguage } from '../language'
 import { RoleLink } from '../role-link'
 import type { CityRow } from '../types'
 import { useCopy } from './copy'
-import { clamp, ease, mix, seg, usePainter, useScene, useStill } from './motion'
+import { clamp, glide, mix, seg, usePainter, useScene, useStill } from './motion'
 import { placeKey, placeName, placeTagline } from './names'
 import './hero.css'
 
@@ -20,10 +20,13 @@ const PAN_MS = 950
 const PAN = 'cubic-bezier(0.6, 0.02, 0.1, 1)'
 const LEAVE = 'cubic-bezier(0.7, 0, 0.5, 1)'
 const useSafeLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect
-/** Where in the hero's own scroll the scene starts closing into the phone. */
-const DOCK = 0.43
+/** Where in the hero's own scroll the scene starts closing into the phone, and where it has closed. The story stands still by then (home.css). */
+const DOCK = 0.17
+const DOCKED = 0.92
+/** The share of the hero's scroll all of that takes; for the rest it only stays with the story's stage. */
+const SHUT = 0.8
 /** The phone screen of the next section, inside a stage of W by H. */
-type Screen = { W: number; H: number; x: number; y: number; w: number; h: number; r: number }
+type Screen = { W: number; H: number; x: number; y: number; w: number; h: number; r: number; rim: number }
 
 /** Read from the layout, not from the screen, so the phone's own lean and travel do not count. */
 function findPhone(): Screen | null {
@@ -36,7 +39,7 @@ function findPhone(): Screen | null {
     x += node.offsetLeft + (node === screen ? 0 : node.clientLeft)
     y += node.offsetTop + (node === screen ? 0 : node.clientTop)
   }
-  return { W: stage.offsetWidth, H: stage.offsetHeight, x, y, w: screen.offsetWidth, h: screen.offsetHeight, r: parseFloat(getComputedStyle(screen).borderRadius) || 0 }
+  return { W: stage.offsetWidth, H: stage.offsetHeight, x, y, w: screen.offsetWidth, h: screen.offsetHeight, r: parseFloat(getComputedStyle(screen).borderRadius) || 0, rim: (parseFloat(getComputedStyle(screen).top) || 0) * 0.8 }
 }
 
 const wrap = (position: number, count: number) => (count ? ((position % count) + count) % count : 0)
@@ -121,27 +124,33 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
   const pin = useRef<HTMLDivElement>(null)
   const strip = useRef<HTMLDivElement>(null)
   const lens = useRef<HTMLDivElement>(null)
+  const view = useRef<HTMLDivElement>(null)
+  const frame = useRef<HTMLDivElement>(null)
   const phone = useRef<Screen | null>(null)
   const nodes = useRef(new Map<number, HTMLDivElement>())
   const queued = useRef<number | null>(null)
   const paint = usePainter(pin)
   const at = (position: number) => places[wrap(position, count)]
 
-  useScene(section, pin, (p) => {
-    paint({ '--s': seg(p, 0, DOCK), '--leave': ease(seg(p, 0, 0.36)), '--calm': ease(seg(p, 0.12, 0.5)) })
+  useScene(section, pin, (scrolled) => {
+    const p = clamp(scrolled / SHUT)
+    const leave = seg(p, 0, 0.3)
+    paint({ '--s': seg(p, 0, DOCKED), '--leave': leave, '--calm': glide(seg(p, 0.06, 0.4)) })
+    pin.current?.toggleAttribute('data-left', leave >= 1)
     setAway(p > 0.05)
-    dock(ease(seg(p, DOCK, 0.95)), seg(p, 0.94, 1))
+    dock(glide(seg(p, DOCK, DOCKED)), glide(seg(p, DOCKED, 1)))
   })
 
   /** Closes the scene into the phone screen of the next section, the way an app closes on iOS. */
   const dock = (d: number, fade: number) => {
-    const box = pin.current
+    const box = view.current
     const glass = lens.current
-    if (!box || !glass) return
+    const rim = frame.current
+    if (!box || !glass || !rim) return
     if (d > 0) phone.current ??= findPhone()
     const to = phone.current
     if (d <= 0 || !to) {
-      box.style.clipPath = box.style.opacity = box.style.visibility = glass.style.transform = ''
+      box.style.clipPath = box.style.opacity = box.style.visibility = glass.style.transform = rim.style.clipPath = rim.style.visibility = ''
       return
     }
     const { W, H, x, y, w, h } = to
@@ -149,7 +158,15 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
     const zoom = Math.max(h / H, w / W) * 1.04
     const left = clamp(x + w / 2 - mark * zoom, x + w - W * zoom, x)
     const top = clamp(y + h / 2 - (H / 2) * zoom, y + h - H * zoom, y)
-    box.style.clipPath = `inset(${y * d}px ${(W - x - w) * d}px ${(H - y - h) * d}px ${x * d}px round ${to.r * Math.min(1, d * 2.4)}px)`
+    // An even margin on the way, so the scene lifts off every edge at once wherever the phone stands.
+    const air = 4 * d * (1 - d) * Math.min(28, W * 0.03)
+    const sides = [y * d + air, (W - x - w) * d + air, (H - y - h) * d + air, x * d + air]
+    const round = to.r * Math.min(1, d * 6)
+    const shape = (out: number) => `inset(${sides.map((side) => `${side - out}px`).join(' ')} round ${round + out}px)`
+    box.style.clipPath = shape(0)
+    // The phone's own rim grows round the scene, and hands over to the real one.
+    rim.style.clipPath = shape(to.rim * Math.min(1, d * 3))
+    rim.style.visibility = fade > 0 ? 'hidden' : 'visible'
     glass.style.transform = `translate3d(${left * d}px, ${top * d}px, 0) scale(${mix(1, zoom, d)})`
     box.style.opacity = String(1 - fade)
     box.style.visibility = fade >= 1 ? 'hidden' : ''
@@ -313,6 +330,8 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
   return (
     <section ref={section} id="top" className="hm-hero" data-tone="photo">
       <div ref={pin} className="hm-pin hm-stage">
+        <div ref={frame} className="hh-rim" aria-hidden="true" />
+        <div ref={view} className="hh-view">
         <div ref={lens} className="hh-lens">
           {count === 0 ? <div className="hh-scene" /> : null}
           {stage.map((position, i) => {
@@ -344,6 +363,7 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
           })}
         </div>
         <div className="hh-shade" aria-hidden="true" />
+        </div>
 
         <div className="hm-safe hh-ui">
           {count > 1 && current ? (
@@ -422,27 +442,28 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
           ) : null}
 
           <div className="hh-sheet">
-            <span className="hh-handle" aria-hidden="true" />
             <h1>{title}</h1>
             <p>{subtitle}</p>
             <div className="hh-acts">
-              <a href="#how" className="hh-how">
-                <span>{copy.hero.how}</span>
-                <i aria-hidden="true">
-                  <ArrowDown size={20} />
-                </i>
-              </a>
               <Link href={current?.open ? `/start?city=${encodeURIComponent(current.title)}` : '/start'} className="hh-go">
                 <span>{copy.hero.start}</span>
                 <i aria-hidden="true">
                   <ArrowRight size={20} className="rtl:-scale-x-100" />
                 </i>
               </Link>
+              <a href="#how" className="hh-how">
+                <span>{copy.hero.how}</span>
+                <i aria-hidden="true">
+                  <ArrowDown size={20} />
+                </i>
+              </a>
             </div>
             <div className="hh-login" role="group" aria-label={copy.hero.login}>
               <span>{copy.hero.login}</span>
-              <RoleLink role="traveller">{copy.hero.traveller}</RoleLink>
-              <RoleLink role="partner">{copy.hero.partner}</RoleLink>
+              <div>
+                <RoleLink role="traveller">{copy.hero.traveller}</RoleLink>
+                <RoleLink role="partner">{copy.hero.partner}</RoleLink>
+              </div>
             </div>
           </div>
         </div>

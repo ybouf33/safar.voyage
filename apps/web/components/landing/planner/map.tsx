@@ -2,15 +2,15 @@
 
 import { useEffect, useRef, useState } from 'react'
 import * as maplibregl from 'maplibre-gl'
-import type { Map as MlMap, Marker } from 'maplibre-gl'
+import type { Map as MlMap, Marker, StyleSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { LocateFixed, Moon, Sun } from 'lucide-react'
+import { Layers, LocateFixed, Map as MapIcon, Moon, Mountain, Satellite, Sun } from 'lucide-react'
 import { distanceKm, type GeoPlaceInfoDto } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
 import { addPlaces, placeAt } from '@/components/places/map-places'
 import { googlePlace, photosWord, placeWord } from '@/components/places/place-words'
 import { useLanguage } from '../language'
-import { loadMapSettings, PLANNER_DARK_STYLE_URL, PLANNER_STYLE_URL, resolveMapStyle, resolvePlannerStyle, type MapProvider } from '../map-style'
+import { loadMapSettings, MAP_VIEWS, resolveMapStyle, resolvePlannerStyle, VIEW_SOURCES, type MapProvider, type MapView } from '../map-style'
 import { useSt } from '../start-i18n'
 import { cardShift, closeCard, createPin, openCard, placeCard, settlePins, updatePin, type Box, type MapPin } from './pins'
 import { clearRoad, drawRoad, middleOf, type LonLat, type Road } from './road'
@@ -85,6 +85,17 @@ function readMode(): MapMode {
   }
 }
 
+const VIEW_KEY = 'safar-map-view'
+const VIEW_INFO = { map: { label: 'Map', Icon: MapIcon }, satellite: { label: 'Satellite', Icon: Satellite }, terrain: { label: 'Terrain', Icon: Mountain } }
+
+function readView(): MapView {
+  try {
+    return MAP_VIEWS.find((one) => one === localStorage.getItem(VIEW_KEY)) ?? 'map'
+  } catch {
+    return 'map'
+  }
+}
+
 export function PlannerMap({
   pins,
   road,
@@ -142,7 +153,11 @@ export function PlannerMap({
   const [moved, setMoved] = useState(false)
   const [mode, setMode] = useState<MapMode>('auto')
   const [systemDark, setSystemDark] = useState(false)
-  const dark = mode === 'auto' ? systemDark : mode === 'dark'
+  const [view, setView] = useState<MapView>('map')
+  const [viewsOpen, setViewsOpen] = useState(false)
+  const views = useRef<HTMLDivElement>(null)
+  // Names and pins on a photo are white, whatever the device prefers.
+  const dark = view === 'satellite' || (mode === 'auto' ? systemDark : mode === 'dark')
   const now = { pins, road, area, shot, cover, onPin, onCard, onDetails, onShare, onBlank, onReady, onTone, dark, st, locale, plain, tapped }
   const latest = useRef(now)
   latest.current = now
@@ -204,14 +219,16 @@ export function PlannerMap({
   }
   useEffect(() => () => window.clearTimeout(hoverTimer.current), [])
 
-  const darkRef = useRef(dark)
-  darkRef.current = dark
+  const look = `${view}|${dark}`
+  const lookRef = useRef({ look, view, dark })
+  lookRef.current = { look, view, dark }
   // What the map is actually drawing, so the system flipping does not reload the same style.
-  const applied = useRef<boolean | null>(null)
+  const applied = useRef<string | null>(null)
 
   // Follow the device live, without a reload.
   useEffect(() => {
     setMode(readMode())
+    setView(readView())
     const query = window.matchMedia('(prefers-color-scheme: dark)')
     setSystemDark(query.matches)
     const onSystem = (event: MediaQueryListEvent) => setSystemDark(event.matches)
@@ -224,17 +241,24 @@ export function PlannerMap({
   // only the drawn map fades, and the pins stay above the snapshot the whole time.
   useEffect(() => {
     const on = map.current
-    if (!on || applied.current === null || applied.current === dark) return
-    applied.current = dark
-    const url = dark ? PLANNER_DARK_STYLE_URL : PLANNER_STYLE_URL
+    if (!on || applied.current === null || applied.current === look) return
+    const before = applied.current
+    applied.current = look
+    const found = resolvePlannerStyle(dark, view)
+    let gone = false
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const source = on.getCanvas()
     const host = source.parentElement
     if (still || !host) {
-      on.setStyle(url, { diff: false })
-      return
+      void found.then((next) => {
+        if (gone) return
+        if (next) on.setStyle(next.style, { diff: false })
+        else applied.current = before
+      })
+      return () => {
+        gone = true
+      }
     }
-    let gone = false
     const snap = document.createElement('canvas')
     snap.width = source.width
     snap.height = source.height
@@ -242,27 +266,52 @@ export function PlannerMap({
     snap.setAttribute('aria-hidden', 'true')
     const context = snap.getContext('2d')
     host.append(snap)
-    const swap = () => {
+    const swap = (style: StyleSpecification) => {
       if (gone) return
       try {
         context?.drawImage(source, 0, 0)
       } catch {
         // No readable buffer: the swap still happens, just without the dissolve.
       }
-      on.setStyle(url, { diff: false })
+      on.setStyle(style, { diff: false })
       requestAnimationFrame(() => {
         snap.dataset.gone = ''
       })
       window.setTimeout(() => snap.remove(), 200)
     }
     // The frame has to be drawn before it can be copied, and it has to be the old style.
-    on.once('render', swap)
-    on.triggerRepaint()
+    void found.then((next) => {
+      if (gone) return
+      if (!next) {
+        applied.current = before
+        snap.remove()
+        return
+      }
+      on.once('render', () => swap(next.style))
+      on.triggerRepaint()
+    })
     return () => {
       gone = true
       snap.remove()
     }
-  }, [dark, made])
+  }, [look, made]) // eslint-disable-line react-hooks/exhaustive-deps -- `look` is `view` and `dark`
+
+  // The choice of views closes when he taps anywhere else.
+  useEffect(() => {
+    if (!viewsOpen) return
+    const away = (event: Event) => {
+      if (!(event.target instanceof Node && views.current?.contains(event.target))) setViewsOpen(false)
+    }
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setViewsOpen(false)
+    }
+    document.addEventListener('pointerdown', away, true)
+    document.addEventListener('keydown', key)
+    return () => {
+      document.removeEventListener('pointerdown', away, true)
+      document.removeEventListener('keydown', key)
+    }
+  }, [viewsOpen])
 
   useEffect(() => {
     let gone = false
@@ -277,7 +326,8 @@ export function PlannerMap({
     const start = async () => {
       const settings = await loadMapSettings()
       // the planner has its own style, fixed; the admin setting only drives the fallback below
-      const found = await resolvePlannerStyle(darkRef.current)
+      const drawn = lookRef.current
+      const found = await resolvePlannerStyle(drawn.dark, drawn.view)
       if (gone || !box.current) return
       if (!found) return answer(false)
       let provider: MapProvider = found.provider
@@ -303,7 +353,7 @@ export function PlannerMap({
         return answer(false)
       }
       const made = mine
-      applied.current = darkRef.current
+      applied.current = drawn.look
       map.current = made
       made.scrollZoom.setWheelZoomRate(1 / 300)
       made.on('load', () => {
@@ -319,7 +369,10 @@ export function PlannerMap({
       // Quota reached or key revoked while browsing: move to the other provider once.
       made.on('error', (event) => {
         const status = (event.error as { status?: number } | undefined)?.status
-        if (switched || !status || ![401, 403, 429].includes(status)) return
+        if (!status || ![401, 403, 429].includes(status)) return
+        // The photos or the mountains refuse us: back to the drawn map, for this visit.
+        if (VIEW_SOURCES.includes((event as { sourceId?: string }).sourceId ?? '')) return setView('map')
+        if (switched) return
         switched = true
         void resolveMapStyle(settings, provider).then((next) => {
           if (gone || !next) return
@@ -639,9 +692,40 @@ export function PlannerMap({
   }, [coverKey, made, shown])
 
   return (
-    <div className="pl-map" data-moved={moved || undefined} data-theme={dark ? 'dark' : 'light'}>
+    <div className="pl-map" data-moved={moved || undefined} data-view={view} data-theme={dark ? 'dark' : 'light'}>
       <div ref={box} className="pl-map-box" />
       <div className="pl-map-keys">
+        <div ref={views} className="pl-views">
+          <button type="button" className="pl-mapkey" aria-label={st('Map view')} aria-expanded={viewsOpen} onClick={() => setViewsOpen((was) => !was)}>
+            <Layers size={18} aria-hidden="true" />
+          </button>
+          {viewsOpen && (
+            <div className="pl-views-list" role="group" aria-label={st('Map view')}>
+              {MAP_VIEWS.map((one) => {
+                const { label, Icon } = VIEW_INFO[one]
+                return (
+                  <button
+                    key={one}
+                    type="button"
+                    aria-pressed={view === one}
+                    onClick={() => {
+                      setView(one)
+                      setViewsOpen(false)
+                      try {
+                        localStorage.setItem(VIEW_KEY, one)
+                      } catch {
+                        // Private mode: the choice holds for this visit only.
+                      }
+                    }}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                    {st(label)}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
         <button
           type="button"
           className="pl-mapkey pl-mapkey--theme"

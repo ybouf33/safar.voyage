@@ -1,3 +1,4 @@
+import { quoteSchema } from './currency.js'
 import { z } from 'zod'
 import { ALL_SPECIALTIES, CAR_FEATURES, CAR_GROUPS, extraSchema, homeSchema, MAX_OFFER_PHOTOS, MAX_PHOTOS, ONBOARD, outingSchema, papersSchema, partnerPhotoSchema, ROADS, ROOM_FEATURES, setupSchema, sleepsSchema } from './characteristics.js'
 import { LEVELS } from './interests.js'
@@ -131,14 +132,16 @@ export const partnerDetailsSchema = z
     locale: z.enum(['en', 'fr', 'ar', 'es']),
     /** How far he is with the first sign-in. Missing for a business from before it. */
     setup: setupSchema,
+    /** His prices as he wrote them, when it was not in euros. */
+    quote: quoteSchema.nullable(),
   })
   .partial()
 export type PartnerDetails = z.infer<typeof partnerDetailsSchema>
 
 /** The part of it a traveller reads before he books: never the papers, the plate or the private numbers. */
-export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'locale' | 'setup'> & { name: string; kind: PartnerKind | null; vehicle?: Omit<Partial<Vehicle>, 'plate'> }
+export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'locale' | 'setup' | 'quote'> & { name: string; kind: PartnerKind | null; vehicle?: Omit<Partial<Vehicle>, 'plate'> }
 export function termsOf(partner: { name: string; kind: PartnerKind | null; details: PartnerDetails | null }): PartnerTerms {
-  const { licence: _licence, fromCents: _from, roomCount: _rooms, fleetCount: _fleet, papers: _papers, email: _email, locale: _locale, setup: _setup, vehicle, ...open } = (partner.details ?? {}) as PartnerDetails
+  const { licence: _licence, fromCents: _from, roomCount: _rooms, fleetCount: _fleet, papers: _papers, email: _email, locale: _locale, setup: _setup, quote: _quote, vehicle, ...open } = (partner.details ?? {}) as PartnerDetails
   const { plate: _plate, ...car } = vehicle ?? {}
   return { ...open, ...(vehicle ? { vehicle: car } : {}), name: partner.name, kind: partner.kind }
 }
@@ -211,6 +214,8 @@ export const serviceDetailsSchema = z
     guide: line(120),
     /** One group at a time. */
     private: z.boolean(),
+    /** His prices as he wrote them, `priceCents` included, when it was not in euros. */
+    quote: quoteSchema.nullable(),
   })
   .partial()
 export type ServiceDetails = z.infer<typeof serviceDetailsSchema>

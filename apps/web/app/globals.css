@@ -3232,3 +3232,7 @@ html.lang-switching::view-transition-new(root) {
   --leaf: #12805c;
   --leaf-tint: rgba(18, 128, 92, 0.1);
 }
+
+/* ---------- Sideways lists under a mouse (components/drag-scroll.tsx) ---------- */
+[data-grab], [data-grab] * { cursor: grab !important; }
+[data-grab='on'], [data-grab='on'] * { cursor: grabbing !important; user-select: none; }

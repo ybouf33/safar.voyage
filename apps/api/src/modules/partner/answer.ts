@@ -1,12 +1,13 @@
 import { and, asc, eq, ne } from 'drizzle-orm'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
-import { requestAnswersSchema, type PartnerRequestDto } from '@safar/shared'
+import { cancelConfirmedSchema, requestAnswersSchema, type PartnerRequestDto } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { partners, planItems, plans, services } from '../../db/schema.js'
 import { httpError } from '../../lib/http-error.js'
 import { answerRequest, changeOptions } from '../plans/changes.js'
-import { ANSWER_WINDOW_MS, expireStaleItems } from '../plans/planner.js'
+import { ANSWER_WINDOW_MS, cancelByPartner, expireStaleItems } from '../plans/planner.js'
 import { readAnswerToken } from './answer-link.js'
+import { cancelUntil } from './notify.js'
 import { partnerRowsOf } from './rows.js'
 
 const gone = () => httpError(404, 'NotFound', 'This link no longer works. Open your dashboard to answer.')
@@ -34,12 +35,13 @@ async function requestOf(planId: string, partnerId: string): Promise<PartnerRequ
   return {
     partner: partner.name,
     rows: await Promise.all(
-      rows.map(async ({ item }, index) => {
+      rows.map(async ({ item, plan }, index) => {
         const since = item.status === 'sent' ? (item.offeredAt ?? item.sentAt) : null
         return {
           ...shown[index]!,
           options: item.status === 'sent' ? await changeOptions(item) : [],
           closesAt: since ? new Date(since.getTime() + ANSWER_WINDOW_MS).toISOString() : null,
+          cancelUntil: plan.status === 'cancelled' ? null : (cancelUntil(item)?.toISOString() ?? null),
         }
       }),
     ),
@@ -57,6 +59,14 @@ export async function partnerAnswerModule(app: FastifyInstance): Promise<void> {
   app.post('/partner-request/:token', async (request) => {
     const { planId, partnerId } = holderOf(request)
     await answerRequest(planId, partnerId, requestAnswersSchema.parse(request.body).answers)
+    return requestOf(planId, partnerId)
+  })
+
+  /** Takes a confirmation back, within a day of it. */
+  app.post('/partner-request/:token/cancel', async (request) => {
+    const { planId, partnerId } = holderOf(request)
+    const done = await cancelByPartner(planId, partnerId, cancelConfirmedSchema.parse(request.body).itemId)
+    if (!done) throw httpError(409, 'Conflict', 'This booking can no longer be cancelled here.')
     return requestOf(planId, partnerId)
   })
 }

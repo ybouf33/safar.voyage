@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CURRENCIES } from '../currency.js';
 import { SEASONS, UNITS } from '../types.js';
 import { LEVELS, STAY_KINDS } from '../interests.js';
 import { partnerPhotoSchema } from '../characteristics.js';
@@ -29,7 +30,8 @@ export const serviceInputSchema = z.object({
     city: z.string().trim().min(1).max(120),
     description: z.string().trim().max(2000).nullish(),
     priceCents: z.number().int().positive(),
-    currency: z.string().trim().length(3).default('EUR'),
+    /** What `priceCents` is written in. The prices inside `details` are in euros; `details.quote` has his own. */
+    currency: z.enum(CURRENCIES).default('EUR'),
     unit: z.enum(UNITS),
     capacity: z.number().int().positive(),
     minNights: z.number().int().min(1).default(1),
@@ -79,6 +81,8 @@ export const requestAnswersSchema = z.object({
         .min(1)
         .max(60),
 });
+/** One confirmed booking he takes back. */
+export const cancelConfirmedSchema = z.object({ itemId: z.string().uuid() });
 /** Language of the message with the link to his account. */
 const applicantLocale = z.enum(['en', 'fr', 'ar', 'es']).default('fr');
 /**

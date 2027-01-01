@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Check, ChevronLeft, ChevronRight, PlaneLanding, PlaneTakeoff } from 'lucide-react'
 import { addDaysIso, arrivalTimeOf } from '@safar/shared'
 import { INTL_TAG } from '../format'
@@ -92,7 +92,7 @@ export function useDrive() {
   const { locale } = useLanguage()
   const time = (seconds: number) => {
     const minutes = Math.max(1, Math.round(seconds / 60))
-    return minutes < 60 ? st('{n} min', { n: minutes }) : st('{h} h {m} min', { h: Math.floor(minutes / 60), m: minutes % 60 })
+    return minutes < 60 ? st('{n} min', { n: minutes }) : minutes % 60 === 0 ? st('{h} h', { h: minutes / 60 }) : st('{h} h {m} min', { h: Math.floor(minutes / 60), m: minutes % 60 })
   }
   const length = (km: number) => st('{km} km', { km: new Intl.NumberFormat(INTL_TAG[locale], { maximumFractionDigits: km < 20 ? 1 : 0 }).format(km) })
   return { time, length }
@@ -457,166 +457,222 @@ function ClockWheel({
   )
 }
 
-type TimeLayer = {
-  layerOpen?: boolean
-  onLayerOpen?: () => void
-  onLayerClose?: () => void
-}
+export type FlightTab = 'leave' | 'clock'
+
+type Place = { lat: number; lon: number } | null
 
 /**
- * One picker for the landing and the leaving: the time big beside its sun or
- * moon, the common hours in one segmented row, and two drums for the rest,
- * standing straight on the sheet. The departure may stay unset — it opens on
- * midday without choosing it, and only a pick writes the time down.
+ * The time itself: big beside its sun or moon, the common hours in one
+ * segmented row, and two drums for the rest. Unset, it rests on a time without
+ * choosing it, and only a pick writes one down.
  */
-function ClockPicker({
+function ClockBoard({
   label,
-  field,
-  Icon,
-  optional,
   value,
-  onChange,
+  rest,
+  least = 0,
+  latest,
   city,
   date,
-  layerOpen,
-  onLayerOpen,
-  onLayerClose,
-  hideField,
+  onChange,
 }: {
   label: string
-  field: string
-  Icon: typeof PlaneLanding
-  optional?: boolean
   value: string
-  onChange: (clock: string) => void
+  /** Where the drums stand while nothing is chosen. */
+  rest: string
+  least?: number
+  latest: number
   /** The city he flies to or from, so dawn and dusk are its own rather than a guess. */
-  city: { lat: number; lon: number } | null
-  /** The day itself: the sun moves with the season, and landing today blocks what has gone. */
+  city: Place
+  /** The day itself: the sun moves with the season. */
   date: string | null
-  hideField?: boolean
-} & TimeLayer) {
+  onChange: (clock: string) => void
+}) {
   const st = useSt()
-  const shown = value || '12:00'
+  const shown = value || rest
   const minutes = clockMinutes(shown)
   const lat = Number(city?.lat)
   const lon = Number(city?.lon)
   const wanted = (date ?? '').slice(0, 10)
   const iso = /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? wanted : new Date().toISOString().slice(0, 10)
   const times = Number.isFinite(lat) && Number.isFinite(lon) ? sunTimes(lat, lon, iso) : FALLBACK_LIGHT
-  const sun = sunShare(shown, times.sunrise, times.sunset)
-  const [local, setLocal] = useState(false)
-  const open = layerOpen ?? local
-  const openIt = onLayerOpen ?? (() => setLocal(true))
-  const closeIt = onLayerClose ?? (() => setLocal(false))
   const hour = Math.floor(minutes / 60)
   const minute = minutes % 60
-  // Landing today: what has gone by cannot be picked, in a preset or in a wheel.
-  const least = !optional && date ? Math.min(LAST_MINUTE, earliestMinute(date)) : 0
-  const latest = optional ? 23 * 60 + 59 : LAST_MINUTE
-  const choose = (next: number) => onChange(minutesClock(Math.min(latest, Math.max(least, next))))
-  const pick = (h: number, m: number) => choose(h * 60 + m)
-  const hint = optional ? null : (
-    <p className="pl-hint pl-clock-hint">
-      {least > 0 && `${st('Today, you can land from {time}.', { time: `\u2066${minutesClock(least)}\u2069` })} `}
-      {st(HINTS[arrivalTimeOf(shown)])}
-    </p>
-  )
+  const pick = (h: number, m: number) => onChange(minutesClock(Math.min(latest, Math.max(least, h * 60 + m))))
 
   return (
     <>
-      {!hideField && (
-      <button
-        type="button"
-        className="pl-date pl-time"
-        data-field={field}
-        data-unset={(optional && !value) || undefined}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={openIt}
-      >
-        <span className="pl-time-head">
-          <Icon size={17} aria-hidden="true" />
-          <small>{st(label)}</small>
-        </span>
-        {optional ? (
-          <span className="pl-time-value">
-            <b dir="ltr">{value || '--:--'}</b>
-            <em>{st('Optional')}</em>
-          </span>
-        ) : (
-          <b dir="ltr">{value}</b>
-        )}
-      </button>
-      )}
-      <Pop
-        open={open}
-        title={st(label)}
-        onClose={closeIt}
-        foot={
-          <>
-            {optional && value && (
-              <button
-                type="button"
-                className="pl-clock-clear"
-                onClick={() => {
-                  onChange('')
-                  closeIt()
-                }}
-              >
-                {st('Clear')}
-              </button>
-            )}
-            <button type="button" className="pl-cta pl-clock-done" onClick={closeIt}>
-              <span>{st('Done')}</span>
-              <i aria-hidden="true"><Check size={18} /></i>
+      <div className="pl-clock-face">
+        <SunMoon sun={sunShare(shown, times.sunrise, times.sunset)} />
+        <b key={shown} dir="ltr" data-unset={!value || undefined}>{shown}</b>
+      </div>
+      <div className="pl-clock-presets" role="group" aria-label={label}>
+        {PRESETS.map((preset) => {
+          const on = Boolean(value) && preset.hour === hour && minute === 0
+          return (
+            <button key={preset.hour} type="button" aria-pressed={on} data-on={on || undefined} disabled={preset.hour * 60 < least} onClick={() => pick(preset.hour, 0)}>
+              <small>{st(preset.label)}</small>
+              <b dir="ltr">{String(preset.hour).padStart(2, '0')}:00</b>
             </button>
-          </>
-        }
-      >
-        <div className="pl-clock">
-          <div className="pl-clock-face">
-            <SunMoon sun={sun} />
-            <b key={shown} dir="ltr" data-unset={(optional && !value) || undefined}>{shown}</b>
-          </div>
-          <div className="pl-clock-presets" role="group" aria-label={st(label)}>
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.hour}
-                type="button"
-                aria-pressed={preset.hour === hour && minute === 0}
-                data-on={preset.hour === hour && minute === 0 ? true : undefined}
-                disabled={preset.hour * 60 < least}
-                onClick={() => pick(preset.hour, 0)}
-              >
-                <small>{st(preset.label)}</small>
-                <b dir="ltr">{String(preset.hour).padStart(2, '0')}:00</b>
-              </button>
-            ))}
-          </div>
-          <div className="pl-clock-wheels" dir="ltr">
-            <ClockWheel label={st('Hour')} items={HOURS} value={hour} pageBy={3} onPick={(h) => pick(h, minute)} blocked={(h) => h * 60 + 59 < least} />
-            <span className="pl-clock-colon" aria-hidden="true">:</span>
-            <ClockWheel label={st('Minutes')} items={MINUTES} value={minute} pageBy={5} onPick={(m) => pick(hour, m)} blocked={(m) => hour * 60 + m < least} />
-          </div>
-          {hint}
-        </div>
-      </Pop>
+          )
+        })}
+      </div>
+      <div className="pl-clock-wheels" data-unset={!value || undefined} dir="ltr">
+        <ClockWheel label={st('Hour')} items={HOURS} value={hour} pageBy={3} onPick={(h) => pick(h, minute)} blocked={(h) => h * 60 + 59 < least} />
+        <span className="pl-clock-colon" aria-hidden="true">:</span>
+        <ClockWheel label={st('Minutes')} items={MINUTES} value={minute} pageBy={5} onPick={(m) => pick(hour, m)} blocked={(m) => hour * 60 + m < least} />
+      </div>
     </>
   )
 }
 
-/** Landing time, with the hours already gone today closed to him. */
-export function LandingTime(props: { label?: string; value: string; onChange: (clock: string) => void; city: { lat: number; lon: number } | null; date: string | null; hideField?: boolean } & TimeLayer) {
-  return <ClockPicker {...props} label={props.label ?? 'Landing time'} field="clock" Icon={PlaneLanding} />
-}
+/** Where the drums of the flight home stand until he picks a time. */
+const LEAVE_REST = '12:00'
 
-/** Departure time: the same picker, but it may be left unset. */
-export function DepartureTime(props: { value: string; onChange: (clock: string) => void; city: { lat: number; lon: number } | null; date: string | null; hideField?: boolean } & TimeLayer) {
-  return <ClockPicker {...props} label="Departure time" field="leave" Icon={PlaneTakeoff} optional />
+/**
+ * Both flight times on one card, a tab each, in the order he flies: the arrival
+ * first, then the flight home, which stays off until he switches it on or picks a time.
+ */
+export function FlightTimes({
+  tab,
+  onTab,
+  onClose,
+  leave,
+  onLeave,
+  clock,
+  clockOn,
+  onClock,
+  city,
+  home = city,
+  from,
+  to,
+}: {
+  /** The tab in front; null while the card is closed. */
+  tab: FlightTab | null
+  onTab: (tab: FlightTab) => void
+  onClose: () => void
+  /** Departure time, empty while unset. */
+  leave: string
+  onLeave: (clock: string) => void
+  /** Arrival time. It always holds the time the plan assumes; `clockOn` says he chose it. */
+  clock: string
+  clockOn: boolean
+  /** null clears the arrival time again. */
+  onClock: (clock: string | null) => void
+  city: Place
+  /** The city he flies home from, when it is another one. */
+  home?: Place
+  /** The days he lands and leaves. */
+  from: string | null
+  to: string | null
+}) {
+  const st = useSt()
+  const day = useDay()
+  const id = useId()
+  const tabs = useRef<HTMLDivElement>(null)
+  // The card keeps its tab while it slides away.
+  const [last, setLast] = useState<FlightTab>('clock')
+  if (tab && tab !== last) setLast(tab)
+  const now = tab ?? last
+  const arriving = now === 'clock'
+  const fullDay = (iso: string) => day(iso, { weekday: 'long', day: 'numeric', month: 'long' })
+  // Landing today: what has gone by cannot be picked, in a preset or in a wheel.
+  const least = from ? Math.min(LAST_MINUTE, earliestMinute(from)) : 0
+  const options = [
+    { key: 'clock' as const, label: st('Arrival time'), Icon: PlaneLanding, time: clockOn ? clock : '' },
+    { key: 'leave' as const, label: st('Departure time'), Icon: PlaneTakeoff, time: leave },
+  ]
+  const label = arriving ? st('Arrival time') : st('Departure time')
+
+  return (
+    <Pop
+      open={tab !== null}
+      tall
+      title={st('Flight times')}
+      onClose={onClose}
+      foot={
+        <>
+          {arriving && clockOn && (
+            <button type="button" className="pl-clock-clear" onClick={() => onClock(null)}>
+              {st('Clear')}
+            </button>
+          )}
+          <button type="button" className="pl-cta pl-clock-done" onClick={onClose}>
+            <span>{st('Done')}</span>
+            <i aria-hidden="true"><Check size={18} /></i>
+          </button>
+        </>
+      }
+    >
+      <div
+        ref={tabs}
+        className="pl-seg pl-clock-tabs"
+        role="tablist"
+        aria-label={st('Flight times')}
+        style={{ '--n': 2, '--at': arriving ? 0 : 1 } as CSSProperties}
+        onKeyDown={(event) => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+          event.preventDefault()
+          const next: FlightTab = event.key === 'Home' ? 'clock' : event.key === 'End' ? 'leave' : arriving ? 'leave' : 'clock'
+          onTab(next)
+          tabs.current?.querySelector<HTMLElement>(`[data-tab='${next}']`)?.focus()
+        }}
+      >
+        <span className="pl-seg-lens" aria-hidden="true">
+          <i key={now} />
+        </span>
+        {options.map(({ key, label: text, Icon, time }) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            id={`${id}-${key}`}
+            data-tab={key}
+            aria-selected={key === now}
+            aria-controls={`${id}-panel`}
+            tabIndex={key === now ? 0 : -1}
+            onClick={() => onTab(key)}
+          >
+            <Icon size={18} aria-hidden="true" />
+            <span>
+              <small>{text}</small>
+              {time || key === 'clock' ? <b dir="ltr" data-unset={!time || undefined}>{time || '--:--'}</b> : <b data-unset>{st('Optional')}</b>}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div key={now} className="pl-clock" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${now}`}>
+        {arriving ? (
+          <p className="pl-clock-row">
+            <span>
+              <b>{from ? fullDay(from) : st('Arrival')}</b>
+              <small>
+                {least > 0 && `${st('Today, you can land from {time}.', { time: `\u2066${minutesClock(least)}\u2069` })} `}
+                {st(clockOn ? HINTS[arrivalTimeOf(clock)] : 'Your landing time decides what fits on the first day.')}
+              </small>
+            </span>
+          </p>
+        ) : (
+          <button type="button" className="pl-clock-row" role="switch" aria-checked={Boolean(leave)} aria-label={st('Departure time')} aria-describedby={`${id}-hint`} onClick={() => onLeave(leave ? '' : LEAVE_REST)}>
+            <span>
+              <b>{!leave ? st('Add departure time (optional)') : to ? fullDay(to) : st('Departure')}</b>
+              <small id={`${id}-hint`}>{st('Your flight home.')}</small>
+            </span>
+            <i className="pl-clock-switch" aria-hidden="true" />
+          </button>
+        )}
+        {arriving ? (
+          <ClockBoard label={label} value={clockOn ? clock : ''} rest={clock} least={least} latest={LAST_MINUTE} city={city} date={from} onChange={onClock} />
+        ) : (
+          <ClockBoard label={label} value={leave} rest={LEAVE_REST} latest={23 * 60 + 59} city={home} date={to} onChange={onLeave} />
+        )}
+      </div>
+    </Pop>
+  )
 }
 
 /** The month itself: quick picks, arrows, and the days of the stay marked. Shared with the trip page. */
-export function CalendarGrid({ value, nights, end, onPick }: { value: string; nights: number; end?: string; onPick: (day: string) => void }) {
+export function CalendarGrid({ value, nights, end, onPick, onQuick = onPick }: { value: string; nights: number; end?: string; onPick: (day: string) => void; onQuick?: (day: string) => void }) {
   const st = useSt()
   const day = useDay()
   const { locale } = useLanguage()
@@ -740,7 +796,7 @@ export function CalendarGrid({ value, nights, end, onPick }: { value: string; ni
             type="button"
             aria-pressed={value === one.iso}
             onClick={() => {
-              onPick(one.iso)
+              onQuick(one.iso)
               setSlideDir(one.iso.slice(0, 7) >= month ? 'next' : 'prev')
               setMonth(one.iso.slice(0, 7))
             }}
@@ -813,7 +869,7 @@ export function CalendarGrid({ value, nights, end, onPick }: { value: string; ni
 const nightsBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000)
 
 /** The stay: the day it starts and the day it ends. Nothing changes until Confirm, so a slip of the finger costs nothing. */
-export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open: boolean; value: string; nights: number; onClose: () => void; onConfirm: (day: string, nights?: number) => void }) {
+export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open: boolean; value: string; nights: number; onClose: () => void; onConfirm: (day: string, nights: number) => void }) {
   const st = useSt()
   const day = useDay()
   const nightsText = useNights()
@@ -829,6 +885,11 @@ export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open:
   }, [open, value, nights])
   const chosen = pick && pickEnd ? nightsBetween(pick, pickEnd) : 0
 
+  /** A shortcut is always about the arrival: the day he leaves is asked after it. */
+  const arrive = (iso: string) => {
+    setPick(iso)
+    setPickEnd('')
+  }
   /** First tap starts the stay, second tap ends it, a tap before the start begins again. */
   const choose = (iso: string) => {
     if (!pick || pickEnd) {
@@ -854,21 +915,21 @@ export function CalendarPop({ open, value, nights, onClose, onConfirm }: { open:
           <p className="pl-cal-sum" aria-live="polite">
             {pick ? (
               <>
-                <b>{pickEnd ? `${day(pick)} → ${day(pickEnd)}` : day(pick)}</b>
-                {chosen > 0 && <span>{nightsText(chosen)}</span>}
+                <b>{pickEnd ? `${day(pick)} → ${day(pickEnd)}` : `${day(pick)} →`}</b>
+                {chosen > 0 ? <span>{nightsText(chosen)}</span> : <span data-ask>{st('Choose your departure day')}</span>}
               </>
             ) : (
               <span>{st('Choose your arrival and departure days.')}</span>
             )}
           </p>
-          <button type="button" className="pl-cta pl-cta--plain" disabled={!pick} onClick={() => onConfirm(pick, chosen || undefined)}>
+          <button type="button" className="pl-cta pl-cta--plain" disabled={chosen < 1} onClick={() => onConfirm(pick, chosen)}>
             {st('Confirm')}
           </button>
         </>
       }
     >
       {/* A fresh month each time it opens. */}
-      <CalendarGrid key={round} value={pick} end={pickEnd} nights={nights} onPick={choose} />
+      <CalendarGrid key={round} value={pick} end={pickEnd} nights={nights} onPick={choose} onQuick={arrive} />
     </Pop>
   )
 }

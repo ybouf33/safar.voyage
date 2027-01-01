@@ -1,4 +1,4 @@
-import type { Interest, PartnerDetails, PartnerKind, Prefs, RentalStatus, ServiceDetails, TransportMode } from '@safar/shared'
+import type { CarDays, JourneyChoice, ChannelError, ChannexServer, Interest, OutsideChannel, OutsideKind, PartnerDetails, PartnerKind, Prefs, RentalStatus, ServiceDetails, TransportMode } from '@safar/shared'
 import { randomUUID } from 'node:crypto'
 import {
   boolean,
@@ -98,6 +98,10 @@ export const plans = mysqlTable('plans', {
   // Ordered list of the cities the trip covers; the first one is the arrival city.
   // Null on plans created before the list existed: readers fall back to `city`.
   cities: json('cities').$type<string[]>(),
+  // Nights in each of `cities`; null when the whole trip is in one city.
+  cityNights: json('city_nights').$type<number[]>(),
+  // The place he booked himself in each of `cities`; null where Safar finds the stay.
+  cityBooked: json('city_booked').$type<(string | null)[]>(),
   startDate: date('start_date', { mode: 'string' }).notNull(),
   nights: int('nights').notNull(),
   people: int('people').notNull(),
@@ -106,6 +110,8 @@ export const plans = mysqlTable('plans', {
   activities: json('activities').$type<string[]>().notNull().$defaultFn(() => []),
   budgetCents: int('budget_cents').notNull(),
   arrivalAirport: varchar('arrival_airport', { length: 3 }),
+  // Null when he flies home from where he landed.
+  departureAirport: varchar('departure_airport', { length: 3 }),
   arrivalClock: varchar('arrival_clock', { length: 5 }),
   flightNumber: varchar('flight_number', { length: 12 }),
   departureClock: varchar('departure_clock', { length: 5 }),
@@ -118,6 +124,9 @@ export const plans = mysqlTable('plans', {
   stayMode: mysqlEnum('stay_mode', ['recommend', 'booked']).default('recommend').notNull(),
   stayName: varchar('stay_name', { length: 200 }),
   transportMode: varchar('transport_mode', { length: 10 }).$type<TransportMode>().default('driver').notNull(),
+  // Every journey between two cities with how he makes it, and the days of the rental car.
+  journeys: json('journeys').$type<JourneyChoice[]>(),
+  carDays: json('car_days').$type<CarDays>(),
   level: mysqlEnum('level', ['essential', 'comfort', 'vip']).default('comfort').notNull(),
   budgetMode: mysqlEnum('budget_mode', ['set', 'auto']).default('set').notNull(),
   locale: varchar('locale', { length: 5 }).default('en').notNull(),
@@ -221,6 +230,94 @@ export const partnerBlocks = mysqlTable('partner_blocks', {
   note: varchar('note', { length: 200 }).notNull().default(''),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
+
+/** A run of nights; `to` is the morning the room is free again. */
+export type NightSpan = { from: string; to: string }
+
+// The calendar link of a room's listing on Airbnb or Booking.com, and the one Safar gives back to it.
+export const calendarLinks = mysqlTable('calendar_links', {
+  id: id(),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id, { onDelete: 'cascade' })
+    .notNull(),
+  serviceId: varchar('service_id', { length: 36 })
+    .references(() => services.id, { onDelete: 'cascade' })
+    .notNull(),
+  channel: varchar('channel', { length: 12 }).$type<OutsideChannel>().notNull(),
+  url: varchar('url', { length: 700 }).notNull().unique(),
+  feedToken: varchar('feed_token', { length: 64 }).notNull().unique(),
+  // The closed nights that site read from Safar lately: it gives them back as its own closed dates.
+  served: json('served').$type<(NightSpan & { at: number })[]>().notNull().$defaultFn(() => []),
+  servedAt: timestamp('served_at'),
+  triedAt: timestamp('tried_at'),
+  syncedAt: timestamp('synced_at'),
+  error: varchar('error', { length: 20 }).$type<ChannelError>(),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+
+// What was read from those calendars. `echo` are Safar's own closed nights coming back.
+export const outsideReservations = mysqlTable('outside_reservations', {
+  id: id(),
+  linkId: varchar('link_id', { length: 36 }).references(() => calendarLinks.id, { onDelete: 'set null' }),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id, { onDelete: 'cascade' })
+    .notNull(),
+  serviceId: varchar('service_id', { length: 36 })
+    .references(() => services.id, { onDelete: 'cascade' })
+    .notNull(),
+  channel: varchar('channel', { length: 12 }).$type<OutsideChannel>().notNull(),
+  uid: varchar('uid', { length: 255 }).notNull(),
+  kind: varchar('kind', { length: 12 }).$type<OutsideKind>().notNull(),
+  status: varchar('status', { length: 12 }).$type<'new' | 'confirmed' | 'ignored' | 'cancelled' | 'echo'>().default('new').notNull(),
+  startDate: date('start_date', { mode: 'string' }).notNull(),
+  endDate: date('end_date', { mode: 'string' }).notNull(),
+  guestName: varchar('guest_name', { length: 120 }),
+  guestPhone: varchar('guest_phone', { length: 60 }),
+  people: int('people'),
+  note: varchar('note', { length: 300 }),
+  phoneEnd: varchar('phone_end', { length: 4 }),
+  pageUrl: varchar('page_url', { length: 300 }),
+  // Set when it came over the connection and not from a calendar: the booking at Channex, or the
+  // request while the guest still waits for an answer.
+  remoteId: varchar('remote_id', { length: 36 }),
+  code: varchar('code', { length: 60 }),
+  asked: timestamp('asked'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+}, (table) => [index('outside_reservations_service_dates').on(table.serviceId, table.startDate, table.endDate)])
+export type OutsideReservationRow = typeof outsideReservations.$inferSelect
+
+// A partner's place at Channex, the company that speaks with Airbnb and Booking.com for Safar.
+// `sites` is what he connected there, `since` when its rooms were matched.
+export type DirectSite = { id: string; active: boolean; rooms: string[]; since: number }
+export const channelAccounts = mysqlTable('channel_accounts', {
+  partnerId: varchar('partner_id', { length: 36 })
+    .primaryKey()
+    .references(() => partners.id, { onDelete: 'cascade' }),
+  server: varchar('server', { length: 10 }).$type<ChannexServer>().notNull(),
+  propertyId: varchar('property_id', { length: 36 }).notNull().unique(),
+  groupId: varchar('group_id', { length: 36 }).notNull(),
+  sites: json('sites').$type<Partial<Record<OutsideChannel, DirectSite>>>().notNull().$defaultFn(() => ({})),
+  problem: varchar('problem', { length: 20 }).$type<'room' | 'sending'>(),
+  syncedAt: timestamp('synced_at'),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+})
+export type ChannelAccountRow = typeof channelAccounts.$inferSelect
+
+// One room of Safar at Channex. `sent` is what was last sent, so that only changes leave.
+export type SentSpan = [from: string, to: string, value: number]
+export const channelRooms = mysqlTable('channel_rooms', {
+  serviceId: varchar('service_id', { length: 36 })
+    .primaryKey()
+    .references(() => services.id, { onDelete: 'cascade' }),
+  partnerId: varchar('partner_id', { length: 36 })
+    .references(() => partners.id, { onDelete: 'cascade' })
+    .notNull(),
+  roomTypeId: varchar('room_type_id', { length: 36 }).notNull().unique(),
+  ratePlanId: varchar('rate_plan_id', { length: 36 }).notNull().unique(),
+  sent: json('sent').$type<{ free: SentSpan[]; rates: SentSpan[]; minNights: number }>().notNull().$defaultFn(() => ({ free: [], rates: [], minNights: 0 })),
+})
+export type ChannelRoomRow = typeof channelRooms.$inferSelect
 
 // Every hand-over of a rental car, from a Safar trip or from the agency's own counter.
 export const rentals = mysqlTable('rentals', {
@@ -334,6 +431,20 @@ export const interests = mysqlTable('interests', {
   updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
 })
 
+// Where a traveller can land. Active ones are the choices of the planner and the pins of its map;
+// trips store the code, so it never changes once saved.
+export const airports = mysqlTable('airports', {
+  code: varchar('code', { length: 3 }).primaryKey(),
+  name: varchar('name', { length: 120 }).notNull(),
+  city: varchar('city', { length: 120 }).notNull(),
+  lat: double('lat').notNull(),
+  lon: double('lon').notNull(),
+  sortOrder: int('sort_order').notNull().default(0),
+  active: boolean('active').notNull().default(true),
+  createdAt: timestamp('created_at').defaultNow().notNull(),
+  updatedAt: timestamp('updated_at').defaultNow().onUpdateNow().notNull(),
+})
+
 // Destinations managed from the admin panel. `name` is the value stored on partners,
 // services and plans (kept as plain text so existing rows keep working); renaming a
 // city cascades those columns. `slug` is a stable key used by the landing pages.
@@ -438,8 +549,10 @@ export const whatsappOutbox = mysqlTable(
     id: id(),
     toNumber: varchar('to_number', { length: 40 }).notNull(),
     message: text('message').notNull(),
+    // The photo of the service it is about: the text goes out as its caption.
+    imageUrl: varchar('image_url', { length: 500 }),
     kind: mysqlEnum('kind', ['test', 'partner', 'client']).default('partner').notNull(),
-    // 'confirm' sends the text with a poll under it: Confirm / Decline / Modify.
+    // 'confirm' sends the text with a poll under it: Confirm / Decline.
     mode: mysqlEnum('mode', ['text', 'confirm']).default('text').notNull(),
     planId: varchar('plan_id', { length: 36 }),
     partnerId: varchar('partner_id', { length: 36 }),

@@ -1,5 +1,7 @@
 /** Spanish strings of the panel components the traveller also uses. The admin itself is not offered in Spanish. */
 export const ES: Record<string, string> = {
+  'Declined by the partner': 'Rechazada por el proveedor',
+  'Cancelled by the partner': 'Cancelada por el proveedor',
   'Declined by the partner on WhatsApp': 'Rechazada por el proveedor en WhatsApp',
   '{n} booking(s) confirmed by the partner.': '{n} reserva(s) confirmada(s) por el proveedor.',
   '{n} booking(s) declined by the partner.': '{n} reserva(s) rechazada(s) por el proveedor.',

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Clock3, MapPin, MoonStar, Route } from 'lucide-react'
 import { distanceKm, isNightRide, LEVELS, NEW_TARIFF, rideCents, SPECIALTIES, type GeoRouteDto, type PartnerDetails, type Tariff, type Vehicle } from '@safar/shared'
+import { useKnownAirports } from '@/lib/airports'
 import { LEVEL } from '@/components/modules/labels'
 import { airportStops, CityField, type Stop } from '@/components/places/city-field'
 import { useCityPoint } from '@/components/places/use-spots'
@@ -14,7 +15,7 @@ import { P_INPUT } from '../partner-kit'
 import { useLength } from '../pro/parts'
 import { usePro } from '../pro/store'
 import { OnboardFields, SpecialtyField } from './business'
-import { Choice, Field, Num, SaveBar, Time, useDetails, Yes } from './fields'
+import { BusinessPrices, Choice, CurrencyPick, Field, Num, SaveBar, type SetDetails, Time, useDetails, Yes } from './fields'
 
 export const TARIFF_START: PartnerDetails = { tariff: NEW_TARIFF, vehicle: { seats: 4, bags: 3, ac: true, level: 'comfort' }, specialties: [SPECIALTIES.driver[0]], roads: ['airport', 'city', 'between_cities'], years: 0, intro: '' }
 
@@ -40,18 +41,19 @@ export function PartnerTariff() {
 }
 
 /** How a road is priced, on this page and in the first sign-in. */
-export function TariffFields({ draft, set }: { draft: PartnerDetails; set: (next: Partial<PartnerDetails>) => void }) {
+export function TariffFields({ draft, set }: { draft: PartnerDetails; set: SetDetails }) {
   const w = useW()
   const tariff = draft.tariff ?? NEW_TARIFF
   const price = (next: Partial<Tariff>) => set({ tariff: { ...tariff, ...next } })
   return (
-    <>
+    <BusinessPrices draft={draft} set={set}>
       <section className="sd-card pm-part">
         <h2>{w('Price of a road')}</h2>
+        <CurrencyPick />
         <div className="pm-grid">
-          <Field label="Starting price" id="t-base"><Num id="t-base" placeholder="5" money value={tariff.baseCents} onChange={(baseCents) => price({ baseCents: baseCents ?? 0 })} /></Field>
-          <Field label="Price per kilometre" id="t-km"><Num id="t-km" placeholder="0.60" money value={tariff.perKmCents} onChange={(perKmCents) => price({ perKmCents: perKmCents ?? 0 })} /></Field>
-          <Field label="Lowest price of a ride" id="t-min"><Num id="t-min" placeholder="10" money value={tariff.minimumCents} onChange={(minimumCents) => price({ minimumCents: minimumCents ?? 0 })} /></Field>
+          <Field label="Starting price" id="t-base"><Num id="t-base" placeholder="5" money path="tariff.baseCents" value={tariff.baseCents} onChange={(baseCents) => price({ baseCents: baseCents ?? 0 })} /></Field>
+          <Field label="Price per kilometre" id="t-km"><Num id="t-km" placeholder="0.60" money path="tariff.perKmCents" value={tariff.perKmCents} onChange={(perKmCents) => price({ perKmCents: perKmCents ?? 0 })} /></Field>
+          <Field label="Lowest price of a ride" id="t-min"><Num id="t-min" placeholder="10" money path="tariff.minimumCents" value={tariff.minimumCents} onChange={(minimumCents) => price({ minimumCents: minimumCents ?? 0 })} /></Field>
           <Field label="Way back" hint="Share of the way there." id="t-back"><Num id="t-back" placeholder="50" end="%" max={300} value={tariff.returnPercent} onChange={(returnPercent) => price({ returnPercent: returnPercent ?? 0 })} /></Field>
         </div>
       </section>
@@ -62,22 +64,22 @@ export function TariffFields({ draft, set }: { draft: PartnerDetails; set: (next
           <Field label="Night starts at" id="t-from"><Time id="t-from" value={tariff.nightFrom} onChange={(nightFrom) => price({ nightFrom })} /></Field>
           <Field label="Night ends at" id="t-until"><Time id="t-until" value={tariff.nightUntil} onChange={(nightUntil) => price({ nightUntil })} /></Field>
           <Field label="Free waiting" id="t-free"><Num id="t-free" placeholder="30" end="min" max={600} value={tariff.freeWaitMinutes} onChange={(freeWaitMinutes) => price({ freeWaitMinutes: freeWaitMinutes ?? 0 })} /></Field>
-          <Field label="Then, per hour of waiting" id="t-wait"><Num id="t-wait" placeholder="8" money value={tariff.waitHourCents} onChange={(waitHourCents) => price({ waitHourCents: waitHourCents ?? 0 })} /></Field>
+          <Field label="Then, per hour of waiting" id="t-wait"><Num id="t-wait" placeholder="8" money path="tariff.waitHourCents" value={tariff.waitHourCents} onChange={(waitHourCents) => price({ waitHourCents: waitHourCents ?? 0 })} /></Field>
         </div>
       </section>
       <section className="sd-card pm-part">
         <h2>{w('You and your car for a day')}</h2>
         <div className="pm-grid">
-          <Field label="Price of the day" hint="0 when you do not offer it." id="t-day"><Num id="t-day" placeholder="90" money value={tariff.dayCents} onChange={(dayCents) => price({ dayCents: dayCents ?? 0 })} /></Field>
+          <Field label="Price of the day" hint="0 when you do not offer it." id="t-day"><Num id="t-day" placeholder="90" money path="tariff.dayCents" value={tariff.dayCents} onChange={(dayCents) => price({ dayCents: dayCents ?? 0 })} /></Field>
           <Field label="Kilometres included" id="t-daykm"><Num id="t-daykm" placeholder="200" end="km" max={2000} value={tariff.dayKm} onChange={(dayKm) => price({ dayKm: dayKm ?? 0 })} /></Field>
         </div>
       </section>
-    </>
+    </BusinessPrices>
   )
 }
 
 /** The vehicle he drives, and what is in it. */
-export function VehicleFields({ draft, set }: { draft: PartnerDetails; set: (next: Partial<PartnerDetails>) => void }) {
+export function VehicleFields({ draft, set }: { draft: PartnerDetails; set: SetDetails }) {
   const w = useW()
   const vehicle = draft.vehicle ?? {}
   const car = (next: Partial<Vehicle>) => set({ vehicle: { ...vehicle, ...next } })
@@ -106,7 +108,8 @@ export function Calculator({ tariff, money }: { tariff: Tariff; money: (cents: n
   const length = useLength()
   const { locale } = useDash()
   const { profile, cityName } = usePro()
-  const airports = useMemo(() => airportStops(locale), [locale])
+  const fields = useKnownAirports()
+  const airports = useMemo(() => airportStops(locale, fields), [locale, fields])
   const [start, setStart] = useState<Stop | null>(null)
   const [end, setEnd] = useState<Stop | null>(null)
   const [at, setAt] = useState('10:00')

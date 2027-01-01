@@ -3,7 +3,8 @@
 import dynamic from 'next/dynamic'
 import { useMemo, useState, type CSSProperties } from 'react'
 import { Navigation } from 'lucide-react'
-import { AIRPORTS, type GeoRouteDto, type OrderStopDto } from '@safar/shared'
+import type { GeoRouteDto, OrderStopDto } from '@safar/shared'
+import { useKnownAirports } from '@/lib/airports'
 import { placeName } from '@/components/landing/home/names'
 import { LanguageProvider } from '@/components/landing/language'
 import type { Cover, Pin, Shot } from '@/components/landing/planner/map'
@@ -23,8 +24,9 @@ const nothing = () => undefined
 export function useStopName() {
   const w = useW()
   const { locale } = useDash()
+  const airports = useKnownAirports()
   return (stop: OrderStopDto) => {
-    const airport = AIRPORTS.find((one) => one.name === stop.name)
+    const airport = airports.find((one) => one.name === stop.name)
     return airport ? w('{city} airport', { city: placeName(airport.city, locale) }) : placeName(stop.name, locale)
   }
 }

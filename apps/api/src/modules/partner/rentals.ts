@@ -7,6 +7,7 @@ import { httpError } from '../../lib/http-error.js'
 import { guard } from '../../plugins/auth-guard.js'
 import { sweepPartnerMedia } from '../media/index.js'
 import { ownPhotos, partnerFor, serializePartner, syncDriver, syncPlace } from './own.js'
+import { detailsInEuros } from '../currency/quotes.js'
 
 type RentalRow = typeof rentals.$inferSelect
 const serializeRental = ({ createdAt: _created, partnerId: _partner, ...row }: RentalRow): RentalDto => row
@@ -37,7 +38,8 @@ async function syncRentals(partner: PartnerRow): Promise<void> {
       continue
     }
     if (gone) continue
-    const time = plan.arrivalClock ?? partner.details?.openFrom ?? '10:00'
+    const time = (item.dayIndex === 0 ? plan.arrivalClock : null) ?? partner.details?.openFrom ?? '10:00'
+    const first = addDaysIso(plan.startDate, item.dayIndex)
     await db
       .insert(rentals)
       .values({
@@ -46,8 +48,8 @@ async function syncRentals(partner: PartnerRow): Promise<void> {
         planItemId: item.id,
         clientName: plan.travellerName,
         clientPhone: plan.whatsapp || plan.travellerContact,
-        startAt: `${plan.startDate}T${time}`,
-        endAt: `${addDaysIso(plan.startDate, item.quantity)}T${time}`,
+        startAt: `${first}T${time}`,
+        endAt: `${addDaysIso(first, item.quantity)}T${time}`,
         totalCents: item.confirmedPriceCents ?? item.proposedTotalCents ?? 0,
         depositCents: service.details.car.depositCents,
       })
@@ -84,12 +86,12 @@ export async function partnerModulesModule(app: FastifyInstance): Promise<void> 
     const open = before.setup?.done === false
     const finishes = open && input.setup?.done === true
     const { setup: _setup, ...sent } = input
-    const details = {
+    const details = await detailsInEuros({
       ...before,
       ...sent,
       ...(sent.photos ? { photos: ownPhotos(partner, sent.photos) } : {}),
       ...(open && input.setup ? { setup: input.setup } : {}),
-    }
+    })
     if (finishes) {
       const module = moduleOf(partner)
       if ((details.photos ?? []).length < MIN_PHOTOS[module]) throw httpError(400, 'BadRequest', 'Add your photos first.')

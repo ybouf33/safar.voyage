@@ -27,6 +27,8 @@ import type { UserDto } from '@safar/shared'
 import { Logo } from '@/components/brand/logo'
 import { ADMIN_THEME_KEY, AdminThemeProvider, useAdminTheme } from '@/components/admin/theme'
 import { LanguageMenu, ThemeToggle } from '@/components/admin/topbar-tools'
+import { CurrencyList } from '@/components/currency/currency-list'
+import { CurrencyMenu } from '@/components/currency/currency-menu'
 import { LOCALE_NAME, LOCALE_SHORT } from '@/components/landing/dictionary'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { loadPrefs, USER_CHANGED_EVENT } from '@/lib/prefs'
@@ -225,6 +227,7 @@ function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
           <div role="group" aria-label={w('Language')} className="sd-langs">
             {locales.map((code) => <button key={code} type="button" lang={code} aria-label={LOCALE_NAME[code]} aria-pressed={code === locale} onClick={() => setLocale(code)}>{LOCALE_SHORT[code]}</button>)}
           </div>
+          <CurrencyList locale={locale} />
           <button type="button" role="switch" aria-checked={theme === 'dark'} className="sd-switch" onClick={toggleTheme}><Moon size={18} aria-hidden="true" /><span>{w('Dark mode')}</span><i aria-hidden="true" /></button>
           <button type="button" className="sd-switch" onClick={() => void leave(router)}><LogOut size={18} className="rtl:rotate-180" aria-hidden="true" /><span>{w('Sign out')}</span></button>
         </div>
@@ -288,7 +291,7 @@ function Screen({ children }: { children: ReactNode }) {
         <SearchBox />
         <div className="sd-tools">
           <button type="button" className="sd-icon sd-find" aria-label={w('Search')} aria-expanded={searching} onClick={() => setSearching(!searching)}><Search size={21} strokeWidth={1.7} aria-hidden="true" /></button>
-          <LanguageMenu /><span className="sd-wide"><ThemeToggle /></span>
+          <LanguageMenu /><span className="sd-wide"><CurrencyMenu /></span><span className="sd-wide"><ThemeToggle /></span>
           <NotesMenu />
           <MailLink />
           <AccountMenu />

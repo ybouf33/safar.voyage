@@ -119,6 +119,7 @@ export function Nav() {
   const links = [
     ['#how', t.nav.how],
     ['#destinations', t.nav.destinations],
+    ['#activities', t.preview.budget.activities],
     ['#pricing', copy.nav.pricing],
     ['#partners', t.nav.partners],
   ] as const
@@ -146,9 +147,6 @@ export function Nav() {
         </nav>
         <div className="hm-nav-side">
           <LanguageDropdown tone={onPhoto ? 'onGlass' : 'onLight'} />
-          <RoleLink role="traveller" className="hm-nav-trips">
-            {t.hero.travellerLogin}
-          </RoleLink>
           <Link href="/start" className="hm-nav-cta" aria-hidden={foot || undefined} tabIndex={foot ? -1 : undefined} style={foot ? { visibility: 'hidden', pointerEvents: 'none' } : undefined}>
             {copy.hero.start}
           </Link>

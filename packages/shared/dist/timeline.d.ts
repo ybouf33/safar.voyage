@@ -1,5 +1,5 @@
 import type { PlanItemDto } from './types.js';
-export type TimelineSlot = 'arrival' | 'checkin' | 'fullday' | 'morning' | 'afternoon' | 'evening' | 'checkout' | 'departure';
+export type TimelineSlot = 'arrival' | 'transfer' | 'checkin' | 'fullday' | 'morning' | 'afternoon' | 'evening' | 'checkout' | 'departure';
 export type TimelineEntry<T> = {
     item: T;
     slot: TimelineSlot;

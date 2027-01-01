@@ -19,7 +19,7 @@ export type KeyState = {
   source: 'database' | 'environment' | 'none'
 }
 
-function mask(value: string): string {
+export function mask(value: string): string {
   const trimmed = value.trim()
   if (trimmed.length <= 6) return '••••'
   return `${trimmed.slice(0, 3)}••••${trimmed.slice(-4)}`

@@ -40,11 +40,11 @@ import { useW } from '../me/words'
 import { P_INPUT } from '../partner-kit'
 import { Switch } from '../pro/parts'
 import { usePro } from '../pro/store'
-import { Chips, Choice, Count, Field, Num, SaveBar, useDetails, Yes } from './fields'
+import { BusinessPrices, Chips, Choice, Count, CurrencyPick, Field, Num, SaveBar, type SetDetails, useDetails, Yes } from './fields'
 import { Photos } from './photos'
 
 /** Every part changes the same draft: the characteristics of the business. */
-export type PartProps = { kind: PartnerKind; module: PartnerModule; draft: PartnerDetails; set: (next: Partial<PartnerDetails>) => void }
+export type PartProps = { kind: PartnerKind; module: PartnerModule; draft: PartnerDetails; set: SetDetails }
 
 /** The keys each module fills in here, with what they start from. */
 export function businessStart(kind: PartnerKind, module: PartnerModule): PartnerDetails {
@@ -176,26 +176,27 @@ export function PricePart({ draft, set, price, setPrice }: PartProps & { price: 
   const home = draft.home ?? {}
   const change = (next: Partial<Home>) => set({ home: { ...home, ...next } })
   return (
-    <>
+    <BusinessPrices draft={draft} set={set} also={price}>
       <Card title="Price of the night">
+        <CurrencyPick />
         <div className="pm-grid">
-          <Field label="Every night" id="p-night"><Num id="p-night" money placeholder="180" value={price.priceCents} onChange={(priceCents) => setPrice({ ...price, priceCents })} /></Field>
-          <Field label="Friday and Saturday" hint="Empty: the same price." id="p-weekend"><Num id="p-weekend" money placeholder={price.priceCents ? String(price.priceCents / 100) : '200'} value={price.weekendCents || undefined} onChange={(weekendCents) => setPrice({ ...price, weekendCents })} /></Field>
-          <Field label="June to September" hint="Empty: the same price." id="p-high"><Num id="p-high" money placeholder={price.priceCents ? String(price.priceCents / 100) : '220'} value={price.highCents || undefined} onChange={(highCents) => setPrice({ ...price, highCents })} /></Field>
+          <Field label="Every night" id="p-night"><Num id="p-night" money placeholder="180" path="priceCents" value={price.priceCents} onChange={(priceCents) => setPrice({ ...price, priceCents })} /></Field>
+          <Field label="Friday and Saturday" hint="Empty: the same price." id="p-weekend"><Num id="p-weekend" money placeholder={price.priceCents ? String(price.priceCents / 100) : '200'} path="weekendCents" value={price.weekendCents || undefined} onChange={(weekendCents) => setPrice({ ...price, weekendCents })} /></Field>
+          <Field label="June to September" hint="Empty: the same price." id="p-high"><Num id="p-high" money placeholder={price.priceCents ? String(price.priceCents / 100) : '220'} path="highCents" value={price.highCents || undefined} onChange={(highCents) => setPrice({ ...price, highCents })} /></Field>
           <Field label="Minimum stay" id="p-min"><Num id="p-min" placeholder="1" min={1} max={60} value={price.minNights} onChange={(minNights) => setPrice({ ...price, minNights })} /></Field>
         </div>
       </Card>
       <Card title="Paid at your place">
         <HouseFees home={home} change={change} />
       </Card>
-    </>
+    </BusinessPrices>
   )
 }
 function HouseFees({ home, change }: { home: Home; change: (next: Partial<Home>) => void }) {
   return (
     <div className="pm-grid">
-      <Field label="Cleaning, once per stay" hint="0 when it is included." id="h-clean"><Num id="h-clean" money placeholder="0" value={home.cleaningCents} onChange={(cleaningCents) => change({ cleaningCents: cleaningCents ?? 0 })} /></Field>
-      <Field label="Deposit" hint="Given back at the end." id="h-deposit"><Num id="h-deposit" money placeholder="0" value={home.depositCents} onChange={(depositCents) => change({ depositCents: depositCents ?? 0 })} /></Field>
+      <Field label="Cleaning, once per stay" hint="0 when it is included." id="h-clean"><Num id="h-clean" money placeholder="0" path="home.cleaningCents" value={home.cleaningCents} onChange={(cleaningCents) => change({ cleaningCents: cleaningCents ?? 0 })} /></Field>
+      <Field label="Deposit" hint="Given back at the end." id="h-deposit"><Num id="h-deposit" money placeholder="0" path="home.depositCents" value={home.depositCents} onChange={(depositCents) => change({ depositCents: depositCents ?? 0 })} /></Field>
     </div>
   )
 }
@@ -283,7 +284,9 @@ export function ExtrasPart({ module, draft, set }: PartProps) {
     setOwn('')
   }
   return (
+    <BusinessPrices draft={draft} set={set}>
     <Card>
+      {extras.length > 0 && <CurrencyPick />}
       <ul className="pm-extras">
         {rows.map((row) => {
           const on = extras.some((one) => one.id === row.id)
@@ -294,7 +297,7 @@ export function ExtrasPart({ module, draft, set }: PartProps) {
               <b>{name}</b>
               {on && (
                 <>
-                  <Num id={`x-${row.id}`} money placeholder="0" value={row.cents} onChange={(cents) => change(row.id, { cents: cents ?? 0 })} />
+                  <Num id={`x-${row.id}`} money placeholder="0" path={`extras.${row.id}.cents`} value={row.cents} onChange={(cents) => change(row.id, { cents: cents ?? 0 })} />
                   <select className={P_INPUT} aria-label={w('{name}: counted', { name })} value={row.per} onChange={(event) => change(row.id, { per: event.target.value as ExtraUnit })}>
                     {EXTRA_UNITS.map((unit) => <option key={unit} value={unit}>{w(PER[unit])}</option>)}
                   </select>
@@ -312,6 +315,7 @@ export function ExtrasPart({ module, draft, set }: PartProps) {
         </div>
       </Field>
     </Card>
+    </BusinessPrices>
   )
 }
 
@@ -377,7 +381,7 @@ function Showcase({ profile, kind }: { profile: PartnerProfileDto; kind: Partner
       <div className="pm-column">
         <Card title="Your photos"><PhotosPart {...part} /></Card>
         {module === 'stay' && <HomePart {...part} />}
-        {kind === 'villa' && <Card title="Paid at your place"><HouseFees home={home} change={(next) => set({ home: { ...home, ...next } })} /></Card>}
+        {kind === 'villa' && <BusinessPrices draft={draft} set={set}><Card title="Paid at your place"><CurrencyPick /><HouseFees home={home} change={(next) => set({ home: { ...home, ...next } })} /></Card></BusinessPrices>}
         {module === 'activity' && <><h2 className="pm-title">{w('What you do')}</h2><TeamPart {...part} /></>}
         {module === 'rental' && <Card title="Your fleet"><SpecialtyField kind={kind} draft={draft} set={set} label="Classes of cars" /><IntroField draft={draft} set={set} /></Card>}
         {module !== 'driver' && <><h2 id="where" className="pm-title">{w('Where you are')}</h2><PlacePart {...part} city={city} setCity={setCity} /></>}

@@ -1,4 +1,5 @@
 import type { BudgetMode, Interest, Level, StayKind, StayMode } from './interests.js'
+import type { CarDays, Journey } from './journeys.js'
 import type { PartnerDetails, PartnerKind, PartnerTerms, ServiceDetails, TransportMode } from './modules.js'
 
 export const ROLES = ['traveller', 'partner', 'admin'] as const
@@ -166,6 +167,10 @@ export type PlanDto = {
   city: string
   /** The cities of the trip in order; the first one is the arrival city. Always at least one. */
   cities: string[]
+  /** Nights in each of `cities`; null when the whole trip is planned in `city`. */
+  cityNights: number[] | null
+  /** The place he booked himself in each of `cities`, null where Safar finds the stay. Empty text on shared pages. */
+  cityBooked: (string | null)[] | null
   startDate: string
   nights: number
   people: number
@@ -174,6 +179,8 @@ export type PlanDto = {
   activities: string[]
   budgetCents: number
   arrivalAirport: string | null
+  /** Only when he flies home from another airport; read it with `homeAirport`. */
+  departureAirport: string | null
   /** Landing time, "HH:MM". */
   arrivalClock: string | null
   level: Level
@@ -181,6 +188,10 @@ export type PlanDto = {
   interests: string[]
   stayMode: StayMode
   transportMode?: TransportMode
+  /** The days he has the rental car; null for the whole trip. */
+  carDays: CarDays | null
+  /** How he travels from city to city, in order. */
+  journeys: Journey[]
   /** Name or address of a place the traveller booked. Hidden on the shared page. */
   stayName: string | null
   flightNumber: string | null
@@ -244,6 +255,8 @@ export type PartnerRequestDto = {
     options: ChangeOptionDto[]
     /** When the request closes by itself. */
     closesAt: string | null
+    /** Until when he may take his confirmation back. Null when he cannot. */
+    cancelUntil: string | null
   })[]
 }
 
@@ -253,7 +266,10 @@ export type PlanPreviewDto = {
   nights: number
   /** Signed by the server: carries this allocation into the create call. */
   previewToken: string
-  items: Pick<PlanItemDto, 'id' | 'dayIndex' | 'quantity' | 'unitPriceCents' | 'proposedTotalCents' | 'service'>[]
+  /** How he travels from city to city. Tickets he buys himself are not in `totals`. */
+  journeys: Journey[]
+  /** `roadKm`: the kilometres by road behind a fare, roughly; null when the price does not depend on them. */
+  items: (Pick<PlanItemDto, 'id' | 'dayIndex' | 'quantity' | 'unitPriceCents' | 'proposedTotalCents' | 'service'> & { roadKm: number | null })[]
   totals: TotalsDto
 }
 
@@ -440,4 +456,6 @@ export type CatalogCityDto = {
   description: string
   /** True when the city is flagged as coming soon (shown with a coming soon badge, not bookable). */
   comingSoon: boolean
+  /** In the trip planner, as the admin set it: can be chosen, is coming soon, or is not one of his cities. */
+  planner: 'open' | 'soon' | 'none'
 }

@@ -91,6 +91,9 @@ export function Onboarding({ profile, kind }: { profile: PartnerProfileDto; kind
   const writeHouse = async () => {
     const home = draft.home ?? {}
     const photos = (draft.photos ?? []).slice(0, MAX_OFFER_PHOTOS)
+    // His own amounts: the ones of the house as it is, then what he has just written.
+    const before = house?.details?.quote
+    const quote = draft.quote ? { currency: draft.quote.currency, cents: { ...(before?.currency === draft.quote.currency ? before.cents : {}), ...draft.quote.cents } } : null
     const input = {
       type: 'stay',
       title: profile.name,
@@ -109,7 +112,7 @@ export function Onboarding({ profile, kind }: { profile: PartnerProfileDto; kind
       interests: [],
       level: house?.level ?? 'comfort',
       imageUrl: photos[0] ?? null,
-      details: { ...house?.details, rooms: 1, beds: Math.min(100, houseBeds(home)), baths: Math.min(50, home.bathrooms ?? 0), areaM2: home.areaM2, weekendCents: shownPrice.weekendCents ?? 0, highCents: shownPrice.highCents ?? 0, photos },
+      details: { ...house?.details, rooms: 1, beds: Math.min(100, houseBeds(home)), baths: Math.min(50, home.bathrooms ?? 0), areaM2: home.areaM2, weekendCents: shownPrice.weekendCents ?? 0, highCents: shownPrice.highCents ?? 0, photos, quote },
     }
     await apiFetch(apiPath(house ? `/partner/services/${house.id}` : '/partner/services'), { method: house ? 'PATCH' : 'POST', body: JSON.stringify(input) })
   }

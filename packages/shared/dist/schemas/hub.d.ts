@@ -27,12 +27,21 @@ export declare const adminServiceSchema: z.ZodObject<{
     city: z.ZodString;
     description: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     priceCents: z.ZodNumber;
-    currency: z.ZodDefault<z.ZodString>;
+    currency: z.ZodDefault<z.ZodEnum<{
+        EUR: "EUR";
+        MAD: "MAD";
+        USD: "USD";
+        GBP: "GBP";
+        CHF: "CHF";
+        CAD: "CAD";
+        AED: "AED";
+        SAR: "SAR";
+    }>>;
     unit: z.ZodEnum<{
+        day: "day";
         night: "night";
         person: "person";
         group: "group";
-        day: "day";
         trip: "trip";
     }>;
     capacity: z.ZodNumber;
@@ -222,6 +231,19 @@ export declare const adminServiceSchema: z.ZodObject<{
         cutoffHours: z.ZodOptional<z.ZodNumber>;
         guide: z.ZodOptional<z.ZodString>;
         private: z.ZodOptional<z.ZodBoolean>;
+        quote: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            currency: z.ZodEnum<{
+                EUR: "EUR";
+                MAD: "MAD";
+                USD: "USD";
+                GBP: "GBP";
+                CHF: "CHF";
+                CAD: "CAD";
+                AED: "AED";
+                SAR: "SAR";
+            }>;
+            cents: z.ZodRecord<z.ZodString, z.ZodNumber>;
+        }, z.core.$strip>>>;
     }, z.core.$strip>>>;
     imageUrl: z.ZodOptional<z.ZodNullable<z.ZodUnion<readonly [z.ZodString, z.ZodString]>>>;
     partnerId: z.ZodString;

@@ -5,15 +5,11 @@ import { useParams } from 'next/navigation'
 import { ANSWER_TARGET_DISCLAIMER, cleanServiceTitle, type PlanResponse } from '@safar/shared'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { formatDate } from '@/components/landing/format'
+import { useCurrency } from '@/lib/currency'
+import { formatDate, formatMoney } from '@/components/landing/format'
 import { useLanguage } from '@/components/landing/language'
 import { planNote, useSt } from '@/components/landing/start-i18n'
 import { apiFetch, apiPath } from '@/lib/api'
-
-/** The product shows whole euros; cents belong to unit prices, not to a trip total. */
-const EUROS: Record<string, string> = { en: 'en-GB', fr: 'fr-MA', ar: 'ar-MA', es: 'es-ES' }
-const euros = (cents: number, locale: string) =>
-  new Intl.NumberFormat(EUROS[locale] ?? 'en-GB', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
 
 const PLAN_LABEL: Record<string, string> = {
   draft: 'To confirm',
@@ -35,6 +31,7 @@ const ITEM_LABEL: Record<string, string> = {
 export default function StatusPage() {
   const st = useSt()
   const { locale } = useLanguage()
+  const { exchange } = useCurrency()
   const params = useParams<{ token: string }>()
   const [data, setData] = useState<PlanResponse | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -70,7 +67,7 @@ export default function StatusPage() {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">{st('Trip status')}</h1>
         <p className="mt-2 text-muted-foreground">
-          {plan.city} · {formatDate(plan.startDate, locale)} · {st('{n} nights', { n: plan.nights })} · {st('Travellers: {n}', { n: plan.people })}
+          {(plan.cities?.length ? plan.cities : [plan.city]).join(' · ')} · {formatDate(plan.startDate, locale)} · {st('{n} nights', { n: plan.nights })} · {st('Travellers: {n}', { n: plan.people })}
         </p>
         <p className="mt-1 text-sm">{st('Plan status: {status}', { status: st(PLAN_LABEL[plan.status] ?? plan.status) })}</p>
       </div>
@@ -100,8 +97,8 @@ export default function StatusPage() {
           <CardDescription>{st('Partner prices are shown as each partner confirms them.')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-1 text-sm">
-          <div className="flex justify-between"><span>{st('Total')}</span><span>{euros(totals.totalCents, locale)}</span></div>
-          <div className="flex justify-between"><span>{st('Budget')}</span><span>{euros(totals.budgetCents, locale)}</span></div>
+          <div className="flex justify-between"><span>{st('Total')}</span><span>{formatMoney(totals.totalCents, locale, exchange, true)}</span></div>
+          <div className="flex justify-between"><span>{st('Budget')}</span><span>{formatMoney(totals.budgetCents, locale, exchange, true)}</span></div>
         </CardContent>
       </Card>
 

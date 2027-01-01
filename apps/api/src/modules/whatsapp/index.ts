@@ -4,7 +4,7 @@ import { whatsappWebhookSchema } from '@safar/shared'
 import { env } from '../../env.js'
 import { db } from '../../db/index.js'
 import { partners, planItems } from '../../db/schema.js'
-import { acceptItem, declineItem, expireStaleItems } from '../plans/planner.js'
+import { acceptIfFree, declineItem, expireStaleItems } from '../plans/planner.js'
 
 function digits(value: string): string {
   return value.replace(/\D/g, '')
@@ -52,7 +52,8 @@ export async function whatsappModule(app: FastifyInstance): Promise<void> {
     }
 
     if (answer === '1') {
-      await acceptItem(item.id, item.proposedTotalCents, 'Accepted by WhatsApp reply')
+      const accepted = await acceptIfFree(item.id, item.proposedTotalCents, 'Accepted by WhatsApp reply')
+      if (!accepted) return reply.status(409).send({ error: 'Conflict', message: 'No room is left on these dates.' })
       return reply.send({ ok: true, action: 'accepted', itemId: item.id })
     }
 

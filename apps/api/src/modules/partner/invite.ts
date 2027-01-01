@@ -16,10 +16,10 @@ type Of = { name: string; city: string; link: string }
 const NOT_LINKED = 'WhatsApp is not linked on this site, so the message is waiting in the queue and nobody has received it.'
 const STUCK = 'The message is in the queue but has not left: nothing is draining the WhatsApp queue on this site. Nothing has reached him.'
 const TEXT: Record<WaLocale, (of: Of) => string> = {
-  en: ({ name, city, link }) => `🔑 *${name}* · ${city}\nWe have your application. Choose your password:\n${link}\n\nValid 7 days, works once. Not you? Ignore this message.`,
-  fr: ({ name, city, link }) => `🔑 *${name}* · ${city}\nCandidature reçue. Choisissez votre mot de passe :\n${link}\n\nValable 7 jours, une seule fois. Ce n’est pas vous ? Ignorez ce message.`,
-  es: ({ name, city, link }) => `🔑 *${name}* · ${city}\nHemos recibido tu solicitud. Elige tu contraseña:\n${link}\n\nVálido 7 días, un solo uso. ¿No eres tú? Ignora este mensaje.`,
-  ar: ({ name, city, link }) => `🔑 *${name}* · ${city}\nتوصلنا بطلبك. اختر كلمة المرور:\n${link}\n\nصالح 7 أيام ولمرة واحدة. لست أنت؟ تجاهل هذه الرسالة.`,
+  en: ({ name, city, link }) => `*${name}* · ${city}\nApplication received. Choose your password:\n${link}\n\nValid for 7 days, single use. Not you? Ignore this message.`,
+  fr: ({ name, city, link }) => `*${name}* · ${city}\nCandidature reçue. Choisissez votre mot de passe :\n${link}\n\nValable 7 jours, usage unique. Ce n’est pas vous ? Ignorez ce message.`,
+  es: ({ name, city, link }) => `*${name}* · ${city}\nSolicitud recibida. Elige tu contraseña:\n${link}\n\nVálido 7 días, un solo uso. ¿No eres tú? Ignora este mensaje.`,
+  ar: ({ name, city, link }) => `*${name}* · ${city}\nتوصلنا بطلبك. اختر كلمة المرور:\n${link}\n\nصالح 7 أيام ولمرة واحدة. لست أنت؟ تجاهل هذه الرسالة.`,
 }
 
 const seal = (id: string) => sha256Hex(`${env.SESSION_SECRET}:application:${id}`)

@@ -33,6 +33,7 @@ import {
   sessionTokenFrom,
   setSessionCookie,
   type SessionUser,
+  authenticate,
 } from '../../plugins/session.js'
 import { serializeUser } from '../serialize.js'
 import { sendWhatsappCode, whatsappReady } from '../whatsapp/openwa.js'
@@ -345,6 +346,12 @@ export async function authModule(app: FastifyInstance): Promise<void> {
     await revokeAllSessions(request.user!.id)
     clearSessionCookie(reply)
     return reply.send({ ok: true })
+  })
+
+  /** The same answer for a page open to everyone: nobody signed in is not an error there. */
+  app.get('/auth/session', async (request) => {
+    const user = await authenticate(request)
+    return { user: user ? sessionUserDto(user) : null }
   })
 
   app.get('/auth/me', { preHandler: guard('GET /v1/auth/me') }, async (request) => {

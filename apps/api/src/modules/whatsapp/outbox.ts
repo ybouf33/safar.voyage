@@ -20,8 +20,10 @@ const retryDelay = (attempt: number) => Math.min(60_000 * attempt, 10 * 60_000)
 export async function enqueueWhatsapp(input: {
   toNumber: string
   message: string
+  /** The photo of a service: the message goes out as its caption. */
+  imageUrl?: string | null
   kind?: OutboxKind
-  /** 'confirm' adds a poll. For a booking: Confirm / Decline / Modify, and the answer counts for his open lines. */
+  /** 'confirm' adds a poll. For a booking: Confirm or Decline, and the answer counts for his open lines. */
   mode?: 'text' | 'confirm'
   planId?: string | null
   partnerId?: string | null
@@ -33,6 +35,7 @@ export async function enqueueWhatsapp(input: {
     id,
     toNumber: digits,
     message: input.message,
+    imageUrl: input.imageUrl ?? null,
     kind: input.kind ?? 'partner',
     mode: input.mode ?? 'text',
     planId: input.planId ?? null,
@@ -103,7 +106,7 @@ async function sendOne(row: OutboxRow) {
       })
       externalId = sent.message.externalId ?? null
     } else {
-      const sent = await sendWhatsappMessage({ toNumber: row.toNumber, message: row.message, kind: row.kind })
+      const sent = await sendWhatsappMessage({ toNumber: row.toNumber, message: row.message, kind: row.kind, imageUrl: row.imageUrl })
       externalId = sent.externalId ?? null
     }
     await db

@@ -7,7 +7,7 @@ import { useLanguage } from '../language'
 import { SAMPLE_PLAN, SERVICE_FEE_RATE, sampleTotals } from '../sample'
 import type { CityRow } from '../types'
 import { useCopy } from './copy'
-import { euros } from './money'
+import { usePrice } from './money'
 import { clamp, ease, easeOut, mix, seg, settle, usePainter, useStill } from './motion'
 import { PartnerPhone, TravellerPhone } from './phones'
 import './phones.css'
@@ -28,8 +28,8 @@ const ICONS = [MapPin, ReceiptText, MessageCircle, BadgeCheck]
 /** The pins land on the map before the first tap. */
 const INTRO = 1300
 /** In heights of the stage: where the hero has closed into the phone, and where the words come in. */
-const READY = 0.785
-const NEAR = 0.5
+const READY = 0.91
+const NEAR = 0.56
 /** Up and back down again: a finger on a key. */
 const tap = (q: number, at: number) => seg(q, at, at + 0.009) - seg(q, at + 0.013, at + 0.024)
 
@@ -42,6 +42,7 @@ const tap = (q: number, at: number) => seg(q, at, at + 0.009) - seg(q, at + 0.01
  */
 export function Story({ cities }: { cities: CityRow[] }) {
   const { t, locale } = useLanguage()
+  const cost = usePrice()
   const s = useCopy().story
   const still = useStill()
   const [step, setStep] = useState(0)
@@ -132,9 +133,9 @@ export function Story({ cities }: { cities: CityRow[] }) {
     // The sums follow the lines as they land, in whole euros until the last one is in.
     const base = landed >= totals.baseCents ? totals.baseCents : Math.round(landed / 100) * 100
     const cut = landed >= totals.baseCents ? totals.serviceFeeCents : Math.round((base * SERVICE_FEE_RATE) / 100) * 100
-    write(sum.current, euros(base, locale))
-    write(fee.current, euros(cut, locale))
-    write(total.current, euros(base + cut, locale))
+    write(sum.current, cost(base))
+    write(fee.current, cost(cut))
+    write(total.current, cost(base + cut))
     write(count.current, fill(s.done.count, { n: answered }))
     // The partner answers in the evening, and the traveller reads it that night.
     write(time.current, q < 0.52 ? '14:02' : q < 0.8 ? '19:36' : '21:10')
@@ -317,7 +318,7 @@ export function Story({ cities }: { cities: CityRow[] }) {
               </i>
               <span>
                 <b>{s.plan.items[1]!.title}</b>
-                <small>{s.plan.items[1]!.meta} · {euros(SAMPLE_PLAN.items[1]!.totalCents, locale)}</small>
+                <small>{s.plan.items[1]!.meta} · {cost(SAMPLE_PLAN.items[1]!.totalCents)}</small>
               </span>
             </div>
           </div>

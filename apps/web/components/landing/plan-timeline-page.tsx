@@ -38,7 +38,6 @@ import {
 } from 'lucide-react'
 import {
   addDaysIso,
-  AIRPORTS,
   buildTimeline,
   CITY_PHOTOS,
   cleanServiceTitle,
@@ -47,22 +46,28 @@ import {
   type PlanItemDto,
   type PlanResponse,
   type ServiceDto,
-  type ServiceType, type Interest } from '@safar/shared'
+  fareOf, homeAirport, tripLegs, type ServiceType, type Interest } from '@safar/shared'
+import { useKnownAirports } from '@/lib/airports'
 import { Terms } from '@/components/modules/terms'
 import { apiFetch, apiPath } from '@/lib/api'
 import { moduleSay } from '@/lib/module-words'
+import { CURRENCY_WORDS } from '@/components/currency/words'
+import '@/components/currency/currency.css'
+import { useCurrency } from '@/lib/currency'
 import { formatMoney } from './format'
 import { placeName } from './home/names'
 import { INTEREST_INFO } from './interests'
 import { useLanguage } from './language'
 import { moroccoToday } from './planner/model'
 import { PlacePage, usePlace } from './planner/place-page'
-import { CalendarGrid, useDay, useNights, useParty, usePeople, useRange } from './planner/when'
+import { CalendarGrid, useDay, useDrive, useNights, useParty, usePeople, useRange } from './planner/when'
 import { planNote, useSt } from './start-i18n'
 import { download, tripCalendar } from './trip/calendar'
-import { canMoveTo, cleanText, costOf, fits, ideasFor, isChange, isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
+import { JOURNEY_INFO, useJourney } from './planner/journeys'
+import { canMoveTo, cleanText, costOf, fits, ideasFor, lineLabel, isChange, isIn, isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
 import { Sheet } from './trip/sheet'
-import { serviceSubject, TripMap, useWide } from './trip/trip-map'
+import { DayRoute } from './trip/day-route'
+import { CENTRE, type Centres, serviceSubject, spotOf, stopsOf, TripMap, useLegs, useWide } from './trip/trip-map'
 import './planner/planner.css'
 import './trip/trip.css'
 
@@ -72,14 +77,14 @@ const FREE: Record<FreePart, { label: string; Icon: typeof Sun }> = {
   afternoon: { label: 'Free afternoon', Icon: Sun },
   evening: { label: 'Free evening', Icon: Moon },
 }
-const NEW_PRICE = { label: 'New price: accept or refuse', tone: 'ask' }
-const CHANGE = { label: 'Change proposed: accept or refuse', tone: 'ask' }
+const NEW_PRICE = { label: 'New price: your approval is required', tone: 'ask' }
+const CHANGE = { label: 'Proposed change: your approval is required', tone: 'ask' }
 const ITEM_STATUS: Record<ItemStatus, { label: string; tone: string } | null> = {
   proposed: null,
-  sent: { label: 'Waiting for the partner', tone: 'wait' },
+  sent: { label: 'Awaiting partner confirmation', tone: 'wait' },
   accepted: { label: 'Confirmed', tone: 'yes' },
   declined: { label: 'Declined', tone: 'no' },
-  expired: { label: 'No answer', tone: 'no' },
+  expired: { label: 'No response', tone: 'no' },
 }
 const TYPES: ServiceType[] = ['activity', 'stay', 'transport']
 const POLL_MS = 20_000
@@ -112,18 +117,22 @@ const IS_ID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 
 export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onChange }: { id: string; embedded?: boolean; openAt?: OpenAt; onOpened?: () => void; onChange?: (next: PlanResponse) => void }) {
   const st = useSt()
+  const road = useJourney()
   const { locale } = useLanguage()
   const dayText = useDay()
   const nightsText = useNights()
   const peopleText = usePeople()
   const partyText = useParty()
   const rangeText = useRange()
+  const { time, length } = useDrive()
   const wide = useWide()
-  const money = (cents: number | null, whole = false) => formatMoney(cents || null, locale, 'EUR', whole)
+  const { exchange } = useCurrency()
+  const money = (cents: number | null, whole = false) => formatMoney(cents || null, locale, exchange, whole)
 
   const [data, setData] = useState<PlanResponse | null>(null)
   const [catalog, setCatalog] = useState<ServiceDto[]>([])
   const [photo, setPhoto] = useState(CITY_PHOTOS.marrakech.src)
+  const [centres, setCentres] = useState<Centres>({})
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [panel, setPanel] = useState<Panel | null>(null)
@@ -141,6 +150,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   const [shape, setShape] = useState({ startDate: '', nights: 1, adults: 1, children: 0 })
   const railRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
+  const mapRef = useRef<HTMLDivElement>(null)
 
   const say = useCallback(
     (caught: unknown) => (caught instanceof TypeError ? st('Connection lost. Please try again.') : caught instanceof Error ? st(caught.message) : st('Something went wrong. Please try again.')),
@@ -149,6 +159,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   // The traveller's links carry the public token, older WhatsApp links the plan's id (read only); every change addresses the plan by its id.
   const planId = data?.plan.id ?? id
+  const airports = useKnownAirports()
   /**
    * The plan's own link token. The API asks for it on every change, so a leaked id on its own can no
    * longer answer prices, cancel or edit: the traveller's link carries the token with it.
@@ -163,16 +174,21 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   }, [load])
 
   const city = data?.plan.city
+  const cityList = data ? JSON.stringify(tripLegs(data.plan).map((leg) => leg.city)) : ''
   useEffect(() => {
-    if (!city) return
-    apiFetch<ServiceDto[]>(apiPath(`/catalog/services?city=${encodeURIComponent(city)}`)).then(setCatalog).catch(() => undefined)
+    if (!city || !cityList) return
+    const names = JSON.parse(cityList) as string[]
+    Promise.all(names.map((name) => apiFetch<ServiceDto[]>(apiPath(`/catalog/services?city=${encodeURIComponent(name)}`))))
+      .then((rows) => setCatalog(rows.flat()))
+      .catch(() => undefined)
     apiFetch<CatalogCityDto[]>(apiPath('/catalog/cities'))
       .then((rows) => {
-        const image = rows.find((row) => row.city === city)?.image
-        if (image) setPhoto(image)
+        const row = rows.find((one) => one.city === city)
+        if (row?.image) setPhoto(row.image)
+        setCentres(Object.fromEntries(rows.filter((one) => names.includes(one.city)).map((one) => [one.city, { lat: one.lat, lon: one.lon }])))
       })
       .catch(() => undefined)
-  }, [city])
+  }, [city, cityList])
 
   // Partner answers appear on their own while some are still pending.
   const waiting = data?.items.some((item) => item.status === 'sent') ?? false
@@ -202,7 +218,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
       for (const row of rowsOf(day, data.plan, true)) {
         if (row.kind !== 'free') continue
         const key = `${day.dayIndex}-${row.part}`
-        const list = ideasFor(catalog, data, row.part).filter((one) => !shown.has(one.id))
+        const list = ideasFor(catalog, data, row.part).filter((one) => !shown.has(one.id) && isIn(data.plan, one, day.dayIndex))
         const service = list[(skipped[key] ?? 0) % list.length]
         if (!service) continue
         shown.add(service.id)
@@ -214,6 +230,24 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   // A shorter trip can leave the day on show behind.
   const shownDay = picked.day !== null && picked.day < days.length ? picked.day : null
+  const airport = airports.find((one) => one.code === data?.plan.arrivalAirport)
+  const home = airports.find((one) => one.code === (data ? homeAirport(data.plan) : null))
+  // The drives of the day on show: the same stops the map draws.
+  const stops = data && shownDay !== null ? stopsOf(data, days[shownDay], airport, centres, home) : []
+  const legs = useLegs(stops.map((stop) => stop.at))
+  /** The drive that ends at this stop. */
+  const driveTo = (id: string | undefined) => {
+    const index = stops.findIndex((stop) => stop.id === id)
+    const leg = index > 0 ? legs[index - 1] : null
+    return leg && leg.meters > 150 ? `${time(leg.seconds)} · ${length(leg.meters / 1000)}` : null
+  }
+  /** Opens a place on the map, on its own day. */
+  const look = (id: string, day: number) => {
+    if (day !== shownDay) pick(day)
+    setFocus((now) => (now === id && day === shownDay ? null : id))
+    // On a phone the map may be out of sight above the list.
+    if (!wide) mapRef.current?.parentElement?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
   const pick = (day: number | null) => {
     setPicked({ day, way: (day ?? -1) >= (shownDay ?? -1) ? 'on' : 'back' })
     setFocus(null)
@@ -290,7 +324,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     // The proposal may have moved in the meantime: he sees the one that counts now.
     if (!next) return void load().catch(() => undefined)
     if (accept) close()
-    setToast({ text: st(accept ? '{title} is confirmed' : isChange(item) ? 'You refused the change. Choose something else if you like.' : 'You refused the new price. Choose something else if you like.', { title: cleanServiceTitle(item.offeredService?.title) || nameOf(item) }) })
+    setToast({ text: st(accept ? '{title} is confirmed' : isChange(item) ? 'You declined the change. You can choose another option.' : 'You declined the new price. You can choose another option.', { title: cleanServiceTitle(item.offeredService?.title) || nameOf(item) }) })
   }
   const post = (key: string, path: string) => run(key, () => withRetry(() => apiFetch<PlanResponse>(apiPath(`/plans/${planId}${path}`), withToken({ method: 'POST' }))))
 
@@ -298,7 +332,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     return error ? (
       <div className="tp-gone">
         <AlertCircle size={30} aria-hidden="true" />
-        <h1>{st('We could not open this plan')}</h1>
+        <h1>{st('This trip could not be opened')}</h1>
         <p>{error}</p>
         <Link href={embedded ? '/me/new' : '/start'} className="tp-cta">
           {st('Plan a new trip')}
@@ -315,7 +349,6 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   const { plan, totals, items } = data
   const cityText = (plan.cities?.length > 0 ? plan.cities : [plan.city]).map((name) => placeName(name, locale)).join(' · ')
-  const airport = AIRPORTS.find((one) => one.code === plan.arrivalAirport)
   const landsIn = airport ? placeName(airport.city, locale) : cityText
   const locked = items.some(isLocked)
   const fresh = items.filter((item) => item.status === 'proposed')
@@ -328,7 +361,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   const list = (change?: { id: string; serviceId?: string; dayIndex?: number }) =>
     items.map((item) => ({ id: item.id, serviceId: change?.id === item.id && change.serviceId ? change.serviceId : item.serviceId, ...(change?.id === item.id && change.dayIndex !== undefined ? { dayIndex: change.dayIndex } : {}) }))
   const nameOf = (item: PlanItemDto) => cleanServiceTitle(item.service?.title)
-  const dayName = (day: Day) => (day.kind === 'arrival' ? st('Arrival') : day.kind === 'return' ? st('Return') : st('Day {n}', { n: day.dayIndex }))
+  const dayName = (day: Day) => `${st('Day {n}', { n: day.dayIndex + 1 })}${day.kind === 'day' ? '' : ` · ${st(day.kind === 'arrival' ? 'Arrival' : 'Departure')}`}${day.kind === 'day' && plan.journeys.some((one) => one.day === day.dayIndex) ? ` · ${st('Travel day')}` : ''}`
 
   const canChange = (item: PlanItemDto) => editable && !isLocked(item)
   const wordsOf = (item: PlanItemDto) => ({
@@ -339,7 +372,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   const add = (service: ServiceDto, day: number) => void edit(service.id, { addItems: [{ serviceId: service.id, dayIndex: day }] }, st('{title} added', { title: cleanServiceTitle(service.title) }))
   const remove = (item: PlanItemDto) => void edit(item.id, { items: list().filter((one) => one.id !== item.id) }, st('{title} removed', { title: nameOf(item) }))
-  const swap = (item: PlanItemDto, service: ServiceDto) => void edit(service.id, { items: list({ id: item.id, serviceId: service.id }) }, st('Swapped for {title}', { title: cleanServiceTitle(service.title) }))
+  const swap = (item: PlanItemDto, service: ServiceDto) => void edit(service.id, { items: list({ id: item.id, serviceId: service.id }) }, st('Replaced with {title}', { title: cleanServiceTitle(service.title) }))
   const move = (item: PlanItemDto, day: Day) => void edit(`move-${day.dayIndex}`, { items: list({ id: item.id, dayIndex: day.dayIndex }) }, st('Moved to {day}', { day: dayText(day.date) }))
 
   async function share() {
@@ -358,8 +391,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   function toCalendar() {
     const notes = days
       .map((day) => {
-        const lines = day.entries.filter(({ item }) => !isOff(item)).map(({ item, slot }) => `• ${st(SLOT_LABEL[slot])}: ${nameOf(item)}`)
-        return [`${dayName(day)} · ${dayText(day.date)}`, ...lines].join('\n')
+        const lines = day.entries.filter(({ item }) => !isOff(item)).map(({ item, slot }) => `• ${st(lineLabel(item, slot))}: ${nameOf(item)}`)
+        const roads = plan.journeys.filter((one) => one.day === day.dayIndex && one.mode !== 'driver').map((one) => `• ${st(JOURNEY_INFO[one.mode].label)}: ${road.title(one)}`)
+        return [`${dayName(day)} · ${dayText(day.date)}`, ...roads, ...lines].join('\n')
       })
       .join('\n\n')
     const url = planToken ? `${window.location.origin}/status/${planToken}` : window.location.href
@@ -381,15 +415,15 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   const stage = plan.status === 'confirmed' ? 3 : plan.status === 'cancelled' || over ? 0 : locked || plan.status === 'sent' || plan.status === 'partially_confirmed' ? 2 : 1
   const story =
     plan.status === 'cancelled'
-      ? st('This trip is cancelled.')
+      ? st('This trip has been cancelled.')
       : over
-        ? st('This trip is over. We hope it was a good one.')
+        ? st('This trip has ended. Thank you for travelling with Safar.')
         : stage === 3
-          ? st('Every booking is confirmed. Have a wonderful trip.')
+          ? st('All your bookings are confirmed. We wish you a pleasant trip.')
           : stage === 2
-            ? st('{n} of {total} confirmed. Answers appear here on their own.', { n: accepted, total: live.length })
+            ? st('{n} of {total} services confirmed. This page updates automatically.', { n: accepted, total: live.length })
             : planToken
-              ? st('Swap, move or remove anything. Nothing is booked until you confirm.')
+              ? st('Review your itinerary and adjust any service. Nothing is booked until you confirm.')
               : ''
 
   const spin = <Loader2 size={17} className="animate-spin" aria-hidden="true" />
@@ -490,7 +524,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           )}
           <p className="tp-about">{isOff(item) && item.declineReason ? st(item.declineReason) : cleanText(service.description)}</p>
           {!isOff(item) && <Terms terms={service.terms} offer={service.details} type={service.type} say={moduleSay(locale)} money={(cents) => formatMoney(cents, locale)} title={moduleSay(locale)('Before you confirm')} />}
-          {isLocked(item) && offer === null && <p className="tp-note">{st('The partner already has this booking, so it can no longer be changed here.')}</p>}
+          {isLocked(item) && offer === null && <p className="tp-note">{st('This request has been sent to the partner and can no longer be changed online.')}</p>}
           <div className="tp-acts">
             {about && (
               <button type="button" onClick={() => (close(), spot.show(about))}>
@@ -501,7 +535,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
             {own && (
               <button type="button" onClick={() => open({ view: 'swap', id: item.id })}>
                 <ArrowLeftRight size={18} aria-hidden="true" />
-                {st('Swap')}
+                {st('Replace')}
               </button>
             )}
             {own && service.type === 'activity' && days.length > 1 && (
@@ -531,12 +565,12 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     const now = paidFor(item)
     const options = swapsFor(catalog, data, item)
     sheet = {
-      title: st('Swap {title}', { title: nameOf(item) }),
-      note: options.length > 0 ? st('The difference is on your trip total.') : undefined,
+      title: st('Replace {title}', { title: nameOf(item) }),
+      note: options.length > 0 ? st('Price differences are applied to your trip total.') : undefined,
       back: () => open({ view: 'item', id: item.id }),
       body: (
         <ul className="tp-picks">
-          {options.length === 0 && <li className="tp-empty">{st('Nothing else is available here.')}</li>}
+          {options.length === 0 && <li className="tp-empty">{st('No other options are currently available.')}</li>}
           {options.map((service) => {
             const cost = costOf(service, plan)
             const gap = cost === null || now === null ? null : withFee(cost) - withFee(now)
@@ -555,11 +589,11 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     const item = target
     const free = days.filter((day) => canMoveTo(day, item, plan))
     sheet = {
-      title: st('Which day for {title}?', { title: nameOf(item) }),
+      title: st('Choose a day for {title}', { title: nameOf(item) }),
       back: () => open({ view: 'item', id: item.id }),
       body: (
         <ul className="tp-picks">
-          {free.length === 0 && <li className="tp-empty">{st('No other day has room for this.')}</li>}
+          {free.length === 0 && <li className="tp-empty">{st('No other day is available for this activity.')}</li>}
           {free.map((day) => {
             const count = day.entries.filter((entry) => entry.item.service?.type === 'activity' && !isOff(entry.item)).length
             return (
@@ -568,7 +602,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
                   <span className="tp-tile">{busy === `move-${day.dayIndex}` ? spin : <CalendarDays size={19} aria-hidden="true" />}</span>
                   <span className="tp-pick-text">
                     <b>{dayText(day.date, { weekday: 'long', day: 'numeric', month: 'long' })}</b>
-                    <small>{count === 0 ? st('Nothing planned yet') : count === 1 ? st('1 activity planned') : st('{n} activities planned', { n: count })}</small>
+                    <small>{count === 0 ? st('No activities planned') : count === 1 ? st('1 activity planned') : st('{n} activities planned', { n: count })}</small>
                   </span>
                 </button>
               </li>
@@ -580,9 +614,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   } else if (view.view === 'add') {
     const day = days[view.day]
     const taken = new Set(items.map((item) => item.serviceId))
-    const options = view.type === 'activity' ? ideasFor(catalog, data, view.part) : catalog.filter((one) => one.type === view.type && !taken.has(one.id) && fits(one, plan.people))
+    const options = (view.type === 'activity' ? ideasFor(catalog, data, view.part) : catalog).filter((one) => isIn(plan, one, view.day) && one.type === view.type && !taken.has(one.id) && fits(one, plan.people))
     sheet = {
-      title: view.part ? st(view.part === 'evening' ? 'Ideas for the evening' : view.part === 'afternoon' ? 'Ideas for the afternoon' : 'Ideas for the day') : st('Add something'),
+      title: view.part ? st(view.part === 'evening' ? 'Suggestions for the evening' : view.part === 'afternoon' ? 'Suggestions for the afternoon' : 'Suggestions for the day') : st('Add a service'),
       note: day && dayText(day.date, { weekday: 'long', day: 'numeric', month: 'long' }),
       body: (
         <>
@@ -596,7 +630,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
             </div>
           )}
           <ul className="tp-picks">
-            {options.length === 0 && <li className="tp-empty">{st('Nothing else is available here.')}</li>}
+            {options.length === 0 && <li className="tp-empty">{st('No other options are currently available.')}</li>}
             {options.map((service) =>
               chooser(
                 service,
@@ -639,9 +673,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
       foot: (
         <>
           {tooSmall.length > 0 ? (
-            <p className="tp-note">{st('Too small for {n} travellers: {list}. Swap it first.', { n: party, list: tooSmall.map(nameOf).join(', ') })}</p>
+            <p className="tp-note">{st('Not suitable for {n} travellers: {list}. Please replace it first.', { n: party, list: tooSmall.map(nameOf).join(', ') })}</p>
           ) : (
-            comesOff.length > 0 && <p className="tp-note">{st('A shorter trip leaves out: {list}.', { list: comesOff.map(nameOf).join(', ') })}</p>
+            comesOff.length > 0 && <p className="tp-note">{st('The following will be removed: {list}.', { list: comesOff.map(nameOf).join(', ') })}</p>
           )}
           <div className="tp-foot">
             <p>
@@ -677,13 +711,13 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     }
   } else if (view.view === 'send') {
     sheet = {
-      title: st('Ready to confirm?'),
+      title: st('Confirm your trip'),
       body: (
         <>
           <ol className="tp-next">
-            <li>{partners === 1 ? st('We ask 1 local partner on WhatsApp.') : st('We ask {n} local partners on WhatsApp.', { n: partners })}</li>
-            <li>{st('They aim to answer within 24 hours. You see each answer here.')}</li>
-            <li>{st('Once sent, these bookings and your dates can no longer be changed here.')}</li>
+            <li>{partners === 1 ? st('We send your request to 1 local partner via WhatsApp.') : st('We send your request to {n} local partners via WhatsApp.', { n: partners })}</li>
+            <li>{st('Partners aim to reply within 24 hours. Their replies appear on this page.')}</li>
+            <li>{st('Once sent, these services and your travel dates can no longer be changed online.')}</li>
           </ol>
           <dl className="tp-lines">
             {fresh.map((item) => (
@@ -715,11 +749,11 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   } else if (view.view === 'cancel') {
     sheet = {
       title: st('Cancel this trip?'),
-      body: <p className="tp-about">{st('Every open request is closed. This cannot be undone.')}</p>,
+      body: <p className="tp-about">{st('All pending requests will be cancelled. This action cannot be undone.')}</p>,
       foot: (
         <div className="tp-foot tp-foot--two">
           <button type="button" className="tp-cta tp-cta--soft" onClick={close}>
-            {st('Keep it')}
+            {st('Keep my trip')}
           </button>
           <button
             type="button"
@@ -730,7 +764,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
             }}
           >
             {busy === 'cancel' && spin}
-            {st('Yes, cancel it')}
+            {st('Cancel trip')}
           </button>
         </div>
       ),
@@ -738,7 +772,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   }
 
   const costs = [
-    { label: 'Stay', cents: totals.stayCents, tone: 'stay' },
+    { label: 'Accommodation', cents: totals.stayCents, tone: 'stay' },
     { label: 'Activities', cents: totals.activitiesCents, tone: 'activity' },
     { label: 'Transport', cents: totals.transportCents, tone: 'transport' },
   ]
@@ -769,13 +803,14 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           </div>
         ))}
       </dl>
+      {exchange.currency !== 'EUR' && <p className="cur-note">{CURRENCY_WORDS[locale].approx}</p>}
     </>
   )
   if (view.view === 'total') sheet = { title: st('Trip total'), body: breakdown }
 
   const confirm = editable && fresh.length > 0 && (
     <button type="button" className="tp-cta tp-cta--go" onClick={() => open({ view: 'send' })}>
-      <span>{plan.status === 'planned' ? st('Confirm my plan') : st('Confirm the new items')}</span>
+      <span>{plan.status === 'planned' ? st('Confirm my trip') : st('Confirm new services')}</span>
       <i>
         <ArrowRight size={18} className="rtl:rotate-180" aria-hidden="true" />
       </i>
@@ -783,7 +818,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   )
   const state = !confirm && stage >= 2 && (
     <span className="tp-tag" data-tone={stage === 3 ? 'yes' : 'wait'}>
-      {stage === 3 ? st('Confirmed') : st('Waiting for partners')}
+      {stage === 3 ? st('Confirmed') : st('Awaiting confirmation')}
     </span>
   )
   const canReshape = editable && !locked
@@ -793,36 +828,88 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   }
   const Facts = canReshape ? 'button' : 'div'
   const count = (day: Day) => Math.min(3, day.entries.filter(({ item }) => !isOff(item)).length)
+  const lights = (id: string | undefined) => ({
+    onPointerEnter: (event: React.PointerEvent) => event.pointerType === 'mouse' && id !== undefined && setLit(id),
+    onPointerLeave: () => setLit(null),
+  })
+  const driveLine = (id: string | undefined) => {
+    const drive = driveTo(id)
+    return drive && (
+      <p className="tp-drive">
+        <Car size={13} aria-hidden="true" />
+        <bdi>{drive}</bdi>
+      </p>
+    )
+  }
+  const mapKey = (id: string, day: number, name: string) => (
+    <button type="button" className="tp-key" aria-pressed={focus === id} aria-label={`${st('Show on the map')}: ${name}`} onClick={() => look(id, day)}>
+      <MapPin size={18} aria-hidden="true" />
+    </button>
+  )
   const dayRows = (day: Day) =>
-    rowsOf(day, plan, shaping).map((row) => {
-      if (row.kind === 'land' || row.kind === 'home') {
-        const Icon = row.kind === 'land' ? PlaneLanding : PlaneTakeoff
+    rowsOf(day, plan, shaping, items).map((row) => {
+      if (row.kind === 'journey') {
+        const { label, Icon } = JOURNEY_INFO[row.journey.mode]
+        const ticket = fareOf(row.journey)
         return (
-          <li key={row.kind} className="tp-row" data-quiet>
+          <li key={`road-${row.journey.to}`} className="tp-row" data-quiet>
+            <span className="tp-tile" data-type="transport">
+              <Icon size={18} aria-hidden="true" />
+            </span>
+            <p className="tp-row-text">
+              <small>{st(label)}</small>
+              <b>{road.title(row.journey)}</b>
+              <small>{road.about(row.journey)}</small>
+              {ticket && <small>{st('{price} for your group', { price: road.fare(ticket.lowMad * plan.people, ticket.highMad * plan.people) })}</small>}
+            </p>
+          </li>
+        )
+      }
+      if (row.kind === 'car-back') {
+        return (
+          <li key={`back-${row.item.id}`} className="tp-row" data-quiet>
+            <span className="tp-tile" data-type="transport">
+              <Car size={18} aria-hidden="true" />
+            </span>
+            <p className="tp-row-text">
+              <small>{st('Car return')}</small>
+              <b>{nameOf(row.item)}</b>
+            </p>
+          </li>
+        )
+      }
+      if (row.kind === 'land' || row.kind === 'home') {
+        const landing = row.kind === 'land'
+        const Icon = landing ? PlaneLanding : PlaneTakeoff
+        const field = landing ? airport : home
+        const clock = landing ? plan.arrivalClock : plan.departureClock
+        return (
+          <li key={row.kind} className="tp-row" data-quiet data-lit={(field && focus === field.code) || undefined} {...lights(field?.code)}>
+            {!landing && driveLine(field?.code)}
             <span className="tp-tile" data-type="flight">
               <Icon size={18} aria-hidden="true" />
             </span>
             <p className="tp-row-text">
-              <b>{row.kind === 'land' ? st('You land in {city}', { city: landsIn }) : st('Time to head home')}</b>
-              {row.kind === 'land' && plan.arrivalClock && (
-                <small>
-                  <bdi>{plan.arrivalClock}</bdi>
-                  {airport && ` · ${airport.name}`}
-                </small>
-              )}
+              <b>{st(landing ? 'Arrival in {city}' : 'Departure from {city}', { city: landing || !home ? landsIn : placeName(home.city, locale) })}</b>
+              <small>
+                {clock ? <bdi>{clock}</bdi> : st('Time to confirm')}
+                {field && ` · ${field.name}`}
+              </small>
             </p>
+            {field && mapKey(field.code, day.dayIndex, field.name)}
           </li>
         )
       }
       if (row.kind === 'own-stay') {
         return (
           <li key="own" className="tp-row" data-quiet>
+            {driveLine(CENTRE)}
             <span className="tp-tile" data-type="stay">
               <BedDouble size={19} aria-hidden="true" />
             </span>
             <p className="tp-row-text">
-              <small>{st('Already booked by you')}</small>
-              <b>{plan.stayName ?? st('Your own accommodation')}</b>
+              <small>{st('Booked separately')}</small>
+              <b>{row.name || st('Your own accommodation')}</b>
             </p>
           </li>
         )
@@ -835,8 +922,8 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
                 <BedDouble size={19} aria-hidden="true" />
               </span>
               <span className="tp-row-text">
-                <b>{st('No stay yet')}</b>
-                <small>{st('Choose where to stay')}</small>
+                <b>{st('No accommodation selected')}</b>
+                <small>{st('Choose your accommodation')}</small>
               </span>
             </button>
             <span className="tp-key" data-main aria-hidden="true">
@@ -857,7 +944,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
                 <Icon size={18} aria-hidden="true" />
               </span>
               <span className="tp-row-text">
-                <small>{st('{moment} · idea', { moment: st(label) })}</small>
+                <small>{st('{moment} · Suggestion', { moment: st(label) })}</small>
                 <b key={idea.service.id} className="tp-idea">
                   {cleanServiceTitle(idea.service.title)}
                 </b>
@@ -867,7 +954,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               </span>
             </button>
             {idea.more && (
-              <button type="button" className="tp-key" aria-label={st('Another idea')} onClick={() => setSkipped((now) => ({ ...now, [key]: (now[key] ?? 0) + 1 }))}>
+              <button type="button" className="tp-key" aria-label={st('Show another suggestion')} onClick={() => setSkipped((now) => ({ ...now, [key]: (now[key] ?? 0) + 1 }))}>
                 <Shuffle size={17} aria-hidden="true" />
               </button>
             )}
@@ -881,22 +968,27 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
       const { item, slot } = row
       const type = item.service?.type ?? 'activity'
       const Icon = TYPE_ICON[type]
+      const placed = spotOf(item) !== null
+      const n = stops.find((stop) => stop.id === item.id)?.n
       const offer = isOffer(item) ? item.offeredPriceCents : null
       const status = offer !== null ? (isChange(item) ? CHANGE : NEW_PRICE) : ITEM_STATUS[item.status]
       return (
-        <li key={item.id} className="tp-row" data-off={isOff(item) || undefined} data-lit={focus === item.id || undefined} onPointerEnter={(event) => event.pointerType === 'mouse' && setLit(item.id)} onPointerLeave={() => setLit(null)}>
+        <li key={item.id} className="tp-row" data-off={isOff(item) || undefined} data-lit={focus === item.id || undefined} {...lights(item.id)}>
+          {driveLine(type === 'stay' && !placed ? CENTRE : item.id)}
           <button type="button" className="tp-open" onClick={() => open({ view: 'item', id: item.id })}>
             <span className="tp-tile" data-type={type}>
               <Icon size={19} aria-hidden="true" />
+              {n && <em>{n}</em>}
             </span>
             <span className="tp-row-text">
-              <small>{st(SLOT_LABEL[slot])}</small>
+              <small>{st(lineLabel(item, slot))}</small>
               <b>{nameOf(item)}</b>
               <small>
                 {offer !== null && paidFor(item) !== null && paidFor(item) !== offer && <><s><bdi>{money(paidFor(item))}</bdi></s> </>}
                 <bdi>{money(offer ?? paidFor(item))}</bdi>
                 {type !== 'transport' && item.service?.location && ` · ${item.service.location}`}
               </small>
+              {shownDay !== null && type !== 'transport' && !placed && !isOff(item) && <small>{st('Exact location to be confirmed')}</small>}
               {status && (
                 <span className="tp-tag" data-tone={status.tone}>
                   {item.status === 'accepted' && <Check size={13} strokeWidth={3} aria-hidden="true" />}
@@ -905,8 +997,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               )}
             </span>
           </button>
+          {placed && !isOff(item) && mapKey(item.id, day.dayIndex, nameOf(item))}
           {canChange(item) && (
-            <button type="button" className="tp-key" aria-label={st('Swap {title}', { title: nameOf(item) })} onClick={() => open({ view: 'swap', id: item.id })}>
+            <button type="button" className="tp-key" aria-label={st('Replace {title}', { title: nameOf(item) })} onClick={() => open({ view: 'swap', id: item.id })}>
               <ArrowLeftRight size={17} aria-hidden="true" />
             </button>
           )}
@@ -916,13 +1009,15 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
 
   return (
     <div className="tp">
-      <div className="tp-map">
+      <div className="tp-map" ref={mapRef}>
         <Image src={photo} alt="" fill priority sizes="(min-width: 1000px) 60vw, 100vw" className="object-cover" />
         <TripMap
           data={data}
           days={days}
           day={shownDay}
           airport={airport}
+          home={home}
+          centres={centres}
           focus={focus}
           lit={lit}
           slotLabel={SLOT_LABEL}
@@ -933,6 +1028,19 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           onDetails={spot.show}
           onCopied={() => setToast({ text: st('Link copied') })}
         />
+        {wide && shownDay !== null && days[shownDay] && (
+          <DayRoute
+            title={dayName(days[shownDay])}
+            date={dayText(days[shownDay].date, { weekday: 'long', day: 'numeric', month: 'long' })}
+            stops={stops.map((stop) => (stop.kind === 'city' ? { ...stop, name: st('City centre') } : stop))}
+            legs={legs}
+            focus={focus}
+            onFocus={setFocus}
+            onLight={setLit}
+            onBack={shownDay > 0 ? () => pick(shownDay - 1) : undefined}
+            onNext={shownDay < days.length - 1 ? () => pick(shownDay + 1) : undefined}
+          />
+        )}
         <div className="tp-top">
           {embedded ? (
             <span />
@@ -986,9 +1094,9 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           </Facts>
         </header>
 
-        <section className="tp-story" data-stage={stage} aria-label={st('Where your trip stands')}>
+        <section className="tp-story" data-stage={stage} aria-label={st('Trip status')}>
           <ol>
-            {['Your plan', 'Partners answer', 'Confirmed'].map((label, index) => {
+            {['Your itinerary', 'Partner confirmation', 'Confirmed'].map((label, index) => {
               const done = stage > index + 1 || stage === 3
               return (
                 <li key={label} data-state={done ? 'done' : stage === index + 1 ? 'now' : undefined} aria-current={stage === index + 1 ? 'step' : undefined}>
@@ -1045,7 +1153,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
                   {editable && (
                     <button type="button" className="tp-add" onClick={() => open({ view: 'add', day: day.dayIndex, part: null, type: day.kind === 'return' ? 'transport' : 'activity' })}>
                       <Plus size={17} aria-hidden="true" />
-                      {st('Add something')}
+                      {st('Add a service')}
                     </button>
                   )}
                 </div>
@@ -1094,7 +1202,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
         </div>
 
         <section className="tp-card">
-          <h2>{st('Made for you')}</h2>
+          <h2>{st('Your preferences')}</h2>
           <ul className="tp-likes">
             {[st(LEVEL_LABEL[plan.level]), ...plan.interests.map((one) => st(INTEREST_INFO[one as Interest]?.label ?? one))].map((one) => (
               <li key={one}>{one}</li>
@@ -1140,7 +1248,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
                 onClick={() => {
                   const back = toast.undo!
                   setToast(null)
-                  void edit('undo', back, st('Back as it was'), false)
+                  void edit('undo', back, st('Change undone'), false)
                 }}
               >
                 {st('Undo')}

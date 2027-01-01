@@ -22,6 +22,9 @@ export declare const createPlanSchema: z.ZodObject<{
     whatsapp: z.ZodOptional<z.ZodString>;
     city: z.ZodString;
     cities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    cityNights: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
+    cityStays: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
+    cityBooked: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     startDate: z.ZodString;
     nights: z.ZodNumber;
     people: z.ZodNumber;
@@ -60,6 +63,22 @@ export declare const createPlanSchema: z.ZodObject<{
         none: "none";
     }>>;
     carServiceId: z.ZodOptional<z.ZodString>;
+    carDays: z.ZodOptional<z.ZodObject<{
+        from: z.ZodNumber;
+        to: z.ZodNumber;
+    }, z.core.$strip>>;
+    journeys: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        from: z.ZodString;
+        to: z.ZodString;
+        mode: z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            train: "train";
+            bus: "bus";
+            taxi: "taxi";
+            own: "own";
+        }>;
+    }, z.core.$strip>>>;
     level: z.ZodDefault<z.ZodEnum<{
         essential: "essential";
         comfort: "comfort";
@@ -71,8 +90,9 @@ export declare const createPlanSchema: z.ZodObject<{
     }>>;
     budgetCents: z.ZodOptional<z.ZodNumber>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
-    flightNumber: z.ZodOptional<z.ZodString>;
+    departureAirport: z.ZodOptional<z.ZodString>;
     departureClock: z.ZodOptional<z.ZodString>;
+    flightNumber: z.ZodOptional<z.ZodString>;
     childAges: z.ZodDefault<z.ZodArray<z.ZodNumber>>;
     driverAge: z.ZodOptional<z.ZodNumber>;
     notes: z.ZodOptional<z.ZodString>;
@@ -87,11 +107,16 @@ export declare const createPlanSchema: z.ZodObject<{
 /** Trip choices only, used to show a price per level before any contact details are given. */
 export declare const estimatePlanSchema: z.ZodObject<{
     city: z.ZodString;
+    departureClock: z.ZodOptional<z.ZodString>;
+    cities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    cityNights: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
+    cityBooked: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     startDate: z.ZodString;
     nights: z.ZodNumber;
     people: z.ZodNumber;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
+    departureAirport: z.ZodOptional<z.ZodString>;
     arrivalClock: z.ZodOptional<z.ZodString>;
     interests: z.ZodDefault<z.ZodArray<z.ZodString>>;
     stayMode: z.ZodDefault<z.ZodEnum<{
@@ -103,6 +128,23 @@ export declare const estimatePlanSchema: z.ZodObject<{
         rental: "rental";
         none: "none";
     }>>;
+    carDays: z.ZodOptional<z.ZodObject<{
+        from: z.ZodNumber;
+        to: z.ZodNumber;
+    }, z.core.$strip>>;
+    journeys: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        from: z.ZodString;
+        to: z.ZodString;
+        mode: z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            train: "train";
+            bus: "bus";
+            taxi: "taxi";
+            own: "own";
+        }>;
+    }, z.core.$strip>>>;
+    cityStays: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     dayPicks: z.ZodOptional<z.ZodArray<z.ZodObject<{
         day: z.ZodNumber;
         serviceId: z.ZodString;
@@ -127,18 +169,23 @@ export declare const estimatePlanSchema: z.ZodObject<{
 }, z.core.$strip>;
 /** The same choices with the comfort and the budget: the whole plan, shown before he says who he is. */
 export declare const previewPlanSchema: z.ZodObject<{
+    city: z.ZodString;
     level: z.ZodDefault<z.ZodEnum<{
         essential: "essential";
         comfort: "comfort";
         vip: "vip";
     }>>;
-    city: z.ZodString;
+    departureClock: z.ZodOptional<z.ZodString>;
+    cities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    cityNights: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
+    cityBooked: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     startDate: z.ZodString;
     nights: z.ZodNumber;
     people: z.ZodNumber;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     budgetCents: z.ZodOptional<z.ZodNumber>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
+    departureAirport: z.ZodOptional<z.ZodString>;
     arrivalClock: z.ZodOptional<z.ZodString>;
     budgetMode: z.ZodDefault<z.ZodEnum<{
         set: "set";
@@ -154,6 +201,23 @@ export declare const previewPlanSchema: z.ZodObject<{
         rental: "rental";
         none: "none";
     }>>;
+    carDays: z.ZodOptional<z.ZodObject<{
+        from: z.ZodNumber;
+        to: z.ZodNumber;
+    }, z.core.$strip>>;
+    journeys: z.ZodOptional<z.ZodArray<z.ZodObject<{
+        from: z.ZodString;
+        to: z.ZodString;
+        mode: z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            train: "train";
+            bus: "bus";
+            taxi: "taxi";
+            own: "own";
+        }>;
+    }, z.core.$strip>>>;
+    cityStays: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     dayPicks: z.ZodOptional<z.ZodArray<z.ZodObject<{
         day: z.ZodNumber;
         serviceId: z.ZodString;

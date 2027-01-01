@@ -53,6 +53,7 @@
 .pro-money { position: relative; }
 .pro-money > span { position: absolute; inset-block: 0; inset-inline-start: 16px; display: grid; place-items: center; font-weight: 600; color: var(--ink-2); pointer-events: none; }
 .sd--pro .pro-money .pro-input { padding-inline-start: 36px; font-variant-numeric: tabular-nums; }
+.sd--pro .pro-money[data-wide] .pro-input { padding-inline-start: 58px; }
 .pro-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding-inline: 18px 10px; border-radius: 22px; background: rgb(var(--r-ink) / 0.045); font-weight: 600; }
 .pro-switch.sd-switch { min-height: 44px; padding-inline: 6px; }
 .pro-switch:disabled { opacity: 0.5; }
@@ -189,11 +190,11 @@
 .pro-answer h3 { font-size: 16.5px; font-weight: 650; }
 .pro-price { display: grid; justify-items: start; gap: 8px; }
 .pro-price label { font-size: 13px; color: var(--ink-2); }
-.pro-price > span { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; direction: ltr; border-bottom: 2px solid rgb(var(--r-ink) / 0.16); transition: border-color 0.25s; }
-.pro-price > span:focus-within { border-color: var(--go); }
-.pro-price > span i { font-size: 24px; font-weight: 600; color: var(--ink-2); }
-.pro-price input { width: 8ch; max-width: 100%; border: 0; background: none; font: inherit; font-size: 38px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ink); outline: none; }
-.pro-price > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.sd--pro .pro-price .pro-money { display: inline-flex; align-items: baseline; gap: 6px; max-width: 100%; direction: ltr; border-bottom: 2px solid rgb(var(--r-ink) / 0.16); transition: border-color 0.25s; }
+.sd--pro .pro-price .pro-money:focus-within { border-color: var(--go); }
+.pro-price .pro-money > span { position: static; font-size: 24px; }
+.sd--pro .pro-price .pro-money .pro-input { width: 8ch; max-width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; font-size: 38px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ink); outline: none; }
+.pro-price > div[role='group'] { display: flex; flex-wrap: wrap; gap: 6px; }
 .pro-price button { min-height: 44px; padding-inline: 16px; border-radius: 999px; background: rgb(var(--r-ink) / 0.06); font-size: 13.5px; font-weight: 600; transition: background-color 0.25s, color 0.25s, scale 0.5s var(--press); }
 .pro-price button:active { scale: 0.94; }
 .pro-price button[aria-pressed='true'] { background: var(--tint); color: var(--accent); }

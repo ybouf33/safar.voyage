@@ -2,6 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown, Globe } from 'lucide-react'
+import { CurrencyList } from '@/components/currency/currency-list'
+import { CURRENCY_WORDS } from '@/components/currency/words'
+import { useCurrency } from '@/lib/currency'
 import { cn } from '@/lib/utils'
 import { LOCALES, LOCALE_NAME, LOCALE_SHORT } from './dictionary'
 import { useLanguage } from './language'
@@ -62,6 +65,7 @@ export function LanguageSwitch({
 /** Liquid-glass language dropdown for the navigation bar. */
 export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLight' | 'onGlass'; className?: string }) {
   const { locale, setLocale, t } = useLanguage()
+  const { currency } = useCurrency()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   const lensRef = useRef<HTMLSpanElement>(null)
@@ -104,18 +108,19 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
     <div ref={ref} className={cn('relative', className)}>
       <button
         type="button"
-        aria-haspopup="listbox"
+        aria-haspopup="true"
         aria-expanded={open}
-        aria-label={t.nav.language}
+        aria-label={`${CURRENCY_WORDS[locale].both}: ${LOCALE_NAME[locale]}, ${currency}`}
         onClick={() => setOpen((v) => !v)}
         className={cn('lg-chip lg-press inline-flex h-11 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold', tone === 'onGlass' ? 'lg-chip--dark text-white' : 'lg-chip--light text-safar-ink')}
       >
         <Globe className="h-4 w-4 opacity-80" aria-hidden="true" />
-        <span>{LOCALE_SHORT[locale]}</span>
+        <span className="whitespace-nowrap">{LOCALE_SHORT[locale]}<span className="lg-cur"> · {currency}</span></span>
         <ChevronDown className={cn('h-3.5 w-3.5 opacity-70 transition-transform duration-300', open && 'rotate-180')} aria-hidden="true" />
       </button>
       {open && (
-        <ul ref={listRef} role="listbox" aria-label={t.nav.language} onPointerLeave={() => moveLens(null)} className="lg-drop absolute end-0 top-[calc(100%+8px)] z-50 min-w-[12.5rem] rounded-2xl p-1.5">
+        <div className="lg-drop absolute end-0 top-[calc(100%+8px)] z-50 w-[15.5rem] rounded-2xl p-1.5">
+        <ul ref={listRef} role="listbox" aria-label={t.nav.language} onPointerLeave={() => moveLens(null)} className="relative">
           <span ref={lensRef} className="lg-drop-lens" aria-hidden="true" />
           {LOCALES.map((code, index) => {
             const active = locale === code
@@ -143,6 +148,8 @@ export function LanguageDropdown({ tone = 'onLight', className }: { tone?: 'onLi
             )
           })}
         </ul>
+        <CurrencyList locale={locale} />
+        </div>
       )}
     </div>
   )

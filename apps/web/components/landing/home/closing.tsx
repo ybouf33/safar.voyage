@@ -1,18 +1,17 @@
 'use client'
 
-import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { ArrowRight, Minus, Plus } from 'lucide-react'
+import type { Airport } from '@safar/shared'
 import { Logo } from '@/components/brand/logo'
 import { LOCALES, LOCALE_NAME } from '../dictionary'
 import { fill } from '../format'
 import { useLanguage } from '../language'
 import { RoleLink } from '../role-link'
-import type { CityRow } from '../types'
+import { Ask } from './ask'
 import { useCopy } from './copy'
 import { Layers, type Backdrop } from './layers'
 import { ease, seg, usePainter, useScene } from './motion'
-import { placeName } from './names'
 
 /** A fixed scatter of stars: the same on the server and in the browser. */
 const STARS = Array.from({ length: 90 }, (_, i) => {
@@ -21,25 +20,16 @@ const STARS = Array.from({ length: 90 }, (_, i) => {
   return { x: spin * 100, y: rise * 62, size: 1 + ((i * 7) % 5) * 0.45, wait: ((i * 13) % 40) / 10 }
 })
 
-/** Night falls over the last dune while the visitor picks two numbers and leaves for the planner. */
-export function Closing({ backdrop, live }: { backdrop: Backdrop | null; live: CityRow | null }) {
-  const { t, locale } = useLanguage()
-  const copy = useCopy()
-  const c = copy.close
-  const [nights, setNights] = useState(3)
-  const [people, setPeople] = useState(2)
+/** Night falls over the last dune while the visitor answers the planner's first questions and leaves for the rest. */
+export function Closing({ backdrop, airports }: { backdrop: Backdrop | null; airports: Airport[] }) {
+  const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const section = useRef<HTMLElement>(null)
   const pin = useRef<HTMLDivElement>(null)
   const paint = usePainter(pin)
-  useScene(section, pin, (p) => paint({ '--s': p * 0.7, '--night': 0.24 + 0.76 * ease(seg(p, 0, 0.78)), '--up': ease(seg(p, 0.02, 0.36)) }))
-  const link = useMemo(() => {
-    const query = new URLSearchParams({ nights: String(nights), people: String(people) })
-    if (live) query.set('city', live.city)
-    return `/start?${query}`
-  }, [live, nights, people])
+  useScene(section, pin, (p) => paint({ '--s': p * 0.7, '--night': 0.24 + 0.76 * ease(seg(p, 0, 0.9)) }))
 
   return (
-    <section ref={section} className="hm-close" data-tone="photo">
+    <section ref={section} className="hm-close" data-tone="photo" data-cta="on">
       <div ref={pin} className="hm-pin hm-stage">
         <div className="hm-scene" style={{ '--fx': backdrop?.focus } as CSSProperties}>
           {backdrop ? (
@@ -54,39 +44,12 @@ export function Closing({ backdrop, live }: { backdrop: Backdrop | null; live: C
         </div>
         <div className="hm-nightfall" aria-hidden="true" />
         <div className="hm-safe hm-close-ui">
-          <h2>{c.title}</h2>
-          <div className="hm-dial">
-            {live ? <p className="hm-dial-city">{placeName(live.city, locale)}</p> : null}
-            <Stepper label={c.nights} less={c.less} more={c.more} value={nights} max={60} onChange={setNights} />
-            <Stepper label={c.people} less={c.less} more={c.more} value={people} max={20} onChange={setPeople} />
-            <Link href={link} className="hm-btn hm-btn--white">
-              {copy.hero.start}
-              <span className="hm-btn-dot" aria-hidden="true">
-                <ArrowRight className="h-[18px] w-[18px] rtl:-scale-x-100" />
-              </span>
-            </Link>
-          </div>
-          <p className="hm-close-note">{t.how.rule}</p>
+          <Ask airports={airports} stage={stage} />
         </div>
       </div>
+      {/* The pickers of the planner open here, over the page. Outside the pinned stage, which would hold them in. */}
+      <div ref={setStage} className="pl-stage hm-ask-stage" />
     </section>
-  )
-}
-
-function Stepper({ label, less, more, value, max, onChange }: { label: string; less: string; more: string; value: number; max: number; onChange: (value: number) => void }) {
-  return (
-    <div className="hm-stepper" role="group" aria-label={label}>
-      <span>{label}</span>
-      <div>
-        <button type="button" className="hm-key" onClick={() => onChange(Math.max(1, value - 1))} disabled={value <= 1} aria-label={`${label}: ${less}`}>
-          <Minus className="h-5 w-5" aria-hidden="true" />
-        </button>
-        <output aria-live="polite">{value}</output>
-        <button type="button" className="hm-key" onClick={() => onChange(Math.min(max, value + 1))} disabled={value >= max} aria-label={`${label}: ${more}`}>
-          <Plus className="h-5 w-5" aria-hidden="true" />
-        </button>
-      </div>
-    </div>
   )
 }
 

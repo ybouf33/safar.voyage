@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import {
   acceptItemSchema,
@@ -22,6 +22,7 @@ import { answerWithPrice } from '../plans/changes.js'
 import { declineItem, expireStaleItems } from '../plans/planner.js'
 import { assertKind, assertSameBusiness, newBusiness, serializePartner, shapeOffer, syncDriver, syncPlace } from '../partner/own.js'
 import { serializeItem, serializePlan, serializeService, toPartnerPlan } from '../serialize.js'
+import { detailsInEuros, inEuros } from '../currency/quotes.js'
 
 async function getPartner(request: FastifyRequest): Promise<PartnerTableRow | undefined> {
   const rows = await db.select().from(partners).where(eq(partners.userId, request.user!.id)).limit(1)
@@ -50,7 +51,7 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
   app.post('/partners/apply', async (request, reply) => {
     const { ticket, locale, ...input } = partnerApplicationSchema.parse(request.body)
     const business = await newBusiness(input)
-    business.details = { ...business.details, locale }
+    business.details = await detailsInEuros({ ...business.details, locale })
     const [taken] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1)
     if (taken) return reply.status(409).send({ error: 'Conflict', message: 'Email already registered.' })
     if (!allowPerHour(`apply-ip:${request.ip}`, 20) || !allowPerHour(`apply-to:${input.phone}`, 10)) {
@@ -132,7 +133,7 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
     const sent = serviceInputSchema.parse(request.body)
     const partner = await requirePartner(request, reply)
     if (!partner) return
-    const input = { ...sent, ...shapeOffer(partner, sent) }
+    const input = await inEuros({ ...sent, ...shapeOffer(partner, sent) })
     await assertKnownCity(input.city)
     const serviceId = randomUUID()
     await db.insert(services).values({ id: serviceId, ...input, partnerId: partner.id, description: input.description ?? null })
@@ -142,9 +143,12 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
 
   app.patch('/partners/me/services/:id', { preHandler: guard('PATCH /v1/partners/me/services/:id') }, async (request, reply) => {
     const { id } = request.params as { id: string }
-    const { type: _type, details: _details, ...input } = serviceInputSchema.partial().parse(request.body)
+    const { type: _type, details: _details, ...sent } = serviceInputSchema.partial().parse(request.body)
     const partner = await requirePartner(request, reply)
     if (!partner) return
+    const [before] = await db.select().from(services).where(and(eq(services.id, id), eq(services.partnerId, partner.id))).limit(1)
+    if (!before) return reply.status(404).send({ error: 'NotFound', message: 'Service not found.' })
+    const input = await inEuros(sent, before)
     if (input.city !== undefined) await assertKnownCity(input.city)
     await db
       .update(services)
@@ -169,7 +173,7 @@ export async function partnersModule(app: FastifyInstance): Promise<void> {
       .from(planItems)
       .innerJoin(plans, eq(planItems.planId, plans.id))
       .innerJoin(services, eq(planItems.serviceId, services.id))
-      .where(eq(planItems.partnerId, partner.id))
+      .where(and(eq(planItems.partnerId, partner.id), ne(planItems.status, 'proposed')))
       .orderBy(planItems.sentAt)
 
     return rows.map((row) => ({

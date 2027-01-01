@@ -22,6 +22,7 @@ import {
   type WhatsappSessionRow,
 } from '../../db/schema.js'
 import { httpError } from '../../lib/http-error.js'
+import { photoBytes } from '../../lib/service-photo.js'
 import { allowPerHour } from '../../plugins/rate-limit.js'
 import { sendingLine, type Lane } from './line.js'
 import type { WaLocale } from './words.js'
@@ -594,7 +595,7 @@ type MessageKind = 'test' | 'partner' | 'client'
 const spaced = sendingLine(4_000, 4_000)
 
 /** `kept` is what the message log shows instead of the text, for a message with a secret in it. */
-async function sendText(toNumber: string, message: string, kind: MessageKind, { lane, kept = message }: { lane?: Lane; kept?: string } = {}) {
+async function sendText(toNumber: string, message: string, kind: MessageKind, { lane, kept = message, image }: { lane?: Lane; kept?: string; image?: Buffer | null } = {}) {
   const jid = toJid(toNumber)
   const cleanNumber = `+${digitsOnly(toNumber)}`
 
@@ -608,7 +609,7 @@ async function sendText(toNumber: string, message: string, kind: MessageKind, { 
 
   try {
     const socket = activeSocket
-    const sent = await spaced(() => socket.sendMessage(jid, { text: message }), lane)
+    const sent = await spaced(() => socket.sendMessage(jid, image ? { image, caption: message, mimetype: 'image/jpeg' } : { text: message }), lane)
     const stored = await insertMessage({
       direction: 'outbound',
       toNumber: cleanNumber,
@@ -626,8 +627,10 @@ async function sendText(toNumber: string, message: string, kind: MessageKind, { 
   }
 }
 
-export async function sendWhatsappMessage(input: { toNumber: string; message: string; kind?: MessageKind }) {
-  const { stored } = await sendText(input.toNumber, input.message, input.kind ?? 'test')
+export async function sendWhatsappMessage(input: { toNumber: string; message: string; kind?: MessageKind; imageUrl?: string | null }) {
+  // Without its photo the message still goes out, as text.
+  const image = input.imageUrl ? await photoBytes(input.imageUrl) : null
+  const { stored } = await sendText(input.toNumber, input.message, input.kind ?? 'test', { image })
   return stored
 }
 
@@ -729,11 +732,11 @@ const optionHash = (name: string) => createHash('sha256').update(Buffer.from(nam
 /**
  * Sends the question as a poll. A booking request goes as text first, because a phone number and a
  * link can only be tapped in a text, then the poll under it; so does a question too long for a poll.
- * Only a booking can be modified, so only a booking has the third answer.
+ * Two boxes, one answer: the first one he ticks counts.
  */
 async function sendConfirmationPoll(toNumber: string, question: string, locale: WaLocale, isBooking: boolean) {
-  const { ask, yes, no, change } = POLL[locale]
-  const values = isBooking ? [yes, no, change] : [yes, no]
+  const { ask, yes, no } = POLL[locale]
+  const values = [yes, no]
   const jid = toJid(toNumber)
   const cleanNumber = `+${digitsOnly(toNumber)}`
   const promptText = `${question.trim()}\n\n${values.join(' / ')}`
@@ -783,17 +786,24 @@ async function handlePollVote(pollId: string, updates: PollUpdate[]) {
   const selected = latest?.vote?.selectedOptions ?? []
   if (!selected.length) return // vote withdrawn
   const hashes = selected.map((option) => Buffer.from(option).toString('hex'))
-  // Whatever language the poll was sent in, also one from before a change of language.
+  // Whatever language the poll was sent in, also one with the third answer of before, and one from before a change of language.
   const chosen = Object.values(POLL).flatMap(({ yes, no, change }) => [{ name: yes, answer: 'confirmed' as const }, { name: no, answer: 'declined' as const }, { name: change, answer: 'change' as const }]).find(({ name }) => hashes.includes(optionHash(name)))
   if (!chosen) return
 
   const rows = await db
     .select()
     .from(whatsappConfirmations)
-    .where(and(eq(whatsappConfirmations.externalId, pollId), eq(whatsappConfirmations.status, 'pending')))
+    .where(eq(whatsappConfirmations.externalId, pollId))
     .limit(1)
   const match = rows[0]
   if (!match) return
+  if (match.status !== 'pending') {
+    // WhatsApp lets him move the tick. The booking does not follow it, so he is told where it stands.
+    if (match.status === chosen.answer || !match.planId || !match.partnerId || !allowPerHour(`late-answer:${match.id}`, 2)) return
+    const { lateAnswer } = await import('../partner/notify.js')
+    await sendText(match.toNumber, await lateAnswer(match.planId, match.partnerId), 'partner', { lane: 'codes' }).catch(() => undefined)
+    return
+  }
 
   const voterJid = latest?.pollUpdateMessageKey?.participant || latest?.pollUpdateMessageKey?.remoteJid || ''
   const voterName = (voterJid && contactNames.get(voterJid)) || null

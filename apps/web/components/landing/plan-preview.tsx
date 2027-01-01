@@ -170,7 +170,7 @@ export function PlanPreview() {
   const titleLead = titleWords.slice(0, -1).join(' ')
   const titleAccent = titleWords[titleWords.length - 1] ?? ''
 
-  const money = (cents: number, whole = false) => formatMoney(cents, locale, 'EUR', whole)
+  const money = (cents: number, whole = false) => formatMoney(cents, locale, undefined, whole)
   // Computed from the sample's own lines, so the figures on the card always add up.
   const totals = sampleTotals()
 

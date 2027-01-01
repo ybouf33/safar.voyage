@@ -262,8 +262,8 @@ export function BookingRow({ booking }: { booking: Booking }) {
           <small>{unit('person', trip.plan.people)}</small>
         </span>
         <span className="sd-two sd-row-when">
-          <span>{stay ? `${show(day)} – ${show(addDaysIso(trip.plan.startDate, trip.plan.nights))}` : show(day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-          <small>{stay ? unit('night', trip.plan.nights) : w('Day {n} of {total}', { n: item.dayIndex + 1, total: trip.plan.nights + 1 })}</small>
+          <span>{stay ? `${show(day)} – ${show(addDaysIso(day, item.quantity))}` : show(day, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          <small>{stay ? unit('night', item.quantity) : w('Day {n} of {total}', { n: item.dayIndex + 1, total: trip.plan.nights + 1 })}</small>
         </span>
       </Link>
       <BookingPill booking={booking} />
@@ -361,7 +361,7 @@ export function Month({ day, on, trip, onPick }: { /** The month on show is the 
   )
 }
 
-export const SLOT: Record<TimelineSlot, string> = { arrival: 'Pick-up', checkin: 'Check-in', fullday: 'All day', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', checkout: 'Check-out', departure: 'Transfer' }
+export const SLOT: Record<TimelineSlot, string> = { arrival: 'Pick-up', transfer: 'Transfer', checkin: 'Check-in', fullday: 'All day', morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', checkout: 'Check-out', departure: 'Transfer' }
 
 /** The lens under the chosen button of a row. It runs to the next one instead of appearing there. */
 export function Lens({ at }: { at: string }) {

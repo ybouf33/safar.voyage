@@ -1,7 +1,7 @@
 'use client'
 
 import { useRef } from 'react'
-import type { HeroCopyDto, HeroSlideDto } from '@safar/shared'
+import { DEFAULT_AIRPORTS, type Airport, type HeroCopyDto, type HeroSlideDto } from '@safar/shared'
 import { useLanguage } from '../language'
 import type { ActivityCard, CityRow } from '../types'
 import { Activities } from './activities'
@@ -24,6 +24,7 @@ export type HomeProps = {
   slides: HeroSlideDto[]
   heroCopy: HeroCopyDto[]
   activities: ActivityCard[]
+  airports: Airport[]
 }
 
 /** The slide of a place we want behind a section, or another one when the admin removed it. */
@@ -32,7 +33,7 @@ function backdrop(slides: HeroSlideDto[], wanted: string, fallback: number): Bac
   return slide ? { photo: slide.backdropUrl, focus: slide.cardFocusX / 100 } : null
 }
 
-export function Home({ cities, slides, heroCopy, activities }: HomeProps) {
+export function Home({ cities, slides, heroCopy, activities, airports }: HomeProps) {
   const live = cities.find((city) => !city.comingSoon && city.serviceCount > 0) ?? null
   const services = cities.reduce((sum, city) => sum + city.serviceCount, 0)
   const { locale } = useLanguage()
@@ -50,7 +51,7 @@ export function Home({ cities, slides, heroCopy, activities }: HomeProps) {
         <Activities activities={activities} city={live?.city ?? null} />
         <Why services={services} />
         <Partners backdrop={backdrop(slides, 'ouarzazate', -2)} />
-        <Closing backdrop={backdrop(slides, 'sahara', -1)} live={live} />
+        <Closing backdrop={backdrop(slides, 'sahara', -1)} airports={airports.length ? airports : DEFAULT_AIRPORTS} />
       </main>
       <Footer />
     </div>

@@ -52,7 +52,7 @@ export function TripPage({ id }: { id: string }) {
   const asks = plan.status !== 'cancelled' && items.some((item) => item.status === 'proposed')
   const facts: [string, string | null][] = [
     ['Arrival', [show(plan.startDate, { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' }), plan.arrivalClock].filter(Boolean).join(' · ')],
-    ['Airport', plan.arrivalAirport],
+    ['Airport', [plan.arrivalAirport, plan.departureAirport].filter(Boolean).join(' → ') || null],
     ['Cities', plan.cities.join(' → ')],
     ['Nights', String(plan.nights)],
     ['People', plan.children > 0 ? a('{n}, {k} children', { n: plan.people, k: plan.children }) : String(plan.people)],
@@ -60,7 +60,7 @@ export function TripPage({ id }: { id: string }) {
     ['Flight', [plan.flightNumber, plan.departureClock && a('home at {time}', { time: plan.departureClock })].filter(Boolean).join(' · ') || null],
     ['Age of the driver', plan.driverAge === null ? null : String(plan.driverAge)],
     ['Message to partners', plan.notes],
-    ['Own place to stay', plan.stayName],
+    ['Own place to stay', plan.cityBooked ? plan.cityBooked.flatMap((one, i) => (one ? [`${plan.cities[i]}: ${one}`] : [])).join(' · ') || null : plan.stayName],
     ['Reference', `#${plan.id.slice(0, 8)}`],
     ['Created', date(plan.createdAt)],
   ]

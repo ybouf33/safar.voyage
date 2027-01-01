@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { cleanServiceTitle, distanceKm, type Airport, type GeoRouteDto, type PlanItemDto, type PlanResponse, type ServiceDto, type TimelineSlot } from '@safar/shared'
+import { cleanServiceTitle, distanceKm, legOn, tripLegs, type TripLeg, type Airport, type GeoRouteDto, type PlanItemDto, type PlanResponse, type ServiceDto, type TimelineSlot } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
 import { placeName } from '../home/names'
 import { useLanguage } from '../language'
@@ -17,6 +17,8 @@ const PlannerMap = dynamic(() => import('../planner/map').then((module) => modul
 
 const NARROW: Cover = { top: 66, right: 4, bottom: 42, left: 4 }
 const WIDE: Cover = { top: 16, right: 16, bottom: 16, left: 16 }
+/** With the bar of the day at the foot of the map. */
+const WIDE_DAY: Cover = { ...WIDE, bottom: 88 }
 /** Further than this from where he sleeps, a day trip would shrink the whole town to a dot. */
 const NEAR_KM = 40
 
@@ -89,13 +91,54 @@ export function useLegs(stops: LonLat[]): (GeoRouteDto | null | undefined)[] {
   return legs.map((leg) => known.get(leg))
 }
 
+/** A place of the day, in the order he reaches it. `n` is the number of a visit, in the list and on its pin. */
+export type Stop = { id: string; kind: 'airport' | 'stay' | 'city' | 'activity'; at: LonLat; name: string; n?: number }
+/** The pin of the city itself, when nobody has said yet where he sleeps. */
+export const CENTRE = 'centre'
+type Centre = { lat: number; lon: number }
+/** The middle of each city of the trip, by its name. */
+export type Centres = Record<string, Centre>
+const centreId = (legs: TripLeg[], leg: TripLeg) => (leg === legs[0] ? CENTRE : `${CENTRE}:${leg.city}`)
+/** The stay of one city of the trip that has a place on the map. */
+export const stayIn = (items: PlanItemDto[], legs: TripLeg[], leg: TripLeg) =>
+  items.find((item) => item.service?.type === 'stay' && !isOff(item) && spotOf(item) && (legs.length === 1 || item.dayIndex === leg.from))
+
+/** In from the airport, round the places of the day from where he sleeps, or back to the airport. */
+export function stopsOf({ items, plan }: Pick<PlanResponse, 'items' | 'plan'>, shown: Day | undefined, airport: Airport | undefined, centres: Centres = {}, home: Airport | undefined = airport): Stop[] {
+  const legs = tripLegs(plan)
+  const baseOf = (leg: TripLeg): Stop[] => {
+    const stay = stayIn(items, legs, leg)
+    const bed = spotOf(stay)
+    const centre = centres[leg.city]
+    if (bed) return [{ id: stay!.id, kind: 'stay', at: [bed.lon, bed.lat], name: cleanServiceTitle(bed.service.title) }]
+    return centre ? [{ id: centreId(legs, leg), kind: 'city', at: [centre.lon, centre.lat], name: '' }] : []
+  }
+  const leg = legOn(legs, shown?.dayIndex ?? 0)
+  // The day he changes city starts where he slept.
+  const base = [...(shown && leg.from > 0 && shown.dayIndex === leg.from ? baseOf(legOn(legs, leg.from - 1)) : []), ...baseOf(leg)]
+  const field = (one: Airport | undefined): Stop[] => (one ? [{ id: one.code, kind: 'airport', at: [one.lon, one.lat], name: one.code }] : [])
+  const visits = (shown?.entries ?? [])
+    .flatMap(({ item }) => {
+      const spot = item.service?.type === 'activity' && !isOff(item) ? spotOf(item) : null
+      return spot ? [{ item, spot }] : []
+    })
+    .map(({ item, spot }, at): Stop => ({ id: item.id, kind: 'activity', at: [spot.lon, spot.lat], name: cleanServiceTitle(spot.service.title), n: at + 1 }))
+  if (!shown || shown.kind === 'arrival') return [...field(airport), ...base, ...visits]
+  return shown.kind === 'return' ? [...base, ...visits, ...field(home)] : [...base, ...visits]
+}
+
 /** The drive through the stops of a day, one leg after another. Null until all of it is known. */
-function useDriveThrough(stops: LonLat[]): GeoRouteDto | null {
+export function useDriveThrough(stops: LonLat[]): GeoRouteDto | null {
   const found = useLegs(stops)
-  if (found.length === 0 || found.some((one) => !one)) return null
-  const all = found as GeoRouteDto[]
+  if (found.length === 0 || found.some((one) => one === undefined)) return null
+  // Two places next to each other have no road between them: the rest of the day is still drawn.
+  const all = found.filter((one): one is GeoRouteDto => Boolean(one))
+  const missing = found.some((one, i) => !one && distanceKm(stops[i]![1], stops[i]![0], stops[i + 1]![1], stops[i + 1]![0]) > 0.2)
+  if (all.length === 0 || missing) return null
   return { line: all.flatMap((one) => one.line), seconds: all.reduce((sum, one) => sum + one.seconds, 0), meters: all.reduce((sum, one) => sum + one.meters, 0) }
 }
+
+const NO_CENTRES: Centres = {}
 
 /** The trip on the map: the whole of it, or one day with the drive between its places. */
 export function TripMap({
@@ -103,6 +146,8 @@ export function TripMap({
   days,
   day,
   airport,
+  home: leavesFrom = airport,
+  centres = NO_CENTRES,
   focus,
   lit,
   slotLabel,
@@ -120,6 +165,10 @@ export function TripMap({
   /** Null shows the whole trip. */
   day: number | null
   airport: Airport | undefined
+  /** Where he flies home from, when it is another one. */
+  home?: Airport
+  /** The middle of the city: stands in for a stay whose address is not known. */
+  centres?: Centres
   focus: string | null
   /** The row under the mouse. */
   lit: string | null
@@ -138,14 +187,19 @@ export function TripMap({
   const { locale } = useLanguage()
   const { time, length } = useDrive()
   const wide = useWide()
-  const cover = own ?? (wide ? WIDE : NARROW)
+  const cover = own ?? (!wide ? NARROW : day === null ? WIDE : WIDE_DAY)
   const { items } = data
 
-  const stay = items.find((item) => item.service?.type === 'stay' && !isOff(item) && spotOf(item))
-  const bed = spotOf(stay)
   const shown = day === null ? undefined : days[day]
-  const base: LonLat[] = bed ? [[bed.lon, bed.lat]] : []
-  const field: LonLat[] = airport ? [[airport.lon, airport.lat]] : []
+  /** Where he sleeps: in every city, or only in the ones of the day on show. */
+  const homes = useMemo(() => {
+    const legs = tripLegs(data.plan)
+    const there = day === null ? legs : legs.filter((leg) => leg === legOn(legs, day) || (day > 0 && leg === legOn(legs, day - 1)))
+    return there.map((leg) => {
+      const stay = stayIn(items, legs, leg)
+      return { city: leg.city, id: centreId(legs, leg), stay, bed: spotOf(stay), centre: centres[leg.city] }
+    })
+  }, [data.plan, items, day, centres])
   const visits = useMemo(
     () =>
       days.flatMap((one, index) =>
@@ -156,10 +210,8 @@ export function TripMap({
       ),
     [days],
   )
-  const today = visits.filter((visit) => visit.index === day).map(({ lon, lat }): LonLat => [lon, lat])
-
-  // What he drives: in from the airport, round the places of the day, or back to the airport.
-  const stops: LonLat[] = !shown || shown.kind === 'arrival' ? [...field, ...base, ...(shown ? today : [])] : shown.kind === 'return' ? [...base, ...today, ...field] : [...base, ...today]
+  const landsAt = airport
+  const stops = stopsOf(data, shown, airport, centres, leavesFrom).map((stop) => stop.at)
   const drive = useDriveThrough(stops)
   const roadKey = stops.map((stop) => stop.join()).join('|')
   const road: Road | null =
@@ -169,7 +221,7 @@ export function TripMap({
 
   const pins = useMemo<Pin[]>(() => {
     // One day at a time: the places of the other days would only be in its way.
-    const list: Pin[] = visits.filter(({ index }) => day === null || index === day).map(({ item, slot, service, lat, lon }) => {
+    const list: Pin[] = visits.filter(({ index }) => day === null || index === day).map(({ item, slot, service, lat, lon }, at) => {
       const title = cleanServiceTitle(service.title)
       const said = words(item)
       return {
@@ -177,7 +229,8 @@ export function TripMap({
         kind: 'activity',
         lat,
         lon,
-        label: '',
+        // Its turn in the day, the same number as in the list.
+        label: day === null ? '' : String(at + 1),
         name: title,
         note: st(slotLabel[slot]),
         title,
@@ -186,6 +239,7 @@ export function TripMap({
         card: { title, price: said.price, meta: service.location ?? '', imageUrl: service.imageUrl, type: said.type, facts: said.facts, chooseLabel: changeable(item) ? st('Change') : undefined },
       }
     })
+    for (const { city, id, stay, bed, centre } of [...homes].reverse()) {
     if (stay && bed) {
       const title = cleanServiceTitle(bed.service.title)
       const said = words(stay)
@@ -196,7 +250,7 @@ export function TripMap({
         lon: bed.lon,
         label: '',
         name: title,
-        note: st('Your stay'),
+        note: st('Accommodation'),
         title,
         chosen: true,
         active: focus === stay.id,
@@ -204,7 +258,25 @@ export function TripMap({
         card: { title, price: said.price, meta: bed.service.location ?? '', imageUrl: bed.service.imageUrl, type: said.type, facts: said.facts, chooseLabel: changeable(stay) ? st('Change') : undefined },
       })
     }
-    if (airport) {
+    if (!bed && centre) {
+      const name = placeName(city, locale)
+      list.unshift({
+        id,
+        kind: 'city',
+        lat: centre.lat,
+        lon: centre.lon,
+        label: '',
+        name,
+        note: st('City centre'),
+        title: `${name}, ${st('City centre')}`,
+        active: focus === id,
+        lit: lit === id,
+        card: { title: name, price: '', meta: st('The route uses the city centre until your accommodation address is known.'), type: st('City centre'), query: city },
+      })
+    }
+    }
+    for (const airport of new Set([landsAt, leavesFrom])) {
+      if (!airport) continue
       const name = placeName(airport.city, locale)
       list.push({
         id: airport.code,
@@ -216,16 +288,18 @@ export function TripMap({
         note: airport.code,
         title: `${name}, ${airport.name} (${airport.code})`,
         active: focus === airport.code,
+        lit: lit === airport.code,
         card: { title: st('{city} airport', { city: name }), price: '', meta: '', type: `${airport.name} (${airport.code})`, query: airport.name },
       })
     }
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `words` and `changeable` follow `data`
-  }, [visits, stay?.id, bed?.lat, bed?.lon, airport?.code, focus, lit, day, locale, st, data])
+  }, [visits, homes, airport?.code, leavesFrom?.code, focus, lit, day, locale, st, data])
 
+  const home = homes.map((one) => one.bed ?? one.centre).find(Boolean)
   const seen: LonLat[] = shown
     ? [...stops, ...(road?.line ?? [])]
-    : [...stops, ...(road?.line ?? []), ...visits.filter(({ lat, lon }) => !bed || distanceKm(lat, lon, bed.lat, bed.lon) < NEAR_KM).map(({ lon, lat }): LonLat => [lon, lat])]
+    : [...stops, ...(road?.line ?? []), ...visits.filter(({ lat, lon }) => !home || distanceKm(lat, lon, home.lat, home.lon) < NEAR_KM).map(({ lon, lat }): LonLat => [lon, lat])]
   const only = seen.length === 1 ? seen[0]! : null
   // The landing is the only pin on a plan with nothing in it yet: show the city it lands in,
   // not the runway. A stay or an activity alone keeps the close camera.

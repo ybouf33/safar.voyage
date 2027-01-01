@@ -47,6 +47,7 @@ import { notifyTeamMessage } from '../plans/notify.js'
 import { cancelPlan, getPlanRow } from '../plans/planner.js'
 import { serializeService } from '../serialize.js'
 import { localeOf } from '../whatsapp/words.js'
+import { inEuros } from '../currency/quotes.js'
 
 const idOf = (request: FastifyRequest) => (request.params as { id: string }).id
 const NOTES_MAX = 60
@@ -411,7 +412,9 @@ export async function operationsModule(app: FastifyInstance): Promise<void> {
     ) as Partial<ServiceInput>
     if (input.city !== undefined) await assertKnownCity(input.city)
     await assertKnownInterests(input.interests)
-    if (Object.keys(input).length > 0) await db.update(services).set(input).where(eq(services.id, idOf(request)))
+    const [before] = await db.select().from(services).where(eq(services.id, idOf(request))).limit(1)
+    if (!before) throw httpError(404, 'NotFound', 'Service not found.')
+    if (Object.keys(input).length > 0) await db.update(services).set(await inEuros(input, before)).where(eq(services.id, before.id))
     const [row] = await db.select().from(services).where(eq(services.id, idOf(request))).limit(1)
     if (!row) throw httpError(404, 'NotFound', 'Service not found.')
     return serializeService(row)

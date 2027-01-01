@@ -11,6 +11,7 @@ import { apiFetch, apiPath } from '@/lib/api'
 import { useDash } from './i18n'
 import { Head, TYPE_ICON, TYPE_TONE, useDates } from './me/parts'
 import { useW } from './me/words'
+import { CHANNEL, OutsideLine } from './modules/channels'
 import { useRowSpan, useSpan } from './pro/parts'
 import { amountOf, covers, firstDay, isClosed, lastDay, nameOfRow, usePro, type Row } from './pro/store'
 
@@ -32,7 +33,7 @@ export function PartnerCalendar() {
   const w = useW()
   const { locale } = useDash()
   const params = useSearchParams()
-  const { booked, blocks } = usePro()
+  const { booked, blocks, outside } = usePro()
   const { show } = useDates()
   const today = moroccoToday()
   const asked = params.get('day')
@@ -70,8 +71,9 @@ export function PartnerCalendar() {
           <div className="pro-month" key={month}>
             {cells.map((day) => {
               const own = booked.filter((row) => covers(row, day))
+              const sites = outside.filter((one) => one.startDate <= day && day <= one.endDate)
               const shut = blocks.filter((block) => isClosed(block, day))
-              const said = [show(day, { weekday: 'long', day: 'numeric', month: 'long' }), own.length ? `${w('Confirmed bookings')}: ${own.length}` : '', shut.length ? w('Closed') : ''].filter(Boolean).join(', ')
+              const said = [show(day, { weekday: 'long', day: 'numeric', month: 'long' }), own.length + sites.length ? `${w('Confirmed bookings')}: ${own.length + sites.length}` : '', shut.length ? w('Closed') : ''].filter(Boolean).join(', ')
               const inside = range !== null && range.from <= day && day <= range.to
               return (
                 <button
@@ -89,7 +91,8 @@ export function PartnerCalendar() {
                   <b>{Number(day.slice(8))}</b>
                   <span aria-hidden="true">
                     {own.slice(0, 2).map((row) => <i key={row.item.id} data-tone={TYPE_TONE[row.service.type]}><em>{row.plan.travellerName}</em></i>)}
-                    {own.length > 2 && <small>+{own.length - 2}</small>}
+                    {sites.slice(0, Math.max(0, 2 - own.length)).map((one) => <i key={one.id} data-tone={CHANNEL[one.channel].tone}><em>{one.guestName ?? CHANNEL[one.channel].name}</em></i>)}
+                    {own.length + sites.length > 2 && <small>+{own.length + sites.length - 2}</small>}
                   </span>
                 </button>
               )
@@ -99,6 +102,7 @@ export function PartnerCalendar() {
             <li data-tone="stay"><i aria-hidden="true" />{w('Stay')}</li>
             <li data-tone="activity"><i aria-hidden="true" />{w('Activity')}</li>
             <li data-tone="ride"><i aria-hidden="true" />{w('Transport')}</li>
+            {outside.length > 0 && Object.values(CHANNEL).map((one) => <li key={one.name} data-tone={one.tone}><i aria-hidden="true" />{one.name}</li>)}
             <li className="pro-shut"><i aria-hidden="true" />{w('Closed')}</li>
           </ul>
         </section>
@@ -162,14 +166,18 @@ function ClosedLine({ block }: { block: PartnerBlockDto }) {
 /** Nothing chosen: what comes next, and every period he closed. */
 function Ahead({ onPick }: { onPick: (day: string) => void }) {
   const w = useW()
-  const { ahead, blocks } = usePro()
+  const { ahead, blocks, outside } = usePro()
   const today = moroccoToday()
   const closed = blocks.filter((block) => block.endDate >= today)
+  const next = [
+    ...ahead.map((row) => ({ day: firstDay(row), line: <BookingLine key={row.item.id} row={row} /> })),
+    ...outside.filter((one) => one.endDate >= today && one.kind !== 'closed').map((one) => ({ day: one.startDate, line: <OutsideLine key={one.id} one={one} /> })),
+  ].sort((a, b) => a.day.localeCompare(b.day)).slice(0, 6)
   return (
     <div className="sd-stack">
       <section className="sd-card pro-pane">
         <h2>{w('Upcoming bookings')}</h2>
-        {ahead.length === 0 ? <p className="sd-quiet">{w('No upcoming bookings.')}</p> : <ul>{ahead.slice(0, 6).map((row) => <BookingLine key={row.item.id} row={row} />)}</ul>}
+        {next.length === 0 ? <p className="sd-quiet">{w('No upcoming bookings.')}</p> : <ul>{next.map(({ line }) => line)}</ul>}
       </section>
       <section className="sd-card pro-pane">
         <h2>{w('Closed dates')}</h2>
@@ -184,12 +192,13 @@ function Ahead({ onPick }: { onPick: (day: string) => void }) {
 function Period({ range, onClear }: { range: Range; onClear: () => void }) {
   const w = useW()
   const span = useSpan()
-  const { booked, blocks, services } = usePro()
+  const { booked, blocks, services, outside } = usePro()
   const { busy, change } = useBlocks()
   const [service, setService] = useState('')
   const [note, setNote] = useState('')
   const today = moroccoToday()
   const inside = booked.filter((row) => firstDay(row) <= range.to && lastDay(row) >= range.from)
+  const sites = outside.filter((one) => one.startDate <= range.to && one.endDate >= range.from)
   const closed = blocks.filter((block) => block.startDate <= range.to && block.endDate >= range.from)
   const from = range.from < today ? today : range.from
   const past = range.to < today
@@ -204,10 +213,11 @@ function Period({ range, onClear }: { range: Range; onClear: () => void }) {
     <div className="sd-stack">
       <section className="sd-card pro-pane">
         <header><h2>{span(range.from, range.to)}</h2><button type="button" className="sd-icon" aria-label={w('Close')} onClick={onClear}><X size={18} aria-hidden="true" /></button></header>
-        {inside.length === 0 && closed.length === 0 && <p className="sd-quiet">{w('Nothing planned this day')}</p>}
-        {(inside.length > 0 || closed.length > 0) && (
+        {inside.length + sites.length + closed.length === 0 && <p className="sd-quiet">{w('Nothing planned this day')}</p>}
+        {inside.length + sites.length + closed.length > 0 && (
           <ul>
             {inside.map((row) => <BookingLine key={row.item.id} row={row} />)}
+            {sites.map((one) => <OutsideLine key={one.id} one={one} />)}
             {closed.map((block) => <ClosedLine key={block.id} block={block} />)}
           </ul>
         )}

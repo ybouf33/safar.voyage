@@ -8,6 +8,8 @@ export const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max
 /** Where p stands between a and b, from 0 to 1. */
 export const seg = (p: number, a: number, b: number) => clamp((p - a) / (b - a))
 export const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+/** Starts and stops softly without rushing the middle: for moves tied to the scroll. */
+export const glide = (t: number) => t * t * (3 - 2 * t)
 export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 /** Arrives a little past its place, then settles. */
 export const settle = (t: number) => (t >= 1 ? 1 : 1 - Math.pow(2, -9 * t) * Math.cos(t * 7.2))

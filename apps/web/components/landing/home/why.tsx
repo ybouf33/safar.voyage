@@ -4,7 +4,7 @@ import { useRef } from 'react'
 import { BedDouble, Car, Check, Landmark, Lock, Mountain, PlaneLanding, UtensilsCrossed } from 'lucide-react'
 import { useLanguage } from '../language'
 import { useCopy } from './copy'
-import { euros } from './money'
+import { usePrice } from './money'
 import { usePainter, useScene } from './motion'
 
 const PARTNER_ICONS = [BedDouble, Landmark, Car, Mountain, PlaneLanding, UtensilsCrossed]
@@ -12,6 +12,7 @@ const PARTNER_ICONS = [BedDouble, Landmark, Car, Mountain, PlaneLanding, Utensil
 /** Four reasons, each shown with the piece of the product that proves it. */
 export function Why({ services }: { services: number }) {
   const { t, locale } = useLanguage()
+  const cost = usePrice()
   const copy = useCopy()
   const [partners, price, link, account] = t.why.points
   const section = useRef<HTMLElement>(null)
@@ -46,7 +47,7 @@ export function Why({ services }: { services: number }) {
             <div className="hm-tags" aria-hidden="true">
               <p>
                 <span>{copy.why.proposed}</span>
-                <b>{euros(22500, locale)}</b>
+                <b>{cost(22500)}</b>
               </p>
               <p>
                 <span>
@@ -55,7 +56,7 @@ export function Why({ services }: { services: number }) {
                   </i>
                   {copy.why.confirmed}
                 </span>
-                <b>{euros(22500, locale)}</b>
+                <b>{cost(22500)}</b>
               </p>
             </div>
             <h3>{price!.title}</h3>

@@ -9,7 +9,7 @@ import { Head } from '../me/parts'
 import { useW } from '../me/words'
 import { P_INPUT } from '../partner-kit'
 import { usePro } from '../pro/store'
-import { Chips, Choice, Field, Num, SaveBar, Time, useDetails, Yes } from './fields'
+import { BusinessPrices, Chips, Choice, CurrencyPick, Field, Num, SaveBar, type SetDetails, Time, useDetails, Yes } from './fields'
 
 const SHARED = { documents: [], languages: [], cancelHours: 48, moreRules: '' } satisfies PartnerDetails
 export const CONDITIONS_START: Record<PartnerModule, PartnerDetails> = {
@@ -62,10 +62,10 @@ function Conditions({ module }: { module: PartnerModule }) {
 }
 
 /** The conditions themselves, on their page and in the first sign-in. */
-export function ConditionFields({ module, draft, set }: { module: PartnerModule; draft: PartnerDetails; set: (next: Partial<PartnerDetails>) => void }) {
+export function ConditionFields({ module, draft, set }: { module: PartnerModule; draft: PartnerDetails; set: SetDetails }) {
   const w = useW()
   return (
-    <>
+    <BusinessPrices draft={draft} set={set}>
       {module === 'stay' && (
         <>
           <Part title="Arrival and departure">
@@ -89,10 +89,11 @@ export function ConditionFields({ module, draft, set }: { module: PartnerModule;
             </div>
           </Part>
           <Part title="Handing over the car">
+            <CurrencyPick />
             <div className="pm-grid">
               <Field label="Open from" id="c-open"><Time id="c-open" value={draft.openFrom} onChange={(openFrom) => set({ openFrom })} /></Field>
               <Field label="Open until" id="c-close"><Time id="c-close" value={draft.openUntil} onChange={(openUntil) => set({ openUntil })} /></Field>
-              <Field label="Delivery fee" hint="0 when it is free." id="c-delivery"><Num id="c-delivery" placeholder="0" money value={draft.deliveryCents} onChange={(deliveryCents) => set({ deliveryCents: deliveryCents ?? 0 })} /></Field>
+              <Field label="Delivery fee" hint="0 when it is free." id="c-delivery"><Num id="c-delivery" placeholder="0" money path="deliveryCents" value={draft.deliveryCents} onChange={(deliveryCents) => set({ deliveryCents: deliveryCents ?? 0 })} /></Field>
             </div>
             <Chips label="Where clients get the car" options={PICKUPS} value={draft.pickups} name={(one) => PICKUP[one]} onChange={(pickups) => set({ pickups })} />
             <Choice label="Fuel" options={FUEL_POLICIES} value={draft.fuelPolicy} name={(one) => FUEL_POLICY[one]} onChange={(fuelPolicy) => set({ fuelPolicy })} />
@@ -112,10 +113,11 @@ export function ConditionFields({ module, draft, set }: { module: PartnerModule;
         <Chips label="Languages you speak" options={SPOKEN} value={draft.languages} name={(one) => LANGUAGE[one]} onChange={(languages) => set({ languages })} />
         <div className="pm-grid">
           <Field label="Free cancellation, hours before" hint="0 when it is not refundable." id="c-cancel"><Num id="c-cancel" placeholder="48" value={draft.cancelHours} max={720} onChange={(cancelHours) => set({ cancelHours: cancelHours ?? 0 })} /></Field>
-          {module === 'stay' && <Field label="Tourist tax per person and night" hint="Paid at your place. 0 when there is none." id="c-tax"><Num id="c-tax" placeholder="2.50" money value={draft.touristTaxCents} onChange={(touristTaxCents) => set({ touristTaxCents: touristTaxCents ?? 0 })} /></Field>}
+          {module === 'stay' && <CurrencyPick />}
+          {module === 'stay' && <Field label="Tourist tax per person and night" hint="Paid at your place. 0 when there is none." id="c-tax"><Num id="c-tax" placeholder="2.50" money path="touristTaxCents" value={draft.touristTaxCents} onChange={(touristTaxCents) => set({ touristTaxCents: touristTaxCents ?? 0 })} /></Field>}
         </div>
         <Field label="Something to add" id="c-more"><textarea id="c-more" rows={3} maxLength={1000} className={P_INPUT} placeholder={w('Anything travellers should know before they book.')} value={draft.moreRules ?? ''} onChange={(event) => set({ moreRules: event.target.value })} /></Field>
       </Part>
-    </>
+    </BusinessPrices>
   )
 }

@@ -4,11 +4,11 @@ import { db } from '../../db/index.js'
 import { partners, planItems, plans, services, whatsappOutbox, type PartnerRow, type PlanItemRow, type PlanRow, type ServiceRow } from '../../db/schema.js'
 import { publicLink } from '../../lib/public-link.js'
 import { enqueueWhatsapp } from '../whatsapp/outbox.js'
-import { answerLink } from './answer-link.js'
+import { answerLink, cancelLink } from './answer-link.js'
 import { blocks, day, fill, lines, money, oneLine, partnerLocale, type WaLocale } from '../whatsapp/words.js'
 
 /** What happened to a booking, told to the partner who holds it. */
-export type PartnerNews = 'cancelled' | 'expired' | 'offerExpired' | 'offerAccepted' | 'offerRefused' | 'acceptedForYou' | 'declinedForYou'
+export type PartnerNews = 'confirmed' | 'cancelled' | 'expired' | 'offerExpired' | 'offerAccepted' | 'offerRefused' | 'acceptedForYou' | 'declinedForYou'
 
 type Words = {
   request: string
@@ -22,8 +22,10 @@ type Words = {
   onRequest: string
   nights: (n: number) => string
   days: (n: number) => string
+  guest: string
   party: (adults: number, children: number) => string
   arrives: string
+  unknown: string
   leaves: string
   ages: string
   driver: (age: number) => string
@@ -31,7 +33,9 @@ type Words = {
   /** One more line under some of them. */
   more: Partial<Record<PartnerNews, string>>
   see: string
-  receipt: { confirmed: string; declined: string; closed: string; waiting: string; failed: string }
+  /** Above the link that takes a confirmation back. */
+  cancel: string
+  receipt: { already: string; confirmed: string; declined: string; closed: string; waiting: string; failed: string }
   approved: string
   approvedSetup: string
   approvedReady: string
@@ -44,150 +48,174 @@ const s = (n: number) => (n > 1 ? 's' : '')
 
 const TEXT: Record<WaLocale, Words> = {
   en: {
-    request: '🔔 *New request*',
-    reminder: '⏰ *Reminder: still waiting for you*',
-    answer: 'Answer below within 24 h, or here:',
-    change: '✏️ *Change this request*\nPropose another price, another day or another offer:',
-    changeNote: 'Nothing is booked before the traveller says yes.',
+    request: '*New booking request*',
+    reminder: '*Reminder: booking request*',
+    answer: 'Please answer within 24 hours, below or here:',
+    change: '*Propose a change*\nPrice, date or service:',
+    changeNote: 'The booking is made only if the traveller accepts.',
     total: 'Total',
     onRequest: 'price on request',
     nights: (n) => `${n} night${s(n)}`,
     days: (n) => `${n} day${s(n)}`,
+    guest: 'Guest',
     party: (adults, children) => `${adults} adult${s(adults)}${children > 0 ? `, ${children} ${children > 1 ? 'children' : 'child'}` : ''}`,
-    arrives: 'Lands at',
-    leaves: 'Flight home at',
+    arrives: 'Landing',
+    unknown: 'time to confirm',
+    leaves: 'Return flight',
     ages: 'ages',
-    driver: (age) => `Driver aged ${age}`,
+    driver: (age) => `Driver: ${age} years old`,
     news: {
-      cancelled: '🚫 *Booking cancelled*',
-      expired: '⌛ *Request closed: no answer in 24 h*',
-      offerExpired: '⌛ *The traveller did not answer your proposal*',
-      offerAccepted: '✅ *Your proposal is accepted*',
-      offerRefused: '❌ *Your proposal was refused*',
-      acceptedForYou: '✅ *Safar confirmed this for you*',
-      declinedForYou: '❌ *Safar declined this for you*',
+      confirmed: '*Booking confirmed*',
+      cancelled: '*Booking cancelled*',
+      expired: '*Request closed*',
+      offerExpired: '*Proposal expired*',
+      offerAccepted: '*Proposal accepted*',
+      offerRefused: '*Proposal declined*',
+      acceptedForYou: '*Booking confirmed by Safar*',
+      declinedForYou: '*Request declined by Safar*',
     },
-    more: { offerRefused: 'The request is closed.', offerExpired: 'The request is closed.' },
-    see: 'See the booking:',
-    receipt: { confirmed: '✅ Confirmed, thank you!', declined: '❌ Declined. We offer the traveller something else.', closed: 'ℹ️ This request was already closed.', waiting: '⏳ Your proposal is with the traveller. We will tell you the answer.', failed: '⚠️ Your answer was not saved. Answer here:' },
-    approved: '🎉 *{name}* is approved!',
+    more: { expired: 'No answer within 24 hours.', offerExpired: 'The request is closed.', offerRefused: 'The request is closed.' },
+    see: 'Details:',
+    cancel: 'To cancel, within 24 hours:',
+    receipt: { confirmed: '*Booking confirmed*', declined: '*Request declined*\nThe traveller has been informed.', closed: 'This request is already closed.', waiting: 'Your proposal is awaiting the traveller’s answer.', failed: 'Your answer was not saved. Please answer here:', already: 'This booking is already confirmed.' },
+    approved: '*{name}* is approved.',
     approvedSetup: 'Add your photos and prices to receive bookings:',
-    approvedReady: 'Travellers can book you now. Your space:',
-    approvedAccount: 'Choose your password to open your space:',
-    paused: '⏸️ *{name}* is paused\nTravellers cannot book you for now. Confirmed bookings stay.',
-    review: 'Answer:',
+    approvedReady: 'Travellers can now book with you:',
+    approvedAccount: 'Choose your password to open your account:',
+    paused: '*{name}* is paused.\nNew bookings are stopped. Confirmed bookings remain valid.',
+    review: 'Reply:',
   },
   fr: {
-    request: '🔔 *Nouvelle demande*',
-    reminder: '⏰ *Rappel : votre réponse est attendue*',
-    answer: 'Répondez ci-dessous sous 24 h, ou ici :',
-    change: '✏️ *Modifier la demande*\nProposez un autre prix, un autre jour ou une autre offre :',
-    changeNote: 'Rien n’est réservé avant l’accord du voyageur.',
+    request: '*Nouvelle demande de réservation*',
+    reminder: '*Rappel : demande de réservation*',
+    answer: 'Merci de répondre sous 24 h, ci-dessous ou ici :',
+    change: '*Proposer une modification*\nPrix, date ou service :',
+    changeNote: 'La réservation n’est faite qu’avec l’accord du voyageur.',
     total: 'Total',
     onRequest: 'prix sur demande',
     nights: (n) => `${n} nuit${s(n)}`,
     days: (n) => `${n} jour${s(n)}`,
+    guest: 'Client',
     party: (adults, children) => `${adults} adulte${s(adults)}${children > 0 ? `, ${children} enfant${s(children)}` : ''}`,
-    arrives: 'Atterrit à',
-    leaves: 'Vol retour à',
+    arrives: 'Atterrissage',
+    unknown: 'heure à confirmer',
+    leaves: 'Vol retour',
     ages: 'âges',
-    driver: (age) => `Conducteur de ${age} ans`,
+    driver: (age) => `Conducteur : ${age} ans`,
     news: {
-      cancelled: '🚫 *Réservation annulée*',
-      expired: '⌛ *Demande fermée : sans réponse sous 24 h*',
-      offerExpired: '⌛ *Le voyageur n’a pas répondu à votre proposition*',
-      offerAccepted: '✅ *Votre proposition est acceptée*',
-      offerRefused: '❌ *Votre proposition est refusée*',
-      acceptedForYou: '✅ *Safar a confirmé pour vous*',
-      declinedForYou: '❌ *Safar a refusé pour vous*',
+      confirmed: '*Réservation confirmée*',
+      cancelled: '*Réservation annulée*',
+      expired: '*Demande clôturée*',
+      offerExpired: '*Proposition expirée*',
+      offerAccepted: '*Proposition acceptée*',
+      offerRefused: '*Proposition refusée*',
+      acceptedForYou: '*Réservation confirmée par Safar*',
+      declinedForYou: '*Demande refusée par Safar*',
     },
-    more: { offerRefused: 'La demande est fermée.', offerExpired: 'La demande est fermée.' },
-    see: 'Voir la réservation :',
-    receipt: { confirmed: '✅ Confirmé, merci !', declined: '❌ Refusé. Nous proposons autre chose au voyageur.', closed: 'ℹ️ Cette demande était déjà fermée.', waiting: '⏳ Votre proposition est chez le voyageur. Nous vous dirons sa réponse.', failed: '⚠️ Votre réponse n’a pas été enregistrée. Répondez ici :' },
-    approved: '🎉 *{name}* est validé !',
+    more: { expired: 'Aucune réponse sous 24 h.', offerExpired: 'La demande est clôturée.', offerRefused: 'La demande est clôturée.' },
+    see: 'Détails :',
+    cancel: 'Pour annuler, sous 24 h :',
+    receipt: { confirmed: '*Réservation confirmée*', declined: '*Demande refusée*\nLe voyageur est informé.', closed: 'Cette demande est déjà clôturée.', waiting: 'Votre proposition attend la réponse du voyageur.', failed: 'Votre réponse n’a pas été enregistrée. Répondez ici :', already: 'Cette réservation est déjà confirmée.' },
+    approved: '*{name}* est validé.',
     approvedSetup: 'Ajoutez vos photos et vos prix pour recevoir des réservations :',
-    approvedReady: 'Les voyageurs peuvent maintenant réserver. Votre espace :',
-    approvedAccount: 'Choisissez votre mot de passe pour ouvrir votre espace :',
-    paused: '⏸️ *{name}* est en pause\nLes voyageurs ne peuvent plus réserver pour le moment. Les réservations confirmées restent.',
+    approvedReady: 'Les voyageurs peuvent désormais réserver chez vous :',
+    approvedAccount: 'Choisissez votre mot de passe pour ouvrir votre compte :',
+    paused: '*{name}* est en pause.\nLes nouvelles réservations sont suspendues. Celles déjà confirmées restent valables.',
     review: 'Répondre :',
   },
   ar: {
-    request: '🔔 *طلب جديد*',
-    reminder: '⏰ *تذكير: ننتظر ردك*',
-    answer: 'أجب في الأسفل خلال 24 ساعة، أو هنا:',
-    change: '✏️ *تعديل الطلب*\nاقترح سعرًا آخر أو يومًا آخر أو عرضًا آخر:',
-    changeNote: 'لا يُحجز شيء قبل موافقة المسافر.',
+    request: '*طلب حجز جديد*',
+    reminder: '*تذكير: طلب حجز*',
+    answer: 'يرجى الرد خلال 24 ساعة، في الأسفل أو من هنا:',
+    change: '*اقتراح تعديل*\nالسعر أو التاريخ أو الخدمة:',
+    changeNote: 'لا يتم الحجز إلا بعد موافقة المسافر.',
     total: 'المجموع',
     onRequest: 'السعر عند الطلب',
     nights: (n) => `الليالي: ${n}`,
     days: (n) => `الأيام: ${n}`,
+    guest: 'الضيف',
     party: (adults, children) => `البالغون: ${adults}${children > 0 ? `، الأطفال: ${children}` : ''}`,
     arrives: 'وصول الطائرة',
+    unknown: 'الوقت يُؤكَّد لاحقًا',
     leaves: 'رحلة العودة',
     ages: 'الأعمار',
     driver: (age) => `عمر السائق: ${age}`,
     news: {
-      cancelled: '🚫 *أُلغي الحجز*',
-      expired: '⌛ *أُغلق الطلب: لا رد خلال 24 ساعة*',
-      offerExpired: '⌛ *لم يرد المسافر على اقتراحك*',
-      offerAccepted: '✅ *قُبل اقتراحك*',
-      offerRefused: '❌ *رُفض اقتراحك*',
-      acceptedForYou: '✅ *أكدت سفر هذا الحجز نيابة عنك*',
-      declinedForYou: '❌ *رفضت سفر هذا الطلب نيابة عنك*',
+      confirmed: '*تم تأكيد الحجز*',
+      cancelled: '*أُلغي الحجز*',
+      expired: '*أُغلق الطلب*',
+      offerExpired: '*انتهت مهلة الاقتراح*',
+      offerAccepted: '*قُبل الاقتراح*',
+      offerRefused: '*رُفض الاقتراح*',
+      acceptedForYou: '*أكدت سفر الحجز*',
+      declinedForYou: '*رفضت سفر الطلب*',
     },
-    more: { offerRefused: 'أُغلق الطلب.', offerExpired: 'أُغلق الطلب.' },
-    see: 'اعرض الحجز:',
-    receipt: { confirmed: '✅ تم التأكيد، شكرًا لك!', declined: '❌ تم الرفض. سنقترح على المسافر خيارًا آخر.', closed: 'ℹ️ كان هذا الطلب مغلقًا من قبل.', waiting: '⏳ اقتراحك عند المسافر. سنخبرك برده.', failed: '⚠️ لم يُحفظ ردك. أجب من هنا:' },
-    approved: '🎉 تمت الموافقة على *{name}*!',
-    approvedSetup: 'أضف صورك وأسعارك لتستقبل الحجوزات:',
-    approvedReady: 'يمكن للمسافرين الحجز لديك الآن. فضاؤك:',
-    approvedAccount: 'اختر كلمة المرور لفتح فضائك:',
-    paused: '⏸️ *{name}* متوقف مؤقتًا\nلا يمكن للمسافرين الحجز حاليًا. تبقى الحجوزات المؤكدة.',
+    more: { expired: 'لا رد خلال 24 ساعة.', offerExpired: 'أُغلق الطلب.', offerRefused: 'أُغلق الطلب.' },
+    see: 'التفاصيل:',
+    cancel: 'للإلغاء خلال 24 ساعة:',
+    receipt: { confirmed: '*تم تأكيد الحجز*', declined: '*تم رفض الطلب*\nأُبلغ المسافر بذلك.', closed: 'هذا الطلب مغلق.', waiting: 'اقتراحك في انتظار رد المسافر.', failed: 'لم يُحفظ ردك. يرجى الرد من هنا:', already: 'هذا الحجز مؤكد من قبل.' },
+    approved: 'تمت الموافقة على *{name}*.',
+    approvedSetup: 'أضف صورك وأسعارك لاستقبال الحجوزات:',
+    approvedReady: 'يمكن للمسافرين الحجز لديك الآن:',
+    approvedAccount: 'اختر كلمة المرور لفتح حسابك:',
+    paused: '*{name}* متوقف مؤقتًا.\nالحجوزات الجديدة موقوفة، وتبقى المؤكدة سارية.',
     review: 'للرد:',
   },
   es: {
-    request: '🔔 *Nueva solicitud*',
-    reminder: '⏰ *Recordatorio: esperamos tu respuesta*',
-    answer: 'Responde abajo en 24 h, o aquí:',
-    change: '✏️ *Modificar la solicitud*\nPropón otro precio, otro día u otra oferta:',
-    changeNote: 'Nada queda reservado hasta que el viajero diga que sí.',
+    request: '*Nueva solicitud de reserva*',
+    reminder: '*Recordatorio: solicitud de reserva*',
+    answer: 'Responde en 24 h, abajo o aquí:',
+    change: '*Proponer un cambio*\nPrecio, fecha o servicio:',
+    changeNote: 'La reserva solo se hace si el viajero acepta.',
     total: 'Total',
     onRequest: 'precio a consultar',
     nights: (n) => `${n} noche${s(n)}`,
     days: (n) => `${n} día${s(n)}`,
+    guest: 'Cliente',
     party: (adults, children) => `${adults} adulto${s(adults)}${children > 0 ? `, ${children} niño${s(children)}` : ''}`,
-    arrives: 'Aterriza a las',
-    leaves: 'Vuelo de vuelta a las',
+    arrives: 'Aterrizaje',
+    unknown: 'hora por confirmar',
+    leaves: 'Vuelo de vuelta',
     ages: 'edades',
-    driver: (age) => `Conductor de ${age} años`,
+    driver: (age) => `Conductor: ${age} años`,
     news: {
-      cancelled: '🚫 *Reserva cancelada*',
-      expired: '⌛ *Solicitud cerrada: sin respuesta en 24 h*',
-      offerExpired: '⌛ *El viajero no respondió a tu propuesta*',
-      offerAccepted: '✅ *Tu propuesta está aceptada*',
-      offerRefused: '❌ *Tu propuesta fue rechazada*',
-      acceptedForYou: '✅ *Safar confirmó por ti*',
-      declinedForYou: '❌ *Safar rechazó por ti*',
+      confirmed: '*Reserva confirmada*',
+      cancelled: '*Reserva cancelada*',
+      expired: '*Solicitud cerrada*',
+      offerExpired: '*Propuesta caducada*',
+      offerAccepted: '*Propuesta aceptada*',
+      offerRefused: '*Propuesta rechazada*',
+      acceptedForYou: '*Reserva confirmada por Safar*',
+      declinedForYou: '*Solicitud rechazada por Safar*',
     },
-    more: { offerRefused: 'La solicitud está cerrada.', offerExpired: 'La solicitud está cerrada.' },
-    see: 'Ver la reserva:',
-    receipt: { confirmed: '✅ Confirmado, ¡gracias!', declined: '❌ Rechazado. Le ofrecemos otra opción al viajero.', closed: 'ℹ️ Esta solicitud ya estaba cerrada.', waiting: '⏳ Tu propuesta está con el viajero. Te diremos su respuesta.', failed: '⚠️ Tu respuesta no se guardó. Responde aquí:' },
-    approved: '🎉 ¡*{name}* está aprobado!',
+    more: { expired: 'Sin respuesta en 24 h.', offerExpired: 'La solicitud está cerrada.', offerRefused: 'La solicitud está cerrada.' },
+    see: 'Detalles:',
+    cancel: 'Para cancelar, en 24 h:',
+    receipt: { confirmed: '*Reserva confirmada*', declined: '*Solicitud rechazada*\nHemos informado al viajero.', closed: 'Esta solicitud ya está cerrada.', waiting: 'Tu propuesta espera la respuesta del viajero.', failed: 'Tu respuesta no se guardó. Responde aquí:', already: 'Esta reserva ya está confirmada.' },
+    approved: '*{name}* está aprobado.',
     approvedSetup: 'Añade tus fotos y precios para recibir reservas:',
-    approvedReady: 'Los viajeros ya pueden reservarte. Tu espacio:',
-    approvedAccount: 'Elige tu contraseña para abrir tu espacio:',
-    paused: '⏸️ *{name}* está en pausa\nLos viajeros no pueden reservarte por ahora. Las reservas confirmadas siguen.',
+    approvedReady: 'Los viajeros ya pueden reservar contigo:',
+    approvedAccount: 'Elige tu contraseña para abrir tu cuenta:',
+    paused: '*{name}* está en pausa.\nLas nuevas reservas están suspendidas. Las confirmadas siguen vigentes.',
     review: 'Responder:',
   },
+}
+
+/** How long a partner may take his confirmation back. */
+export const CANCEL_WINDOW_MS = 24 * 60 * 60 * 1000
+/** Until when he may, or null when it is over. */
+export const cancelUntil = (item: Pick<PlanItemRow, 'status' | 'answeredAt'>): Date | null => {
+  const until = item.status === 'accepted' && item.answeredAt ? item.answeredAt.getTime() + CANCEL_WINDOW_MS : 0
+  return until > Date.now() ? new Date(until) : null
 }
 
 const INBOX = '/partner/inbox'
 const numberOf = (partner: Pick<PartnerRow, 'phone' | 'whatsapp'>) => partner.whatsapp || partner.phone
 
 /** Who comes, with the number to reach him: tapped in WhatsApp, it calls or writes to him. */
-const guest = (plan: PlanRow) => {
+const guest = (plan: PlanRow, locale: WaLocale) => {
   const contact = plan.whatsapp || plan.travellerContact
-  return `👤 ${oneLine(plan.travellerName, 60)}${contact ? ` · ${oneLine(contact, 80)}` : ''}`
+  return `${TEXT[locale].guest}: ${oneLine(plan.travellerName, 60)}${contact ? ` · ${oneLine(contact, 80)}` : ''}`
 }
 
 type Row = { item: PlanItemRow; service: ServiceRow; plan: PlanRow; partner: PartnerRow }
@@ -229,8 +257,8 @@ export function requestMessage(rows: Row[], locale: WaLocale, reminder: boolean)
   const { plan } = rows[0]!
   const known = rows.filter((row) => row.item.proposedTotalCents !== null)
   const total = known.reduce((sum, row) => sum + row.item.proposedTotalCents!, 0)
-  const landing = plan.arrivalClock && rows.some((row) => row.item.dayIndex === 0)
-  const leaving = plan.departureClock && rows.some((row) => row.service.type === 'stay' || row.service.details?.car || row.item.dayIndex === plan.nights)
+  const landing = rows.some((row) => row.item.dayIndex === 0)
+  const leaving = (plan.departureClock || plan.departureAirport) && rows.some((row) => row.service.type === 'stay' || row.service.details?.car || row.item.dayIndex === plan.nights)
   const ages = plan.childAges?.length ? ` (${t.ages}: ${plan.childAges.join(', ')})` : ''
   return blocks(
     reminder ? t.reminder : t.request,
@@ -239,12 +267,12 @@ export function requestMessage(rows: Row[], locale: WaLocale, reminder: boolean)
       rows.length > 1 && known.length > 0 && `*${t.total} ${money(total, locale)}*`,
     ),
     lines(
-      guest(plan),
-      `👥 ${t.party(plan.people - plan.children, plan.children)}${ages}`,
-      landing && `✈️ ${t.arrives} ${plan.arrivalClock}${plan.arrivalAirport ? ` (${plan.arrivalAirport})` : ''}${plan.flightNumber ? ` · ${plan.flightNumber}` : ''}`,
-      leaving && `🛫 ${t.leaves} ${plan.departureClock}`,
-      plan.driverAge !== null && rows.some((row) => row.service.details?.car) && `🪪 ${t.driver(plan.driverAge)}`,
-      plan.notes && `💬 ${oneLine(plan.notes, 300)}`,
+      guest(plan, locale),
+      `${t.party(plan.people - plan.children, plan.children)}${ages}`,
+      landing && `${t.arrives}: ${plan.arrivalClock ?? t.unknown}${plan.arrivalAirport ? ` (${plan.arrivalAirport})` : ''}${plan.flightNumber ? ` · ${plan.flightNumber}` : ''}`,
+      leaving && `${t.leaves}: ${plan.departureClock ?? t.unknown}${plan.departureAirport ? ` (${plan.departureAirport})` : ''}`,
+      plan.driverAge !== null && rows.some((row) => row.service.details?.car) && t.driver(plan.driverAge),
+      plan.notes && `“${oneLine(plan.notes, 300)}”`,
     ),
     `${t.answer}\n${answerLink(plan.id, rows[0]!.partner.id, locale)}`,
   )
@@ -270,6 +298,10 @@ export const askPartners = (items: PlanItemRow[], reminder = false): Promise<voi
     }
   })
 
+/** Under every confirmation: the booking, and the link that takes it back for a day. */
+const afterYes = (planId: string, partnerId: string, locale: WaLocale) =>
+  lines(`${TEXT[locale].see} ${publicLink(INBOX)}`, `${TEXT[locale].cancel}\n${cancelLink(planId, partnerId, locale)}`)
+
 /** Tells the partners of these bookings what became of them. `proposal` when it is about one that was not taken. */
 export const tellPartners = (itemIds: string[], news: PartnerNews, proposal?: Proposal): Promise<void> =>
   quietly(`partner news (${news})`, async () => {
@@ -280,11 +312,11 @@ export const tellPartners = (itemIds: string[], news: PartnerNews, proposal?: Pr
       if (!toNumber) continue
       const locale = await partnerLocale(partner.id)
       const t = TEXT[locale]
-      const booked = news === 'offerAccepted' || news === 'acceptedForYou'
+      const booked = news === 'confirmed' || news === 'offerAccepted' || news === 'acceptedForYou'
       const message = blocks(
         t.news[news],
-        lines(...rows.map((row) => booking(other ? { ...row, service: other } : row, locale, proposal?.priceCents ?? row.item.confirmedPriceCents ?? row.item.proposedTotalCents, proposal?.dayIndex ?? undefined)), (booked || news === 'cancelled') && guest(plan), t.more[news]),
-        booked && `${t.see}\n${publicLink(INBOX)}`,
+        lines(...rows.map((row) => booking(other ? { ...row, service: other } : row, locale, proposal?.priceCents ?? row.item.confirmedPriceCents ?? row.item.proposedTotalCents, proposal?.dayIndex ?? undefined)), (booked || news === 'cancelled') && guest(plan, locale), t.more[news]),
+        booked && afterYes(plan.id, partner.id, locale),
       )
       await enqueueWhatsapp({ toNumber, message, kind: 'partner', planId: plan.id, partnerId: partner.id })
     }
@@ -309,7 +341,7 @@ const stillOpen = (planId: string, partnerId: string) =>
  */
 export async function answerReceipt(planId: string, partnerId: string, answer: 'confirmed' | 'declined', done: number | null): Promise<{ text: string; open: boolean }> {
   const locale = await partnerLocale(partnerId)
-  const { receipt, see } = TEXT[locale]
+  const { receipt } = TEXT[locale]
   if (done === null) return { text: `${receipt.failed}\n${answerLink(planId, partnerId, locale)}`, open: true }
   if (done === 0) {
     const open = (await stillOpen(planId, partnerId)).length > 0
@@ -317,10 +349,22 @@ export async function answerReceipt(planId: string, partnerId: string, answer: '
   }
   if (answer === 'declined') return { text: receipt.declined, open: false }
   const [plan] = await db.select().from(plans).where(eq(plans.id, planId)).limit(1)
-  return { text: blocks(lines(receipt.confirmed, plan && guest(plan)), `${see}\n${publicLink(INBOX)}`), open: false }
+  return { text: blocks(lines(receipt.confirmed, plan && guest(plan, locale)), afterYes(planId, partnerId, locale)), open: false }
 }
 
-/** He tapped "Modify": the page where he writes what he can do instead. */
+/**
+ * His first answer counts. Ticking the other box of the poll later changes nothing, so he reads
+ * where the booking stands, with the link to cancel while it still works.
+ */
+export async function lateAnswer(planId: string, partnerId: string): Promise<string> {
+  const locale = await partnerLocale(partnerId)
+  const { receipt, cancel } = TEXT[locale]
+  const held = await db.select().from(planItems).where(and(eq(planItems.planId, planId), eq(planItems.partnerId, partnerId), eq(planItems.status, 'accepted')))
+  if (held.length === 0) return receipt.closed
+  return blocks(receipt.already, held.some((item) => cancelUntil(item)) && `${cancel}\n${cancelLink(planId, partnerId, locale)}`)
+}
+
+/** He asked to modify: the page where he writes what he can do instead. */
 export async function changeInvitation(planId: string, partnerId: string): Promise<string> {
   const locale = await partnerLocale(partnerId)
   const t = TEXT[locale]
@@ -348,6 +392,6 @@ export const tellReview = (itemId: string, rating: number, comment: string): Pro
     const toNumber = row && numberOf(row.partner)
     if (!row || !toNumber) return
     const t = TEXT[await partnerLocale(row.partner.id)]
-    const message = blocks(lines(`⭐ *${rating}/5* · ${oneLine(row.plan.travellerName, 60)}`, oneLine(cleanServiceTitle(row.service.title), 70), comment && `“${oneLine(comment, 200)}”`), `${t.review}\n${publicLink('/partner/reviews')}`)
+    const message = blocks(lines(`*${rating}/5* · ${oneLine(row.plan.travellerName, 60)}`, oneLine(cleanServiceTitle(row.service.title), 70), comment && `“${oneLine(comment, 200)}”`), `${t.review}\n${publicLink('/partner/reviews')}`)
     await enqueueWhatsapp({ toNumber, message, kind: 'partner', planId: row.plan.id, partnerId: row.partner.id })
   })

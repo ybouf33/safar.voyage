@@ -28,6 +28,9 @@ function withinAllowance(address: string): boolean {
 }
 
 export async function flightsModule(app: FastifyInstance): Promise<void> {
+  /** Whether a flight number can be looked up at all: without a key the planner does not offer it. */
+  app.get('/flights/status', async () => ({ lookup: Boolean(env.AERODATABOX_RAPIDAPI_KEY) }))
+
   app.get('/flights/lookup', async (request, reply) => {
     const query = request.query as { number?: unknown; date?: unknown }
     const number = normalizeFlightNumber(query.number)

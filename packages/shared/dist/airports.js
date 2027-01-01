@@ -17,6 +17,8 @@ export const AIRPORTS = [
     { code: 'BEM', name: 'Béni Mellal', city: 'Béni Mellal', lat: 32.4019, lon: -6.3159 },
     { code: 'GLN', name: 'Guelmim', city: 'Guelmim', lat: 29.0267, lon: -10.0503 },
 ];
+/** Offered to a traveller until the admin says otherwise: the ones most flights land at. */
+export const DEFAULT_AIRPORTS = ['RAK', 'CMN', 'RBA', 'FEZ', 'TNG', 'AGA'].map((code) => AIRPORTS.find((one) => one.code === code));
 /** Great-circle distance in km. */
 export function distanceKm(aLat, aLon, bLat, bLon) {
     const rad = Math.PI / 180;
@@ -27,9 +29,9 @@ export function distanceKm(aLat, aLon, bLat, bLon) {
 }
 const plain = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 /** The airports of one city; when it has none, only the closest one. */
-export function airportsForCity(name, lat, lon) {
-    const own = AIRPORTS.filter((a) => plain(a.city) === plain(name));
-    const nearest = airportsByDistance(lat, lon);
+export function airportsForCity(name, lat, lon, list = AIRPORTS) {
+    const own = list.filter((a) => plain(a.city) === plain(name));
+    const nearest = airportsByDistance(lat, lon, list);
     const airports = own.length > 0 ? nearest.filter((a) => own.some((o) => o.code === a.code)) : nearest.slice(0, 1);
     return { inCity: own.length > 0, airports };
 }
@@ -37,10 +39,10 @@ export function airportsForCity(name, lat, lon) {
  * Whether a city is reached from this airport: one of its own, or the closest one when it has none.
  * A traveller may land anywhere, but only these airports are covered by the city's transfers.
  */
-export function airportServes(code, city, lat, lon) {
-    return airportsForCity(city, lat, lon).airports.some((airport) => airport.code === code);
+export function airportServes(code, city, lat, lon, list = AIRPORTS) {
+    return airportsForCity(city, lat, lon, list).airports.some((airport) => airport.code === code);
 }
 /** Airports ordered by distance from a point (road time is roughly 1 min per km here). */
-export function airportsByDistance(lat, lon) {
-    return AIRPORTS.map((a) => ({ ...a, km: Math.round(distanceKm(lat, lon, a.lat, a.lon)) })).sort((a, b) => a.km - b.km);
+export function airportsByDistance(lat, lon, list = AIRPORTS) {
+    return list.map((a) => ({ ...a, km: Math.round(distanceKm(lat, lon, a.lat, a.lon)) })).sort((a, b) => a.km - b.km);
 }

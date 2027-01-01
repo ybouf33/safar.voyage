@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { carDaysSchema, journeyChoiceSchema } from '../journeys.js';
 import { TRANSPORT_MODES } from '../modules.js';
 import { ARRIVAL_TIMES, BUDGET_MODES, LEVELS, PACES, STAY_KINDS, STAY_MODES } from '../interests.js';
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
@@ -33,6 +34,12 @@ const planFields = z.object({
     // `city` is the city to visit: every service of the plan comes from it. Where the traveller
     // lands is `arrivalAirport`. This is the ordered list of cities of the trip.
     cities: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
+    // Nights in each of `cities`. Left out, the whole trip is planned in `city`.
+    cityNights: z.array(z.number().int().min(1).max(60)).max(12).optional(),
+    // The stay picked in each of `cities`; null leaves that one to us.
+    cityStays: z.array(z.string().uuid().nullable()).max(12).optional(),
+    // The place he booked himself in each of `cities`; null asks us for a stay there.
+    cityBooked: z.array(z.string().trim().max(200).nullable()).max(12).optional(),
     startDate: futureDateString,
     nights: z.number().int().min(1).max(60),
     people: z.number().int().min(1).max(20),
@@ -57,15 +64,21 @@ const planFields = z.object({
     // "driver": transfers and a car with driver; "rental": a car he drives himself; "none": he manages.
     transportMode: z.enum(TRANSPORT_MODES).default('driver'),
     carServiceId: z.string().uuid().optional(),
+    // The days of the trip he has the rental car. Left out, all of them.
+    carDays: carDaysSchema.optional(),
+    // How he makes each journey between two cities. What is left out follows `transportMode`.
+    journeys: z.array(journeyChoiceSchema).max(14).optional(),
     level: z.enum(LEVELS).default('comfort'),
     budgetMode: z.enum(BUDGET_MODES).default('set'),
     // Needed unless the planner works the budget out.
     budgetCents: z.number().int().min(1000).optional(),
     arrivalAirport: z.string().regex(/^[A-Z]{3}$/).optional(),
-    // What only the partners need: nothing here changes the plan or its price.
-    flightNumber: z.string().trim().regex(FLIGHT_NUMBER).optional(),
+    // Where he flies home from; left out, it is where he landed.
+    departureAirport: z.string().regex(/^[A-Z]{3}$/).optional(),
     // Take-off of the flight home, on the last day.
     departureClock: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
+    // What only the partners need: nothing here changes the plan or its price.
+    flightNumber: z.string().trim().regex(FLIGHT_NUMBER).optional(),
     childAges: z.array(z.number().int().min(0).max(12)).max(19).default([]),
     // Who drives the rental car.
     driverAge: z.number().int().min(18).max(99).optional(),
@@ -78,11 +91,19 @@ const planFields = z.object({
 });
 const hasBudget = (value) => value.budgetMode === 'auto' || value.budgetCents !== undefined;
 const NO_BUDGET = { message: 'Enter a budget or let us calculate it.', path: ['budgetCents'] };
+/** Every city once, the first one being `city`, and nights that add up to the trip. */
+const routeAddsUp = ({ city, cities, cityNights, nights }) => !cityNights || (cities.length === cityNights.length && cities[0] === city && new Set(cities).size === cities.length && cityNights.reduce((sum, one) => sum + one, 0) === nights);
+const BAD_ROUTE = { message: 'The nights in each city must add up to your trip.', path: ['cityNights'] };
 export const createPlanSchema = planFields
+    .refine(routeAddsUp, BAD_ROUTE)
     .refine(hasBudget, NO_BUDGET)
     .refine((value) => value.children < value.people, { message: 'At least one traveller must be an adult.', path: ['children'] });
 const TRIP_CHOICES = {
     city: true,
+    cities: true,
+    cityNights: true,
+    cityStays: true,
+    cityBooked: true,
     startDate: true,
     nights: true,
     people: true,
@@ -94,15 +115,19 @@ const TRIP_CHOICES = {
     arrivalClock: true,
     transportMode: true,
     carServiceId: true,
+    carDays: true,
+    journeys: true,
     stayMode: true,
     stayKind: true,
     stayServiceId: true,
     arrivalAirport: true,
+    departureAirport: true,
+    departureClock: true,
 };
 /** Trip choices only, used to show a price per level before any contact details are given. */
-export const estimatePlanSchema = planFields.pick(TRIP_CHOICES);
+export const estimatePlanSchema = planFields.pick(TRIP_CHOICES).refine(routeAddsUp, BAD_ROUTE);
 /** The same choices with the comfort and the budget: the whole plan, shown before he says who he is. */
-export const previewPlanSchema = planFields.pick({ ...TRIP_CHOICES, level: true, budgetMode: true, budgetCents: true }).refine(hasBudget, NO_BUDGET);
+export const previewPlanSchema = planFields.pick({ ...TRIP_CHOICES, level: true, budgetMode: true, budgetCents: true }).refine(hasBudget, NO_BUDGET).refine(routeAddsUp, BAD_ROUTE);
 export const updatePlanSchema = z
     .object({
     // When supplied, this is the full ordered list of items to keep; omitted items are removed.

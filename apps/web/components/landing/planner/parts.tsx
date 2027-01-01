@@ -5,6 +5,7 @@ import { Check, ChevronLeft, ChevronRight, Minus, Plus, TriangleAlert, type Luci
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { useSt } from '../start-i18n'
+import { DRAG_END } from '@/components/drag-scroll'
 import { useStage } from './stage'
 
 /** Small controls every step is made of, so a choice looks and answers the same everywhere. */
@@ -209,7 +210,8 @@ export function CardRow({ chosen, className, label, onSettle, children }: { chos
     const rest = () => {
       window.clearTimeout(timer)
       timer = window.setTimeout(() => {
-        if (!byHand) return
+        // Still held by the mouse: it rests when it is let go.
+        if (!byHand || node.dataset.grab === 'on') return
         byHand = false
         const box = node.getBoundingClientRect()
         const end = Math.abs(node.scrollLeft) + node.clientWidth >= node.scrollWidth - 4
@@ -221,12 +223,18 @@ export function CardRow({ chosen, className, label, onSettle, children }: { chos
         if (card?.dataset.cardId) settle.current?.(card.dataset.cardId)
       }, 140)
     }
+    const dropped = () => {
+      hand()
+      rest()
+    }
     node.addEventListener('scroll', rest, { passive: true })
+    node.addEventListener(DRAG_END, dropped)
     node.addEventListener('touchstart', hand, { passive: true })
     node.addEventListener('wheel', hand, { passive: true })
     return () => {
       window.clearTimeout(timer)
       node.removeEventListener('scroll', rest)
+      node.removeEventListener(DRAG_END, dropped)
       node.removeEventListener('touchstart', hand)
       node.removeEventListener('wheel', hand)
     }

@@ -23,10 +23,10 @@ export type HomeCopy = {
   }
   pricing: { drag: string; partners: string; fee: string; total: string }
   journey: { title: string; body: string; live: string; soon: string; cta: string; services: string; route: string }
-  activities: { title: string; body: string; prev: string; next: string; plan: string; demo: string; all: string; filter: string; credits: string; per: Record<'night' | 'person' | 'group' | 'day' | 'trip', string>; empty: string }
+  activities: { title: string; body: string; prev: string; next: string; plan: string; all: string; filter: string; credits: string; per: Record<'night' | 'person' | 'group' | 'day' | 'trip', string>; empty: string }
   why: { proposed: string; confirmed: string; services: string; name: string; phone: string }
   partners: { title: string; register: string; country: string; noCountry: string }
-  close: { title: string; body: string; nights: string; people: string; less: string; more: string; line: string }
+  close: { line: string }
 }
 
 const en: HomeCopy = {
@@ -119,7 +119,6 @@ const en: HomeCopy = {
     prev: 'Earlier activities',
     next: 'More activities',
     plan: 'Plan a trip around it',
-    demo: 'Demo catalogue',
     all: 'All',
     filter: 'Filter by theme',
     credits: 'Photo credits',
@@ -129,12 +128,6 @@ const en: HomeCopy = {
   why: { proposed: 'Proposed', confirmed: 'Confirmed', services: 'services in the catalogue', name: 'Your name', phone: 'WhatsApp number' },
   partners: { title: 'You host. We send the requests.', register: 'Create a partner account', country: 'Search a country or code', noCountry: 'No country found' },
   close: {
-    title: 'Where to first?',
-    body: 'Choose the length and the travellers. The rest takes a minute.',
-    nights: 'Nights',
-    people: 'Travellers',
-    less: 'One less',
-    more: 'One more',
     line: 'Morocco, confirmed line by line.',
   },
 }
@@ -229,7 +222,6 @@ const fr: HomeCopy = {
     prev: 'Activités précédentes',
     next: 'Activités suivantes',
     plan: 'Construire un voyage autour',
-    demo: 'Catalogue de démonstration',
     all: 'Tout',
     filter: 'Filtrer par thème',
     credits: 'Crédits photo',
@@ -239,12 +231,6 @@ const fr: HomeCopy = {
   why: { proposed: 'Proposé', confirmed: 'Confirmé', services: 'services au catalogue', name: 'Votre nom', phone: 'Numéro WhatsApp' },
   partners: { title: 'Vous accueillez. Nous envoyons les demandes.', register: 'Créer un compte partenaire', country: 'Rechercher un pays ou un indicatif', noCountry: 'Aucun pays trouvé' },
   close: {
-    title: 'Par où commencer ?',
-    body: 'Choisissez la durée et les voyageurs. Le reste prend une minute.',
-    nights: 'Nuits',
-    people: 'Voyageurs',
-    less: 'Un de moins',
-    more: 'Un de plus',
     line: 'Le Maroc, confirmé ligne par ligne.',
   },
 }
@@ -339,7 +325,6 @@ const es: HomeCopy = {
     prev: 'Actividades anteriores',
     next: 'Más actividades',
     plan: 'Planear un viaje con esto',
-    demo: 'Catálogo de demostración',
     all: 'Todo',
     filter: 'Filtrar por tema',
     credits: 'Créditos de las fotos',
@@ -349,12 +334,6 @@ const es: HomeCopy = {
   why: { proposed: 'Propuesto', confirmed: 'Confirmado', services: 'servicios en el catálogo', name: 'Tu nombre', phone: 'Número de WhatsApp' },
   partners: { title: 'Tú recibes. Nosotros enviamos las solicitudes.', register: 'Crear una cuenta de socio', country: 'Buscar un país o prefijo', noCountry: 'No se encontró ningún país' },
   close: {
-    title: '¿Por dónde empezamos?',
-    body: 'Elige la duración y los viajeros. El resto se hace en un minuto.',
-    nights: 'Noches',
-    people: 'Viajeros',
-    less: 'Uno menos',
-    more: 'Uno más',
     line: 'Marruecos, confirmado línea a línea.',
   },
 }
@@ -449,7 +428,6 @@ const ar: HomeCopy = {
     prev: 'الأنشطة السابقة',
     next: 'المزيد من الأنشطة',
     plan: 'خطّط رحلة حولها',
-    demo: 'كتالوج تجريبي',
     all: 'الكل',
     filter: 'تصفية حسب الموضوع',
     credits: 'مصادر الصور',
@@ -459,12 +437,6 @@ const ar: HomeCopy = {
   why: { proposed: 'مقترح', confirmed: 'مؤكد', services: 'خدمة في الكتالوج', name: 'اسمك', phone: 'رقم واتساب' },
   partners: { title: 'أنت تستضيف، ونحن نرسل الطلبات.', register: 'إنشاء حساب شريك', country: 'ابحث عن بلد أو رمز', noCountry: 'لا توجد نتائج' },
   close: {
-    title: 'من أين نبدأ؟',
-    body: 'اختر المدة وعدد المسافرين. والباقي لا يستغرق سوى دقيقة.',
-    nights: 'الليالي',
-    people: 'المسافرون',
-    less: 'أقل بواحد',
-    more: 'أكثر بواحد',
     line: 'المغرب، مؤكد بنداً ببند.',
   },
 }

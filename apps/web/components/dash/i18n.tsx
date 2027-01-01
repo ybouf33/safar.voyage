@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation'
 import type { Unit } from '@safar/shared'
 import { isLocale, LOCALES, LOCALE_NAME, LOCALE_SHORT, type Locale } from '@/components/landing/dictionary'
 import { fill, formatDate, formatDateTime, formatMoney } from '@/components/landing/format'
+import { IN_EUROS, useCurrency } from '@/lib/currency'
 import { keepLocale, useStartLocale } from '@/lib/locale'
 import { savePref, syncTripLocale } from '@/lib/prefs'
 import { cn } from '@/lib/utils'
@@ -42,6 +43,9 @@ export function DashLanguageProvider({ children }: { children: React.ReactNode }
   const locales = STAFF_AREA.test(pathname ?? '') ? STAFF_LOCALES : LOCALES
   const [chosen, setLocaleState] = useState<Locale>(useStartLocale())
   const locale = locales.includes(chosen) ? chosen : 'en'
+  // The accounts of the admin are kept in euros, like its exports.
+  const { exchange: his } = useCurrency()
+  const exchange = locales === STAFF_LOCALES ? IN_EUROS : his
 
   useEffect(() => {
     // Changed in another tab, or loaded from the account after sign-in.
@@ -82,14 +86,14 @@ export function DashLanguageProvider({ children }: { children: React.ReactNode }
       dir: locale === 'ar' ? 'rtl' : 'ltr',
       setLocale,
       t,
-      money: (cents: number | null) => formatMoney(cents, locale),
+      money: (cents: number | null) => formatMoney(cents, locale, exchange),
       date: (input: string) =>
         /^\d{4}-\d{2}-\d{2}$/.test(input) ? formatDate(input, locale) : formatDateTime(input, locale).split(',')[0] ?? input,
       dateTime: (iso: string) => formatDateTime(iso, locale),
       unit: (unit: Unit, count: number) =>
         `${count} ${t(`unit.${unit}.${count === 1 ? 'one' : 'other'}` as DashKey)}`,
     }
-  }, [locale, locales, setLocale])
+  }, [locale, locales, setLocale, exchange])
 
   return <DashContext.Provider value={value}>{children}</DashContext.Provider>
 }

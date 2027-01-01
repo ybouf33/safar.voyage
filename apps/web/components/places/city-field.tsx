@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronDown, LoaderCircle, MapPin, Plane } from 'lucide-react'
-import { AIRPORTS, type MoroccoPlaceDto } from '@safar/shared'
+import type { Airport, MoroccoPlaceDto } from '@safar/shared'
 import { placeName } from '@/components/landing/home/names'
 import type { Locale } from '@/components/landing/dictionary'
 import { moduleSay } from '@/lib/module-words'
@@ -14,7 +14,7 @@ const KIND = { city: 'City', town: 'Town', village: 'Village', airport: 'Airport
 export type Stop = Omit<MoroccoPlaceDto, 'kind'> & { kind: keyof typeof KIND; /** Of an airport: the city it belongs to. */ city?: string }
 const NONE: Stop[] = []
 /** The airports, for a field where a road can start or end. */
-export const airportStops = (locale: Locale): Stop[] => AIRPORTS.map(({ name, city, code, lat, lon }) => ({ name, label: `${moduleSay(locale)('{city} airport', { city: placeName(city, locale) })} (${code})`, lat, lon, kind: 'airport', city }))
+export const airportStops = (locale: Locale, airports: Airport[]): Stop[] => airports.map(({ name, city, code, lat, lon }) => ({ name, label: `${moduleSay(locale)('{city} airport', { city: placeName(city, locale) })} (${code})`, lat, lon, kind: 'airport', city }))
 
 const flat = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 

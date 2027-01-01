@@ -111,13 +111,14 @@ export const DESTINATIONS: Destination[] = [
  * Destinations shown in the trip planner, built from the cities table (managed in admin).
  * Missing fields fall back to the built-in destination with the same key/name so legacy
  * rows and cities created with only a name still render cleanly. When the API returned
- * nothing the built-in list is used as-is.
+ * nothing the built-in list is used as-is. With `planner` the admin's switch alone decides: the
+ * cities are the ones of his list, and each can be chosen or is coming soon as he set it.
  */
-export function buildDestinations(cities: CityRow[]): Destination[] {
+export function buildDestinations(cities: CityRow[], planner = false): Destination[] {
   // No catalogue data means nothing is known to be bookable: show every city as coming
   // soon rather than claiming trips we cannot deliver.
   if (cities.length === 0) return DESTINATIONS.map((dest) => ({ ...dest, comingSoon: true }))
-  return cities.map((row) => {
+  return cities.filter((row) => !planner || row.planner !== 'none').map((row) => {
     const key =
       row.slug ||
       row.city
@@ -142,7 +143,7 @@ export function buildDestinations(cities: CityRow[]): Destination[] {
       description: row.description || fallback?.description || '',
       activities: (row as { activities?: string[] }).activities ?? fallback?.activities ?? [],
       // A city with no bookable services is coming soon, whatever the flag says.
-      comingSoon: Boolean(row.comingSoon) || !(row.serviceCount > 0),
+      comingSoon: planner && row.planner ? row.planner === 'soon' : Boolean(row.comingSoon) || !(row.serviceCount > 0),
     }
   })
 }

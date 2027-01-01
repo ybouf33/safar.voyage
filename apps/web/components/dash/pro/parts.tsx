@@ -6,7 +6,7 @@ import { addDaysIso, type ServiceDto } from '@safar/shared'
 import { useDash } from '../i18n'
 import { Lens, Pill, TYPE_ICON, TYPE_TONE, useDates, type Tone } from '../me/parts'
 import { useW } from '../me/words'
-import { covers, firstDay, isClosed, lastDay, stateOf, usePro, type Row } from './store'
+import { covers, firstDay, isClosed, lastDay, stateOf, sleepsOn, usePro, type Row } from './store'
 
 /** The state of a request, seen from the partner's side. */
 export const ANSWER: Record<string, [string, Tone]> = {
@@ -15,11 +15,10 @@ export const ANSWER: Record<string, [string, Tone]> = {
   accepted: ['Confirmed', 'mint'],
   declined: ['Declined', 'rose'],
   expired: ['No answer', 'grey'],
-  proposed: ['Not sent yet', 'grey'],
 }
 export function AnswerPill({ row }: { row: Row }) {
   const w = useW()
-  const [text, tone]: [string, Tone] = row.plan.status === 'cancelled' ? ['Trip cancelled', 'grey'] : (ANSWER[stateOf(row)] ?? ANSWER.proposed!)
+  const [text, tone]: [string, Tone] = row.plan.status === 'cancelled' ? ['Trip cancelled', 'grey'] : (ANSWER[stateOf(row)] ?? ANSWER.expired!)
   return <Pill tone={tone}>{w(text)}</Pill>
 }
 
@@ -113,7 +112,7 @@ export function Switch({ on, label, disabled, onChange }: { on: boolean; label: 
 /** His own diary around the days a request asks for: what is taken, what is closed, what is free. */
 export function DayStrip({ row }: { row: Row }) {
   const w = useW()
-  const { booked, blocks } = usePro()
+  const { booked, blocks, outside } = usePro()
   const { show } = useDates()
   const from = firstDay(row)
   const to = lastDay(row)
@@ -122,7 +121,8 @@ export function DayStrip({ row }: { row: Row }) {
   const same = booked.filter((one) => one.service.id === row.service.id && one.item.id !== row.item.id)
   const shut = blocks.filter((block) => block.serviceId === null || block.serviceId === row.service.id)
   const asked = (day: string) => from <= day && day <= to
-  const clash = same.filter((one) => days.some((day) => asked(day) && covers(one, day))).length
+  const sold = outside.filter((one) => one.serviceId === row.service.id)
+  const clash = same.filter((one) => days.some((day) => asked(day) && covers(one, day))).length + sold.filter((one) => days.some((day) => asked(day) && day < to && sleepsOn(one, day))).length
   const closed = days.some((day) => asked(day) && shut.some((block) => isClosed(block, day)))
   const [text, tone]: [string, Tone] = closed ? [w('You closed some of these dates.'), 'rose'] : clash > 0 ? [w('Confirmed for the same dates: {n}', { n: clash }), 'peach'] : [w('You are free on these dates.'), 'mint']
   return (
@@ -130,7 +130,7 @@ export function DayStrip({ row }: { row: Row }) {
       <h3>{w('Your calendar')}<Pill tone={tone}>{text}</Pill></h3>
       <ol>
         {days.map((day) => {
-          const taken = same.filter((one) => covers(one, day)).length
+          const taken = same.filter((one) => covers(one, day)).length + sold.filter((one) => sleepsOn(one, day)).length
           const off = shut.some((block) => isClosed(block, day))
           return (
             <li key={day} data-asked={asked(day) || undefined} data-off={off || undefined} title={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}${off ? ` · ${w('Closed')}` : taken ? ` · ${w('Confirmed bookings')}: ${taken}` : ''}`}>

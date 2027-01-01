@@ -1,21 +1,38 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { BedDouble, Car, Check, Compass, PencilLine, PlaneLanding, Plus, RotateCw, Trash2, type LucideIcon } from 'lucide-react'
-import { addDaysIso, arrivalTimeOf, buildTimeline, cleanServiceTitle, weekdayOf, type PlanPreviewDto, type ServiceDto, type ServiceType } from '@safar/shared'
-import { useSt } from '../start-i18n'
-import { cleanText, SLOT_LABEL } from '../trip/model'
+import { BedDouble, Car, Check, Compass, PencilLine, PlaneLanding, PlaneTakeoff, Plus, RotateCw, Trash2, type LucideIcon } from 'lucide-react'
+import { addDaysIso, arrivalTimeOf, buildTimeline, distanceKm, fareOf, fillsDay, ticketsMad, citiesOn, cleanServiceTitle, legOn, weekdayOf, type PlanPreviewDto, type ServiceDto, type ServiceType } from '@safar/shared'
+import { LANGUAGE } from '@/components/modules/labels'
+import { fromEuros, toEuros, useCurrency } from '@/lib/currency'
+import { moduleSay } from '@/lib/module-words'
+import { useLanguage } from '../language'
+import { placeName } from '../home/names'
+import { planNote, useSt } from '../start-i18n'
+import { cleanText, lineLabel } from '../trip/model'
+import { JOURNEY_INFO, useJourney } from './journeys'
 import type { PlaceSubject } from './place-page'
 import { Pop } from './pop'
 import { useStage } from './stage'
 import { usePlan } from './use-planner'
-import { useDay, useNights } from './when'
+import { useDay, useDrive, useNights } from './when'
 
 type Item = PlanPreviewDto['items'][number]
 const ICON: Record<ServiceType, LucideIcon> = { stay: BedDouble, activity: Compass, transport: Car }
 /** More than this in one day is a list, not a day. */
 const DAY_MAX = 3
-const LOST = 'An activity you chose is no longer available that day, so we left it out of your itinerary.'
+/** What the planner could not do, said where he reads the plan. */
+const TOLD = [
+  'An activity you chose is not available on that day any more, so it is not in your plan.',
+  'No driver is available between two of your cities, so that journey is not priced in your plan yet.',
+  'The stay you chose does not fit your dates, group or budget, so we suggest another one.',
+  'No rental car is free for your dates, group and budget, so a driver takes you instead.',
+  'An airport transfer is missing because none fits your group and budget.',
+  'You land at an airport of another city, so the journey between the two is not in this plan.',
+  'You fly home from an airport of another city, so the journey to it is not in this plan.',
+  'No stay is published here yet, so the plan has no accommodation yet.',
+  'No stay in our catalogue fits this budget and group, so the plan has no accommodation yet.',
+]
 
 /** What the sheet is changing: the stay, one activity of a day, or a new one for that day. */
 type Swap = { kind: 'stay' } | { kind: 'activity'; day: number; service: ServiceDto | null }
@@ -46,12 +63,24 @@ export function PlanDays() {
   const nights = useNights()
   const { showPlace } = useStage()
   const { draft, preview, previewError, layer, closeLayer } = plan
+  const { locale } = useLanguage()
+  const say = moduleSay(locale)
+  const { exchange } = useCurrency()
+  const { time } = useDrive()
   // The last plan stays on screen while the next one is drawn, so a change does not empty the page.
   const [held, setHeld] = useState(preview)
   if (preview && preview !== held) setHeld(preview)
   const shown = preview ?? held
   const days = useMemo(() => (shown ? buildTimeline(shown.items, draft.startDate, shown.nights) : []), [shown, draft.startDate])
   const [swap, setSwap] = useState<Swap | null>(null)
+  const { fare, title: roadTitle, about } = useJourney()
+  const spot = (name: string) => plan.legs.find((leg) => leg.city === name)?.dest ?? [plan.airport, plan.leavesFrom].find((one) => one?.city === name) ?? undefined
+  /** A long road takes the whole day: nothing else fits on it. */
+  const onTheRoad = (index: number) =>
+    (shown?.journeys ?? []).some((one) => {
+      const [from, to] = [spot(one.from), spot(one.to)]
+      return one.day === index && index < (shown?.nights ?? 0) && fillsDay(one, from && to ? distanceKm(from.lat, from.lon, to.lat, to.lon) * 1.3 : null)
+    })
 
   // Going forward in the browser can ask for a sheet that has nothing to show any more.
   const lostSheet = layer === 'swap' && swap === null
@@ -80,12 +109,14 @@ export function PlanDays() {
       </div>
     )
 
-  const open = (next: Swap) => {
+  const open = (next: Swap, city?: string) => {
+    const leg = plan.legs.find((one) => one.city === city)
+    if (leg) plan.lookStays(leg.key)
     setSwap(next)
     plan.openLayer('swap')
   }
   /** Days that have room for an activity: not after a late landing, and not the day he flies home. */
-  const hasRoom = (index: number) => (index === 0 ? arrivalTimeOf(draft.clock) !== 'evening' : index < shown.nights || shown.nights === 1)
+  const hasRoom = (index: number) => !onTheRoad(index) && (index === 0 ? arrivalTimeOf(draft.clock) !== 'evening' : index < shown.nights || shown.nights === 1)
 
   const price = (cents: number | null) => (cents ? plan.exact(cents) : st('Price on request'))
   const subject = (service: ServiceDto, cents: number | null): PlaceSubject | null =>
@@ -109,10 +140,41 @@ export function PlanDays() {
     if (!service) return null
     const place = subject(service, item.proposedTotalCents)
     const title = cleanServiceTitle(service.title)
-    const by = [service.type === 'stay' ? nights(item.quantity) : '', cleanServiceTitle(service.terms?.name)].filter(Boolean).join(' · ')
+    const tariff = service.terms?.tariff
+    /** What a ride costs comes from its road, or from one fixed price: either way he can check it. */
+    const basis =
+      service.type !== 'transport' || service.details?.car
+        ? ''
+        : item.roadKm !== null && tariff
+          ? item.proposedTotalCents === tariff.minimumCents
+            ? st('Estimated {km} km by road · minimum fare', { km: item.roadKm })
+            : st(tariff.baseCents > 0 ? 'Estimated {km} km by road × {rate}/km + {base} start' : 'Estimated {km} km by road × {rate}/km', { km: item.roadKm, rate: plan.exact(tariff.perKmCents), base: plan.exact(tariff.baseCents) })
+          : st(service.unit === 'day' ? 'Car with driver for the day' : 'Fixed price')
+    const by = [service.type === 'stay' ? nights(item.quantity) : service.details?.car ? `${day(addDaysIso(draft.startDate, item.dayIndex))} – ${day(addDaysIso(draft.startDate, item.dayIndex + item.quantity))}` : '', cleanServiceTitle(service.terms?.name), basis].filter(Boolean).map((one) => `\u2068${one}\u2069`).join(' · ')
+    const { details, terms } = service
+    /** What he should know about this line before he sends. What the partner has not written is named, not hidden. */
+    const unknown: string[] = []
+    const known = (label: string, value: string | false | null | undefined) => {
+      if (!value) unknown.push(st(label))
+      return value || ''
+    }
+    const spoken = details?.languages?.length ? details.languages : terms?.languages
+    const facts = [
+      ...(service.type === 'activity'
+        ? [
+            known('duration', details?.minutes ? time(details.minutes * 60) : ''),
+            known('meeting point', details?.meeting || (terms?.pickupIncluded && say('We pick you up at your stay'))),
+            known('language', spoken?.map((one) => say(LANGUAGE[one])).join(', ')),
+            details?.private ? st('Private group') : known('group size', service.capacity ? st('Up to {n} travellers', { n: service.capacity }) : ''),
+          ]
+        : []),
+      ...(service.type === 'stay' ? [known('check-in time', terms?.checkIn && `${say('Check-in')} ${say('from {from}', { from: terms.checkIn })}`)] : []),
+      known('cancellation terms', terms?.cancelHours === undefined ? '' : `${say('Cancellation')}: ${terms.cancelHours > 0 ? say('Free until {n} hours before', { n: terms.cancelHours }) : say('Not refundable')}`),
+    ].filter(Boolean)
+    if (unknown.length > 0) facts.push(st('The partner will confirm: {list}', { list: unknown.join(', ') }))
     const change =
       service.type === 'stay'
-        ? { label: 'Change stay', run: () => open({ kind: 'stay' }) }
+        ? { label: 'Change stay', run: () => open({ kind: 'stay' }, service.city) }
         : service.type === 'transport'
           ? { label: 'Change transport', run: () => plan.edit('transport') }
           : { label: 'Change this activity', run: () => open({ kind: 'activity', day: item.dayIndex, service }) }
@@ -123,6 +185,7 @@ export function PlanDays() {
           <small>{st(label)}</small>
           <b dir="auto">{title}</b>
           {by && <i dir="auto">{by}</i>}
+          <i dir="auto">{facts.map((one) => `\u2068${one}\u2069`).join(' · ')}</i>
         </span>
         <em>{price(item.proposedTotalCents)}</em>
       </>
@@ -148,9 +211,15 @@ export function PlanDays() {
   const outingWithDriver = days.some(
     (one) =>
       one.entries.some(({ item }) => item.service?.type === 'activity') &&
-      one.entries.some(({ item }) => item.service?.type === 'transport'),
+      one.entries.some(({ item }) => item.service?.type === 'transport' && item.service.unit === 'day' && !item.service.details?.car),
   )
   const { totals } = shown
+  const tickets = ticketsMad(shown.journeys, plan.people)
+  // Counted from the amounts as they are written, so that they add up in every currency.
+  const written = (cents: number) => (exchange.currency === 'EUR' ? cents : Math.round(fromEuros(cents, exchange) / 100) * 100)
+  const gap = written(plan.budgetCents) - written(totals.totalCents)
+  const left = exchange.currency === 'EUR' ? gap : toEuros(gap, exchange)
+  const taxes = [...new Set(shown.items.flatMap(({ service }) => (service?.type === 'stay' && service.terms?.touristTaxCents ? [plan.exact(service.terms.touristTaxCents)] : [])))]
   const bill: [string, number][] = [
     ['Your stay', totals.stayCents],
     ['Activities', totals.activitiesCents],
@@ -159,18 +228,18 @@ export function PlanDays() {
   return (
     <>
       {shown.nights > draft.nights && <p className="pl-hint">{st('This stay needs a minimum of {nights}, so your trip is that long.', { nights: nights(shown.nights) })}</p>}
-      {totals.messages.includes(LOST) && (
-        <p className="pl-hint" role="status">
-          {st(LOST)}
+      {TOLD.filter((one) => totals.messages.includes(one)).map((one) => (
+        <p key={one} className="pl-hint" role="status">
+          {planNote(st, one)}
         </p>
-      )}
+      ))}
       <ol className="pl-days" aria-busy={!preview}>
         {days.map((one) => {
           const count = one.entries.filter(({ item }) => item.service?.type === 'activity').length
           return (
             <li key={one.dayIndex}>
               <h3>
-                {st('Day {n}', { n: one.dayIndex + 1 })} <span>{day(one.date)}</span>
+                {st('Day {n}', { n: one.dayIndex + 1 })} <span>{[day(one.date), plan.legs.length > 1 && placeName(legOn(plan.legs, one.dayIndex).city, locale), one.kind === 'day' && shown.journeys.some((road) => road.day === one.dayIndex) && st('Travel day')].filter(Boolean).join(' · ')}</span>
               </h3>
               <ul>
                 {one.kind === 'arrival' && (
@@ -183,14 +252,54 @@ export function PlanDays() {
                         <small>{st('Arrival')}</small>
                         <b dir="auto">{plan.airport?.name ?? plan.cityName}</b>
                       </span>
-                      <em dir="ltr">{draft.clock}</em>
+                      {plan.clockChosen ? <em dir="ltr">{draft.clock}</em> : <em>{st('Time to confirm')}</em>}
                     </div>
                     <button type="button" className="pl-round" aria-label={st('Change arrival')} onClick={() => plan.edit('arrival')}>
                       <PencilLine size={17} aria-hidden="true" />
                     </button>
                   </li>
                 )}
-                {one.entries.map(({ item, slot }) => row(item, SLOT_LABEL[slot]))}
+                {shown.journeys.filter((road) => road.day === one.dayIndex && (one.kind !== 'return' || road.day === shown.nights)).map((road) => {
+                  // A driver has his own line, with his price.
+                  if (road.mode === 'driver') return null
+                  const { label, Icon } = JOURNEY_INFO[road.mode]
+                  const ticket = fareOf(road)
+                  return (
+                    <li key={`road-${road.from}-${road.to}`} className="pl-line">
+                      <div className="pl-item">
+                        <span className="pl-item-pic" aria-hidden="true">
+                          <Icon size={19} />
+                        </span>
+                        <span className="pl-item-text">
+                          <small>{st(label)}</small>
+                          <b dir="auto">{roadTitle(road)}</b>
+                          <i dir="auto">{about(road)}</i>
+                          {ticket && <i>{st('{price} for your group', { price: fare(ticket.lowMad * plan.people, ticket.highMad * plan.people) })}</i>}
+                        </span>
+                      </div>
+                      <button type="button" className="pl-round" aria-label={`${st('Change transport')}: ${roadTitle(road)}`} onClick={() => plan.edit('transport')}>
+                        <PencilLine size={17} aria-hidden="true" />
+                      </button>
+                    </li>
+                  )
+                })}
+                {one.entries.map(({ item, slot }) => row(item, lineLabel(item, slot)))}
+                {plan.legs.filter((leg) => leg.from === one.dayIndex && plan.bookedIn(leg.key)).map((leg) => (
+                  <li key={`own-${leg.key}`} className="pl-line">
+                    <div className="pl-item">
+                      <span className="pl-item-pic" aria-hidden="true">
+                        <BedDouble size={19} />
+                      </span>
+                      <span className="pl-item-text">
+                        <small>{st('Already booked by you')}</small>
+                        <b dir="auto">{draft.cityBooked[leg.key]!.name}</b>
+                      </span>
+                    </div>
+                    <button type="button" className="pl-round" aria-label={st('Change stay')} onClick={() => plan.edit('stay')}>
+                      <PencilLine size={17} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
                 {one.kind === 'arrival' && draft.stayMode === 'recommend' && !bed && (
                   <li>
                     <button type="button" className="pl-item" onClick={() => open({ kind: 'stay' })}>
@@ -204,7 +313,56 @@ export function PlanDays() {
                     </button>
                   </li>
                 )}
-                {one.entries.length === 0 && one.kind !== 'arrival' && <li className="pl-days-free">{st(one.kind === 'return' ? 'Departure' : 'Free day')}</li>}
+                {shown.items.map(({ id, service, dayIndex, quantity }) =>
+                  service?.type === 'stay' && dayIndex + quantity === one.dayIndex ? (
+                    <li key={`out-${id}`} className="pl-line">
+                      <div className="pl-item">
+                        <span className="pl-item-pic" aria-hidden="true">
+                          <BedDouble size={19} />
+                        </span>
+                        <span className="pl-item-text">
+                          <small>{say('Check-out')}</small>
+                          <b dir="auto">{cleanServiceTitle(service.title)}</b>
+                        </span>
+                        <em>{service.terms?.checkOut ? say('until {until}', { until: service.terms.checkOut }) : st('Time to confirm')}</em>
+                      </div>
+                    </li>
+                  ) : null,
+                )}
+                {shown.items.map(({ id, service, dayIndex, quantity }) =>
+                  service?.details?.car && dayIndex + quantity === one.dayIndex ? (
+                    <li key={`back-${id}`} className="pl-line">
+                      <div className="pl-item">
+                        <span className="pl-item-pic" aria-hidden="true">
+                          <Car size={19} />
+                        </span>
+                        <span className="pl-item-text">
+                          <small>{st('Car return')}</small>
+                          <b dir="auto">{cleanServiceTitle(service.title)}</b>
+                        </span>
+                        <em>{st('Time to confirm')}</em>
+                      </div>
+                    </li>
+                  ) : null,
+                )}
+                {one.entries.length === 0 && one.kind === 'day' && !shown.journeys.some((road) => road.day === one.dayIndex) && <li className="pl-days-free">{st('Free day')}</li>}
+                {one.kind === 'return' && (
+                  <li className="pl-line">
+                    <div className="pl-item">
+                      <span className="pl-item-pic" aria-hidden="true">
+                        <PlaneTakeoff size={19} className="pl-flip" />
+                      </span>
+                      <span className="pl-item-text">
+                        <small>{st('Departure')}</small>
+                        <b dir="auto">{plan.leavesFrom?.name ?? plan.cityName}</b>
+                      </span>
+                      {draft.leaveClock ? <em dir="ltr">{draft.leaveClock}</em> : <em>{st('Time to confirm')}</em>}
+                    </div>
+                    <button type="button" className="pl-round" aria-label={st('Departure time')} onClick={() => plan.edit('arrival')}>
+                      <PencilLine size={17} aria-hidden="true" />
+                    </button>
+                  </li>
+                )}
                 {hasRoom(one.dayIndex) && count < DAY_MAX && plan.activities.length > 0 && (
                   <li>
                     <button type="button" className="pl-item pl-add" onClick={() => open({ kind: 'activity', day: one.dayIndex, service: null })}>
@@ -242,6 +400,35 @@ export function PlanDays() {
           <dd>{plan.exact(totals.totalCents)}</dd>
         </div>
       </dl>
+      <dl className="pl-bill">
+        <div>
+          <dt>{st('Average per person')}</dt>
+          <dd>{plan.exact(Math.round(totals.totalCents / plan.people))}</dd>
+        </div>
+        {draft.budgetMode === 'set' && plan.budgetCents > 0 && (
+          <>
+            <div>
+              <dt>{st('Your budget')}</dt>
+              <dd>{st('{spent} of {budget}', { spent: plan.exact(totals.totalCents), budget: plan.exact(plan.budgetCents) })}</dd>
+            </div>
+            <div>
+              <dt>{st(left >= 0 ? 'Left in your budget' : 'Over your budget')}</dt>
+              <dd>{plan.exact(Math.abs(left))}</dd>
+            </div>
+          </>
+        )}
+      </dl>
+      <p className="pl-hint">{st('You pay each partner directly, only after they confirm.')}</p>
+      <div className="pl-next">
+        <b>{st('Not included in this total')}</b>
+        <ul>
+          <li>{st('Flights to and from Morocco')}</li>
+          {tickets && <li>{st('Public transport tickets between cities: {price} for your group', { price: fare(tickets.low, tickets.high) })}</li>}
+          <li>{st('Meals outside your activities')}</li>
+          <li>{taxes.length > 0 ? st('Tourist tax, paid at your stay: {price} per person and night', { price: taxes.join(' / ') }) : st('Tourist tax, paid at your stay')}</li>
+          <li>{st('Tips and getting around inside the city')}</li>
+        </ul>
+      </div>
       <SwapSheet swap={swap} shown={shown} hasRoom={hasRoom} />
     </>
   )
@@ -254,6 +441,7 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
   const day = useDay()
   const { draft, people } = plan
   const runsOn = (one: ServiceDto, index: number) => {
+    if (!citiesOn(plan.legs, index).includes(one.city)) return false
     const weekdays = one.details?.weekdays
     return !weekdays?.length || weekdays.includes(weekdayOf(addDaysIso(draft.startDate, index)))
   }
@@ -283,8 +471,8 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
     </li>
   )
 
-  const stays = swap?.kind === 'stay' ? plan.stays.filter((one) => one.priceCents > 0 && one.minNights <= draft.nights) : []
-  const sleeping = shown.items.find((one) => one.service?.type === 'stay')?.service?.id
+  const stays = swap?.kind === 'stay' ? plan.stays.filter((one) => one.priceCents > 0 && one.minNights <= plan.stayNights) : []
+  const sleeping = shown.items.find((one) => one.service?.type === 'stay' && one.service.city === plan.stayCity?.name)?.service?.id
   const taken = new Set(shown.items.map((one) => one.service?.id))
   const wanted = new Set(plan.matching.map((one) => one.id))
   const others =
@@ -335,7 +523,7 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
       }
     >
       {swap?.kind === 'stay' ? (
-        <ul className="pl-swap">{stays.map((one) => choice(one, st('{price} per night', { price: plan.money(plan.nightly(one)) }), one.id === sleeping, () => one.id !== draft.stayId && plan.pickStay(one.id)))}</ul>
+        <ul className="pl-swap">{stays.map((one) => choice(one, st('{price} average per night', { price: plan.money(plan.nightly(one)) }), one.id === sleeping, () => one.id !== draft.stayId && plan.pickStay(one.id)))}</ul>
       ) : (
         <>
           {now && (

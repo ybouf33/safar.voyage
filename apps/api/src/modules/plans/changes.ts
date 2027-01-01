@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm'
-import { addDaysIso, cleanServiceTitle, weekdayOf, type ChangeItemInput, type ChangeOptionDto, type RequestAnswer } from '@safar/shared'
+import { addDaysIso, carPeriod, citiesOn, cleanServiceTitle, legOn, tripLegs, weekdayOf, type ChangeItemInput, type ChangeOptionDto, type RequestAnswer } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { partnerBlocks, planItems, services, type PlanItemRow, type ServiceRow } from '../../db/schema.js'
 import { bookable } from '../../lib/availability.js'
@@ -7,7 +7,8 @@ import { httpError } from '../../lib/http-error.js'
 import { priceLine } from '../../lib/offer-price.js'
 import { tellPartners } from '../partner/notify.js'
 import { notifyOffers, notifyPartnerAnswer } from './notify.js'
-import { acceptItem, addEvent, declineItem, expireStaleItems, factsOf, getPlanRow, moroccoToday, NO_OFFER, proposeReplacement, recomputePlanStatus } from './planner.js'
+import { freshen } from '../channels/sync.js'
+import { acceptItem, addEvent, assertRoom, declineItem, expireStaleItems, factsAt, factsOf, getPlanRow, moroccoToday, NO_OFFER, proposeReplacement, recomputePlanStatus } from './planner.js'
 
 /**
  * A partner who can take a booking, but not exactly like it was asked: at another price, on another
@@ -31,6 +32,9 @@ export async function changeOptions(item: PlanItemRow): Promise<ChangeOptionDto[
   ])
   const asked = mine.find((service) => service.id === item.serviceId)
   if (!asked) return []
+  const legs = tripLegs(plan)
+  const rented = carPeriod(plan.nights, plan.carDays)
+  const leg = asked.type === 'stay' ? legOn(legs, item.dayIndex) : asked.details?.car ? { from: rented.from, nights: rented.to - rented.from } : { from: 0, nights: plan.nights }
   const moves = asked.type === 'activity'
   const taken = new Set(inTrip.map((row) => row.serviceId))
   const alike = asked.details?.ride
@@ -44,12 +48,12 @@ export async function changeOptions(item: PlanItemRow): Promise<ChangeOptionDto[
           !service.details?.ride &&
           Boolean(service.details?.car) === Boolean(asked.details?.car) &&
           (moves || service.unit === asked.unit) &&
-          service.minNights <= Math.max(plan.nights, 1) &&
+          service.minNights <= Math.max(leg.nights, 1) &&
           (service.capacity === null || service.capacity >= plan.people) &&
           (service.details?.minPeople ?? 0) <= plan.people,
       )
   // A room or a car has to be free for the whole trip, an activity only on its day.
-  const free = moves ? await bookable(alike) : await bookable(alike, plan.startDate, plan.nights)
+  const free = moves ? await bookable(alike) : await bookable(alike, addDaysIso(plan.startDate, leg.from), leg.nights)
 
   const today = moroccoToday()
   const last = Math.max(plan.nights - 1, 0)
@@ -59,6 +63,7 @@ export async function changeOptions(item: PlanItemRow): Promise<ChangeOptionDto[
     const weekdays = service.details?.weekdays
     return (
       date >= today &&
+      (legs.length === 1 || citiesOn(legs, dayIndex).includes(service.city)) &&
       !(dayIndex === 0 && landsLate) &&
       (!weekdays?.length || weekdays.includes(weekdayOf(date))) &&
       !blocks.some((block) => block.startDate <= date && date <= block.endDate && (!block.serviceId || block.serviceId === service.id))
@@ -71,7 +76,7 @@ export async function changeOptions(item: PlanItemRow): Promise<ChangeOptionDto[
     return service.id === asked.id && !days.includes(item.dayIndex) ? [...days, item.dayIndex].sort((a, b) => a - b) : days
   }
 
-  const facts = await factsOf(plan, free)
+  const facts = await factsAt(plan, await factsOf(plan, free), asked, item.dayIndex, [asked])
   return [asked, ...free]
     .map((service): ChangeOptionDto => {
       const line = service.id === asked.id ? item : priceLine(service, facts)
@@ -108,6 +113,8 @@ async function checkChange(item: PlanItemRow, change: ChangeItemInput): Promise<
 
 async function saveChange(item: PlanItemRow, { priceCents, dayIndex, serviceId, message }: Checked, tell: boolean): Promise<'accepted' | 'offered' | null> {
   const onlyPrice = dayIndex === null && serviceId === null
+  await freshen(serviceId ?? item.serviceId)
+  await assertRoom(item, { serviceId: serviceId ?? undefined })
   // Exactly what the traveller read is no proposal: it is a yes.
   if (onlyPrice && priceCents === item.proposedTotalCents) return (await acceptItem(item.id, priceCents, message, tell)) ? 'accepted' : null
   const [result] = await db
@@ -150,6 +157,12 @@ export async function answerRequest(planId: string, partnerId: string, answers: 
     todo.push({ item, answer, change: answer.answer === 'change' ? await checkChange(item, answer) : null })
   }
 
+  for (const { item, answer, change } of todo) {
+    if (answer.answer === 'decline') continue
+    await freshen(change?.serviceId ?? item.serviceId)
+    await assertRoom(item, { serviceId: change?.serviceId ?? undefined })
+  }
+
   const accepted: string[] = []
   const offered: string[] = []
   const declined = new Map<string, { ids: string[]; replaced: boolean }>()
@@ -166,7 +179,10 @@ export async function answerRequest(planId: string, partnerId: string, answers: 
       if (state) (state === 'offered' ? offered : accepted).push(item.id)
     }
   }
-  if (accepted.length > 0) void notifyPartnerAnswer(planId, accepted, 'accepted')
+  if (accepted.length > 0) {
+    void notifyPartnerAnswer(planId, accepted, 'accepted')
+    void tellPartners(accepted, 'confirmed')
+  }
   if (offered.length > 0) void notifyOffers(planId, offered)
   for (const [reason, { ids, replaced }] of declined) void notifyPartnerAnswer(planId, ids, 'declined', reason, replaced)
   if (accepted.length + offered.length + declined.size === 0) throw changed()

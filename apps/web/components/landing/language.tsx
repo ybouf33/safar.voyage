@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { keepLocale, useStartLocale } from '@/lib/locale'
-import { syncAccountLocale, syncTripLocale } from '@/lib/prefs'
+import { syncAccountPref, syncTripLocale } from '@/lib/prefs'
 import { dictionaries, type Dictionary, type Locale } from './dictionary'
 
 const STORAGE_KEY = 'safar-locale'
@@ -61,7 +61,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Ignore storage failures.
     }
-    syncAccountLocale(next)
+    syncAccountPref(STORAGE_KEY, next)
     syncTripLocale(next)
   }, [])
 

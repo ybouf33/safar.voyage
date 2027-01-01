@@ -1,7 +1,10 @@
+import { DragScroll } from '@/components/drag-scroll'
 import type { Metadata, Viewport } from 'next'
 import { Cairo, Fraunces, Instrument_Sans, Public_Sans } from 'next/font/google'
 import { cookies } from 'next/headers'
 import { isLocale } from '@/components/landing/dictionary'
+import { isCurrency, type RatesDto } from '@safar/shared'
+import { CurrencyProvider } from '@/lib/currency'
 import { LocaleStart } from '@/lib/locale'
 import { SITE_ORIGIN } from '@/lib/site'
 import './globals.css'
@@ -85,8 +88,21 @@ const PRE_PAINT_INTRO =
 const PRE_PAINT_THEME =
   "try{var m=localStorage.getItem('safar-admin-theme');document.documentElement.dataset.adminTheme=m==='light'||(!m&&/^\\/(me|partner|admin|login|register\\/partner)(\\/|$)/.test(location.pathname))?'light':'dark'}catch(e){document.documentElement.dataset.adminTheme='dark'}"
 
+/** The live exchange rates, so a page is already written in the currency he chose. Without them it is in euros. */
+async function getRates(): Promise<RatesDto | null> {
+  try {
+    const base = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000').replace(/\/$/, '')
+    const response = await fetch(`${base}/v1/currency/rates`, { next: { revalidate: 60 }, signal: AbortSignal.timeout(1500) })
+    return response.ok ? ((await response.json()) as RatesDto) : null
+  } catch {
+    return null
+  }
+}
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const saved = (await cookies()).get('safar-locale')?.value ?? null
+  const [jar, rates] = await Promise.all([cookies(), getRates()])
+  const saved = jar.get('safar-locale')?.value ?? null
+  const money = jar.get('safar-currency')?.value
   const locale = isLocale(saved) ? saved : 'en'
   return (
     // suppressHydrationWarning only covers this element's attributes: the pre-paint script sets
@@ -98,7 +114,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <script dangerouslySetInnerHTML={{ __html: PRE_PAINT_THEME }} />
       </head>
       <body className="min-h-screen antialiased">
-        <LocaleStart locale={locale}>{children}</LocaleStart>
+        <LocaleStart locale={locale}>
+          <CurrencyProvider start={isCurrency(money) ? money : 'EUR'} startRates={rates}>{children}</CurrencyProvider>
+        </LocaleStart>
+        <DragScroll />
       </body>
     </html>
   )

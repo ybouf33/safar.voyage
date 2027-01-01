@@ -12,8 +12,12 @@ export type TripFacts = {
   km: number | null
   /** Landing time, for the night rate of a driver. */
   clock?: string | null
+  /** From his last bed to the airport he leaves from, when that is another one. */
+  kmBack?: number | null
   tariffs: Map<string, NonNullable<NonNullable<PartnerRow['details']>['tariff']>>
 }
+/** The road of a ride: the way back can go to another airport than the one he came from. */
+export const rideKm = (trip: TripFacts, going: 'there' | 'back' = 'there') => (going === 'back' && trip.kmBack !== undefined ? trip.kmBack : trip.km)
 export type PriceLine = { quantity: number; unitPriceCents: number | null; proposedTotalCents: number | null }
 
 /**
@@ -35,7 +39,8 @@ export function priceLine(service: ServiceRow, trip: TripFacts, going: 'there' |
   } else if (service.details?.ride === 'fare') {
     const tariff = trip.tariffs.get(service.partnerId)
     // Nobody knows yet when he flies home, so only the landing can fall in the night.
-    if (tariff && trip.km !== null) unit = rideCents(tariff, trip.km, { at: going === 'there' ? trip.clock : null })
+    const km = rideKm(trip, going)
+    if (tariff && km !== null) unit = rideCents(tariff, km, { at: going === 'there' ? trip.clock : null })
   }
   return { quantity, unitPriceCents: unit, proposedTotalCents: unit === null ? null : unit * quantity }
 }

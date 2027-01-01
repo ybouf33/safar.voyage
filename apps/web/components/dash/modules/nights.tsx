@@ -12,8 +12,10 @@ import { Empty, Head, useDates } from '../me/parts'
 import { useW } from '../me/words'
 import { PButton, refreshPartnerChrome } from '../partner-kit'
 import { Tabs, useSpan } from '../pro/parts'
-import { covers, isClosed, lastDay, usePro } from '../pro/store'
-import { Field, Num } from './fields'
+import { covers, isClosed, lastDay, sleepsOn, usePro } from '../pro/store'
+import { Field, Num, PricesIn } from './fields'
+import type { Quote } from '@safar/shared'
+import { IN_EUROS, useCurrency, writePrice } from '@/lib/currency'
 
 /** /partner/nights — every night with its own price and the rooms already taken. */
 export function PartnerNights() {
@@ -42,11 +44,18 @@ export function PartnerNights() {
 
 function Nights({ room }: { room: ServiceDto }) {
   const w = useW()
-  const { t, locale, money, unit } = useDash()
+  const { t, locale, unit } = useDash()
   const { show } = useDates()
   const span = useSpan()
-  const { booked, blocks, say } = usePro()
-  const whole = (cents: number) => new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
+  const { booked, blocks, outside, say } = usePro()
+  // This page speaks the currency the room is priced in.
+  const { exchange: his } = useCurrency()
+  const quote = room.details?.quote ?? null
+  const exchange = quote ? { currency: quote.currency, rates: his.rates } : IN_EUROS
+  const whole = (cents: number) => writePrice(cents, INTL_TAG[locale], exchange, { minimumFractionDigits: 0, maximumFractionDigits: 0 })
+  const money = (cents: number) => writePrice(cents, INTL_TAG[locale], exchange)
+  /** What he wrote for these nights, in the currency of the room. */
+  const [written, setWritten] = useState<Quote | null>(null)
   const today = moroccoToday()
   const [month, setMonth] = useState(today.slice(0, 7))
   const [range, setRange] = useState<{ from: string; to: string } | null>(null)
@@ -67,13 +76,14 @@ function Nights({ room }: { room: ServiceDto }) {
     setMonth(new Date(Date.UTC(year!, index! - 1 + step, 1)).toISOString().slice(0, 7))
   }
   /** The morning he leaves is not a night. */
-  const takenOn = (day: string) => booked.filter((row) => row.service.id === room.id && covers(row, day) && day < lastDay(row)).length
+  const takenOn = (day: string) => booked.filter((row) => row.service.id === room.id && covers(row, day) && day < lastDay(row)).length + outside.filter((one) => one.serviceId === room.id && sleepsOn(one, day)).length
   const closedOn = (day: string) => blocks.some((block) => (block.serviceId === null || block.serviceId === room.id) && isClosed(block, day))
 
   const pick = (day: string) => {
     const next = !range || range.from !== range.to ? { from: day, to: day } : day === range.from ? null : { from: day < range.from ? day : range.from, to: day < range.from ? range.from : day }
     setRange(next)
     if (next) setPrice(nightCents(room, next.from))
+    setWritten(quote && { currency: quote.currency, cents: {} })
   }
   const nights: string[] = []
   if (range) for (let day = range.from; day <= range.to; day = addDaysIso(day, 1)) nights.push(day)
@@ -87,8 +97,11 @@ function Nights({ room }: { room: ServiceDto }) {
       if (cents === null) delete next[day]
       else next[day] = cents
     }
+    // Nights without an amount of his own are counted from their euros by the API.
+    const kept = quote && { currency: quote.currency, cents: Object.fromEntries(Object.entries(quote.cents).filter(([path]) => !nights.some((day) => path === `nightPrices.${day}`))) }
+    if (kept && cents !== null && written?.cents.night) for (const day of nights) kept.cents[`nightPrices.${day}`] = written.cents.night
     try {
-      const details: ServiceDetails = { ...(room.details ?? {}), nightPrices: next }
+      const details: ServiceDetails = { ...(room.details ?? {}), nightPrices: next, quote: kept }
       await apiFetch(apiPath(`/partner/services/${room.id}`), { method: 'PATCH', body: JSON.stringify({ details }) })
       say(w('Prices saved'))
       setRange(null)
@@ -142,7 +155,7 @@ function Nights({ room }: { room: ServiceDto }) {
           <section className="sd-card pro-pane">
             <header><h2>{span(range.from, range.to)}</h2><button type="button" className="sd-icon" aria-label={w('Close')} onClick={() => setRange(null)}><X size={19} aria-hidden="true" /></button></header>
             <p>{range.from === range.to ? w('Tap another day to pick several nights.') : unit('night', nights.length)}</p>
-            <Field label="Price of each night" id="n-price"><Num id="n-price" money placeholder="60" value={price} onChange={setPrice} /></Field>
+            <PricesIn target={{}} quote={written} onQuote={(change) => setWritten(change)}><Field label="Price of each night" id="n-price"><Num key={range.from} id="n-price" money path="night" placeholder="60" value={price} onChange={setPrice} /></Field></PricesIn>
             <PButton disabled={busy || !price} onClick={() => price && void save(price)}>{busy ? w('Saving…') : w('Save the price')}</PButton>
             {own.length > 0 && <PButton variant="secondary" disabled={busy} onClick={() => void save(null)}>{w('Back to the usual price')}</PButton>}
           </section>

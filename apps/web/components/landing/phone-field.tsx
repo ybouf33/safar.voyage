@@ -9,7 +9,10 @@ import { cn } from '@/lib/utils'
 export type Country = { iso: CountryCode; code: string; name: string }
 
 /** Small flag image: Windows has no flag emoji, so letters would show instead. */
+/** Two small islands have no picture there. */
+const NO_FLAG = ['AC', 'TA']
 export function Flag({ iso }: { iso: string }) {
+  if (NO_FLAG.includes(iso)) return <span className="h-4 w-[22px] shrink-0" aria-hidden="true" />
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img

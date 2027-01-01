@@ -45,7 +45,7 @@ function combine(key: PrefKey, local: string | null, remote: string | undefined)
   if (LISTS.includes(key)) return JSON.stringify([...new Set([...parseList(remote), ...parseList(local)])].slice(-2000))
   if (key === 'safar-admin-notif-seen' || key === 'safar-me-notif-seen') return String(Math.max(Number(local) || 0, Number(remote) || 0))
   // The language picked on the public pages of this browser is the most recent choice.
-  if (key === 'safar-locale') return local ?? remote ?? null
+  if (key === 'safar-locale' || key === 'safar-currency') return local ?? remote ?? null
   return remote ?? local
 }
 
@@ -111,14 +111,14 @@ export function syncTripLocale(locale: string) {
   }
 }
 
-/** Public pages: saves the language to the account when this browser has signed in before. */
-export function syncAccountLocale(locale: string) {
+/** Public pages: saves the language or the currency to the account when this browser has signed in before. */
+export function syncAccountPref(key: PrefKey, value: string) {
   try {
     if (!window.localStorage.getItem(OWNER_KEY)) return
   } catch {
     return
   }
-  void apiFetch(apiPath('/me/preferences'), { method: 'PATCH', body: JSON.stringify({ 'safar-locale': locale }) }).catch(() => undefined)
+  void apiFetch(apiPath('/me/preferences'), { method: 'PATCH', body: JSON.stringify({ [key]: value }) }).catch(() => undefined)
 }
 
 /** Fired after the profile changes so the shells read the account again. */

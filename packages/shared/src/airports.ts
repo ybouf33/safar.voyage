@@ -1,4 +1,7 @@
-/** Morocco's international airports (IATA code, city served, coordinates). */
+/**
+ * Morocco's international airports (IATA code, city served, coordinates). The live list is the
+ * airports table, edited in the admin; this one fills it and stands in when it cannot be read.
+ */
 export type Airport = { code: string; name: string; city: string; lat: number; lon: number }
 
 export const AIRPORTS: Airport[] = [
@@ -21,6 +24,9 @@ export const AIRPORTS: Airport[] = [
   { code: 'GLN', name: 'Guelmim', city: 'Guelmim', lat: 29.0267, lon: -10.0503 },
 ]
 
+/** Offered to a traveller until the admin says otherwise: the ones most flights land at. */
+export const DEFAULT_AIRPORTS: Airport[] = ['RAK', 'CMN', 'RBA', 'FEZ', 'TNG', 'AGA'].map((code) => AIRPORTS.find((one) => one.code === code)!)
+
 /** Great-circle distance in km. */
 export function distanceKm(aLat: number, aLon: number, bLat: number, bLon: number): number {
   const rad = Math.PI / 180
@@ -33,9 +39,9 @@ export function distanceKm(aLat: number, aLon: number, bLat: number, bLon: numbe
 const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 
 /** The airports of one city; when it has none, only the closest one. */
-export function airportsForCity(name: string, lat: number, lon: number) {
-  const own = AIRPORTS.filter((a) => plain(a.city) === plain(name))
-  const nearest = airportsByDistance(lat, lon)
+export function airportsForCity(name: string, lat: number, lon: number, list: Airport[] = AIRPORTS) {
+  const own = list.filter((a) => plain(a.city) === plain(name))
+  const nearest = airportsByDistance(lat, lon, list)
   const airports = own.length > 0 ? nearest.filter((a) => own.some((o) => o.code === a.code)) : nearest.slice(0, 1)
   return { inCity: own.length > 0, airports }
 }
@@ -44,11 +50,11 @@ export function airportsForCity(name: string, lat: number, lon: number) {
  * Whether a city is reached from this airport: one of its own, or the closest one when it has none.
  * A traveller may land anywhere, but only these airports are covered by the city's transfers.
  */
-export function airportServes(code: string, city: string, lat: number, lon: number): boolean {
-  return airportsForCity(city, lat, lon).airports.some((airport) => airport.code === code)
+export function airportServes(code: string, city: string, lat: number, lon: number, list: Airport[] = AIRPORTS): boolean {
+  return airportsForCity(city, lat, lon, list).airports.some((airport) => airport.code === code)
 }
 
 /** Airports ordered by distance from a point (road time is roughly 1 min per km here). */
-export function airportsByDistance(lat: number, lon: number): Array<Airport & { km: number }> {
-  return AIRPORTS.map((a) => ({ ...a, km: Math.round(distanceKm(lat, lon, a.lat, a.lon)) })).sort((a, b) => a.km - b.km)
+export function airportsByDistance(lat: number, lon: number, list: Airport[] = AIRPORTS): Array<Airport & { km: number }> {
+  return list.map((a) => ({ ...a, km: Math.round(distanceKm(lat, lon, a.lat, a.lon)) })).sort((a, b) => a.km - b.km)
 }

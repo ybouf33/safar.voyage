@@ -5,8 +5,9 @@ import { db, pool } from './index.js'
 import { partners, services } from './schema.js'
 
 /**
- * Two test rental agencies with their cars in Marrakech. Only inserts what is missing (matched by
+ * Test rental cars in Marrakech. Only inserts what is missing (matched by
  * name and title), so it is safe to re-run. Run with: npm run db:seed:cars
+ * Give a partner's name to fill only his garage: npm run db:seed:cars -- "DEMO Marrakech Cars"
  */
 const NOTE = 'DEMO DATA - not a real partner. For local development only.'
 const PHONE = '+212651763116'
@@ -36,6 +37,15 @@ const rules = (address: string, lat: number, lon: number, minAge: number): Partn
 
 const AGENCIES = [
   {
+    name: 'DEMO Marrakech Cars',
+    details: rules('Mouassine, Marrakech', 31.6261, -7.9916, 21),
+    cars: [
+      car('Dacia', 'Sandero', 2024, 28, 5, 'essential', 'city_car', { fuel: 'petrol' }),
+      car('Hyundai', 'Tucson', 2025, 65, 5, 'comfort', 'suv', { gearbox: 'automatic', bags: 3 }),
+      car('Mercedes-Benz', 'V-Class', 2024, 140, 7, 'vip', 'van', { gearbox: 'automatic', bags: 5, depositCents: 100_000 }),
+    ],
+  },
+  {
     name: 'DEMO Menara Car Rental',
     details: rules('Avenue Mohammed VI, Marrakech', 31.6206, -8.0166, 21),
     cars: [
@@ -59,7 +69,9 @@ const AGENCIES = [
 
 async function main() {
   let added = 0
+  const only = process.argv[2]
   for (const agency of AGENCIES) {
+    if (only && agency.name !== only) continue
     const [found] = await db.select().from(partners).where(eq(partners.name, agency.name)).limit(1)
     const partnerId = found?.id ?? randomUUID()
     if (!found) await db.insert(partners).values({ id: partnerId, name: agency.name, type: 'transport', kind: 'rental', details: agency.details, city: 'Marrakech', phone: PHONE, whatsapp: PHONE, notes: NOTE })

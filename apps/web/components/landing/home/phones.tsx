@@ -41,7 +41,7 @@ import { SAMPLE_PLAN, sampleTotals } from '../sample'
 import { useSt } from '../start-i18n'
 import type { CityRow } from '../types'
 import { useCopy } from './copy'
-import { euros } from './money'
+import { usePrice, useSaidPrice } from './money'
 import { placeKey, placeName, placeTagline } from './names'
 
 /**
@@ -67,7 +67,7 @@ const AIRPORTS = [
 const TOWNS = [
   [115.1, 390.1], [109.7, 348.2], [301.2, 364.9],
 ] as const
-const RAIL = [PlaneLanding, MapPin, UsersRound, BedDouble, Car, Compass, Gem, UserRound, ClipboardCheck]
+const RAIL = [PlaneLanding, MapPin, UsersRound, Compass, Gem, BedDouble, Car, ClipboardCheck, UserRound]
 const REQUEST_ICONS = [MapPin, CalendarDays, UsersRound, Compass, Wallet]
 const LINE_ICONS = [Car, BedDouble, Landmark, Mountain, Car]
 const LINE_KIND = ['go', 'bed', 'see', 'see', 'go']
@@ -148,6 +148,8 @@ export type PhoneRefs = {
 
 export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: PhoneRefs }) {
   const { locale } = useLanguage()
+  const cost = usePrice()
+  const said = useSaidPrice()
   const st = useSt()
   const s = useCopy().story
   const totals = sampleTotals()
@@ -224,7 +226,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                   <p className="ap-label">
                     <b>1/9</b> {st('Arrival')}
                   </p>
-                  <h4>{st('Where and when do you land?')}</h4>
+                  <h4>{st('Your arrival city and dates')}</h4>
                   <p>{st('Choose your airport, then your day and time.')}</p>
                   <div className="ap-chips">
                     {[
@@ -265,17 +267,17 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                 </div>
                 <div className="ap-pane" style={css({ '--at': 1 })}>
                   <p className="ap-label">
-                    <b>2/9</b> {st('City')}
+                    <b>2/9</b> {st('Your route')}
                   </p>
-                  <h4>{st('Which city do you want to visit?')}</h4>
-                  <p>{st('We open each city once local partners can deliver it.')}</p>
+                  <h4>{st('Cities you’ll visit')}</h4>
+                  <p>{st('We plan stays and transfers for each city.')}</p>
                   <Foot step={1} tap="var(--t1, 0)">
                     {st('Continue')}
                   </Foot>
                 </div>
                 <div className="ap-pane" style={css({ '--at': 2 })}>
                   <p className="ap-label">
-                    <b>9/9</b> {st('Review')}
+                    <b>8/9</b> {st('Review')}
                   </p>
                   <h4>{st('Check your trip')}</h4>
                   <div className="ap-check">
@@ -287,12 +289,12 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                             <Icon size={18} />
                           </i>
                           <span>{row.label}</span>
-                          <b>{row.value}</b>
+                          <b>{said(row.value)}</b>
                         </p>
                       )
                     })}
                   </div>
-                  <Foot step={8} tap="var(--press, 0)">
+                  <Foot step={7} tap="var(--press, 0)">
                     {s.request.action}
                   </Foot>
                 </div>
@@ -378,7 +380,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                           <small>{item.meta}</small>
                         </span>
                         <span>
-                          <b>{euros(SAMPLE_PLAN.items[i]!.totalCents, locale)}</b>
+                          <b>{cost(SAMPLE_PLAN.items[i]!.totalCents)}</b>
                           <em>
                             <span>{s.waiting}</span>
                             <span>
@@ -397,12 +399,12 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
               <div className="ap-sums">
                 <p>
                   <span>{s.plan.partners}</span>
-                  <b ref={refs.sum}>{euros(totals.baseCents, locale)}</b>
+                  <b ref={refs.sum}>{cost(totals.baseCents)}</b>
                 </p>
                 {totals.serviceFeeCents > 0 && (
                   <p>
                     <span>{s.plan.fee}</span>
-                    <b ref={refs.fee}>{euros(totals.serviceFeeCents, locale)}</b>
+                    <b ref={refs.fee}>{cost(totals.serviceFeeCents)}</b>
                   </p>
                 )}
               </div>
@@ -410,7 +412,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                 <span>
                   {s.plan.total} <ChevronUp size={15} />
                 </span>
-                <b ref={refs.total}>{euros(totals.totalCents, locale)}</b>
+                <b ref={refs.total}>{cost(totals.totalCents)}</b>
               </p>
             </div>
           </div>
@@ -445,6 +447,7 @@ function WhatsAppGlyph() {
 const TIMES = ['19:36', '19:37'] as const
 
 export function PartnerPhone() {
+  const said = useSaidPrice()
   const s = useCopy().story
   const c = s.chat
   return (
@@ -480,7 +483,7 @@ export function PartnerPhone() {
                 <p key={label}>
                   {['🛏️', '🗓️', '👤', '💶'][i]} <b>{label}</b>
                   <br />
-                  {value}
+                  {said(value)}
                 </p>
               ))}
               <time>{TIMES[0]}</time>

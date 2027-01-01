@@ -8,6 +8,8 @@ import { moduleOf, needsSetup, type PartnerModule, type Role, type UserDto } fro
 import { Logo } from '@/components/brand/logo'
 import { ADMIN_THEME_KEY, AdminThemeProvider, useAdminTheme } from '@/components/admin/theme'
 import { LanguageMenu, ThemeToggle } from '@/components/admin/topbar-tools'
+import { CurrencyList } from '@/components/currency/currency-list'
+import { CurrencyMenu } from '@/components/currency/currency-menu'
 import { LOCALE_NAME, LOCALE_SHORT } from '@/components/landing/dictionary'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { loadPrefs, USER_CHANGED_EVENT } from '@/lib/prefs'
@@ -19,9 +21,10 @@ import { activeIn, navFor, type NavItem } from './modules/nav'
 import { Onboarding } from './modules/onboarding'
 import { KindSetup } from './modules/setup'
 import { useClock, useLeft, useRowSpan } from './pro/parts'
-import { nameOfRow, ProProvider, usePro } from './pro/store'
+import { nameOfRow, ProProvider, usePro, toCheck } from './pro/store'
 import { loginFor } from './roles'
 import './me/me.css'
+import './me/hq.css'
 import './pro/pro.css'
 
 /** What the card in the menu asks for, in the words of his business. */
@@ -60,8 +63,8 @@ function SideMenu({ onGo }: { onGo?: () => void }) {
   const { t } = useDash()
   const { nav, named, promo } = useNav()
   const active = activeIn(nav, usePathname() || '')
-  const { waiting, reviews } = usePro()
-  const counts: Record<string, number> = { '/partner/inbox': waiting.length, '/partner/reviews': (reviews ?? []).filter((one) => !one.reply).length }
+  const { waiting, reviews, outside } = usePro()
+  const counts: Record<string, number> = { '/partner/channels': outside.filter(toCheck).length, '/partner/inbox': waiting.length, '/partner/reviews': (reviews ?? []).filter((one) => !one.reply).length }
   return (
     <>
       <nav aria-label={t('partner.workspace')} className="sd-nav">
@@ -261,6 +264,7 @@ function Drawer({ open, onClose }: { open: boolean; onClose: () => void }) {
           <div role="group" aria-label={w('Language')} className="sd-langs">
             {locales.map((code) => <button key={code} type="button" lang={code} aria-label={LOCALE_NAME[code]} aria-pressed={code === locale} onClick={() => setLocale(code)}>{LOCALE_SHORT[code]}</button>)}
           </div>
+          <CurrencyList locale={locale} />
           <button type="button" role="switch" aria-checked={theme === 'dark'} className="sd-switch" onClick={toggleTheme}><Moon size={18} aria-hidden="true" /><span>{w('Dark mode')}</span><i aria-hidden="true" /></button>
           <button type="button" className="sd-switch" onClick={() => void leave(router)}><LogOut size={18} className="rtl:rotate-180" aria-hidden="true" /><span>{t('common.signOut')}</span></button>
         </div>
@@ -343,7 +347,7 @@ function Screen({ children }: { children: ReactNode }) {
         <SearchBox />
         <div className="sd-tools">
           <button type="button" className="sd-icon sd-find" aria-label={w('Search')} aria-expanded={searching} onClick={() => setSearching(!searching)}><Search size={21} strokeWidth={1.7} aria-hidden="true" /></button>
-          <LanguageMenu /><span className="sd-wide"><ThemeToggle /></span>
+          <LanguageMenu /><span className="sd-wide"><CurrencyMenu /></span><span className="sd-wide"><ThemeToggle /></span>
           <WaitingMenu />
           <AccountMenu />
         </div>
@@ -361,8 +365,9 @@ function Screen({ children }: { children: ReactNode }) {
             {missing ? w('Fill in your business details to start receiving requests.') : w('Safar is checking your business. Your services appear in trips once it is approved.')}
           </p>
         )}
-        <KindSetup />
-        <div key={path} className="sd-page" style={{ '--way': way } as CSSProperties}>{children}</div>
+        <KindSetup onLeave={() => void leave(router)} />
+        {/* No page before that answer: each kind of business has its own. */}
+        <div key={path} className="sd-page" style={{ '--way': way } as CSSProperties}>{profile && !profile.kind ? null : children}</div>
       </main>
       <Drawer open={drawer} onClose={() => setDrawer(false)} />
       {toasts}

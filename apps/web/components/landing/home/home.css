@@ -151,7 +151,6 @@
 .hm-nav-links a:hover { background: rgba(255, 255, 255, 0.16); }
 .hm-nav[data-tone='light'] .hm-nav-links a:hover { background: rgba(30, 33, 57, 0.07); }
 .hm-nav-side { display: flex; align-items: center; gap: 8px; }
-.hm-nav-trips { display: none; height: 44px; place-items: center; border-radius: 999px; padding-inline: 14px; font-size: 15px; font-weight: 500; }
 .hm-nav-cta {
   display: none;
   height: 46px;
@@ -182,8 +181,17 @@
 .hm-nav[data-tone='light'] .hm-nav-menu { background: var(--ink); color: #fff; }
 @media (min-width: 1024px) {
   .hm-nav-links { display: flex; }
-  .hm-nav-trips, .hm-nav-cta { display: grid; }
+  .hm-nav-cta { display: grid; }
   .hm-nav-menu { display: none; }
+}
+/* the longer languages keep to one line too */
+.hm-nav-links a, .hm-nav-cta { white-space: nowrap; }
+@media (min-width: 1024px) and (max-width: 1159px) {
+  .hm-nav-links { gap: 0; }
+  .hm-nav-links a { padding-inline: 7px; font-size: 13.5px; }
+  .hm-nav-side { gap: 6px; }
+  .hm-nav .lg-cur { display: none; }
+  .hm-nav-cta { padding-inline: 16px; font-size: 14px; }
 }
 
 .hm-menu {
@@ -343,9 +351,9 @@
 /* ---------- The story of one trip ---------- */
 /* The hero closes into its phone while this stage already stands still behind it; from there on the
    film runs on its own clock (story.tsx) and the scroll only carries the page. */
-.hm-story { position: relative; z-index: 1; margin-top: -180vh; margin-top: -180lvh; height: 200vh; height: 200lvh; background: #e6eafa; }
+.hm-story { position: relative; z-index: 1; margin-top: -230vh; margin-top: -230lvh; height: 230vh; height: 230lvh; background: #e6eafa; }
 /* What the bar reads as its ground: the photo still covers the top until here. */
-.hm-story-tone { position: absolute; inset: 24vh 0 0; pointer-events: none; }
+.hm-story-tone { position: absolute; inset: 42vh 0 0; pointer-events: none; }
 .hm-story-pin { background: linear-gradient(#e6eafa 0%, #f3f1fa 46%, #ffefe4 100%); }
 
 /* The sky over the trip: day, dusk, night. Without the script it stays day. */
@@ -649,7 +657,6 @@
 .hm-acts { position: relative; z-index: 1; overflow-x: clip; background: var(--mist); padding: clamp(90px, 13vh, 150px) 0 clamp(60px, 9vh, 100px); }
 .hm-acts-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; }
 .hm-acts-head p { margin-top: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.hm-tag { border-radius: 999px; background: #fff; padding: 5px 13px; font-size: 14px; font-weight: 500; }
 .hm-acts-keys { display: flex; flex: none; gap: 8px; }
 .hm-acts-keys button { display: grid; height: 56px; width: 56px; place-items: center; border-radius: 50%; background: #fff; transition: background-color 0.3s, color 0.3s, scale 0.35s var(--press); }
 .hm-acts-keys button:hover { background: var(--ink); color: #fff; }
@@ -769,31 +776,58 @@
 .hm-form--sent > span { display: grid; height: 64px; width: 64px; place-items: center; border-radius: 50%; background: var(--leaf); color: #fff; }
 
 /* ---------- Nightfall ---------- */
-.hm-close { position: relative; height: 210vh; height: 210lvh; background: var(--navy); color: #fff; }
+.hm-close { position: relative; height: 150vh; height: 150lvh; background: var(--navy); color: #fff; }
 .hm-stars { position: absolute; inset: 0; opacity: var(--night, 1); }
 .hm-stars i { position: absolute; border-radius: 50%; background: #fff; animation: hm-star 3.6s ease-in-out infinite alternate; }
 @keyframes hm-star { from { opacity: 0.35; } to { opacity: 1; } }
-.hm-close .hm-grade { background: linear-gradient(#070b1e 0%, #101a48 46%, #3b2c62 74%, #8a4a5c 100%); opacity: calc(var(--night, 1) * 0.86); }
-.hm-close .hm-photo { filter: brightness(calc(1 - var(--night, 1) * 0.56)) saturate(calc(1 - var(--night, 1) * 0.25)); }
+.hm-close .hm-grade { background: linear-gradient(#070b1e 0%, #101a48 46%, #3b2c62 74%, #8a4a5c 100%); opacity: calc(var(--night, 1) * 0.5); }
+.hm-close .hm-photo { filter: brightness(calc(1 - var(--night, 1) * 0.3)) saturate(calc(1 - var(--night, 1) * 0.25)); }
 .hm-nightfall { position: absolute; inset: 0; background: linear-gradient(to top, var(--navy) 0%, rgba(11, 16, 36, 0.4) 22%, rgba(11, 16, 36, 0) 50%); }
-.hm-close-ui { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(26px, 5vh, 48px); padding: 90px var(--edge) 30px; text-align: center; }
-.hm .hm-close-ui h2 { font-size: clamp(52px, 9.4vw, 164px); letter-spacing: -0.055em; opacity: calc(var(--up, 1) * 1.5); transform: translateY(calc((1 - var(--up, 1)) * 44px)); }
-[dir='rtl'] .hm-close-ui h2 { letter-spacing: 0; }
-.hm-dial { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 26px; border-radius: 44px; background: rgba(24, 30, 66, 0.5); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.5), inset 0 -1px 0.5px rgba(255, 255, 255, 0.14), 0 30px 60px -30px rgba(0, 0, 0, 0.7); padding: 14px 14px 14px 32px; }
-[dir='rtl'] .hm-dial { padding: 14px 32px 14px 14px; }
-.hm-dial-city { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
-[dir='rtl'] .hm-dial-city { letter-spacing: 0; }
-.hm-stepper { display: flex; align-items: center; gap: 14px; }
-.hm-stepper > div { display: flex; align-items: center; gap: 4px; }
-.hm-stepper output { min-width: 40px; font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.hm-stepper .hm-key:disabled { opacity: 0.4; }
-.hm-close-note { font-weight: 500; }
-@media (max-width: 1023px) and (orientation: portrait) {
-  /* Tall screens: stars and title above, the dune in the middle, the controls under the thumb. */
-  .hm-nightfall { background: linear-gradient(to top, var(--navy) 0%, var(--navy) 33%, rgba(11, 16, 36, 0.5) 46%, rgba(11, 16, 36, 0) 62%); }
-  .hm-close-ui { justify-content: flex-start; padding-top: clamp(92px, 15vh, 150px); }
-  .hm-close-ui h2 { margin-bottom: auto; }
+/* The panel of the planner (planner.css), standing where it stands on /start. */
+.hm-close-ui { display: flex; align-items: center; padding: 96px var(--edge) 30px; }
+.hm-ask, .pl-stage.hm-ask-stage {
+  --pl-pad: 20px;
+  --rise: cubic-bezier(0.32, 0.72, 0, 1);
+  --spring: linear(0, 0.05, 0.1662, 0.3103, 0.4575, 0.5931, 0.7093, 0.8037, 0.8768, 0.9306, 0.9683, 0.9932, 1.0084, 1.0164, 1.0196, 1.0197, 1.0179, 1.0152, 1.0123, 1.0094, 1.0069, 1.0048, 1.0031, 1.0019, 1.001, 1.0004, 1);
+  --card: #fff;
+  --well: rgba(30, 33, 57, 0.065);
+  --hair: rgba(30, 33, 57, 0.1);
+  --pick: var(--ink);
+  --pick-ink: #fff;
+  --go-dot: var(--sun);
+  --note: var(--sun-ink);
 }
+/* The screen its pickers open on: only there while one is open. */
+.pl-stage.hm-ask-stage { position: fixed; z-index: 80; visibility: hidden; color: var(--ink); }
+.pl-stage.hm-ask-stage:has(.pl-pop) { visibility: visible; }
+@media (min-width: 1000px) {
+  .hm-ask, .pl-stage.hm-ask-stage { --pl-pad: 22px; }
+  /* beside the card, as they stand beside the panel on /start */
+  .pl-stage.hm-ask-stage { --side: calc(var(--edge) + 440px - var(--gap)); }
+}
+.hm-ask {
+  overflow: hidden;
+  width: min(440px, 100%);
+  border-radius: 34px;
+  background: rgba(249, 250, 253, 0.9);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: blur(26px) saturate(190%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), 0 18px 50px -14px rgba(5, 8, 22, 0.6);
+  padding: 24px var(--pl-pad) 18px;
+  color: var(--ink);
+}
+.hm .hm-ask h2 { font-size: clamp(27px, 2.3vw, 34px); font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; }
+[dir='rtl'] .hm .hm-ask h2 { letter-spacing: 0; line-height: 1.3; }
+.hm-ask > p { margin: 6px 0 12px; color: var(--ink-2); font-size: 15px; line-height: 1.45; }
+.hm-ask .pl-counts { margin-top: 10px; }
+.hm-ask .hm-btn { margin-top: 12px; width: 100%; justify-content: space-between; }
+.hm-ask > .hm-ask-note { margin: 10px 0 0; font-size: 13.5px; text-align: center; }
+@media (max-width: 1023px) and (orientation: portrait) {
+  /* Tall screens: the stars and the dune above, the sheet under the thumb. */
+  .hm-close-ui { align-items: flex-end; justify-content: center; padding: 84px 8px calc(8px + env(safe-area-inset-bottom)); }
+}
+
+@media (max-height: 700px) { .hm-ask > .hm-ask-note { display: none; } .hm-close-ui { padding-top: 76px; } }
 
 /* ---------- Footer ---------- */
 .hm-foot { position: relative; background: var(--navy); padding: 70px 0 34px; color: #fff; }
@@ -839,11 +873,6 @@
   .hm-form { border-radius: 28px; padding: 24px 18px 18px; }
   .hm-partners-acts .hm-btn { width: 100%; }
   .hm-partners-acts .hm-btn--white { justify-content: space-between; }
-  .hm-dial, [dir='rtl'] .hm-dial { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 8px; border-radius: 34px; padding: 20px 14px 14px; }
-  .hm-dial-city, .hm-dial .hm-btn { grid-column: 1 / -1; }
-  .hm-stepper { flex-direction: column; gap: 6px; font-size: 16px; }
-  .hm-dial .hm-btn { margin-top: 4px; justify-content: space-between; }
-  .hm-close-ui { gap: 20px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

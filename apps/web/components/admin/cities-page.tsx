@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { ExternalLink, Pencil, Plus, Star, Trash2, X } from 'lucide-react'
+import { ExternalLink, Pencil, Plus, Trash2, X } from 'lucide-react'
 import type { AdminCategoryDto, AdminCityDto } from '@safar/shared'
 import { useDash } from '@/components/dash/i18n'
+import { Switch } from '@/components/dash/pro/parts'
 import { apiFetch, apiPath } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT, LABEL , CLOSE_BTN } from './styles'
@@ -17,6 +18,7 @@ import {
   AdminSkeleton,
   AdminPortal,
 } from './ui'
+import { useA } from './words'
 
 type Draft = {
   /** Saved row id, or null while the city is still being created. */
@@ -27,13 +29,9 @@ type Draft = {
   category: string
   image: string
   focus: string
-  rating: string
-  reviews: string
   lat: string
   lon: string
   description: string
-  active: boolean
-  comingSoon: boolean
 }
 
 function makeEmptyDraft(): Draft {
@@ -45,13 +43,9 @@ function makeEmptyDraft(): Draft {
     category: 'cities',
     image: '',
     focus: '50% 50%',
-    rating: '4.5',
-    reviews: '',
     lat: '',
     lon: '',
     description: '',
-    active: true,
-    comingSoon: false,
   }
 }
 
@@ -64,19 +58,18 @@ function draftFrom(city: AdminCityDto): Draft {
     category: city.category,
     image: city.image,
     focus: city.focus,
-    rating: String(city.rating),
-    reviews: city.reviews,
     lat: city.lat ? String(city.lat) : '',
     lon: city.lon ? String(city.lon) : '',
     description: city.description,
-    active: city.active,
-    comingSoon: city.comingSoon,
   }
 }
 
-/** /admin/cities — destinations managed here feed the landing pages and the partner city pickers. */
+const isOpen = (city: AdminCityDto) => city.active && !city.comingSoon
+
+/** /admin/cities — the cities of step 2 of the trip planner, also shown on the public pages and in the partner pickers. */
 export function AdminCitiesPage() {
   const { t } = useDash()
+  const a = useA()
   const [cities, setCities] = useState<AdminCityDto[]>([])
   const [categories, setCategories] = useState<AdminCategoryDto[]>([])
   const [loading, setLoading] = useState(true)
@@ -160,9 +153,9 @@ export function AdminCitiesPage() {
       setDraftError(t('admin.cities.nameRequired'))
       return
     }
-    const rating = draft.rating.trim() === '' ? 0 : Number(draft.rating)
-    if (!Number.isFinite(rating) || rating < 0 || rating > 5) {
-      setDraftError(t('admin.cities.badRating'))
+    // The card of the planner is a photo: a city without one would borrow another city's.
+    if (!draft.image.trim()) {
+      setDraftError(a('Add a photo: it is the card of the city in the trip planner.'))
       return
     }
     const lat = draft.lat.trim() === '' ? 0 : Number(draft.lat)
@@ -183,13 +176,9 @@ export function AdminCitiesPage() {
         category: draft.category,
         image: draft.image.trim(),
         focus: draft.focus.trim() || '50% 50%',
-        rating,
-        reviews: draft.reviews.trim(),
         lat,
         lon,
         description: draft.description.trim(),
-        active: draft.active,
-        comingSoon: draft.comingSoon,
       }
       if (draft.id) {
         await apiFetch<AdminCityDto>(apiPath(`/admin/cities/${draft.id}`), {
@@ -206,38 +195,24 @@ export function AdminCitiesPage() {
       setNotice(t('admin.cities.saved'))
       await load(false)
     } catch (caught) {
-      setDraftError(caught instanceof Error ? caught.message : t('admin.actionError'))
+      setDraftError(caught instanceof Error ? a(caught.message) : t('admin.actionError'))
     } finally {
       setSaving(false)
     }
   }
 
-  async function toggleActive(city: AdminCityDto) {
+  /** The one switch of a city: on, travellers choose it in step 2 of /start; off, it stays there as coming soon. */
+  async function toggleOpen(city: AdminCityDto) {
+    const open = isOpen(city)
     setRowBusyId(city.id)
     setActionError(null)
     setNotice(null)
     try {
       await apiFetch<AdminCityDto>(apiPath(`/admin/cities/${city.id}`), {
         method: 'PATCH',
-        body: JSON.stringify({ active: !city.active }),
+        body: JSON.stringify({ active: true, comingSoon: open }),
       })
-      await load(false)
-    } catch (caught) {
-      setActionError({ message: t('admin.actionError'), detail: caught instanceof Error ? caught.message : undefined })
-    } finally {
-      setRowBusyId(null)
-    }
-  }
-
-  async function toggleComingSoon(city: AdminCityDto) {
-    setRowBusyId(city.id)
-    setActionError(null)
-    setNotice(null)
-    try {
-      await apiFetch<AdminCityDto>(apiPath(`/admin/cities/${city.id}`), {
-        method: 'PATCH',
-        body: JSON.stringify({ comingSoon: !city.comingSoon }),
-      })
+      setNotice(a(open ? '{name} is now shown as coming soon.' : 'Travellers can now choose {name}.', { name: city.name }))
       await load(false)
     } catch (caught) {
       setActionError({ message: t('admin.actionError'), detail: caught instanceof Error ? caught.message : undefined })
@@ -257,7 +232,7 @@ export function AdminCitiesPage() {
       await load(false)
     } catch (caught) {
       setConfirmId(null)
-      setActionError({ message: t('admin.actionError'), detail: caught instanceof Error ? caught.message : undefined })
+      setActionError({ message: t('admin.actionError'), detail: caught instanceof Error ? a(caught.message) : undefined })
     } finally {
       setRowBusyId(null)
     }
@@ -334,46 +309,20 @@ export function AdminCitiesPage() {
                       <span className="rounded bg-sneat-tint px-1.5 py-0.5 text-[11.5px] font-semibold text-sneat-faint">
                         {categoryLabel(city.category)}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => void toggleActive(city)}
-                        disabled={rowBusy}
-                        title={t('admin.cities.activeHint')}
+                      <span
                         className={cn(
-                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-60',
-                          city.active
-                            ? 'bg-sneat-teal/15 text-sneat-teal hover:bg-sneat-teal/25'
-                            : 'bg-sneat-tint text-sneat-muted hover:bg-sneat-hover hover:text-sneat-ink',
+                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium',
+                          isOpen(city) ? 'bg-sneat-teal/15 text-sneat-teal' : city.active ? 'bg-sneat-gold/20 text-sneat-ink' : 'bg-sneat-tint text-sneat-muted',
                         )}
                       >
-                        {city.active ? t('admin.cities.active') : t('admin.cities.inactive')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void toggleComingSoon(city)}
-                        disabled={rowBusy}
-                        title={t('admin.cities.comingSoonHint')}
-                        aria-pressed={city.comingSoon}
-                        className={cn(
-                          'inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors disabled:opacity-60',
-                          city.comingSoon
-                            ? 'bg-sneat-gold/20 text-sneat-ink hover:bg-sneat-gold/30'
-                            : 'bg-sneat-tint text-sneat-muted hover:bg-sneat-hover hover:text-sneat-ink',
-                        )}
-                      >
-                        {city.comingSoon ? t('admin.cities.comingSoonOn') : t('admin.cities.comingSoonOff')}
-                      </button>
+                        {a(isOpen(city) ? 'Can be chosen' : city.active ? 'Coming soon' : 'Hidden')}
+                      </span>
                     </div>
                     <p className="mt-1 truncate text-sm text-sneat-muted">
                       {city.tagline || '—'}
                       <span className="ms-2 font-mono text-xs text-sneat-faint">/{city.slug}</span>
                     </p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-sneat-faint">
-                      <span className="inline-flex items-center gap-1 tabular-nums">
-                        <Star className="h-3 w-3 fill-sneat-gold text-sneat-gold" aria-hidden="true" />
-                        {city.rating.toFixed(1)}
-                        {city.reviews ? ` · ${city.reviews}` : ''}
-                      </span>
                       <span>
                         {t('admin.cities.colPartners')}: <span className="tabular-nums text-sneat-muted">{city.partnersCount}</span>
                       </span>
@@ -381,9 +330,16 @@ export function AdminCitiesPage() {
                         {t('admin.cities.colServices')}: <span className="tabular-nums text-sneat-muted">{city.servicesCount}</span>
                       </span>
                     </p>
+                    {isOpen(city) && city.servicesCount === 0 ? (
+                      <p className="mt-1.5 text-xs font-medium text-sneat-red">{a('No partner offers anything here yet: a trip to this city will have no stay or activity.')}</p>
+                    ) : null}
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <div className="flex shrink-0 flex-wrap items-center gap-1.5 sm:max-lg:max-w-[210px] sm:max-lg:justify-end sm:max-lg:gap-y-3">
+                    <div className="flex items-center gap-2.5 max-sm:w-full max-sm:justify-between sm:max-lg:w-full sm:max-lg:justify-end lg:me-2 text-xs font-medium text-sneat-muted">
+                      <span aria-hidden="true">{a('Travellers can choose it')}</span>
+                      <Switch on={isOpen(city)} label={a('Travellers can choose {name}', { name: city.name })} disabled={rowBusy} onChange={() => void toggleOpen(city)} />
+                    </div>
                     <button type="button" onClick={() => openEdit(city)} className={BTN_OUTLINE}>
                       <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                       {t('admin.cities.edit')}
@@ -456,6 +412,21 @@ export function AdminCitiesPage() {
                 <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
               </button>
             </div>
+
+            {/* The card as travellers see it in step 2. */}
+            <figure className="mt-5 flex items-center gap-4">
+              <div className="relative h-[150px] w-[200px] max-w-[50%] shrink-0 overflow-hidden rounded-2xl bg-[#1e2139]">
+                {draft.image.trim() ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={draft.image.trim()} alt="" className="h-full w-full object-cover" style={{ objectPosition: draft.focus || '50% 50%' }} />
+                ) : null}
+                <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent p-3 pt-10 text-white">
+                  <b className="block truncate text-[15px] font-semibold">{draft.name.trim() || t('admin.cities.fieldName')}</b>
+                  <span className="block truncate text-xs text-white/85">{draft.tagline.trim() || t('admin.cities.fieldTagline')}</span>
+                </div>
+              </div>
+              <figcaption className="text-xs leading-relaxed text-sneat-muted">{a('This is the card of the city in step 2 of the trip planner.')}</figcaption>
+            </figure>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <label className="block">
@@ -549,36 +520,6 @@ export function AdminCitiesPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <label className="block">
-                  <span className={LABEL}>{t('admin.cities.fieldRating')}</span>
-                  <input
-                    id="city-rating"
-                    type="number"
-                    min="0"
-                    max="5"
-                    step="0.1"
-                    inputMode="decimal"
-                    className={INPUT}
-                    value={draft.rating}
-                    onChange={(event) => updateDraft('rating', event.target.value)}
-                  />
-                  <span className="mt-1 block text-xs text-sneat-faint">{t('admin.cities.fieldRatingHint')}</span>
-                </label>
-                <label className="block">
-                  <span className={LABEL}>{t('admin.cities.fieldReviews')}</span>
-                  <input
-                    id="city-reviews"
-                    className={INPUT}
-                    value={draft.reviews}
-                    maxLength={40}
-                    onChange={(event) => updateDraft('reviews', event.target.value)}
-                    placeholder="2.5k"
-                  />
-                  <span className="mt-1 block text-xs text-sneat-faint">{t('admin.cities.fieldReviewsHint')}</span>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <label className="block">
                   <span className={LABEL}>{t('admin.cities.fieldLat')}</span>
                   <input
                     id="city-lat"
@@ -606,7 +547,7 @@ export function AdminCitiesPage() {
                     placeholder="-7.9811"
                   />
                 </label>
-                <span className="col-span-2 -mt-2 block text-xs text-sneat-faint">{t('admin.cities.fieldCoordsHint')}</span>
+                <span className="col-span-2 -mt-2 block text-xs text-sneat-faint">{a('The pin on the map. Leave both empty and we find it from the name of the city.')}</span>
               </div>
 
               <label className="block sm:col-span-2">
@@ -620,34 +561,6 @@ export function AdminCitiesPage() {
                   onChange={(event) => updateDraft('description', event.target.value)}
                 />
                 <span className="mt-1 block text-xs text-sneat-faint">{t('admin.cities.fieldDescriptionHint')}</span>
-              </label>
-
-              <label className="flex items-start gap-2.5 sm:col-span-2">
-                <input
-                  id="city-active"
-                  type="checkbox"
-                  checked={draft.active}
-                  onChange={(event) => updateDraft('active', event.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-sneat-teal"
-                />
-                <span>
-                  <span className="block text-sm font-medium text-sneat-ink">{t('admin.cities.active')}</span>
-                  <span className="block text-xs text-sneat-faint">{t('admin.cities.activeHint')}</span>
-                </span>
-              </label>
-
-              <label className="flex items-start gap-2.5 sm:col-span-2">
-                <input
-                  id="city-coming-soon"
-                  type="checkbox"
-                  checked={draft.comingSoon}
-                  onChange={(event) => updateDraft('comingSoon', event.target.checked)}
-                  className="mt-0.5 h-4 w-4 accent-sneat-teal"
-                />
-                <span>
-                  <span className="block text-sm font-medium text-sneat-ink">{t('admin.cities.fieldComingSoon')}</span>
-                  <span className="block text-xs text-sneat-faint">{t('admin.cities.fieldComingSoonHint')}</span>
-                </span>
               </label>
             </div>
 

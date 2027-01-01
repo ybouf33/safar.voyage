@@ -14,7 +14,7 @@ import type {
   ServiceDto,
   UserDto,
 } from '@safar/shared'
-import { termsOf, type ServiceDetails } from '@safar/shared'
+import { journeyDay, termsOf, tripLegs, type Journey, type ServiceDetails } from '@safar/shared'
 import type {
   CategoryRow,
   CityRow,
@@ -79,6 +79,12 @@ export function serializeOffer(row: ServiceRow, partner?: PartnerRow | null): Se
   }
 }
 
+/** His journeys on their days, which move with the nights of each city. */
+function journeysOf(row: PlanRow): Journey[] {
+  const legs = tripLegs(row)
+  return (row.journeys ?? []).map((one) => ({ ...one, day: journeyDay(legs, row.nights, one) }))
+}
+
 export function serializePlan(row: PlanRow): PlanDto {
   return {
     id: row.id,
@@ -88,6 +94,8 @@ export function serializePlan(row: PlanRow): PlanDto {
     whatsapp: row.whatsapp ?? null,
     city: row.city,
     cities: row.cities && row.cities.length > 0 ? row.cities : [row.city],
+    cityNights: row.cityNights ?? null,
+    cityBooked: row.cityBooked ?? null,
     startDate: row.startDate,
     nights: row.nights,
     people: row.people,
@@ -95,10 +103,13 @@ export function serializePlan(row: PlanRow): PlanDto {
     activities: row.activities,
     budgetCents: row.budgetCents,
     arrivalAirport: row.arrivalAirport ?? null,
+    departureAirport: row.departureAirport ?? null,
     arrivalClock: row.arrivalClock ?? null,
     interests: row.interests ?? [],
     stayMode: row.stayMode,
     transportMode: row.transportMode,
+    carDays: row.carDays ?? null,
+    journeys: journeysOf(row),
     stayName: row.stayName,
     flightNumber: row.flightNumber,
     departureClock: row.departureClock,
@@ -113,8 +124,9 @@ export function serializePlan(row: PlanRow): PlanDto {
 }
 
 export function toPublicPlan(plan: PlanDto): PublicPlanDto {
-  const { travellerContact: _contact, whatsapp: _whatsapp, stayName: _stayName, flightNumber: _flight, departureClock: _home, childAges: _ages, driverAge: _driver, notes: _notes, ...rest } = plan
-  return rest
+  const { travellerContact: _contact, whatsapp: _whatsapp, stayName: _stayName, flightNumber: _flight, departureClock: _home, childAges: _ages, driverAge: _driver, notes: _notes, cityBooked, ...rest } = plan
+  // That he sleeps in his own place shows; where that is does not.
+  return { ...rest, cityBooked: cityBooked?.map((one) => (one === null ? null : '')) ?? null }
 }
 
 /** The same, with what a partner needs to prepare the booking. */
@@ -254,6 +266,7 @@ export function toCatalogCity(
     serviceCount,
     ...rest,
     comingSoon: row.comingSoon || serviceCount === 0,
+    planner: row.comingSoon ? 'soon' : 'open',
     rating: realRating && realRating.count > 0 ? Math.round(realRating.average * 10) / 10 : 0,
     reviews: realRating && realRating.count > 0 ? String(realRating.count) : '',
   }

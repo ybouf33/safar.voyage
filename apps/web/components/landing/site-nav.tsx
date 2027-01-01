@@ -6,10 +6,11 @@ import { ArrowRight } from 'lucide-react'
 import { Logo } from '@/components/brand/logo'
 import { cn } from '@/lib/utils'
 import { LanguageDropdown, LanguageSwitch } from './language-switch'
+import { CurrencyList } from '@/components/currency/currency-list'
 import { useLanguage } from './language'
 
 export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
-  const { t } = useLanguage()
+  const { locale, t } = useLanguage()
   const [scrolled, setScrolled] = useState(variant === 'light')
   const [overHero, setOverHero] = useState(variant === 'hero')
   const [open, setOpen] = useState(false)
@@ -201,7 +202,10 @@ export function SiteNav({ variant = 'hero' }: { variant?: 'hero' | 'light' }) {
                 </a>
               ))}
               <div className="pb-2 pt-3 sm:hidden">
-                <LanguageSwitch tone="onLight" />
+                <div className="grid w-full gap-4">
+                  <LanguageSwitch tone="onLight" />
+                  <CurrencyList locale={locale} />
+                </div>
               </div>
             </nav>
           </div>

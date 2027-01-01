@@ -6,6 +6,7 @@ import { apiFetch, apiPath } from '@/lib/api'
 import { useDash } from '../i18n'
 import { TYPE_ICON, TYPE_TONE, useDates } from '../me/parts'
 import { useW } from '../me/words'
+import { Num } from '../modules/fields'
 import type { Row } from './store'
 
 export const moduleOfRow = ({ service }: Row): PartnerModule => (service.type === 'transport' ? (service.details?.car ? 'rental' : 'driver') : service.type)
@@ -20,13 +21,13 @@ const REASONS: Record<PartnerModule, string[]> = {
 const EXAMPLE: Record<PartnerModule, string> = { stay: 'High season, larger room…', driver: 'Toll, night hours, longer road…', rental: 'High season, delivery to the airport…', activity: 'Private outing, transport included…' }
 const WHICH: Record<PartnerModule, string> = { stay: 'Room', driver: 'Vehicle', rental: 'Car', activity: 'Activity' }
 
-export function ReasonFields({ row, reason, onChange }: { row: Row; reason: string; onChange: (reason: string) => void }) {
+export function ReasonFields({ row, reason, optional = false, onChange }: { row: Row; reason: string; optional?: boolean; onChange: (reason: string) => void }) {
   const w = useW()
   const { t } = useDash()
   const id = useId()
   return (
     <>
-      <label htmlFor={id}>{t('inbox.reason')}</label>
+      <label htmlFor={id}>{optional ? w('Reason (optional)') : t('inbox.reason')}</label>
       <div className="pro-reasons">
         {REASONS[moduleOfRow(row)].map((one) => (
           <button key={one} type="button" aria-pressed={reason === w(one)} onClick={() => onChange(w(one))}>{w(one)}</button>
@@ -134,7 +135,7 @@ export function ChangeFields({ row, options, draft, onChange }: { row: Row; opti
       )}
       <div className="pro-price">
         <label htmlFor={`${id}price`}>{w('Total price for the traveller')}</label>
-        <span><i aria-hidden="true">€</i><input id={`${id}price`} inputMode="decimal" dir="ltr" autoComplete="off" placeholder="0" value={draft.price} onChange={(event) => onChange({ ...draft, price: event.target.value })} /></span>
+        <Num id={`${id}price`} money max={1_000_000} placeholder="0" value={cents > 0 ? cents : undefined} onChange={(next) => onChange({ ...draft, price: written(next ?? null) })} />
         {usual ? (
           <div role="group" aria-label={t('inbox.finalPrice')}>
             {[-10, 0, 10].map((step) => {

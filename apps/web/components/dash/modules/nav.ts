@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, Car, FileCheck2, Home, Images, Inbox, KeyRound, Layers, MoonStar, Route, Settings, Star, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { Building2, CalendarDays, CalendarSync, Car, FileCheck2, Home, Images, Inbox, KeyRound, Layers, MoonStar, Route, Settings, Star, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { moduleOf, type PartnerModule, type PartnerProfileDto } from '@safar/shared'
 import type { DashKey } from '../dict'
 
@@ -10,6 +10,7 @@ const OWN: Record<PartnerModule, NavItem[]> = {
   stay: [
     { href: '/partner/services', label: 'My rooms', Icon: Layers },
     { href: '/partner/nights', label: 'Night prices', Icon: MoonStar },
+    { href: '/partner/channels', label: 'Airbnb and Booking', Icon: CalendarSync },
     { href: '/partner/conditions', label: 'House rules', Icon: FileCheck2 },
   ],
   driver: [

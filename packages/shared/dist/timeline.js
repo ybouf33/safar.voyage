@@ -1,6 +1,7 @@
 const SLOT_ORDER = [
     'checkout',
     'arrival',
+    'transfer',
     'checkin',
     'fullday',
     'morning',
@@ -41,7 +42,13 @@ export function buildTimeline(items, startDate, nights) {
             const title = item.service?.title ?? '';
             if (item.service?.type === 'stay')
                 return { item, slot: 'checkin' };
+            // The car he drives is picked up before anything else that day.
+            if (item.service?.details?.car)
+                return { item, slot: 'arrival' };
             if (item.service?.type === 'transport') {
+                // A fare on a day in between is the road from one city to the next.
+                if (kind === 'day' && item.service.details?.ride === 'fare')
+                    return { item, slot: 'transfer' };
                 return { item, slot: kind === 'arrival' ? 'arrival' : kind === 'return' ? 'departure' : 'fullday' };
             }
             if (isFullDayTitle(title))

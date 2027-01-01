@@ -12,6 +12,9 @@ import { PlacePicker } from '@/components/places/place-picker'
 import { moduleSay } from '@/lib/module-words'
 import type { Business, Facts, Texts } from './business'
 import './steps.css'
+import { convertCents, CURRENCIES, neatCents, type Currency } from '@safar/shared'
+import { currencyName, CURRENCY_WORDS } from '@/components/currency/words'
+import { useCurrency } from '@/lib/currency'
 
 const TYPES: [ServiceType, typeof BedDouble][] = [
   ['stay', BedDouble],
@@ -114,7 +117,7 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
   }
 
   const heading = step === 'what' ? words.type : step === 'where' ? say('Name and place of your business') : step === 'reach' ? say('How do we reach you?') : say(FACT_TITLES[module][['first', 'second', 'third'].indexOf(step)]!)
-  const facet = { kind, module, facts, set: setFacts, say }
+  const facet = { kind, module, facts, set: setFacts, say, locale }
   return (
     <form ref={root} className="pa" onSubmit={next} noValidate>
       <header>
@@ -245,10 +248,10 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
 }
 
 /** What this business alone is asked: bedrooms for a villa, a price by the kilometre for a driver, a fleet for an agency. */
-function KindFacts({ kind, module, facts, set, say, part }: { kind: PartnerKind; module: PartnerModule; facts: Facts; set: (next: Partial<Facts>) => void; say: Say; part: 0 | 1 | 2 }) {
+function KindFacts({ kind, module, facts, set, say, locale, part }: { locale: Locale; kind: PartnerKind; module: PartnerModule; facts: Facts; set: (next: Partial<Facts>) => void; say: Say; part: 0 | 1 | 2 }) {
   const text = (key: Texts, label: string, extra?: { wide?: boolean; mode?: 'numeric' | 'decimal'; placeholder?: string }) => (
     <div key={key} className={extra?.wide ? 'pa-wide' : undefined}>
-      <label htmlFor={`partner-${key}`}>{say(label)}</label>
+      <label htmlFor={`partner-${key}`}>{say(label).replace('€', facts.currency)}</label>
       <input id={`partner-${key}`} className="pa-input" type="text" inputMode={extra?.mode} placeholder={extra?.placeholder} maxLength={extra?.mode ? 12 : key === 'licence' ? 80 : key === 'car' ? 60 : 200} value={facts[key]} onChange={(event) => set({ [key]: event.target.value })} />
     </div>
   )
@@ -264,6 +267,27 @@ function KindFacts({ kind, module, facts, set, say, part }: { kind: PartnerKind;
           </button>
         ))}
       </div>
+    </div>
+  )
+  const { live } = useCurrency()
+  const inHis = (amount: string, next: Currency) => {
+    const cents = Math.round(Number(amount.replace(',', '.')) * 100)
+    return live && amount.trim() && Number.isFinite(cents) ? String(neatCents(convertCents(cents, facts.currency, next, live.rates)) / 100) : amount
+  }
+  const currency = live && (
+    <div className="pa-wide">
+      <label htmlFor="partner-currency">{CURRENCY_WORDS[locale].pricesIn}</label>
+      <select
+        id="partner-currency"
+        className="pa-input"
+        value={facts.currency}
+        onChange={(event) => {
+          const next = event.target.value as Currency
+          set({ currency: next, from: inHis(facts.from, next), start: inHis(facts.start, next), perKm: inHis(facts.perKm, next) })
+        }}
+      >
+        {CURRENCIES.map((code) => <option key={code} value={code}>{code} · {currencyName(code, locale)}</option>)}
+      </select>
     </div>
   )
   const sort = (label: string) =>
@@ -292,6 +316,7 @@ function KindFacts({ kind, module, facts, set, say, part }: { kind: PartnerKind;
           count('rooms', 'Number of rooms', '8')
         )}
         {count('guests', 'Guests at most', kind === 'villa' ? '8' : '16')}
+        {currency}
         {text('from', kind === 'villa' ? 'Price of the house per night, from (€)' : 'Price per night, from (€)', { mode: 'decimal', placeholder: kind === 'villa' ? '180' : '60', wide: true })}
         {kind === 'hotel' && chips('Official stars', ['0', '1', '2', '3', '4', '5'] as const, (one) => (one === '0' ? 'Not classified' : `${one} ★`), [facts.stars], ([stars]) => set({ stars }), true)}
       </>
@@ -311,6 +336,7 @@ function KindFacts({ kind, module, facts, set, say, part }: { kind: PartnerKind;
       </>
     ) : part === 1 ? (
       <>
+        {currency}
         {text('start', 'Starting price (€)', { mode: 'decimal', placeholder: '5' })}
         {text('perKm', 'Price per kilometre (€)', { mode: 'decimal', placeholder: '0.60' })}
         {chips('Roads you take', ROADS, (one) => ROAD[one], facts.roads, (roads) => set({ roads }))}
@@ -327,6 +353,7 @@ function KindFacts({ kind, module, facts, set, say, part }: { kind: PartnerKind;
       <>
         {sort('Classes of cars')}
         {count('cars', 'Number of cars', '12')}
+        {currency}
         {text('from', 'Price per day, from (€)', { mode: 'decimal', placeholder: '30' })}
       </>
     ) : (
@@ -344,6 +371,7 @@ function KindFacts({ kind, module, facts, set, say, part }: { kind: PartnerKind;
     </>
   ) : (
     <>
+      {currency}
       {text('from', 'Price per person, from (€)', { mode: 'decimal', placeholder: '35', wide: true })}
       {languages}
       {licence}

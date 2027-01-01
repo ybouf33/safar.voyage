@@ -4,13 +4,14 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { ArrowRight, BedDouble, CarFront, Clock3, KeyRound, LogIn, LogOut, MoonStar, Route, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
-import { addDaysIso, isNightRide, moduleOf, NEW_TARIFF } from '@safar/shared'
+import { addDaysIso, isNightRide, moduleOf, NEW_TARIFF, type OutsideReservationDto } from '@safar/shared'
 import { moroccoToday } from '@/components/landing/planner/model'
 import { useDash } from '../i18n'
 import { Pill, useDates } from '../me/parts'
 import { useW } from '../me/words'
 import { useRoadText } from '../pro/road-map'
-import { covers, firstDay, isBooked, lastDay, nameOfRow, usePro, type Row } from '../pro/store'
+import { covers, firstDay, isBooked, lastDay, nameOfRow, sleepsOn, usePro, type Row } from '../pro/store'
+import { CHANNEL } from './channels'
 import { OutCard, useMoment } from './rentals'
 import { byReturn, byStart, carName, isCar, useRentals, useStamp } from './rental-store'
 import { OutingCard, useOutings } from './sessions'
@@ -48,12 +49,20 @@ function Panel({ title, href, go, children }: { title: string; href: string; go:
   )
 }
 
-function Guests({ rows, empty, note }: { rows: Row[]; empty: string; note?: (row: Row) => string }) {
+function Guests({ rows, outside = [], empty, note }: { rows: Row[]; outside?: OutsideReservationDto[]; empty: string; note?: (row: Row) => string }) {
   const w = useW()
   const { unit } = useDash()
-  if (rows.length === 0) return <p className="sd-quiet">{w(empty)}</p>
+  if (rows.length + outside.length === 0) return <p className="sd-quiet">{w(empty)}</p>
   return (
     <ul className="pm-guests">
+      {outside.slice(0, 5).map((one) => (
+        <li key={one.id}>
+          <Link href="/partner/channels">
+            <b>{one.guestName ?? CHANNEL[one.channel].name}</b>
+            <span>{one.serviceTitle}{one.people ? ` · ${unit('person', one.people)}` : ''}{one.guestName ? ` · ${CHANNEL[one.channel].name}` : ''}</span>
+          </Link>
+        </li>
+      ))}
       {rows.slice(0, 5).map((row) => (
         <li key={row.item.id}>
           <Link href={`/partner/inbox?item=${row.item.id}`}>
@@ -69,12 +78,16 @@ function Guests({ rows, empty, note }: { rows: Row[]; empty: string; note?: (row
 /** Tonight's house: who comes, who leaves, how full the next nights are. */
 function StayPanel() {
   const w = useW()
-  const { rows, services, profile } = usePro()
+  const { rows, services, profile, outside } = usePro()
   const { show } = useDates()
   const today = moroccoToday()
   const stays = (rows ?? []).filter((row) => row.service.type === 'stay' && isBooked(row))
   const rooms = (services ?? []).filter((one) => one.type === 'stay' && one.active).reduce((sum, one) => sum + (one.details?.rooms ?? 1), 0)
-  const on = (day: string) => stays.filter((row) => covers(row, day) && day < lastDay(row))
+  // Guests of Airbnb and Booking.com sleep in the same rooms.
+  const sold = outside.filter((one) => one.kind !== 'closed')
+  const on = (day: string) => stays.filter((row) => covers(row, day) && day < lastDay(row)).length + sold.filter((one) => sleepsOn(one, day)).length
+  const sitesIn = sold.filter((one) => one.startDate === today)
+  const sitesOut = sold.filter((one) => one.endDate === today)
   const arrive = stays.filter((row) => firstDay(row) === today)
   const leave = stays.filter((row) => lastDay(row) === today)
   const villa = profile?.kind === 'villa'
@@ -83,19 +96,19 @@ function StayPanel() {
     <Panel title="Your house today" href="/partner/nights" go="Night prices">
       <div className="pm-tiles">
         {villa ? (
-          <Tile Icon={BedDouble} value={w(on(today).length > 0 ? 'Yes' : 'No')} label="let tonight" href="/partner/nights" />
+          <Tile Icon={BedDouble} value={w(on(today) > 0 ? 'Yes' : 'No')} label="let tonight" href="/partner/nights" />
         ) : (
-          <Tile Icon={BedDouble} value={<bdi>{on(today).length}/{rooms}</bdi>} label="rooms taken tonight" href="/partner/nights" />
+          <Tile Icon={BedDouble} value={<bdi>{on(today)}/{rooms}</bdi>} label="rooms taken tonight" href="/partner/nights" />
         )}
-        <Tile Icon={LogIn} value={arrive.length} label="arrivals today" href="/partner/calendar" />
-        <Tile Icon={LogOut} value={leave.length} label="departures today" href="/partner/calendar" />
+        <Tile Icon={LogIn} value={arrive.length + sitesIn.length} label="arrivals today" href="/partner/calendar" />
+        <Tile Icon={LogOut} value={leave.length + sitesOut.length} label="departures today" href="/partner/calendar" />
       </div>
       <div className="pm-pair">
         <section className="sd-card">
           <h3>{w('How full the next nights are')}</h3>
           <ol className="pm-nightbars">
             {nights.map((day) => {
-              const taken = on(day).length
+              const taken = on(day)
               return (
                 <li key={day} title={`${show(day, { weekday: 'long', day: 'numeric', month: 'long' })}: ${taken}/${rooms}`}>
                   <i aria-hidden="true"><em style={{ blockSize: `${rooms ? Math.min(100, (taken / rooms) * 100) : 0}%` }} /></i>
@@ -108,9 +121,9 @@ function StayPanel() {
         </section>
         <section className="sd-card">
           <h3>{w('Arriving today')}{profile?.details?.checkIn && <Pill tone="grey">{w('from {from}', { from: profile.details.checkIn })}</Pill>}</h3>
-          <Guests rows={arrive} empty="Nobody arrives today." />
+          <Guests rows={arrive} outside={sitesIn} empty="Nobody arrives today." />
           <h3>{w('Leaving today')}{profile?.details?.checkOut && <Pill tone="grey">{w('until {until}', { until: profile.details.checkOut })}</Pill>}</h3>
-          <Guests rows={leave} empty="Nobody leaves today." />
+          <Guests rows={leave} outside={sitesOut} empty="Nobody leaves today." />
         </section>
       </div>
     </Panel>

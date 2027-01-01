@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { apiFetch, apiPath } from '@/lib/api'
 import { cn } from '@/lib/utils'
+import { ChannexKey } from './channex-key'
 import { AdminShell } from './shell'
 import { BTN_OUTLINE, BTN_TEAL, CARD, INPUT, LABEL } from './styles'
 import { AdminError, AdminNotice, AdminPageHeader, AdminSkeleton } from './ui'
@@ -72,7 +73,8 @@ function KeysContent() {
 
   return (
     <>
-      <AdminPageHeader title={a('Search key')} subtitle={a('Keys the server uses. They are never sent to a browser.')} />
+      <AdminPageHeader title={a('API keys')} subtitle={a('Keys the server uses. They are never sent to a browser.')} />
+      <ChannexKey />
       {message && (message.ok ? <AdminNotice>{message.text}</AdminNotice> : <AdminError message={message.text} />)}
       {!state ? (
         <AdminSkeleton rows={3} />

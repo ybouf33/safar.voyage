@@ -64,6 +64,9 @@ async function ensureService(
     season: 'low' | 'high' | 'all'
     description: string
     interests?: string[]
+    location?: string
+    lat?: number
+    lon?: number
   },
 ) {
   const existing = await db.select().from(services).where(eq(services.title, title)).limit(1)
@@ -90,6 +93,9 @@ async function ensureService(
     minNights: values.minNights,
     season: values.season,
     interests: values.interests ?? [],
+    location: values.location,
+    lat: values.lat,
+    lon: values.lon,
     active: true,
   })
   const inserted = await db.select().from(services).where(eq(services.id, id)).limit(1)
@@ -129,7 +135,10 @@ async function main() {
     capacity: 4,
     minNights: 1,
     season: 'all',
-    description: 'Demo riad room in the medina.',
+    description: 'Double room in a traditional riad in the medina.',
+    location: 'Medina',
+    lat: 31.6318,
+    lon: -7.9852,
   })
   await ensureService(activity.id, 'DEMO Medina guided walk', {
     type: 'activity',
@@ -138,7 +147,10 @@ async function main() {
     capacity: 10,
     minNights: 1,
     season: 'all',
-    description: 'Demo guided walk in the city centre.',
+    description: 'Guided walk through the medina, its souks and main landmarks with a local guide.',
+    location: 'Jemaa el-Fna',
+    lat: 31.6258,
+    lon: -7.9891,
     interests: ['culture', 'food'],
   })
   await ensureService(activity.id, 'DEMO Atlas Mountains day trip', {
@@ -148,7 +160,10 @@ async function main() {
     capacity: 8,
     minNights: 1,
     season: 'all',
-    description: 'Demo trip outside the city centre.',
+    description: 'Full-day excursion to the High Atlas valleys, with time in the village of Imlil.',
+    location: 'Imlil, High Atlas',
+    lat: 31.137,
+    lon: -7.9194,
     interests: ['nature', 'adventure'],
   })
   await ensureService(cars.id, 'DEMO Airport transfer', {
@@ -158,7 +173,7 @@ async function main() {
     capacity: 4,
     minNights: 1,
     season: 'all',
-    description: 'Demo one-way airport transfer.',
+    description: 'Private one-way transfer between the airport and your accommodation.',
   })
   await ensureService(cars.id, 'DEMO Transport day', {
     type: 'transport',
@@ -167,7 +182,7 @@ async function main() {
     capacity: 6,
     minNights: 1,
     season: 'all',
-    description: 'Demo transport day for activities outside the city centre.',
+    description: 'Private vehicle with driver for a full day outside the city centre.',
   })
 
   // The planner's interests step reads this table; without it every interest is "Coming soon".

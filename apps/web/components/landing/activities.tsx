@@ -429,7 +429,7 @@ export function ActivitiesSection({ activities }: { activities: ActivityCard[] }
                         <div className="mt-3.5 flex items-center justify-between gap-2 pt-1">
                           <p className="text-sm text-[#6e738c]">
                             <strong className="text-base font-extrabold text-[#1b1f3b]">
-                              {formatMoney(item.priceCents, locale, item.currency)}
+                              {formatMoney(item.priceCents, locale)}
                             </strong>
                             <span className="text-xs"> {copy.perUnit[item.unit]}</span>
                           </p>

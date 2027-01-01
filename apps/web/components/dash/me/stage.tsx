@@ -2,10 +2,12 @@
 
 import Image from 'next/image'
 import Link from 'next/link'
+import { JOURNEY_INFO, useJourney } from '@/components/landing/planner/journeys'
 import { useRouter } from 'next/navigation'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowRight, BedDouble, Car, Check, ChevronRight, Clock3, PlaneLanding, PlaneTakeoff, Plus, Send, Share2, Sparkles, Sunrise, Sunset, Tag, X, type LucideIcon } from 'lucide-react'
-import { AIRPORTS, buildTimeline, type PlanItemDto, type TimelineSlot } from '@safar/shared'
+import { buildTimeline, homeAirport, legOn, tripLegs, type PlanItemDto, type TimelineSlot } from '@safar/shared'
+import { useKnownAirports } from '@/lib/airports'
 import { placeName } from '@/components/landing/home/names'
 import { LanguageProvider } from '@/components/landing/language'
 import type { Cover } from '@/components/landing/planner/map'
@@ -15,7 +17,7 @@ import type { LonLat } from '@/components/landing/planner/road'
 import { useDrive } from '@/components/landing/planner/when'
 import { useSt } from '@/components/landing/start-i18n'
 import { isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, TYPE_LABEL, type Day, type FreePart, type Row } from '@/components/landing/trip/model'
-import { spotOf, TripMap, useLegs } from '@/components/landing/trip/trip-map'
+import { spotOf, stayIn, TripMap, useLegs } from '@/components/landing/trip/trip-map'
 import { useDash } from '../i18n'
 import { indexOf, type Agenda } from './agenda'
 import { pillOf, Lens, Ring, SLOT, titleOf, TripDots, tripHref, TYPE_ICON, TYPE_TONE, useDates, useShare, type Tone } from './parts'
@@ -35,13 +37,15 @@ type Hours = [from: number, to: number]
 function hoursOf(row: Row, clock: string | null | undefined): Hours {
   const land = clock ? clockMinutes(clock) : 720
   if (row.kind === 'item') {
-    const slots: Record<TimelineSlot, Hours> = { arrival: [land, land + 60], checkin: [land + 60, land + 180], morning: [540, 720], fullday: [540, 1080], afternoon: [840, 1080], evening: [1140, 1320], checkout: [600, 720], departure: [720, 840] }
+    const slots: Record<TimelineSlot, Hours> = { arrival: [land, land + 60], transfer: [600, 840], checkin: [land + 60, land + 180], morning: [540, 720], fullday: [540, 1080], afternoon: [840, 1080], evening: [1140, 1320], checkout: [600, 720], departure: [720, 840] }
     return slots[row.slot]
   }
   if (row.kind === 'free') {
     const parts: Record<FreePart, Hours> = { day: [540, 1080], afternoon: [840, 1080], evening: [1140, 1320] }
     return parts[row.part]
   }
+  if (row.kind === 'journey') return row.at > 10 ? [720, 840] : [600, 840]
+  if (row.kind === 'car-back') return [960, 1080]
   return row.kind === 'land' ? [land, land + 45] : row.kind === 'home' ? [840, 960] : [land + 60, land + 180]
 }
 const middle = ([from, to]: Hours) => Math.min(1425, (from + to) / 2)
@@ -88,6 +92,7 @@ const FREE: Record<FreePart, string> = { day: 'This day is free', afternoon: 'Th
 function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boolean }) {
   const w = useW()
   const st = useSt()
+  const road = useJourney()
   const router = useRouter()
   const { locale, dir, unit, money } = useDash()
   const { nameOf, photoOf, upcoming, say } = useMe()
@@ -123,6 +128,7 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
     const chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]')
     if (row && chip) row.scrollBy({ left: chip.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chip.clientWidth) / 2, behavior: 'smooth' })
   }, [day, plan.id])
+  const airports = useKnownAirports()
   // Later days push in from the end, earlier ones from the start.
   const before = useRef(day ?? -1)
   const way = (day ?? -1) >= before.current ? 1 : -1
@@ -130,7 +136,8 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
     before.current = day ?? -1
   }, [day])
 
-  const airport = AIRPORTS.find((one) => one.code === plan.arrivalAirport)
+  const airport = airports.find((one) => one.code === plan.arrivalAirport)
+  const leaves = airports.find((one) => one.code === homeAirport(plan))
   const open = items.filter(isOpen)
   const yes = open.filter((item) => item.status === 'accepted').length
   const now = moroccoNow()
@@ -139,11 +146,12 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
   const dayName = (one: Day) => (one.kind === 'arrival' ? w('Landing') : one.kind === 'return' ? w('Departure') : w('Day {n}', { n: one.dayIndex + 1 }))
 
   // ---- the chosen day
-  const bedItem = items.find((item) => item.service?.type === 'stay' && !isOff(item) && spotOf(item))
+  const route = tripLegs(plan)
+  const bedItem = stayIn(items, route, legOn(route, shown?.dayIndex ?? 0))
   const bed = spotOf(bedItem)
   const lines = useMemo<Line[]>(() => {
     if (!shown) return []
-    return rowsOf(shown, plan, isLive(trip) && plan.status === 'planned').map((row): Line => {
+    return rowsOf(shown, plan, isLive(trip) && plan.status === 'planned', items).map((row): Line => {
       const hours = hoursOf(row, plan.arrivalClock)
       if (row.kind === 'item') {
         const { item, slot } = row
@@ -165,7 +173,12 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
       }
       if (row.kind === 'free') return { key: `free-${row.part}`, row, hours, tone: 'grey', Icon: Plus, when: w(FREE[row.part]), title: w('Add something'), href: tripHref(trip, `?do=add&day=${shown.dayIndex}`) }
       if (row.kind === 'no-stay') return { key: 'no-stay', row, hours, tone: 'grey', Icon: Plus, when: w('No stay yet'), title: w('Choose where you sleep'), href: tripHref(trip) }
-      if (row.kind === 'own-stay') return { key: 'own-stay', row, hours, tone: 'stay', Icon: BedDouble, when: w('Already booked by you'), title: plan.stayName ?? w('Your own accommodation') }
+      if (row.kind === 'own-stay') return { key: 'own-stay', row, hours, tone: 'stay', Icon: BedDouble, when: w('Already booked by you'), title: row.name || w('Your own accommodation') }
+      if (row.kind === 'journey') {
+        const { label, Icon } = JOURNEY_INFO[row.journey.mode]
+        return { key: `road-${row.journey.to}`, row, hours, tone: TYPE_TONE.transport, Icon, when: st(label), title: road.title(row.journey), note: road.about(row.journey) }
+      }
+      if (row.kind === 'car-back') return { key: `back-${row.item.id}`, row, hours, tone: TYPE_TONE.transport, Icon: TYPE_ICON.transport, when: st('Car return'), title: titleOf(row.item) }
       const land = row.kind === 'land'
       return {
         key: row.kind,
@@ -173,13 +186,13 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
         hours,
         tone: 'sun',
         Icon: land ? PlaneLanding : PlaneTakeoff,
-        when: land ? (plan.arrivalClock ?? w('Landing')) : w('Departure'),
+        when: land ? (plan.arrivalClock ?? w('Time to confirm')) : w('Departure'),
         title: land ? w('You land in {city}', { city: airport ? placeName(airport.city, locale) : nameOf(plan) }) : w('Time to head home'),
-        pin: airport?.code,
+        pin: (land ? airport : leaves)?.code,
       }
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `nameOf` changes with the locale
-  }, [shown, trip, airport, locale, w])
+  }, [shown, trip, airport, leaves, locale, w])
 
   // The drives of the day, in the order of its places: the same stops the map draws.
   const stops = useMemo(() => {
@@ -191,10 +204,10 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
       const spot = item.service?.type === 'activity' && !isOff(item) ? spotOf(item) : null
       if (spot) list.push({ key: item.id, at: [spot.lon, spot.lat] })
     }
-    if (shown.kind === 'return' && airport) list.push({ key: 'home', at: [airport.lon, airport.lat] })
+    if (shown.kind === 'return' && leaves) list.push({ key: 'home', at: [leaves.lon, leaves.lat] })
     return list
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `bed` follows `items`, which `shown` is made of
-  }, [shown, airport])
+  }, [shown, airport, leaves])
   const legs = useLegs(useMemo(() => stops.map((stop) => stop.at), [stops]))
   const driveTo = (key: string) => {
     const index = stops.findIndex((stop) => stop.key === key)
@@ -232,6 +245,7 @@ function Stage({ agenda, trip, deck }: { agenda: Agenda; trip: Trip; deck: boole
             days={days}
             day={day}
             airport={airport}
+            home={leaves}
             focus={focus}
             lit={lit}
             slotLabel={SLOT_LABEL}

@@ -10,7 +10,7 @@ import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
 import type { ActivityCard } from '../types'
 import { useCopy } from './copy'
-import { euros } from './money'
+import { usePrice } from './money'
 import { easeOut, seg, usePainter, useScene } from './motion'
 import { placeName } from './names'
 
@@ -47,7 +47,6 @@ export function Activities({ activities, city }: { activities: ActivityCard[]; c
   const themes = Object.keys(INTEREST_INFO).filter((key) => activities.some((item) => item.interests.includes(key)))
   const shown = theme ? activities.filter((item) => item.interests.includes(theme)) : activities
   const credited = activities.filter((item) => item.image && item.imageSource)
-  const demo = activities.some((item) => item.title.startsWith('DEMO '))
 
   const slide = (by: number) => {
     const on = rail.current
@@ -68,7 +67,6 @@ export function Activities({ activities, city }: { activities: ActivityCard[]; c
           <h2 data-in>{c.title}</h2>
           <p data-in>
             {activities.length ? fill(c.body, { city: placeName(city ?? activities[0]?.city ?? '', locale) }) : c.empty}
-            {demo ? <span className="hm-tag">{c.demo}</span> : null}
           </p>
         </div>
         {activities.length ? (
@@ -126,6 +124,7 @@ export function Activities({ activities, city }: { activities: ActivityCard[]; c
 
 function Day({ item, theme }: { item: ActivityCard; theme: string | null }) {
   const { locale } = useLanguage()
+  const cost = usePrice()
   const copy = useCopy()
   const [broken, setBroken] = useState(false)
   const main = theme ?? item.interests[0]
@@ -133,7 +132,7 @@ function Day({ item, theme }: { item: ActivityCard; theme: string | null }) {
   // An interest the admin added has no sky of its own.
   const [top, middle, low] = SKIES[main as keyof typeof SKIES] ?? SKIES.any
   const title = nameOf(item)
-  const price = euros(item.priceCents, locale, item.currency)
+  const price = cost(item.priceCents)
   const per = item.priceCents === null ? '' : copy.activities.per[item.unit]
   const link = `/start?city=${encodeURIComponent(item.city)}${item.interests.length ? `&interests=${item.interests.join(',')}` : ''}`
   return (

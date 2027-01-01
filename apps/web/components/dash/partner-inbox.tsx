@@ -181,8 +181,8 @@ function Request({ row }: { row: Row }) {
         <Fact Icon={CalendarDays} label={t('inbox.dates')}>{lastDay(row) !== firstDay(row) ? `${show(firstDay(row), { weekday: 'short', day: 'numeric', month: 'short' })} – ${show(lastDay(row), { weekday: 'short', day: 'numeric', month: 'short' })}` : show(firstDay(row), { weekday: 'long', day: 'numeric', month: 'long' })}</Fact>
         <Fact Icon={Users} label={t('inbox.people')}>{unit('person', plan.people)}{plan.children > 0 ? ` · ${w('children: {n}', { n: plan.children })}` : ''}</Fact>
         <Fact Icon={MapPin} label={w('The trip')}>{cities.map(cityName).join(' · ')} · {unit('night', plan.nights)}</Fact>
-        {plan.arrivalClock && <Fact Icon={PlaneLanding} label={w('Landing')}>{show(plan.startDate)} · <bdi>{plan.arrivalClock}</bdi>{plan.flightNumber && <> · <bdi>{plan.flightNumber}</bdi></>}</Fact>}
-        {plan.departureClock && <Fact Icon={PlaneLanding} label={w('Flight home')}><bdi>{plan.departureClock}</bdi></Fact>}
+        {row.item.dayIndex === 0 && <Fact Icon={PlaneLanding} label={w('Landing')}>{show(plan.startDate)} · {plan.arrivalClock ? <bdi>{plan.arrivalClock}</bdi> : w('Time to confirm')}{plan.flightNumber && <> · <bdi>{plan.flightNumber}</bdi></>}</Fact>}
+        {(plan.departureClock || plan.departureAirport) && <Fact Icon={PlaneLanding} label={w('Flight home')}><bdi>{[plan.departureAirport, plan.departureClock].filter(Boolean).join(' · ')}</bdi></Fact>}
         {plan.childAges.length > 0 && <Fact Icon={Users} label={w('Ages of the children')}>{plan.childAges.join(', ')}</Fact>}
         {plan.driverAge !== null && row.service.details?.car && <Fact Icon={Users} label={w('Age of the driver')}>{plan.driverAge}</Fact>}
         {plan.notes && <Fact Icon={Sparkles} label={w('Message from the traveller')}><span dir="auto">{plan.notes}</span></Fact>}

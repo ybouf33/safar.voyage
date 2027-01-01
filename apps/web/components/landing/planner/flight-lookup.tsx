@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useId, useRef, useState } from 'react'
-import { CalendarDays, Check, Plane, PlaneLanding, PlaneTakeoff, Search, TriangleAlert, type LucideIcon } from 'lucide-react'
-import { AIRPORTS, addDaysIso } from '@safar/shared'
+import { CalendarDays, Check, LoaderCircle, Plane, PlaneLanding, PlaneTakeoff, Search, TriangleAlert, X, type LucideIcon } from 'lucide-react'
+import { addDaysIso } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
 import { useSt } from '../start-i18n'
 import { Problem } from './parts'
@@ -40,49 +40,89 @@ type LegState =
   | { kind: 'found'; flight: Flight; warning: string | null }
 
 const NUMBER_OK = /^([A-Z]{2}|[A-Z]\d|\d[A-Z]|[A-Z]{3}) ?\d{1,4}[A-Z]?$/i
+const bare = (value: string) => value.replace(/[\s-]+/g, '')
 const dayOf = (local: string | null) => (local ? local.slice(0, 10) : '')
 const clockOf = (local: string | null) => (local ? local.slice(11, 16) : '')
 const placeOf = (movement: Movement) => movement.airport.city ?? movement.airport.name ?? movement.airport.iata ?? ''
 const nightsBetween = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000)
 
-function NumberLine({
+/** "at1234" as it is printed on a ticket: "AT 1234". Anything else stays as typed. */
+const spaced = (value: string) => value.trim().replace(/^([A-Z]{3}|[A-Z]{2}|[A-Z]\d|\d[A-Z])[\s-]*(\d{1,4}[A-Z]?)$/, '$1 $2')
+
+/** One leg of the ticket: which flight it is, its number large, and how its search stands. */
+function NumberRow({
   Icon,
   label,
   note,
   field,
   value,
+  state,
   onChange,
+  onFind,
 }: {
   Icon: LucideIcon
   label: string
   note?: string
   field: string
   value: string
+  state: LegState['kind']
   onChange: (value: string) => void
+  onFind: () => void
 }) {
+  const st = useSt()
   const id = useId()
+  const box = useRef<HTMLInputElement>(null)
   return (
-    <label className="pl-date pl-line pl-time" htmlFor={id}>
-      <span className="pl-time-head">
-        <Icon size={17} aria-hidden="true" />
-        <small>{label}</small>
-      </span>
-      <span className="pl-time-value">
-        <input
-          id={id}
-          data-field={field}
-          dir="ltr"
-          placeholder="AT 1234"
-          maxLength={9}
-          autoCapitalize="characters"
-          autoComplete="off"
-          value={value}
-          onChange={(event) => onChange(event.target.value.toUpperCase())}
-        />
-        {note && <em>{note}</em>}
-      </span>
-    </label>
+    <div className="pl-ticket-row" data-state={state} data-filled={value ? true : undefined}>
+      <label htmlFor={id}>
+        <i className="pl-ticket-mark"><Icon size={19} aria-hidden="true" /></i>
+        <span>
+          <small>{label}</small>
+          <input
+            ref={box}
+            id={id}
+            data-field={field}
+            dir="ltr"
+            placeholder="AT 1234"
+            maxLength={9}
+            autoCapitalize="characters"
+            autoComplete="off"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="search"
+            aria-invalid={state === 'message' || undefined}
+            value={value}
+            onChange={(event) => onChange(event.target.value.toUpperCase().replace(/[^A-Z0-9 -]/g, ''))}
+            onBlur={() => spaced(value) !== value && onChange(spaced(value))}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              onFind()
+            }}
+          />
+        </span>
+      </label>
+      {note && !value && <em>{note}</em>}
+      {state === 'loading' ? (
+        <LoaderCircle className="pl-ticket-wait" size={20} aria-hidden="true" />
+      ) : state === 'found' ? (
+        <i className="pl-ticket-ok"><Check size={15} strokeWidth={3} aria-hidden="true" /></i>
+      ) : null}
+      {value && state !== 'loading' && (
+        <button
+          type="button"
+          className="pl-ticket-clear"
+          aria-label={`${st('Clear')}: ${label}`}
+          onClick={() => {
+            onChange('')
+            box.current?.focus()
+          }}
+        >
+          <X size={16} aria-hidden="true" />
+        </button>
+      )}
+    </div>
   )
 }
 
@@ -101,7 +141,7 @@ export function FlightNumberEntry() {
     let warning: string | null = null
     if (leg === 'arrival') {
       const lands = flight.arrival.airport.iata
-      const served = lands ? AIRPORTS.find((airport) => airport.code === lands) : undefined
+      const served = lands ? plan.airports.find((airport) => airport.code === lands) : undefined
       if (served) {
         plan.pickAirport(served.code)
         // The airport pin card would cover the confirmation he has to check.
@@ -110,11 +150,13 @@ export function FlightNumberEntry() {
       else warning = st('This flight lands in {airport}, which we do not serve yet. Choose your arrival airport manually.', { airport: placeOf(flight.arrival) || lands || '' })
       const date = dayOf(flight.arrival.scheduledLocal)
       const clock = clockOf(flight.arrival.scheduledLocal)
-      plan.set({ flight: flight.number, ...(date ? { startDate: date } : {}), ...(clock ? { clock } : {}) })
-      if (clock) plan.chooseClock()
+      plan.set({ flight: flight.number, ...(date ? { startDate: date } : {}) })
+      if (clock) plan.chooseClock(clock)
     } else {
       const leaves = flight.departure.airport.iata
-      if (leaves && draft.airport && leaves !== draft.airport)
+      const leavesFrom = plan.airports.find((airport) => airport.code === leaves)
+      if (leavesFrom) plan.pickHome(leavesFrom.code)
+      else if (leaves && draft.airport && leaves !== draft.airport)
         warning = st('This return flight leaves from {airport}, not your arrival airport. Check it before you continue.', { airport: placeOf(flight.departure) || leaves })
       const date = dayOf(flight.departure.scheduledLocal)
       const clock = clockOf(flight.departure.scheduledLocal)
@@ -148,7 +190,7 @@ export function FlightNumberEntry() {
     setLeg(leg, { kind: 'loading' })
     const query = exactDate ? `&date=${exactDate}` : ''
     const answer = await apiFetch<Answer>(
-      apiPath(`/flights/lookup?number=${encodeURIComponent(typed.replace(/[\s-]+/g, ''))}${query}`),
+      apiPath(`/flights/lookup?number=${encodeURIComponent(bare(typed))}${query}`),
     ).catch(() => null)
     const failed = !answer || answer.status !== 'ok' || answer.flights.length === 0
     if (failed) {
@@ -190,6 +232,10 @@ export function FlightNumberEntry() {
   async function find() {
     const arrival = await lookUp('arrival')
     if (draft.returnFlight.trim()) await lookUp('return', undefined, arrival ? dayOf(arrival.arrival.scheduledLocal) : undefined)
+  }
+
+  const search = () => {
+    if (!busy && draft.flight.trim()) void find()
   }
 
   // "Change date": the calendar picks his real days, then each leg is
@@ -240,11 +286,18 @@ export function FlightNumberEntry() {
           <Check size={16} strokeWidth={2.8} aria-hidden="true" />
           <b>{st('Check your flight')}</b>
         </p>
-        <p dir="auto">
-          {[flight.airline.name, flight.number].filter(Boolean).join(' · ')}
-          {' — '}
-          {placeOf(flight.departure)} → {placeOf(flight.arrival)}
-        </p>
+        <div className="pl-flight-route" dir="ltr">
+          <span>
+            <b>{flight.departure.airport.iata ?? '—'}</b>
+            <small>{placeOf(flight.departure)}</small>
+          </span>
+          <i aria-hidden="true"><Plane size={17} /></i>
+          <span>
+            <b>{flight.arrival.airport.iata ?? '—'}</b>
+            <small>{placeOf(flight.arrival)}</small>
+          </span>
+        </div>
+        <p dir="auto">{[flight.airline.name, flight.number].filter(Boolean).join(' · ')}</p>
         <p className="pl-flight-when">
           {leg === 'arrival'
             ? st('Lands {date} at {time}', { date: day(dayOf(flight.arrival.scheduledLocal)), time: clockOf(flight.arrival.scheduledLocal) })
@@ -274,33 +327,39 @@ export function FlightNumberEntry() {
   return (
     <>
       <p className="pl-flight-hint">{st('We fill in the airport, dates and times from your flight number. Check them before you continue.')}</p>
-      <div className="pl-when">
-        <NumberLine
+      <div className="pl-ticket">
+        <NumberRow
           Icon={PlaneLanding}
           label={st('Arrival flight')}
           field="flight"
           value={draft.flight}
+          state={legs.arrival.kind}
+          onFind={search}
           onChange={(flight) => {
             plan.set({ flight })
-            setLeg('arrival', { kind: 'idle' })
+            // Only tidying the spaces of a number already found keeps its answer.
+            if (bare(flight) !== bare(draft.flight)) setLeg('arrival', { kind: 'idle' })
           }}
         />
-        <NumberLine
+        <span className="pl-ticket-cut" aria-hidden="true" />
+        <NumberRow
           Icon={PlaneTakeoff}
           label={st('Return flight')}
           note={st('Optional')}
           field="return-flight"
           value={draft.returnFlight}
+          state={legs.return.kind}
+          onFind={search}
           onChange={(returnFlight) => {
             plan.set({ returnFlight })
-            setLeg('return', { kind: 'idle' })
+            if (bare(returnFlight) !== bare(draft.returnFlight)) setLeg('return', { kind: 'idle' })
           }}
         />
+        <button type="button" className="pl-flight-find" disabled={busy || !draft.flight.trim()} onClick={search}>
+          <Search size={17} aria-hidden="true" />
+          <span>{busy ? st('Looking up your flight…') : st('Find flight details')}</span>
+        </button>
       </div>
-      <button type="button" className="pl-flight-find" disabled={busy || !draft.flight.trim()} onClick={() => void find()}>
-        <Search size={17} aria-hidden="true" />
-        <span>{busy ? st('Looking up your flight…') : st('Find flight details')}</span>
-      </button>
       {card('arrival')}
       {card('return')}
       <p className="pl-flight-hint">

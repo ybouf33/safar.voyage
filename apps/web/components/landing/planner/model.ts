@@ -5,6 +5,8 @@ import {
   airportsForCity,
   FLIGHT_NUMBER,
   INTERESTS,
+  routeOrder,
+  shareNights,
   type Airport,
   type BudgetMode,
   type Interest,
@@ -13,6 +15,10 @@ import {
   type StayKind,
   type StayMode,
   type TransportMode,
+  carDaysSchema,
+  JOURNEY_MODES,
+  type CarDays,
+  type JourneyMode,
   type UserDto,
 } from '@safar/shared'
 import type { Destination } from '../destinations-data'
@@ -24,18 +30,26 @@ export type TripPrefill = {
   city?: string
   start?: string
   nights?: number
+  /** Everyone, children included. */
   people?: number
+  children?: number
+  /** Code of the airport he lands at, and the times of his two flights, "HH:MM". */
+  airport?: string
+  arrive?: string
+  leave?: string
+  /** Code of the airport he flies home from, when it is another one. */
+  home?: string
   budget?: number
   interests?: string[]
 }
 
-/** Each step only builds on the ones before it: the city before its stays and cars, the comfort and budget before what they sort. */
-export const STEP_IDS = ['arrival', 'city', 'guests', 'level', 'stay', 'transport', 'interests', 'review', 'details'] as const
+/** Each step only builds on the ones before it: the cities before their stays and cars, the interests before the prices they change, and the transport last, once the roads are known. */
+export const STEP_IDS = ['arrival', 'city', 'guests', 'interests', 'level', 'stay', 'transport', 'review', 'details'] as const
 export type StepId = (typeof STEP_IDS)[number]
 
 export const STEP_INFO: Record<StepId, { label: string; title: string; hint: string; Icon: LucideIcon }> = {
-  arrival: { label: 'Arrival', title: 'Where and when do you land?', hint: 'Choose your airport, travel dates and landing time.', Icon: PlaneLanding },
-  city: { label: 'City', title: 'Which city do you want to visit?', hint: 'Each city opens once local partners can deliver trips there.', Icon: MapPin },
+  arrival: { label: 'Arrival', title: 'Your arrival city and dates', hint: 'Your arrival airport and travel dates. You choose the cities to visit in the next step.', Icon: PlaneLanding },
+  city: { label: 'Your route', title: 'Cities you’ll visit', hint: 'Choose every city you want to visit. We plan stays and transfers for each.', Icon: MapPin },
   guests: { label: 'Travellers', title: 'Who is travelling?', hint: 'We only show stays and activities that fit your whole group.', Icon: UsersRound },
   stay: { label: 'Your stay', title: 'Where would you like to stay?', hint: 'Choose a place, or let us recommend one for you.', Icon: BedDouble },
   transport: { label: 'Transport', title: 'How will you get around?', hint: 'Private driver, rental car, or getting around on your own.', Icon: Car },
@@ -52,10 +66,16 @@ export type Place = { id: string; name: string; address: string; lat: number; lo
 export type Draft = {
   /** Code of the airport the traveller lands at. */
   airport: string | null
+  /** Code of the airport he flies home from; null while it is the one he lands at. */
+  home: string | null
   /** Key of the city to visit: the first of `cities`, and where the stay and the car are planned. */
   city: string | null
-  /** Every city he chose, in the order he chose them. */
+  /** Every city he chose, in the order of the road from his arrival to his flight home. */
   cities: string[]
+  /** Nights in each of `cities`, once he has shared them out himself; read them with `nightsPerCity`. */
+  cityNights: number[]
+  /** The stay he picked in each city, by its key. */
+  cityStays: Record<string, string>
   startDate: string
   clock: string
   /** How the flight details are given: typed by hand, or fetched by flight number. */
@@ -72,9 +92,12 @@ export type Draft = {
   children: number
   /** One age for each child; null until he says it. */
   ages: (number | null)[]
+  /** His own booking in a city, by its key. `on` is off when he went back to our suggestions: what he typed is kept. */
+  cityBooked: Record<string, { on: boolean; name: string; place: Place | null }>
+  /** These three are read from `cityBooked`, for the city he looks at. */
   stayMode: StayMode
   stayKind: StayKind | null
-  /** A stay picked from the catalogue; null leaves the choice to us. */
+  /** The stay picked in the city he looks at, out of `cityStays`; null leaves the choice to us. */
   stayId: string | null
   /** The place he chose, kept after the card closes so its pin keeps its colour. */
   stayName: string
@@ -83,6 +106,10 @@ export type Draft = {
   /** The rental agency he looks at, and the car he picked there; null leaves the car to us. */
   agencyId: string | null
   carId: string | null
+  /** The days of the trip he has the rental car; null for all of them. */
+  carDays: CarDays | null
+  /** How he makes a journey, where he chose it himself: by "from>to". */
+  journeys: Record<string, JourneyMode>
   /** Who drives the rental car, as typed. */
   driverAge: string
   interests: string[]
@@ -102,7 +129,7 @@ export type Draft = {
 }
 
 /** What belongs to one city, and goes when the city changes. */
-export const NO_PICKS = { stayId: null, stayName: '', stayPlace: null, agencyId: null, carId: null, outings: [], dayPicks: null } satisfies Partial<Draft>
+export const NO_PICKS = { stayId: null, cityStays: {} as Record<string, string>, cityBooked: {} as Draft['cityBooked'], agencyId: null, carId: null, outings: [], dayPicks: null } satisfies Partial<Draft>
 
 export const MAX_NIGHTS = 60
 export const MAX_PEOPLE = 20
@@ -113,29 +140,67 @@ export const budgetFloor = (draft: Pick<Draft, 'nights' | 'adults' | 'children'>
   Math.max(MIN_BUDGET, draft.nights * (draft.adults + draft.children) * BUDGET_PER_NIGHT_PERSON)
 export const BUDGET_RANGE = { min: 200, max: 5000, step: 50 }
 
+/** Nights in each city: his own shares while they still add up, otherwise shared out evenly. */
+export const nightsPerCity = (draft: Pick<Draft, 'cities' | 'cityNights' | 'nights'>): number[] =>
+  draft.cityNights.length === draft.cities.length && draft.cityNights.every((one) => one >= 1) && draft.cityNights.reduce((sum, one) => sum + one, 0) === draft.nights
+    ? draft.cityNights
+    : shareNights(draft.nights, draft.cities.length)
+
 export const openCities = (destinations: Destination[]) => destinations.filter((dest) => !dest.comingSoon)
 
 /** The airport a city is reached from: its own, or the closest one. */
-export const airportFor = (city: Destination | null | undefined): Airport | null =>
-  city ? (airportsForCity(city.name, city.lat, city.lon).airports[0] ?? null) : null
+export const airportFor = (city: Destination | null | undefined, airports: Airport[]): Airport | null =>
+  city ? (airportsForCity(city.name, city.lat, city.lon, airports).airports[0] ?? null) : null
+
+/** The open city an airport belongs to. */
+export const cityOfAirport = (airport: Airport | null | undefined, destinations: Destination[]) => (airport ? (openCities(destinations).find((dest) => placeKey(dest.name) === placeKey(airport.city)) ?? null) : null)
+
+/** The cities in the order he travels: the one he lands in, then the shortest road through the others to his flight home. */
+export function orderCities(keys: string[], destinations: Destination[], landing: Airport | null | undefined, home: Airport | null | undefined): string[] {
+  const first = cityOfAirport(landing, destinations)?.key
+  const start = first && keys.includes(first) ? [first] : []
+  const rest = keys.filter((key) => !start.includes(key)).flatMap((key) => destinations.find((dest) => dest.key === key) ?? [])
+  return [...start, ...routeOrder(rest, landing ?? null, home ?? landing ?? null).map((i) => rest[i]!.key)]
+}
+
+/** The same trip through these cities. What he chose in a city he still visits is kept. */
+export function withCities(draft: Draft, cities: string[]): Draft {
+  const city = cities[0] ?? null
+  const kept = <T,>(of: Record<string, T>) => Object.fromEntries(Object.entries(of).filter(([key]) => cities.includes(key)))
+  const same = cities.length === draft.cities.length && cities.every((key, i) => key === draft.cities[i])
+  if (same) return draft
+  return { ...draft, cities, city, cityNights: [], cityStays: kept(draft.cityStays), cityBooked: kept(draft.cityBooked), dayPicks: null, ...(city === draft.city ? {} : { agencyId: null, carId: null, outings: [] }) }
+}
 
 /** What a link asked for, laid over a draft. */
-export function withPrefill(draft: Draft, destinations: Destination[], prefill: TripPrefill): Draft {
-  const wanted = prefill.city ? openCities(destinations).find((dest) => placeKey(dest.name) === placeKey(prefill.city!)) : undefined
-  return {
+export function withPrefill(draft: Draft, destinations: Destination[], prefill: TripPrefill, airports: Airport[]): Draft {
+  const landing = prefill.airport ? airports.find((one) => one.code === prefill.airport) : undefined
+  // The city comes with the link, or with the airport it names.
+  const name = prefill.city ?? landing?.city
+  const wanted = name ? openCities(destinations).find((dest) => placeKey(dest.name) === placeKey(name)) : undefined
+  const leaving = prefill.home && prefill.home !== landing?.code ? airports.find((one) => one.code === prefill.home) : undefined
+  const end = landing && !prefill.city ? cityOfAirport(leaving, destinations) : null
+  const children = prefill.people ? Math.min(prefill.children ?? 0, prefill.people - 1) : 0
+  const next: Draft = {
     ...draft,
-    ...(wanted ? { cities: [wanted.key, ...draft.cities.filter((key) => key !== wanted.key)] } : {}),
-    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted)?.code ?? null, ...NO_PICKS } : {}),
+    // A city asked for by name is the trip: nothing else is added to it.
+    ...(wanted ? { cities: draft.cities.includes(wanted.key) ? draft.cities : [wanted.key] } : {}),
+    ...(wanted && wanted.key !== draft.city ? { city: wanted.key, airport: airportFor(wanted, airports)?.code ?? null, ...NO_PICKS } : {}),
+    ...(landing ? { airport: landing.code, home: leaving?.code ?? null } : {}),
+    ...(prefill.arrive ? { clock: prefill.arrive } : {}),
+    ...(prefill.leave ? { leaveClock: prefill.leave } : {}),
     ...(prefill.start ? { startDate: prefill.start } : {}),
     ...(prefill.nights ? { nights: prefill.nights } : {}),
-    // A link only knows how many travel, not their ages.
-    ...(prefill.people ? { adults: prefill.people, children: 0, ages: [] } : {}),
+    // A link only knows how many travel, not the ages of the children: step 3 asks.
+    ...(prefill.people ? { adults: prefill.people - children, children, ages: resizeAges([], children) } : {}),
     ...(prefill.budget ? { budget: String(prefill.budget), budgetMode: 'set' as const } : {}),
     ...(prefill.interests ? { interests: prefill.interests } : {}),
   }
+  // He also visits the city he leaves from, when there is a night for it.
+  return end && !next.cities.includes(end.key) && next.cities.length < next.nights ? withCities(next, orderCities([...next.cities, end.key], destinations, landing, leaving)) : next
 }
 
-export function newDraft(destinations: Destination[], prefill: TripPrefill): Draft {
+export function newDraft(destinations: Destination[], prefill: TripPrefill, airports: Airport[]): Draft {
   const open = openCities(destinations)
   // With a single open city there is nothing to choose, so it is already chosen.
   const only = open.length === 1 ? open[0]! : null
@@ -145,11 +210,15 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
   const start = only ?? home
   return withPrefill(
     {
-      airport: airportFor(start)?.code ?? null,
+      airport: airportFor(start, airports)?.code ?? null,
+      home: null,
       city: start?.key ?? null,
       cities: start ? [start.key] : [],
+      cityNights: [],
+      cityStays: {},
+      cityBooked: {},
       startDate: '',
-      clock: '14:00',
+      clock: DEFAULT_CLOCK,
       flightEntry: 'manual',
       flight: '',
       returnFlight: '',
@@ -166,6 +235,8 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
       transportMode: 'driver',
       agencyId: null,
       carId: null,
+      carDays: null,
+      journeys: {},
       driverAge: '',
       interests: [],
       outings: [],
@@ -181,6 +252,7 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill): Dra
     },
     destinations,
     prefill,
+    airports,
   )
 }
 
@@ -191,11 +263,30 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 const oneOf = <T extends string>(list: readonly T[], value: unknown): value is T => isText(value) && (list as readonly string[]).includes(value)
 const whole = (value: unknown, min: number, max: number) => typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
 
+function readCarDays(raw: unknown): CarDays | null {
+  const days = carDaysSchema.safeParse(raw)
+  return days.success ? days.data : null
+}
+
+/** The bookings of the cities he still visits. */
+function readBooked(raw: unknown, cities: string[]): Draft['cityBooked'] {
+  if (typeof raw !== 'object' || raw === null) return {}
+  return Object.fromEntries(
+    Object.entries(raw as Record<string, { on?: unknown; name?: unknown; place?: Partial<Place> | null } | null>).flatMap(([key, one]) => {
+      if (!cities.includes(key) || !one || !isText(one.name)) return []
+      const { place } = one
+      return [[key, { on: one.on === true, name: one.name, place: place && isText(place.name) && typeof place.lat === 'number' && typeof place.lon === 'number' ? (place as Place) : null }]]
+    }),
+  )
+}
+
+/** The cities where he said he has a place, without naming it. */
+export const unnamedStays = (draft: Pick<Draft, 'cities' | 'cityBooked'>) => draft.cities.filter((key) => draft.cityBooked[key]?.on && draft.cityBooked[key].name.trim().length < 2)
+
 /** A stored draft, field by field: whatever no longer makes sense falls back to a fresh one. */
 export function readDraft(raw: unknown, destinations: Destination[], fresh: Draft): Draft {
   if (typeof raw !== 'object' || raw === null) return fresh
   const saved = raw as Partial<Record<keyof Draft, unknown>>
-  const place = saved.stayPlace as Partial<Place> | null | undefined
   const city = openCities(destinations).find((dest) => dest.key === saved.city)
   // A draft that never got as far as a city has no choices worth keeping: it opens on the fresh
   // default, the way a first visit does.
@@ -208,9 +299,13 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
   const group = whole(saved.adults, 1, MAX_PEOPLE) && whole(saved.children, 0, MAX_PEOPLE - 1) && (saved.adults as number) + (saved.children as number) <= MAX_PEOPLE
   return {
     airport: city && AIRPORTS.some((airport) => airport.code === saved.airport) ? (saved.airport as string) : fresh.airport,
+    home: AIRPORTS.some((airport) => airport.code === saved.home) && saved.home !== saved.airport ? (saved.home as string) : null,
     // A city that has closed since is asked again, never swapped for another one.
     city: first,
     cities: held,
+    cityNights: [],
+    cityStays: {},
+    cityBooked: first && saved.stayMode === 'booked' && !saved.cityBooked && isText(saved.stayName) ? { [first]: { on: true, name: saved.stayName, place: null } } : readBooked(saved.cityBooked, held),
     startDate: isText(saved.startDate) && isDay(saved.startDate) ? saved.startDate : fresh.startDate,
     clock: isText(saved.clock) && isClock(saved.clock) ? saved.clock : fresh.clock,
     flightEntry: oneOf(['manual', 'number'] as const, saved.flightEntry) ? saved.flightEntry : 'manual',
@@ -221,14 +316,16 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     adults: group ? (saved.adults as number) : fresh.adults,
     children: group ? (saved.children as number) : fresh.children,
     ages: group ? resizeAges(Array.isArray(saved.ages) ? (saved.ages as unknown[]).map((age) => (whole(age, 0, 12) ? (age as number) : null)) : [], saved.children as number) : fresh.ages,
-    stayMode: oneOf(['recommend', 'booked'] as const, saved.stayMode) ? saved.stayMode : fresh.stayMode,
+    stayMode: 'recommend',
     stayKind: oneOf(['riad', 'hotel', 'villa'] as const, saved.stayKind) ? saved.stayKind : null,
     stayId: isText(saved.stayId) ? saved.stayId : null,
-    stayName: isText(saved.stayName) ? saved.stayName : '',
-    stayPlace: place && isText(place.name) && typeof place.lat === 'number' && typeof place.lon === 'number' ? (place as Place) : null,
+    stayName: '',
+    stayPlace: null,
     transportMode: oneOf(['driver', 'rental', 'none'] as const, saved.transportMode) ? saved.transportMode : fresh.transportMode,
     agencyId: isText(saved.agencyId) ? saved.agencyId : null,
     carId: isText(saved.carId) ? saved.carId : null,
+    carDays: readCarDays(saved.carDays),
+    journeys: typeof saved.journeys === 'object' && saved.journeys !== null ? Object.fromEntries(Object.entries(saved.journeys as Record<string, unknown>).filter((one): one is [string, JourneyMode] => oneOf(JOURNEY_MODES, one[1]))) : {},
     driverAge: isText(saved.driverAge) ? saved.driverAge : '',
     outings: Array.isArray(saved.outings) ? (saved.outings as Draft['outings']).filter((one) => isText(one?.id) && isText(one?.title)).slice(0, 20).map(({ id, title }) => ({ id, title })) : [],
     dayPicks: null,
@@ -254,6 +351,9 @@ export function isDay(text: string): boolean {
   const date = new Date(`${text}T00:00:00Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
 }
+/** The landing the plan assumes until he gives his own. */
+export const DEFAULT_CLOCK = '14:00'
+
 export const clockMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5))
 export const minutesClock = (minutes: number) => `${pad(Math.floor(minutes / 60) % 24)}:${pad(Math.round(minutes) % 60)}`
 
@@ -279,7 +379,7 @@ export const firstArrivalDay = (date = new Date()) => {
 
 /* ---------- What is still missing ---------- */
 
-export type Field = 'airport' | 'city' | 'date' | 'flight' | 'ages' | 'driver' | 'stay' | 'interests' | 'budget' | 'name' | 'whatsapp' | 'email'
+export type Field = 'airport' | 'city' | 'date' | 'flight' | 'ages' | 'car' | 'driver' | 'stay' | 'interests' | 'budget' | 'name' | 'whatsapp' | 'email'
 export type Problem = { field: Field; step: StepId; message: string }
 
 export const phoneDigits = (value: string) => value.replace(/\D/g, '').replace(/^00/, '')
@@ -305,7 +405,7 @@ export const toInternational = (value: string) => {
 export function problemsIn(
   step: StepId,
   draft: Draft,
-  known: { city: Destination | null; now: Date; interestsOptional: boolean; account: UserDto | null; driverMin?: number | null },
+  known: { city: Destination | null; now: Date; interestsOptional: boolean; account: UserDto | null; driverMin?: number | null; cars?: 'none' | 'failed' | null },
 ): Problem[] {
   const problems: Problem[] = []
   const add = (field: Field, message: string) => problems.push({ field, step, message })
@@ -317,6 +417,8 @@ export function problemsIn(
   if (step === 'arrival' && draft.flight.trim() && !FLIGHT_NUMBER.test(draft.flight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
   if (step === 'arrival' && draft.returnFlight.trim() && !FLIGHT_NUMBER.test(draft.returnFlight.trim())) add('flight', 'Enter a flight number like AT 1234, or leave it empty.')
   if (step === 'guests' && draft.ages.some((age) => age === null)) add('ages', 'Choose the age of each child.')
+  if (step === 'transport' && draft.transportMode === 'rental' && known.cars)
+    add('car', known.cars === 'none' ? 'There is no rental car to book for this trip. Choose a private driver, or change your dates.' : 'The rental cars could not be loaded. Try again, or choose a private driver.')
   // A driver is only asked about when there is a car for him: without one, a chauffeur takes over.
   if (step === 'transport' && draft.transportMode === 'rental' && known.driverMin != null) {
     const age = Number(draft.driverAge)
@@ -324,7 +426,8 @@ export function problemsIn(
     else if (age < known.driverMin) add('driver', 'This agency asks for an older driver. Choose another car, or a private driver.')
   }
   if (step === 'city' && !known.city) add('city', 'Choose a city to visit.')
-  if (step === 'stay' && draft.stayMode === 'booked' && draft.stayName.trim().length < 2) add('stay', 'Enter the name or address of your riad or hotel.')
+  else if (step === 'city' && draft.cities.length > draft.nights) add('city', 'Each city needs at least one night. Remove a city, or choose longer dates.')
+  if (step === 'stay' && unnamedStays(draft).length > 0) add('stay', 'Enter the name or address of your riad or hotel.')
   if (step === 'interests' && !known.interestsOptional && draft.interests.length === 0 && draft.outings.length === 0) add('interests', 'Choose at least one interest.')
   if (step === 'level' && draft.budgetMode === 'set') {
     // A budget has to buy at least a bed for every night and every traveller, or the plan cannot exist.
@@ -336,7 +439,7 @@ export function problemsIn(
     if (draft.name.trim().length < 2) add('name', 'Enter your full name.')
     // Signed in, the account is the contact: a number is only checked when one is typed.
     if (known.account ? draft.whatsapp.trim() !== '' && !isWhatsapp(draft.whatsapp) : !isWhatsapp(draft.whatsapp))
-      add('whatsapp', 'Enter your WhatsApp number with the country code, for example +212.')
+      add('whatsapp', 'Enter your WhatsApp number with the country code.')
     if (draft.email.trim() && !/^\S+@\S+\.\S+$/.test(draft.email.trim())) add('email', 'Enter a valid email or leave it empty.')
   }
   return problems
@@ -363,6 +466,9 @@ export const STEP_OF_INPUT: Record<string, StepId> = {
   children: 'guests',
   arrivalAirport: 'arrival',
   stayName: 'stay',
+  cityNights: 'city',
+  cityStays: 'stay',
+  cityBooked: 'stay',
   stayKind: 'stay',
   stayServiceId: 'stay',
   transportMode: 'transport',

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ArrowRight, BedDouble, Check, CircleCheck, Clock3, MessageCircle, Repeat, Send, Star, Sun, Tag, X, type LucideIcon } from 'lucide-react'
-import { addDaysIso, buildTimeline, type ReviewDto, type ServiceType } from '@safar/shared'
+import { addDaysIso, buildTimeline, ownStayIn, tripLegs, type ReviewDto, type ServiceType } from '@safar/shared'
 import { useAgo } from '@/components/admin/wa-i18n'
 import { INTL_TAG } from '@/components/landing/format'
 import { isChange, isOff, isOffer } from '@/components/landing/trip/model'
@@ -13,6 +13,7 @@ import type { Agenda } from './agenda'
 import { canRate, Lens, Ring, titleOf, tripHref, TYPE_TONE, useDates, useShare, type Tone } from './parts'
 import { isOpen, useMe, type Booking, type Trip } from './store'
 import { useW } from './words'
+import { useCurrency, writePrice } from '@/lib/currency'
 
 // ---------------------------------------------------------------- What to do next
 
@@ -58,7 +59,7 @@ export function NextSteps() {
     const where = `${nameOf(plan)} · ${show(plan.startDate)}`
     const asks = items.filter((item) => item.status === 'proposed').length
     if (asks > 0) steps.push({ key: `send-${plan.id}`, tone: 'sun', Icon: Send, title: w('Ask your partners to confirm'), note: `${where} · ${w('{n} to send', { n: asks })}`, go: w('Review and send'), href: tripHref(trip, '?do=send') })
-    if (plan.stayMode !== 'booked' && !items.some((item) => item.service?.type === 'stay' && isOpen(item))) steps.push({ key: `bed-${plan.id}`, tone: 'sun', Icon: BedDouble, title: w('Choose where you sleep'), note: where, go: w('Open the trip'), href: tripHref(trip) })
+    if (tripLegs(plan).some((leg, _, all) => ownStayIn(plan, leg.city) === null && !items.some((item) => item.service?.type === 'stay' && isOpen(item) && (all.length === 1 || item.service.city === leg.city)))) steps.push({ key: `bed-${plan.id}`, tone: 'sun', Icon: BedDouble, title: w('Choose where you sleep'), note: where, go: w('Open the trip'), href: tripHref(trip) })
     const gap = buildTimeline(items, plan.startDate, plan.nights).find((day) => day.kind === 'day' && !day.entries.some(({ item }) => isOpen(item)))
     if (gap) steps.push({ key: `gap-${plan.id}`, tone: 'peach', Icon: Sun, title: w('{day} is still free', { day: show(gap.date, { weekday: 'long', day: 'numeric', month: 'long' }) }), note: where, go: w('Add something'), href: tripHref(trip, `?do=add&day=${gap.dayIndex}`) })
     const waiting = items.filter((item) => item.status === 'sent' && !isOffer(item))
@@ -110,7 +111,7 @@ function costByDay({ plan, items }: Trip) {
     const cents = item.confirmedPriceCents ?? item.proposedTotalCents
     if (!isOpen(item) || !item.service || !cents) continue
     const kind = KIND_OF[item.service.type]
-    const nights = kind === 'stay' ? Math.max(1, plan.nights - item.dayIndex) : 1
+    const nights = kind === 'stay' ? Math.max(1, item.quantity) : 1
     for (let i = 0; i < nights; i += 1) days[Math.min(item.dayIndex + i, plan.nights)]![kind] += cents / nights
   }
   return days
@@ -129,7 +130,8 @@ export function MoneyCard({ agenda }: { agenda: Agenda }) {
   useEffect(() => setHot(null), [view, trip?.plan.id])
   if (!trip) return null
   const { plan, totals } = trip
-  const euros = (cents: number) => new Intl.NumberFormat(INTL_TAG[locale], { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(cents / 100)
+  const { exchange } = useCurrency()
+  const euros = (cents: number) => writePrice(cents, INTL_TAG[locale], exchange, { minimumFractionDigits: 0, maximumFractionDigits: 0 })
   const costs: Record<Kind, number> = { stay: totals.stayCents, activity: totals.activitiesCents, ride: totals.transportCents, fee: 0 }
   const kinds = KINDS.filter(({ id }) => costs[id] > 0)
   const days = costByDay(trip)

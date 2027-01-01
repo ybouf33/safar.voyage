@@ -1,5 +1,6 @@
+import { tellPartners } from './notify.js'
 import { randomUUID } from 'node:crypto'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, desc, eq, ne } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import {
   acceptItemSchema,
@@ -20,6 +21,7 @@ import { serializeService } from '../serialize.js'
 import { partnerFor, shapeOffer } from './own.js'
 import { partnerRowsOf } from './rows.js'
 import { partnerModulesModule } from './rentals.js'
+import { inEuros } from '../currency/quotes.js'
 
 const NEW_ITEM_WINDOW_MS = 24 * 60 * 60 * 1000
 
@@ -67,7 +69,8 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
     const query = partnerItemsQuerySchema.parse(request.query)
     await expireStaleItems()
 
-    const conditions = [eq(planItems.partnerId, partner.id)]
+    // A request is his once the traveller has sent it; before that it is only a plan being made.
+    const conditions = [eq(planItems.partnerId, partner.id), ne(planItems.status, 'proposed')]
     if (query.status) conditions.push(eq(planItems.status, query.status))
 
     const rows = await db
@@ -108,6 +111,7 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
     if (!state) {
       return reply.status(409).send({ error: 'Conflict', message: 'This item is not awaiting an answer.' })
     }
+    if (state === 'accepted') void tellPartners([id], 'confirmed')
     return reply.send({ ok: true, itemId: id, state })
   })
 
@@ -136,7 +140,7 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
   app.post('/partner/services', { preHandler: guard('POST /v1/partner/services') }, async (request, reply) => {
     const sent = serviceInputSchema.parse(request.body)
     const partner = await partnerFor(request)
-    const input = { ...sent, ...shapeOffer(partner, sent) }
+    const input = await inEuros({ ...sent, ...shapeOffer(partner, sent) })
     await assertKnownCity(input.city)
     const serviceId = randomUUID()
     await db.insert(services).values({
@@ -177,7 +181,7 @@ export async function partnerModule(app: FastifyInstance): Promise<void> {
     const [before] = await db.select().from(services).where(and(eq(services.id, id), eq(services.partnerId, partner.id))).limit(1)
     if (!before) return reply.status(404).send({ error: 'NotFound', message: 'Service not found.' })
     // The offers made from a driver's tariff change with it; here they are only paused or resumed.
-    const input: Partial<ServiceInput> = before.details?.ride ? { active: asked.active ?? before.active } : shapeOffer(partner, asked, before)
+    const input: Partial<ServiceInput> = before.details?.ride ? { active: asked.active ?? before.active } : await inEuros(shapeOffer(partner, asked, before), before)
     if (input.city !== undefined) await assertKnownCity(input.city)
     await db
       .update(services)

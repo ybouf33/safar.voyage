@@ -24,6 +24,7 @@ const { buildApp } = await import('../app.js')
 const { db, pool } = await import('../db/index.js')
 const schema = await import('../db/schema.js')
 const { hashPassword } = await import('../lib/password.js')
+const { bookable } = await import('../lib/availability.js')
 const { sha256Hex } = await import('../lib/crypto.js')
 const { resetLoginRateLimit } = await import('../plugins/rate-limit.js')
 
@@ -51,6 +52,8 @@ beforeEach(async () => {
     await conn.query('SET FOREIGN_KEY_CHECKS = 0')
     for (const table of [
       'events',
+      'calendar_links',
+      'outside_reservations',
       'plan_items',
       'plans',
       'services',
@@ -276,6 +279,11 @@ test('a partner cannot accept an item that was not sent to them', async () => {
     confirmedPriceCents: 100,
   })
   assert.equal(tooEarly.statusCode, 409)
+  // Nor does he see it, by either address, before the traveller sends it.
+  for (const path of ['/v1/partner/items', '/v1/partner/items?status=proposed', '/v1/partners/me/inbox']) {
+    const ids = (await ownerClient.req('GET', path)).json().map((row: { item: { id: string } }) => row.item.id)
+    assert.deepEqual(ids, path.includes('?') ? [] : [item.id], path)
+  }
 
   // The owner accepts the item that was sent to them.
   const ok = await ownerClient.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 22500 })
@@ -432,15 +440,27 @@ test('the link of a WhatsApp request answers for that partner and that trip only
   assert.deepEqual([(await read(yes.id)).status, (await read(no.id)).status, (await read(other.id)).offeredPriceCents, (await read(theirs.id)).status], ['accepted', 'declined', 26000, 'sent'])
   assert.equal((await answer([{ itemId: yes.id, answer: 'decline', reason: 'Too late' }])).statusCode, 409, 'a booking is not taken back here')
 
+  // He may take the confirmation back for a day, with a link that ends, and only his own.
+  const { cancelLink } = await import('../modules/partner/answer-link.js')
+  const back = /answer\/([\w-]+)\?do=cancel/.exec(cancelLink(plan.id, partnerId, 'fr'))![1]!
+  assert.equal(readAnswerToken(answerToken(plan.id, partnerId, Date.now() - 25 * 3_600_000, 24 * 3_600_000)), null, 'the link ends after a day')
+  const cancel = (itemId: string) => visitor.req('POST', `/v1/partner-request/${back}/cancel`, { itemId })
+  assert.equal((await cancel(theirs.id)).statusCode, 409)
+  await db.update(planItems).set({ answeredAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(planItems.id, yes.id))
+  assert.equal((await cancel(yes.id)).statusCode, 409, 'a day later it stands')
+  await db.update(planItems).set({ answeredAt: new Date() }).where(eq(planItems.id, yes.id))
+  assert.equal((await cancel(yes.id)).statusCode, 200)
+  assert.equal((await read(yes.id)).status, 'declined')
+
   // A late "Confirm" in the chat does not overrule his own proposal, and he is told where it stands.
   assert.equal(await answerAsPartner(plan.id, partnerId, 'confirmed'), 0)
   assert.equal((await read(other.id)).status, 'sent')
   const receipt = await answerReceipt(plan.id, partnerId, 'confirmed', 0)
-  assert.ok(receipt.open && receipt.text.startsWith('⏳'), receipt.text)
+  assert.ok(receipt.open && receipt.text.startsWith('Votre proposition'), receipt.text)
   await new Promise((resolve) => setTimeout(resolve, 300))
   const told = (await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.planId, plan.id))).filter((row) => row.kind === 'client')
-  assert.equal(told.length, 3, 'one message for each kind of answer')
-  assert.ok(told.some((row) => row.message.includes('asks another price') && row.message.includes('High season')))
+  assert.equal(told.length, 4, 'one message for each kind of answer, and one for the cancellation')
+  assert.ok(told.some((row) => row.message.includes('proposes a new price') && row.message.includes('High season')))
 })
 
 test('an admin route rejects a partner', async () => {
@@ -787,7 +807,7 @@ test('the traveller confirms, the partner is asked, and his answer is saved and 
   assert.equal(told.length, 3, 'one message for both answers')
   const news = told.find((row) => !asked.some((other) => other.id === row.id))!
   assert.equal(news.toNumber, '33600000031')
-  assert.ok(news.message.startsWith('✅ *Riad Chain* a confirmé'), news.message)
+  assert.ok(news.message.startsWith('*Riad Chain* a confirmé'), news.message)
   for (const offer of offers) assert.ok(news.message.includes(offer.title), news.message)
   assert.ok(!/by the partner/.test(news.message), 'what the platform notes for itself is not passed on')
 
@@ -799,7 +819,7 @@ test('the traveller confirms, the partner is asked, and his answer is saved and 
   const last = await until(2)
   await new Promise((resolve) => setTimeout(resolve, 200))
   assert.deepEqual((await queue()).map((row) => row.kind).sort(), ['client', 'partner'], JSON.stringify(last))
-  assert.ok((await queue()).every((row) => row.message.startsWith('🚫')))
+  assert.ok((await queue()).every((row) => row.message.startsWith('*')))
 })
 
 test('a request nobody answered closes once, and both sides hear about it once', async () => {
@@ -816,7 +836,7 @@ test('a request nobody answered closes once, and both sides hear about it once',
   await new Promise((resolve) => setTimeout(resolve, 400))
   const rows = (await db.select().from(whatsappOutbox).where(eq(whatsappOutbox.planId, planId))).filter((row) => row.status === 'pending')
   assert.deepEqual(rows.map((row) => row.kind).sort(), ['client', 'partner'])
-  assert.ok(rows.every((row) => row.message.startsWith('⌛')))
+  assert.ok(rows.every((row) => /^\*|^The proposal/.test(row.message)))
   assert.ok(rows.every((row) => offers.every((offer) => row.message.includes(offer.title))))
 })
 
@@ -851,8 +871,8 @@ test('an admin lets a business in, or pauses it, and it is told on WhatsApp', as
   assert.equal((await admin.req('PATCH', `/v1/admin/partners/${row!.id}`, { active: false })).statusCode, 200)
   const { rows, tokens } = await linkFor(phone)
   assert.equal(rows.length, 3, 'the link, the approval once, the pause')
-  assert.ok(rows.some((one) => one.message.startsWith('🎉') && one.message.includes('/es/invite/')), 'no account yet: the approval opens one, in his language')
-  assert.ok(rows.some((one) => one.message.startsWith('⏸️')))
+  assert.ok(rows.some((one) => one.message.includes('aprobado') && one.message.includes('/es/invite/')), 'no account yet: the approval opens one, in his language')
+  assert.ok(rows.some((one) => /pausa|pause/.test(one.message)))
   assert.equal(tokens.length, 2)
 })
 
@@ -935,6 +955,121 @@ test('the language of a trip follows its link or its owner, never its id alone',
   const aliceClient = await loginAs('alice@test.local')
   assert.equal((await aliceClient.req('PATCH', `/v1/plans/${owned.id}/locale`, { locale: 'es' })).statusCode, 200)
   assert.equal(await localeOf(owned.id), 'es')
+})
+
+test('airports are public to read, and only an admin changes what travellers can choose', async () => {
+  await createUser('admin@test.local', 'admin', 'Admin')
+  await createUser('alice@test.local', 'traveller', 'Alice')
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const admin = await loginAs('admin@test.local')
+  const alice = await loginAs('alice@test.local')
+  const codes = async (query = '') => (await visitor.req('GET', `/v1/catalog/airports${query}`)).json().map((one: { code: string }) => one.code)
+  const one = { code: 'zzz', name: 'Test Field', city: 'Testville', lat: 30, lon: -8, sortOrder: 5 }
+
+  const open = await codes()
+  assert.ok(open.includes('RAK') && !open.includes('GLN'), 'hidden airports are not offered')
+  assert.ok((await codes('?all=1')).includes('GLN'))
+  assert.equal((await visitor.req('GET', '/v1/admin/airports')).statusCode, 401)
+  assert.equal((await alice.req('POST', '/v1/admin/airports', one)).statusCode, 403)
+
+  try {
+    assert.equal((await admin.req('POST', '/v1/admin/airports', { ...one, code: 'ZZ' })).statusCode, 400)
+    assert.equal((await admin.req('POST', '/v1/admin/airports', one)).statusCode, 201)
+    assert.equal((await admin.req('POST', '/v1/admin/airports', one)).statusCode, 409)
+    assert.equal((await codes())[0], 'ZZZ', 'in the order of the admin')
+
+    // Only what is sent changes, and the code never does.
+    const saved = await admin.req('PATCH', '/v1/admin/airports/ZZZ', { active: false, code: 'YYY' })
+    assert.deepEqual(saved.json(), { ...one, code: 'ZZZ', active: false })
+    assert.ok(!(await codes()).includes('ZZZ'))
+
+    // An airport a trip lands at can be hidden, not deleted.
+    const plan = await createPlanRow(null)
+    await db.update(plans).set({ arrivalAirport: 'ZZZ' }).where(eq(plans.id, plan.id))
+    assert.equal((await admin.req('DELETE', '/v1/admin/airports/ZZZ')).statusCode, 409)
+
+    // One always stays open.
+    await db.update(schema.airports).set({ active: false })
+    assert.equal((await admin.req('PATCH', '/v1/admin/airports/RAK', { active: true })).statusCode, 200)
+    assert.equal((await admin.req('PATCH', '/v1/admin/airports/RAK', { active: false })).statusCode, 409)
+    assert.equal((await admin.req('DELETE', '/v1/admin/airports/RAK')).statusCode, 409)
+  } finally {
+    for (const code of open) await db.update(schema.airports).set({ active: true }).where(eq(schema.airports.code, code))
+    await db.delete(schema.airports).where(eq(schema.airports.code, 'ZZZ'))
+  }
+})
+
+test('a partner prices in his own currency: his amounts stay, and the euros follow the rates', async () => {
+  const { forgetRates, liveRates } = await import('../modules/currency/rates.js')
+  const { refreshQuotes } = await import('../modules/currency/quotes.js')
+  const real = globalThis.fetch
+  let mad: number | null = 10
+  const asked: string[] = []
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input)
+    asked.push(url)
+    // The first source answers without the dirham: the next one has to stand in.
+    if (url.includes('coinbase')) return Response.json({ data: { rates: { USD: '1.05' } } })
+    if (mad === null || !url.includes('er-api')) return new Response('', { status: 500 })
+    return Response.json({ rates: { MAD: mad, USD: 1.05, GBP: 0.83, CHF: 0.92, CAD: 1.5, AED: 3.9, SAR: 4 } })
+  }) as typeof fetch
+  const again = async (next: number | null) => {
+    mad = next
+    forgetRates()
+  }
+  try {
+    await again(10)
+    const visitor = makeClient()
+    const rates = (await visitor.req('GET', '/v1/currency/rates')).json()
+    assert.equal(rates.rates.EUR, 1)
+    assert.equal(rates.rates.MAD, 10)
+    assert.equal(rates.source, 'ExchangeRate-API')
+    await liveRates()
+    assert.equal(asked.length, 2, 'asked once a minute, not at every visit')
+
+    await db.insert(schema.cities).values({ id: randomUUID(), name: 'Marrakech', slug: 'marrakech' } as never)
+    const owner = await createUser('dirham@test.local', 'partner')
+    const partnerId = randomUUID()
+    await db.insert(partners).values({ id: partnerId, userId: owner.id, name: 'Dirham', type: 'stay', kind: 'riad', city: 'Marrakech', phone: '+212600000009', whatsapp: '+212600000009' })
+    const partner = await loginAs('dirham@test.local')
+    const room = { type: 'stay', title: 'Room', city: 'Marrakech', priceCents: 1, unit: 'night', capacity: 2, details: { weekendCents: 1, quote: { currency: 'MAD', cents: { priceCents: 80_000, weekendCents: 95_000, 'car.depositCents': 5 } } } }
+    const made = await partner.req('POST', '/v1/partner/services', room)
+    assert.equal(made.statusCode, 201, made.body)
+    const offer = made.json()
+    assert.equal(offer.priceCents, 8000)
+    assert.equal(offer.currency, 'EUR')
+    assert.equal(offer.details.weekendCents, 9500)
+    assert.deepEqual(offer.details.quote.cents, { priceCents: 80_000, weekendCents: 95_000 }, 'an amount without a price is dropped')
+    const row = async () => (await db.select().from(services).where(eq(services.id, offer.id)))[0]!
+
+    // The rate moves: he still asks 800 dirhams.
+    assert.equal(await refreshQuotes(), 0, 'nothing to do while the rate is the same')
+    await again(8)
+    assert.equal(await refreshQuotes(), 1)
+    assert.equal((await row()).priceCents, 10_000)
+    assert.equal((await row()).details?.quote?.cents.priceCents, 80_000)
+
+    // A bare price in dirhams is never read as euros.
+    assert.equal((await partner.req('PATCH', `/v1/partner/services/${offer.id}`, { priceCents: 40_000, currency: 'MAD' })).json().priceCents, 5000)
+    assert.equal((await partner.req('PATCH', `/v1/partner/services/${offer.id}`, { priceCents: 40_000, currency: 'XXX' })).statusCode, 400)
+
+    // A price set in euros, by him or by the admin, ends it.
+    await createUser('admin@test.local', 'admin', 'Admin')
+    const admin = await loginAs('admin@test.local')
+    assert.equal((await admin.req('PATCH', `/v1/admin/services/${offer.id}`, { priceCents: 7000 })).json().priceCents, 7000)
+    await again(12)
+    assert.equal(await refreshQuotes(), 0)
+    assert.equal((await row()).priceCents, 7000)
+
+    // Without any rate nothing is guessed.
+    await again(null)
+    assert.equal((await visitor.req('GET', '/v1/currency/rates')).statusCode, 503)
+    assert.equal((await partner.req('POST', '/v1/partner/services', room)).statusCode, 409)
+  } finally {
+    globalThis.fetch = real
+    forgetRates()
+  }
 })
 
 test('logout clears the session row and logout-all revokes every session', async () => {
@@ -1289,6 +1424,27 @@ test('an admin can create a city with its info and partners pick their city from
   assert.equal(deactivated.statusCode, 200)
   const after = await makeClient().req('GET', '/v1/catalog/cities')
   assert.equal(after.json().some((row: { city: string }) => row.city === 'Fes'), false)
+})
+
+test('the planner offers the cities of the admin, open or soon as he set them', async () => {
+  await createUser('planner-cities@test.local', 'admin')
+  const admin = await loginAs('planner-cities@test.local')
+  const city = (await admin.req('POST', '/v1/admin/cities', { name: 'Zagora' })).json()
+  assert.ok(Math.abs(city.lat - 30.33) < 0.3 && Math.abs(city.lon + 5.84) < 0.3, 'found from its name')
+  const unknown = await admin.req('POST', '/v1/admin/cities', { name: 'Nowhere At All' })
+  assert.equal(unknown.statusCode, 400)
+
+  const shown = async (name: string) => (await makeClient().req('GET', '/v1/catalog/cities')).json().find((row: { city: string }) => row.city === name)
+  // Nothing is offered in it yet: the public pages still say soon, the planner does as the admin says.
+  assert.deepEqual([(await shown('Zagora')).planner, (await shown('Zagora')).comingSoon], ['open', true])
+  await admin.req('PATCH', `/v1/admin/cities/${city.id}`, { comingSoon: true })
+  assert.equal((await shown('Zagora')).planner, 'soon')
+
+  // A town a partner works in, which is not in the list of the admin.
+  const partnerId = randomUUID()
+  await db.insert(partners).values({ id: partnerId, name: 'Oasis', type: 'stay', city: 'Ouarzazate', phone: '+212600000008', whatsapp: '+212600000008' })
+  await db.insert(services).values({ id: randomUUID(), partnerId, type: 'stay', title: 'Room', city: 'Ouarzazate', priceCents: 5000, unit: 'night' })
+  assert.equal((await shown('Ouarzazate')).planner, 'none')
 })
 
 test('an admin can create categories, assign them to cities and rename their key', async () => {
@@ -1679,4 +1835,270 @@ test('an admin corrects an account and signs it out, adds a service, and manages
   const again = (await admin.req('POST', `/v1/admin/queue/${lineId}/retry`)).json() as { status: string; attempts: number }[]
   assert.deepEqual([again[0]!.status, again[0]!.attempts], ['pending', 0])
   assert.deepEqual((await admin.req('DELETE', `/v1/admin/queue/${lineId}`)).json(), [])
+})
+
+/* ---------- Airbnb and Booking.com ---------- */
+const compactDay = (day: string) => day.replaceAll('-', '')
+const calendarOf = (...events: { uid: string; from: string; to: string; summary: string; about?: string }[]) =>
+  ['BEGIN:VCALENDAR', 'VERSION:2.0', ...events.flatMap((one) => ['BEGIN:VEVENT', `UID:${one.uid}`, `DTSTART;VALUE=DATE:${compactDay(one.from)}`, `DTEND;VALUE=DATE:${compactDay(one.to)}`, `SUMMARY:${one.summary}`, ...(one.about ? [`DESCRIPTION:${one.about.slice(0, 40)}`, ` ${one.about.slice(40)}`] : []), 'END:VEVENT']), 'END:VCALENDAR', ''].join('\r\n')
+
+/** Answers for the two sites; nothing leaves this computer. */
+async function withCalendars(pages: Map<string, string | number>, run: () => Promise<void>) {
+  const real = globalThis.fetch
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const page = pages.get(String(input))
+    if (page === undefined) throw new TypeError('offline')
+    return typeof page === 'number' ? new Response(null, { status: page, headers: { location: 'https://127.0.0.1/ical/x' } }) : new Response(page)
+  }) as typeof fetch
+  try {
+    await run()
+  } finally {
+    globalThis.fetch = real
+  }
+}
+const AIRBNB = 'https://www.airbnb.com/calendar/ical/123.ics?s=abc'
+const BOOKING = 'https://ical.booking.com/v1/export?t=abc'
+const age = () => db.update(schema.calendarLinks).set({ triedAt: new Date(Date.now() - 3_600_000) })
+
+test('reservations of Airbnb and Booking.com close the same nights on Safar, and the other way round', async () => {
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const mine = await createPartnerRow(owner.id, 'Owner Riad')
+  const room = await createServiceRow(mine.id, 'Patio Room')
+  const other = await createUser('intruder@test.local', 'partner', 'Intruder')
+  await createPartnerRow(other.id, 'Intruder Riad')
+  const client = await loginAs('owner@test.local')
+  const intruder = await loginAs('intruder@test.local')
+  const plan = await createPlanRow(null)
+  const reserved = { uid: 'r1@airbnb.com', from: '2027-04-13', to: '2027-04-16', summary: 'Reserved', about: 'Reservation URL: https://www.airbnb.com/hosting/reservations/details/HMABC123\\nPhone Number (Last 4 Digits): 4321' }
+  const pages = new Map<string, string | number>([[AIRBNB, calendarOf(reserved)], [BOOKING, calendarOf()]])
+  const freeOn = async (from: string, nights: number) => (await bookable([room], from, nights)).length === 1
+  const sync = async () => {
+    await age()
+    return (await client.req('POST', '/v1/partner/channels/sync')).json()
+  }
+  const readFeed = async (link: { feedUrl: string }) => {
+    const res = await makeClient().req('GET', new URL(link.feedUrl).pathname)
+    assert.equal(res.statusCode, 200)
+    return res.body
+  }
+
+  await withCalendars(pages, async () => {
+    // Only calendars of the two sites, only for his own rooms, and only when they really answer.
+    for (const url of ['http://www.airbnb.com/calendar/ical/1.ics', 'https://airbnb.com.evil.test/calendar/ical/1.ics', 'https://127.0.0.1/ical/1.ics', 'https://evilbooking.com/ical']) {
+      assert.equal((await client.req('POST', '/v1/partner/channels', { serviceId: room.id, url })).statusCode, 400, url)
+    }
+    assert.equal((await intruder.req('POST', '/v1/partner/channels', { serviceId: room.id, url: AIRBNB })).statusCode, 404)
+    pages.set(BOOKING, 302)
+    assert.equal((await client.req('POST', '/v1/partner/channels', { serviceId: room.id, url: BOOKING })).statusCode, 400)
+    pages.set(BOOKING, calendarOf())
+
+    assert.equal(await freeOn('2027-04-12', 3), true)
+    const linked = (await client.req('POST', '/v1/partner/channels', { serviceId: room.id, url: AIRBNB })).json()
+    assert.equal(linked.reservations.length, 1)
+    const [first] = linked.reservations
+    assert.deepEqual([first.status, first.kind, first.startDate, first.endDate, first.phoneEnd, first.pageUrl], ['new', 'reservation', '2027-04-13', '2027-04-16', '4321', 'https://www.airbnb.com/hosting/reservations/details/HMABC123'])
+    assert.equal((await client.req('POST', '/v1/partner/channels', { serviceId: room.id, url: AIRBNB })).statusCode, 409)
+    const both = (await client.req('POST', '/v1/partner/channels', { serviceId: room.id, url: BOOKING })).json()
+    const linkOf = (answer: any, channel: string) => answer.links.find((one: { channel: string }) => one.channel === channel)
+    const [airbnb, booking] = [linkOf(both, 'airbnb'), linkOf(both, 'booking')]
+
+    // Closed at once, before he confirms; the morning a guest leaves is free for the next one.
+    assert.equal(await freeOn('2027-04-12', 3), false)
+    assert.equal(await freeOn('2027-04-16', 2), true)
+    const item = await createItemRow(plan.id, room.id, mine.id, 'sent')
+    const refused = await client.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 22500 })
+    assert.equal(refused.statusCode, 409)
+    assert.equal((await db.select().from(planItems).where(eq(planItems.id, item.id)))[0]!.status, 'sent')
+
+    // He confirms it with the guest's name, and the next reading keeps that.
+    const path = `/v1/partner/channels/reservations/${first.id}`
+    const words = { status: 'confirmed', guestName: 'Ana', people: 2 }
+    assert.equal((await intruder.req('PATCH', path, words)).statusCode, 409)
+    assert.equal((await client.req('PATCH', path, words)).statusCode, 200)
+    const kept = (await sync()).reservations[0]
+    assert.deepEqual([kept.status, kept.guestName], ['confirmed', 'Ana'])
+
+    // Booking.com is told, Airbnb does not get its own reservation back, and nobody reads a name.
+    const told = await readFeed(booking)
+    assert.match(told, /DTSTART;VALUE=DATE:20270413\r\nDTEND;VALUE=DATE:20270416/)
+    assert.doesNotMatch(told, /Ana|4321/)
+    assert.doesNotMatch(await readFeed(airbnb), /BEGIN:VEVENT/)
+
+    // Booking.com gives those nights back: no second reservation, no conflict.
+    pages.set(BOOKING, calendarOf({ uid: 'b1', from: '2027-04-13', to: '2027-04-16', summary: 'CLOSED - Not available' }))
+    const echoed = await sync()
+    assert.equal(echoed.reservations.length, 1)
+    assert.equal(echoed.reservations[0].conflict, false)
+    assert.doesNotMatch(await readFeed(airbnb), /BEGIN:VEVENT/)
+
+    // A site that is down opens nothing. Neither does a page that is not a calendar.
+    pages.set(AIRBNB, 503)
+    assert.equal(linkOf(await sync(), 'airbnb').error, 'unreachable')
+    pages.set(AIRBNB, 'BEGIN:VCALENDAR\r\nBEGIN:VEV')
+    assert.equal(linkOf(await sync(), 'airbnb').error, 'not_calendar')
+    assert.equal(await freeOn('2027-04-12', 3), false)
+
+    // Cancelled on Airbnb: Booking.com is told to open, and the room is sold here once it has.
+    pages.set(AIRBNB, calendarOf())
+    const gone = await sync()
+    assert.equal(gone.reservations[0].status, 'cancelled')
+    assert.doesNotMatch(await readFeed(booking), /BEGIN:VEVENT/)
+    assert.equal(await freeOn('2027-04-12', 3), false)
+    pages.set(BOOKING, calendarOf())
+    await sync()
+    assert.equal(await freeOn('2027-04-12', 3), true)
+
+    // Sold on Safar: both sites are told.
+    assert.equal((await client.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 22500 })).statusCode, 200)
+    for (const link of [airbnb, booking]) assert.match(await readFeed(link), /DTSTART;VALUE=DATE:20270412\r\nDTEND;VALUE=DATE:20270415/)
+
+    // Sold at the same moment there: both are shown as a conflict.
+    pages.set(AIRBNB, calendarOf({ ...reserved, uid: 'r2@airbnb.com' }))
+    const clash = (await sync()).reservations.find((one: { status: string }) => one.status === 'new')
+    assert.equal(clash.conflict, true)
+
+    // Without the link its nights open again.
+    assert.equal((await intruder.req('DELETE', `/v1/partner/channels/${airbnb.id}`)).statusCode, 404)
+    const after = (await client.req('DELETE', `/v1/partner/channels/${airbnb.id}`)).json()
+    assert.deepEqual([after.links.length, after.reservations.length], [1, 0])
+  })
+})
+
+test('the last room is given once, however many partners say yes at the same time', async () => {
+  const owner = await createUser('owner@test.local', 'partner', 'Owner')
+  const mine = await createPartnerRow(owner.id, 'Owner Riad')
+  const room = await createServiceRow(mine.id, 'Patio Room')
+  await db.update(services).set({ details: { rooms: 2 } }).where(eq(services.id, room.id))
+  const client = await loginAs('owner@test.local')
+  const items = []
+  for (let index = 0; index < 4; index += 1) items.push(await createItemRow((await createPlanRow(null)).id, room.id, mine.id, 'sent'))
+  const codes = await Promise.all(items.map(async (item) => (await client.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 22500 })).statusCode))
+  assert.deepEqual(codes.sort(), [200, 200, 409, 409])
+})
+
+test('a trip with two cities gets nights, a stay and a priced ride for each', async () => {
+  const admin = await createUser('two@test.local', 'partner', 'Two')
+  const second = await createUser('fes@test.local', 'partner', 'Fes')
+  const kech = await createPartnerRow(admin.id, 'Kech House')
+  const fes = await createPartnerRow(second.id, 'Fes House')
+  const tariff = { baseCents: 500, perKmCents: 30, returnPercent: 0, nightPercent: 0, nightFrom: '22:00', nightUntil: '06:00', freeWaitMinutes: 30, waitHourCents: 1000, minimumCents: 1500 }
+  for (const one of [kech, fes]) await db.update(partners).set({ details: { tariff } as never }).where(eq(partners.id, one.id))
+  const add = async (partnerId: string, title: string, city: string, set: Record<string, unknown>) => {
+    const row = await createServiceRow(partnerId, title)
+    await db.update(services).set({ city, capacity: 4, minNights: 1, lat: null, lon: null, ...set }).where(eq(services.id, row.id))
+    return row.id
+  }
+  const bedOne = await add(kech.id, 'Kech Room', 'Marrakech', { type: 'stay', unit: 'night', priceCents: 7000, details: { rooms: 1 } })
+  const bedTwo = await add(fes.id, 'Fes Room', 'Fes', { type: 'stay', unit: 'night', priceCents: 6000, details: { rooms: 1 } })
+  const ride = await add(kech.id, 'Kech Ride', 'Marrakech', { type: 'transport', unit: 'trip', priceCents: 2000, details: { ride: 'fare' } })
+  await add(fes.id, 'Fes Ride', 'Fes', { type: 'transport', unit: 'trip', priceCents: 2000, details: { ride: 'fare' } })
+  const startDate = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10)
+  const day = (n: number) => new Date(Date.parse(startDate) + n * 86_400_000).toISOString().slice(0, 10)
+  const trip = { city: 'Marrakech', cities: ['Marrakech', 'Fes'], cityNights: [2, 3], startDate, nights: 5, people: 2, arrivalAirport: 'RAK', budgetMode: 'auto', level: 'comfort' }
+
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  assert.equal((await visitor.req('POST', '/v1/plans/preview', { ...trip, cityNights: [2, 2] })).statusCode, 400)
+  const preview = await visitor.req('POST', '/v1/plans/preview', trip)
+  assert.equal(preview.statusCode, 200, preview.body)
+  const drawn = (await visitor.json(preview)) as any
+  const at = (type: string) => drawn.items.filter((one: any) => one.service.type === type).map((one: any) => [one.dayIndex, one.quantity, one.service.city, one.proposedTotalCents])
+  assert.deepEqual(at('stay'), [[0, 2, 'Marrakech', 14000], [2, 3, 'Fes', 18000]])
+  const rides = drawn.items.filter((one: any) => one.service.type === 'transport')
+  assert.deepEqual(rides.map((one: any) => one.dayIndex).sort(), [0, 2, 5])
+  const between = rides.find((one: any) => one.dayIndex === 2)
+  assert.equal(between.service.id, ride)
+  assert.ok(between.roadKm > 300 && Math.abs(between.proposedTotalCents - (500 + between.roadKm * 30)) <= 30, JSON.stringify(between))
+  assert.equal(drawn.totals.totalCents, drawn.items.reduce((sum: number, one: any) => sum + one.proposedTotalCents, 0))
+
+  const contact = { travellerName: 'Two Cities', travellerContact: 'two@cities.test', previewToken: drawn.previewToken }
+  const made = await visitor.req('POST', '/v1/plans', { ...trip, ...contact })
+  assert.equal(made.statusCode, 201, made.body)
+  const saved = (await visitor.json(made)) as any
+  assert.deepEqual(saved.plan.cityNights, [2, 3])
+  assert.equal(saved.plan.arrivalClock, null)
+  assert.equal(saved.totals.totalCents, drawn.totals.totalCents)
+
+  // The only room of Fes is taken on its own nights, not on the nights spent in Marrakech.
+  const item = saved.items.find((one: any) => one.service.id === bedTwo)
+  await db.update(planItems).set({ status: 'sent', sentAt: new Date() }).where(eq(planItems.id, item.id))
+  const owner = await loginAs('fes@test.local')
+  assert.equal((await owner.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 18000 })).statusCode, 200)
+  const free = async (date: string, nights: number) => ((await visitor.json(await visitor.req('GET', `/v1/catalog/services?city=Fes&people=2&date=${date}&nights=${nights}`))) as any[]).some((one) => one.id === bedTwo)
+  assert.equal(await free(startDate, 2), true)
+  assert.equal(await free(day(3), 1), false)
+  assert.equal(await free(day(5), 1), true)
+
+  // A longer trip gives its extra night to the last city, unless a partner already has the dates.
+  const again = (await visitor.json(await visitor.req('POST', '/v1/plans', { ...trip, ...contact, startDate: day(20), previewToken: undefined }))) as any
+  const longer = await visitor.req('PATCH', `/v1/plans/${again.plan.id}`, { nights: 6 }, { planToken: again.plan.publicToken })
+  assert.equal(longer.statusCode, 200, longer.body)
+  const after = (await visitor.json(longer)) as any
+  assert.deepEqual(after.plan.cityNights, [2, 4])
+  assert.deepEqual(after.items.filter((one: any) => one.service.type === 'stay').map((one: any) => [one.service.id, one.dayIndex, one.quantity]).sort(), [[bedOne, 0, 2], [bedTwo, 2, 4]].sort())
+  assert.ok(after.items.some((one: any) => one.service.type === 'transport' && one.dayIndex === 6))
+})
+
+test('between two cities he takes the transport he chose, and rents a car only for his days', async () => {
+  const owner = await createUser('wheels@test.local', 'partner', 'Wheels')
+  const agency = await createPartnerRow(owner.id, 'Wheels Agency')
+  const car = await createServiceRow(agency.id, 'Small Car')
+  await db.update(services).set({ type: 'transport', unit: 'day', city: 'Marrakech', capacity: 5, minNights: 1, priceCents: 3000, details: { car: { make: 'Dacia', model: 'Sandero', depositCents: 50000 } } as never }).where(eq(services.id, car.id))
+  const startDate = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10)
+  const day = (n: number) => new Date(Date.parse(startDate) + n * 86_400_000).toISOString().slice(0, 10)
+  const road = { from: 'Marrakech', to: 'Essaouira' }
+  const trip = { city: 'Marrakech', cities: ['Marrakech', 'Essaouira'], cityNights: [3, 2], startDate, nights: 5, people: 2, arrivalAirport: 'RAK', budgetMode: 'auto', level: 'comfort' }
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const draw = async (more: Record<string, unknown>) => (await visitor.json(await visitor.req('POST', '/v1/plans/preview', { ...trip, ...more }))) as any
+  const cars = (plan: any) => plan.items.filter((one: any) => one.service.id === car.id).map((one: any) => [one.dayIndex, one.quantity, one.proposedTotalCents])
+  const out = (plan: any) => plan.journeys.find((one: any) => one.to === road.to)
+
+  // A ticket is on the travel day and in nobody's total; a mode that does not exist there is not kept.
+  const bus = await draw({ transportMode: 'driver', journeys: [{ ...road, mode: 'bus' }] })
+  assert.deepEqual(out(bus), { ...road, day: 3, mode: 'bus' })
+  assert.equal(bus.totals.transportCents, 0)
+  assert.equal(out(await draw({ transportMode: 'none', journeys: [{ ...road, mode: 'train' }] })).mode, 'bus')
+
+  // The car follows its days, and drives the road only while he has it.
+  const whole = await draw({ transportMode: 'rental' })
+  assert.deepEqual([cars(whole), out(whole).mode], [[[0, 5, 15000]], 'rental'])
+  const few = { transportMode: 'rental', carDays: { from: 1, to: 2 }, journeys: [{ ...road, mode: 'rental' }] }
+  const some = await draw(few)
+  assert.deepEqual([cars(some), out(some).mode], [[[1, 1, 3000]], 'bus'])
+  assert.equal((await visitor.req('POST', '/v1/plans/preview', { ...trip, transportMode: 'rental', carDays: { from: 2, to: 2 } })).statusCode, 400)
+
+  const made = await visitor.req('POST', '/v1/plans', { ...trip, ...few, travellerName: 'Two Cities', travellerContact: 'two@cities.test', previewToken: some.previewToken })
+  assert.equal(made.statusCode, 201, made.body)
+  const saved = (await visitor.json(made)) as any
+  assert.deepEqual([saved.plan.carDays, out(saved.plan)], [{ from: 1, to: 2 }, { ...road, day: 3, mode: 'bus' }])
+
+  // Once accepted it is away on that day alone.
+  const item = saved.items.find((one: any) => one.service.id === car.id)
+  await db.update(planItems).set({ status: 'sent', sentAt: new Date() }).where(eq(planItems.id, item.id))
+  const client = await loginAs('wheels@test.local')
+  assert.equal((await client.req('POST', `/v1/partner/items/${item.id}/accept`, { confirmedPriceCents: 3000 })).statusCode, 200)
+  const free = async (date: string, nights: number) => ((await visitor.json(await visitor.req('GET', `/v1/catalog/services?city=Marrakech&people=2&date=${date}&nights=${nights}`))) as any[]).some((one) => one.id === car.id)
+  assert.deepEqual([await free(startDate, 1), await free(day(1), 1), await free(day(2), 2)], [true, false, true])
+})
+
+test('he can fly home from another airport than the one he lands at', async () => {
+  const startDate = new Date(Date.now() + 40 * 86_400_000).toISOString().slice(0, 10)
+  const trip = { city: 'Marrakech', cities: ['Marrakech', 'Essaouira'], cityNights: [3, 2], startDate, nights: 5, people: 2, arrivalAirport: 'RAK', transportMode: 'none', budgetMode: 'auto', level: 'comfort' }
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const roads = async (more: Record<string, unknown>) => ((await visitor.json(await visitor.req('POST', '/v1/plans/preview', { ...trip, ...more }))) as any).journeys.map((one: any) => [one.day, one.from, one.to])
+
+  // Back to where he landed, or straight from the last city when its own airport takes him home.
+  assert.deepEqual(await roads({}), [[3, 'Marrakech', 'Essaouira'], [5, 'Essaouira', 'Marrakech']])
+  assert.deepEqual(await roads({ departureAirport: 'ESU' }), [[3, 'Marrakech', 'Essaouira']])
+  assert.deepEqual(await roads({ cities: ['Marrakech'], cityNights: undefined, departureAirport: 'CMN' }), [[5, 'Marrakech', 'Casablanca']])
+
+  const contact = { travellerName: 'Open Jaw', travellerContact: 'open@jaw.test' }
+  const saved = (await visitor.json(await visitor.req('POST', '/v1/plans', { ...trip, ...contact, departureAirport: 'ESU', departureClock: '18:30' }))) as any
+  assert.equal(saved.plan.departureAirport, 'ESU')
+  // The same airport both ways is not another one.
+  const loop = (await visitor.json(await visitor.req('POST', '/v1/plans', { ...trip, ...contact, departureAirport: 'RAK' }))) as any
+  assert.equal(loop.plan.departureAirport, null)
+  assert.deepEqual(loop.plan.journeys.map((one: any) => one.day), [3, 5])
 })

@@ -80,10 +80,9 @@ function budgetScore(totalCents: number | null, budgetCents: number): number {
   if (budgetCents <= 0) return 0
   if (totalCents === null) return -18
   const share = totalCents / budgetCents
-  // The stay should leave room for transport, food and activities. Around a third to a
-  // little over half of the whole budget is the sweet spot; over the budget falls away fast.
-  if (share <= 0.35) return 52
-  if (share <= 0.55) return 46
+  // The stay should leave room for transport, food and activities. Anything up to a little over
+  // half of the budget is fine: being the cheapest is not being the best fit. Over it falls away fast.
+  if (share <= 0.55) return 50
   if (share <= 0.75) return 26
   if (share <= 1) return 4
   return Math.max(-70, -18 - (share - 1) * 90)
@@ -110,9 +109,7 @@ function distanceScore(km: number | null): number {
 }
 
 function levelScore(service: ServiceDto, prefs: StayPreferences): number {
-  // In budget mode the level was reset internally and was not chosen by the traveller,
-  // so it must not quietly rank the suggestions. The budget itself does that work.
-  if (prefs.budgetMode === 'set') return 0
+  // With a budget of his own, the level is the one that budget pays for.
   if (service.level === null) return 18
   const distance = Math.abs(LEVELS.indexOf(service.level) - LEVELS.indexOf(prefs.level))
   return distance === 0 ? 42 : distance === 1 ? 8 : -12
@@ -154,6 +151,8 @@ export function rankStaySuggestions(services: ServiceDto[], prefs: StayPreferenc
       score += capacityScore(capacity, people)
       score += distanceScore(distance)
       score += Math.min(12, interestMatches * 6)
+      // Between two that fit as well, the one he can look at.
+      if (stayPhotos(service).length > 0) score += 6
       if (service.minNights > nights) score -= 35
       if (!seasonFits(service, prefs)) score -= 35
 

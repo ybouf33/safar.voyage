@@ -225,6 +225,62 @@
       "when": 1798178400000,
       "tag": "0031_plan_partner_details",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1798182000000,
+      "tag": "0032_airports",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1798790000000,
+      "tag": "0033_calendar_links",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "5",
+      "when": 1798800000000,
+      "tag": "0034_channel_accounts",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "5",
+      "when": 1798803600000,
+      "tag": "0035_whatsapp_photos",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "5",
+      "when": 1798805000000,
+      "tag": "0036_city_nights",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "5",
+      "when": 1798828800000,
+      "tag": "0037_city_booked",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "5",
+      "when": 1798828900000,
+      "tag": "0038_journeys",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "5",
+      "when": 1798832400000,
+      "tag": "0039_departure_airport",
+      "breakpoints": true
     }
   ]
 }

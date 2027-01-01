@@ -262,16 +262,16 @@ export declare const partnerDetailsSchema: z.ZodObject<{
         name: z.ZodOptional<z.ZodString>;
         cents: z.ZodNumber;
         per: z.ZodEnum<{
+            day: "day";
             night: "night";
             person: "person";
-            day: "day";
             once: "once";
         }>;
     }, z.core.$strip>>>;
     roads: z.ZodOptional<z.ZodArray<z.ZodEnum<{
         desert: "desert";
-        airport: "airport";
         city: "city";
+        airport: "airport";
         between_cities: "between_cities";
         mountains: "mountains";
     }>>>;
@@ -298,10 +298,23 @@ export declare const partnerDetailsSchema: z.ZodObject<{
         step: z.ZodNumber;
         done: z.ZodBoolean;
     }, z.core.$strip>>;
+    quote: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        currency: z.ZodEnum<{
+            EUR: "EUR";
+            MAD: "MAD";
+            USD: "USD";
+            GBP: "GBP";
+            CHF: "CHF";
+            CAD: "CAD";
+            AED: "AED";
+            SAR: "SAR";
+        }>;
+        cents: z.ZodRecord<z.ZodString, z.ZodNumber>;
+    }, z.core.$strip>>>;
 }, z.core.$strip>;
 export type PartnerDetails = z.infer<typeof partnerDetailsSchema>;
 /** The part of it a traveller reads before he books: never the papers, the plate or the private numbers. */
-export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'locale' | 'setup'> & {
+export type PartnerTerms = Omit<PartnerDetails, 'licence' | 'fromCents' | 'roomCount' | 'fleetCount' | 'vehicle' | 'papers' | 'email' | 'locale' | 'setup' | 'quote'> & {
     name: string;
     kind: PartnerKind | null;
     vehicle?: Omit<Partial<Vehicle>, 'plate'>;
@@ -530,6 +543,19 @@ export declare const serviceDetailsSchema: z.ZodObject<{
     cutoffHours: z.ZodOptional<z.ZodNumber>;
     guide: z.ZodOptional<z.ZodString>;
     private: z.ZodOptional<z.ZodBoolean>;
+    quote: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+        currency: z.ZodEnum<{
+            EUR: "EUR";
+            MAD: "MAD";
+            USD: "USD";
+            GBP: "GBP";
+            CHF: "CHF";
+            CAD: "CAD";
+            AED: "AED";
+            SAR: "SAR";
+        }>;
+        cents: z.ZodRecord<z.ZodString, z.ZodNumber>;
+    }, z.core.$strip>>>;
 }, z.core.$strip>;
 export type ServiceDetails = z.infer<typeof serviceDetailsSchema>;
 /** June to September, as everywhere in the catalogue. */
@@ -566,9 +592,9 @@ export declare const rentalInputSchema: z.ZodObject<{
 }, z.core.$strip>;
 export declare const rentalUpdateSchema: z.ZodObject<{
     status: z.ZodOptional<z.ZodEnum<{
+        out: "out";
         booked: "booked";
         cancelled: "cancelled";
-        out: "out";
         back: "back";
     }>>;
     clientName: z.ZodOptional<z.ZodString>;

@@ -2,6 +2,7 @@ import { and, asc, avg, count, eq, gte, inArray, isNull, ne, or } from 'drizzle-
 import type { FastifyInstance } from 'fastify'
 import { isHighSeason, servicesQuerySchema, type CatalogCityDto } from '@safar/shared'
 import { db } from '../../db/index.js'
+import { airportRows, toAirport } from '../../lib/airports.js'
 import { bookable } from '../../lib/availability.js'
 import { cities, categories, heroCopy, heroSlides, interests, partners, reviews, services } from '../../db/schema.js'
 import { getMapSettings } from '../../lib/map-settings.js'
@@ -67,6 +68,7 @@ export async function catalogModule(app: FastifyInstance): Promise<void> {
         lon: point?.lon ?? 0,
         description: '',
         comingSoon: false,
+        planner: 'none',
       })
     }
 
@@ -90,6 +92,12 @@ export async function catalogModule(app: FastifyInstance): Promise<void> {
     ])
     const counts = new Map(cityRows.map((row) => [row.category, Number(row.value)]))
     return categoryRows.map((row) => toCatalogCategory(row, counts.get(row.slug) ?? 0))
+  })
+
+  // Where a traveller can land, in the admin's order. `all` adds the hidden ones, which older trips may still name.
+  app.get('/catalog/airports', async (request) => {
+    const { all } = request.query as { all?: string }
+    return (await airportRows()).filter((row) => all === '1' || row.active).map(toAirport)
   })
 
   // What a traveller can ask for, in the order the admin arranged it.

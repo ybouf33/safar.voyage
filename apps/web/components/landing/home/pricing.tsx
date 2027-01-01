@@ -2,11 +2,12 @@
 
 import { useRef } from 'react'
 import { useLanguage } from '../language'
-import { euros } from './money'
+import { usePrice } from './money'
 
 /** What you pay and when, and what you never pay. The 15% fee is gone, and so is its meter. */
 export function Pricing() {
   const { t, locale } = useLanguage()
+  const cost = usePrice()
   const p = t.pricing
   const section = useRef<HTMLElement>(null)
 
@@ -37,7 +38,7 @@ export function Pricing() {
               {p.never.map((item) => (
                 <li key={item} data-in>
                   <span>{item}</span>
-                  <b>{euros(0, locale)}</b>
+                  <b>{cost(0)}</b>
                 </li>
               ))}
             </ul>

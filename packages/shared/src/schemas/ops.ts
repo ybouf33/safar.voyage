@@ -4,6 +4,7 @@ import type { Role } from '../types.js'
 /** Browser settings that follow the account; the names are the localStorage keys the web app uses. */
 export const PREF_KEYS = [
   'safar-locale',
+  'safar-currency',
   'safar-admin-theme',
   'safar-admin-notif-seen',
   'safar-admin-notif-dismissed',

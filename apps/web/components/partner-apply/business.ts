@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AMENITIES, manySpecialties, moduleOf, NEW_TARIFF, ONBOARD, PARTNER_KINDS, PICKUPS, ROADS, SPECIALTIES, SPOKEN, USUAL_SEATS, type ApplicationDto, type PartnerDetails, type PartnerKind, type ServiceType, type Specialty } from '@safar/shared'
+import { AMENITIES, manySpecialties, moduleOf, NEW_TARIFF, ONBOARD, PARTNER_KINDS, PICKUPS, ROADS, SPECIALTIES, SPOKEN, USUAL_SEATS, type ApplicationDto, type Currency, type PartnerDetails, type PartnerKind, type ServiceType, type Specialty } from '@safar/shared'
 import type { Spot } from '@/components/places/use-spots'
 import { ApiError, apiFetch, apiPath } from '@/lib/api'
 import { moduleSay, moduleWord } from '@/lib/module-words'
@@ -11,6 +11,8 @@ import { moduleSay, moduleWord } from '@/lib/module-words'
  */
 export type Texts = 'rooms' | 'bedrooms' | 'salons' | 'baths' | 'guests' | 'from' | 'car' | 'year' | 'seats' | 'start' | 'perKm' | 'cars' | 'address' | 'minAge' | 'licence' | 'years' | 'team'
 export type Facts = Record<Texts, string> & {
+  /** What he writes his prices in. */
+  currency: Currency
   /** The pin on the map. */
   place: Spot | null
   specialties: Specialty[]
@@ -21,7 +23,7 @@ export type Facts = Record<Texts, string> & {
   pickups: (typeof PICKUPS)[number][]
   languages: (typeof SPOKEN)[number][]
 }
-const NO_FACTS: Facts = { place: null, rooms: '', bedrooms: '', salons: '', baths: '', guests: '', from: '', car: '', year: '', seats: '4', start: '5', perKm: '0.60', cars: '', address: '', minAge: '21', licence: '', years: '', team: '', specialties: ['traditional_riad'], stars: '0', amenities: ['wifi'], onboard: ['water'], roads: ['airport', 'city', 'between_cities'], pickups: ['agency'], languages: ['ar', 'fr'] }
+const NO_FACTS: Facts = { currency: 'EUR', place: null, rooms: '', bedrooms: '', salons: '', baths: '', guests: '', from: '', car: '', year: '', seats: '4', start: '5', perKm: '0.60', cars: '', address: '', minAge: '21', licence: '', years: '', team: '', specialties: ['traditional_riad'], stars: '0', amenities: ['wifi'], onboard: ['water'], roads: ['airport', 'city', 'between_cities'], pickups: ['agency'], languages: ['ar', 'fr'] }
 
 export type Draft = { type: ServiceType; kind: PartnerKind; facts: Facts; name: string; city: string; phone: string; email: string; notes: string }
 const EMPTY: Draft = { type: 'stay', kind: 'riad', facts: NO_FACTS, name: '', city: '', phone: '', email: '', notes: '' }
@@ -38,7 +40,15 @@ const cents = (text: string) => {
   const value = number(text)
   return value === undefined ? undefined : Math.min(10_000_000, Math.round(value * 100))
 }
-function detailsOf({ type, kind, facts }: Draft): PartnerDetails {
+/** In another currency than the euro, his own amounts go along: the API counts the euros. */
+function detailsOf(draft: Draft): PartnerDetails {
+  const details = factsOf(draft)
+  const { currency } = draft.facts
+  if (currency === 'EUR') return details
+  const own = details.tariff ? { 'tariff.baseCents': cents(draft.facts.start), 'tariff.perKmCents': cents(draft.facts.perKm) } : { fromCents: details.fromCents }
+  return { ...details, quote: { currency, cents: Object.fromEntries(Object.entries(own).filter((one): one is [string, number] => one[1] !== undefined)) } }
+}
+function factsOf({ type, kind, facts }: Draft): PartnerDetails {
   const module = moduleOf({ type, kind })
   const shared = { specialties: facts.specialties, licence: facts.licence.trim() || undefined }
   const address = facts.address.trim() || undefined

@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import type { Role } from '../types.js';
 /** Browser settings that follow the account; the names are the localStorage keys the web app uses. */
-export declare const PREF_KEYS: readonly ["safar-locale", "safar-admin-theme", "safar-admin-notif-seen", "safar-admin-notif-dismissed", "safar-wa-read", "safar-me-notif-seen", "safar-me-msg-seen"];
+export declare const PREF_KEYS: readonly ["safar-locale", "safar-currency", "safar-admin-theme", "safar-admin-notif-seen", "safar-admin-notif-dismissed", "safar-wa-read", "safar-me-notif-seen", "safar-me-msg-seen"];
 export type PrefKey = (typeof PREF_KEYS)[number];
 export type Prefs = Partial<Record<PrefKey, string>>;
 export declare const prefsSchema: z.ZodRecord<z.ZodEnum<{
     "safar-locale": "safar-locale";
+    "safar-currency": "safar-currency";
     "safar-admin-theme": "safar-admin-theme";
     "safar-admin-notif-seen": "safar-admin-notif-seen";
     "safar-admin-notif-dismissed": "safar-admin-notif-dismissed";

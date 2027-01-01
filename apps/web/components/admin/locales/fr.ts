@@ -1,6 +1,8 @@
 // Admin panel strings not in the dashboard dictionary (WhatsApp, notifications, menus),
 // keyed by the English text. Missing keys fall back to English.
 export const FR: Record<string, string> = {
+  'Declined by the partner': 'Refusée par le partenaire',
+  'Cancelled by the partner': 'Annulée par le partenaire',
   'Declined by the partner on WhatsApp': 'Refusée par le partenaire sur WhatsApp',
   '{n} booking(s) confirmed by the partner.': '{n} réservation(s) confirmée(s) par le partenaire.',
   '{n} booking(s) declined by the partner.': '{n} réservation(s) refusée(s) par le partenaire.',

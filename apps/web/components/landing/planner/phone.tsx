@@ -8,6 +8,9 @@ import { buildCountries, Flag, splitPhone, type Country } from '../phone-field'
 import { useSt } from '../start-i18n'
 import { Pop } from './pop'
 
+/** Where a reader of each language most likely lives. */
+const HOME: Record<string, CountryCode> = { en: 'GB', fr: 'FR', ar: 'MA', es: 'ES' }
+
 /**
  * WhatsApp number in two parts: the country code, picked from a list or typed, and the number
  * itself, spaced the way that country writes it. Hands back the whole number, "+212612345678".
@@ -33,7 +36,14 @@ export function PhoneInput({
   const st = useSt()
   const countries = useMemo(() => buildCountries(locale), [locale])
   const parsed = useMemo(() => splitPhone(value, countries), [value, countries])
-  const [iso, setIso] = useState<CountryCode>(parsed.iso ?? 'MA')
+  const [iso, setIso] = useState<CountryCode>(parsed.iso ?? HOME[locale] ?? 'GB')
+  // His own country first: the region of his browser, or else the one of the language he reads.
+  useEffect(() => {
+    if (parsed.iso) return
+    const region = navigator.languages.map((one) => /-([A-Z]{2})\b/.exec(one)?.[1]).find((one) => countries.some((other) => other.iso === one))
+    if (region) setIso(region as CountryCode)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   // A saved number brings its own country.
   useEffect(() => {
     if (parsed.iso) setIso(parsed.iso)
@@ -62,7 +72,7 @@ export function PhoneInput({
         autoComplete="tel-national"
         className="pl-input"
         value={shown}
-        placeholder="6 12 34 56 78"
+        placeholder={st('Your number')}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
         onChange={(event) => {

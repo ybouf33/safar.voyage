@@ -41,12 +41,21 @@ export declare const serviceInputSchema: z.ZodObject<{
     city: z.ZodString;
     description: z.ZodOptional<z.ZodNullable<z.ZodString>>;
     priceCents: z.ZodNumber;
-    currency: z.ZodDefault<z.ZodString>;
+    currency: z.ZodDefault<z.ZodEnum<{
+        EUR: "EUR";
+        MAD: "MAD";
+        USD: "USD";
+        GBP: "GBP";
+        CHF: "CHF";
+        CAD: "CAD";
+        AED: "AED";
+        SAR: "SAR";
+    }>>;
     unit: z.ZodEnum<{
+        day: "day";
         night: "night";
         person: "person";
         group: "group";
-        day: "day";
         trip: "trip";
     }>;
     capacity: z.ZodNumber;
@@ -236,6 +245,19 @@ export declare const serviceInputSchema: z.ZodObject<{
         cutoffHours: z.ZodOptional<z.ZodNumber>;
         guide: z.ZodOptional<z.ZodString>;
         private: z.ZodOptional<z.ZodBoolean>;
+        quote: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            currency: z.ZodEnum<{
+                EUR: "EUR";
+                MAD: "MAD";
+                USD: "USD";
+                GBP: "GBP";
+                CHF: "CHF";
+                CAD: "CAD";
+                AED: "AED";
+                SAR: "SAR";
+            }>;
+            cents: z.ZodRecord<z.ZodString, z.ZodNumber>;
+        }, z.core.$strip>>>;
     }, z.core.$strip>>>;
     imageUrl: z.ZodOptional<z.ZodNullable<z.ZodUnion<readonly [z.ZodString, z.ZodString]>>>;
 }, z.core.$strip>;
@@ -278,6 +300,10 @@ export declare const requestAnswersSchema: z.ZodObject<{
         answer: z.ZodLiteral<"change">;
     }, z.core.$strip>], "answer">>;
 }, z.core.$strip>;
+/** One confirmed booking he takes back. */
+export declare const cancelConfirmedSchema: z.ZodObject<{
+    itemId: z.ZodString;
+}, z.core.$strip>;
 export type RequestAnswer = z.infer<typeof requestAnswersSchema>['answers'][number];
 /**
  * Public "Become a partner" application, from the landing page and from the partner sign-up.
@@ -301,27 +327,19 @@ export declare const partnerApplicationSchema: z.ZodObject<{
         company: "company";
     }>>;
     details: z.ZodOptional<z.ZodObject<{
-        fromCents: z.ZodOptional<z.ZodNumber>;
-        checkIn: z.ZodOptional<z.ZodString>;
-        checkInUntil: z.ZodOptional<z.ZodString>;
-        checkOut: z.ZodOptional<z.ZodString>;
-        touristTaxCents: z.ZodOptional<z.ZodNumber>;
-        tariff: z.ZodOptional<z.ZodObject<{
-            baseCents: z.ZodNumber;
-            perKmCents: z.ZodNumber;
-            minimumCents: z.ZodNumber;
-            freeWaitMinutes: z.ZodNumber;
-            waitHourCents: z.ZodNumber;
-            nightPercent: z.ZodNumber;
-            nightFrom: z.ZodString;
-            nightUntil: z.ZodString;
-            returnPercent: z.ZodNumber;
-            dayCents: z.ZodNumber;
-            dayKm: z.ZodNumber;
-        }, z.core.$strip>>;
-        openFrom: z.ZodOptional<z.ZodString>;
-        openUntil: z.ZodOptional<z.ZodString>;
-        deliveryCents: z.ZodOptional<z.ZodNumber>;
+        quote: z.ZodOptional<z.ZodNullable<z.ZodObject<{
+            currency: z.ZodEnum<{
+                EUR: "EUR";
+                MAD: "MAD";
+                USD: "USD";
+                GBP: "GBP";
+                CHF: "CHF";
+                CAD: "CAD";
+                AED: "AED";
+                SAR: "SAR";
+            }>;
+            cents: z.ZodRecord<z.ZodString, z.ZodNumber>;
+        }, z.core.$strip>>>;
         home: z.ZodOptional<z.ZodObject<{
             bedrooms: z.ZodOptional<z.ZodNumber>;
             salons: z.ZodOptional<z.ZodNumber>;
@@ -352,6 +370,27 @@ export declare const partnerApplicationSchema: z.ZodObject<{
             cleaningCents: z.ZodOptional<z.ZodNumber>;
             depositCents: z.ZodOptional<z.ZodNumber>;
         }, z.core.$strip>>;
+        fromCents: z.ZodOptional<z.ZodNumber>;
+        checkIn: z.ZodOptional<z.ZodString>;
+        checkInUntil: z.ZodOptional<z.ZodString>;
+        checkOut: z.ZodOptional<z.ZodString>;
+        touristTaxCents: z.ZodOptional<z.ZodNumber>;
+        tariff: z.ZodOptional<z.ZodObject<{
+            baseCents: z.ZodNumber;
+            perKmCents: z.ZodNumber;
+            minimumCents: z.ZodNumber;
+            freeWaitMinutes: z.ZodNumber;
+            waitHourCents: z.ZodNumber;
+            nightPercent: z.ZodNumber;
+            nightFrom: z.ZodString;
+            nightUntil: z.ZodString;
+            returnPercent: z.ZodNumber;
+            dayCents: z.ZodNumber;
+            dayKm: z.ZodNumber;
+        }, z.core.$strip>>;
+        openFrom: z.ZodOptional<z.ZodString>;
+        openUntil: z.ZodOptional<z.ZodString>;
+        deliveryCents: z.ZodOptional<z.ZodNumber>;
         papers: z.ZodOptional<z.ZodObject<{
             licenceUntil: z.ZodOptional<z.ZodUnion<readonly [z.ZodLiteral<"">, z.ZodString]>>;
             register: z.ZodOptional<z.ZodString>;
@@ -501,16 +540,16 @@ export declare const partnerApplicationSchema: z.ZodObject<{
             name: z.ZodOptional<z.ZodString>;
             cents: z.ZodNumber;
             per: z.ZodEnum<{
+                day: "day";
                 night: "night";
                 person: "person";
-                day: "day";
                 once: "once";
             }>;
         }, z.core.$strip>>>;
         roads: z.ZodOptional<z.ZodArray<z.ZodEnum<{
             desert: "desert";
-            airport: "airport";
             city: "city";
+            airport: "airport";
             between_cities: "between_cities";
             mountains: "mountains";
         }>>>;

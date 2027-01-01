@@ -168,9 +168,9 @@ export declare const extraSchema: z.ZodObject<{
     name: z.ZodOptional<z.ZodString>;
     cents: z.ZodNumber;
     per: z.ZodEnum<{
+        day: "day";
         night: "night";
         person: "person";
-        day: "day";
         once: "once";
     }>;
 }, z.core.$strip>;

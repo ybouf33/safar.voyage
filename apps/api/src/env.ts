@@ -17,6 +17,8 @@ const schema = z.object({
   // planner. Server-side only; without it the lookup answers "unavailable"
   // and travellers type their flight times by hand.
   AERODATABOX_RAPIDAPI_KEY: z.string().trim().optional(),
+  // The address of this API on the internet, for the calendar links Airbnb and Booking.com read.
+  PUBLIC_API_ORIGIN: z.string().trim().optional().default(''),
   SESSION_SECRET: z.string().min(16),
   WHATSAPP_WEBHOOK_SECRET: z.string().optional().default(''),
 })
