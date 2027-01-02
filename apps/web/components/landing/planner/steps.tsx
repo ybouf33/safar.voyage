@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import {
   Baby,
   BedDouble,
@@ -21,10 +21,12 @@ import {
   Info,
   Leaf,
   MapPin,
+  Minus,
   PencilLine,
   Plane,
   PlaneLanding,
   PlaneTakeoff,
+  Plus,
   RotateCw,
   Route,
   Search,
@@ -148,16 +150,19 @@ function ArrivalStep() {
     </div>
   )
   const arrivalAirport = plan.airports.find((one) => one.code === draft.airport)
-  const returnAirport = plan.airports.find((one) => one.code === (draft.home ?? draft.airport))
+  // The return card names a city only once he chose one there; until then it asks, like arrival.
+  const returnAirport = plan.airports.find((one) => one.code === (draft.home ?? (plan.legPicked.return ? draft.airport : null)))
   const legChoice = (which: 'arrival' | 'return', Icon: LucideIcon, label: string, airport: typeof arrivalAirport, time: string) => (
-    <button type="button" className="pl-leg-choice" aria-haspopup="dialog" aria-expanded={leg === which} onClick={() => setLeg(which)}>
+    <button type="button" className="pl-leg-choice" data-empty={!airport || undefined} aria-haspopup="dialog" aria-expanded={leg === which} onClick={() => setLeg(which)}>
       <i className="pl-airport-mark"><Icon size={16} aria-hidden="true" /></i>
       <span className="pl-leg-choice-text">
         <small>{st(label)}</small>
-        <b>{airport ? `${placeName(airport.city, locale)} · ${airport.code}` : st(label === 'Arrival' ? 'Arrival city' : 'Departure city')}</b>
+        <b>
+          <span dir="auto">{airport ? placeName(airport.city, locale) : st('Choose a city')}</span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </b>
         <small>{time ? <span dir="ltr">{time}</span> : st(label === 'Arrival' ? 'Add a time' : 'Optional')}</small>
       </span>
-      <ChevronRight size={18} aria-hidden="true" />
     </button>
   )
   const manual = (
@@ -177,7 +182,7 @@ function ArrivalStep() {
         {timeButton('clock', PlaneLanding, 'Arrival time', plan.clockChosen ? draft.clock : '', 'Add a time')}
       </Pop>
       <Pop mapThrough open={leg === 'return'} title={st('Return')} onClose={() => setLeg(null)} foot={legFoot('return')}>
-        <FlyHome airports={plan.airports} code={draft.airport} home={draft.home} onPick={plan.pickHome} />
+        <FlyHome airports={plan.airports} code={draft.airport} home={draft.home} picked={plan.legPicked.return} onPick={plan.pickHome} />
         {timeButton('leave', PlaneTakeoff, 'Departure time', draft.leaveClock, 'Optional')}
       </Pop>
       <FlightTimes
@@ -335,7 +340,7 @@ function NoStaysNote() {
 }
 
 /** One card for every destination. */
-function CityCards() {
+function CityCards({ inSheet = false }: { inSheet?: boolean } = {}) {
   const plan = usePlan()
   const st = useSt()
   const { length } = useDrive()
@@ -359,7 +364,7 @@ function CityCards() {
               className="pl-city-look"
               data-field={i === 0 ? 'city' : undefined}
               aria-label={on ? `${name}, ${st('Selected')}` : one.comingSoon ? `${name}, ${st('Coming soon')}` : name}
-              onClick={() => plan.lookCity(one.key)}
+              onClick={() => (inSheet && !one.comingSoon && !(on && endpoint) ? plan.pickCity(one.key) : plan.lookCity(one.key))}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={one.image} alt="" style={{ objectPosition: one.focus }} draggable={false} />
@@ -387,6 +392,9 @@ function CityCards() {
               <button type="button" className="pl-city-go" onClick={() => plan.pickCity(one.key)}>{st('Choose')}</button>
             )}
           </div>
+          {inSheet && (on || (endpoint && one.comingSoon)) && (
+            <span className="pl-city-check" aria-hidden="true"><Check size={15} strokeWidth={3} /></span>
+          )}
           <button type="button" className="pl-round pl-city-about" aria-label={st('About {city}', { city: name })} onClick={(event) => showPlace(citySubject(one, locale, st), event.currentTarget.closest<HTMLElement>('.pl-city'))}>
             <Info size={17} aria-hidden="true" />
           </button>
@@ -397,63 +405,445 @@ function CityCards() {
   )
 }
 
+/** Adding a city: one row per city — its own photo, its name and tagline, an
+    (i) that tells about the city, and the + Add pill that chooses it. */
+function AddCityRows() {
+  const plan = usePlan()
+  const cities = [...plan.destinations].sort((a, b) => Number(Boolean(a.comingSoon)) - Number(Boolean(b.comingSoon)))
+  return (
+    <div className="pl-add-list">
+      {cities.map((one) => (
+        <AddCityRow key={one.key} one={one} />
+      ))}
+    </div>
+  )
+}
+
+function AddCityRow({ one }: { one: Destination }) {
+  const plan = usePlan()
+  const st = useSt()
+  const { locale } = useLanguage()
+  const { showPlace } = useStage()
+  const [broken, setBroken] = useState(false)
+  const on = plan.cities.some((dest) => dest.key === one.key)
+  const endpoint = one.key === plan.arrivalKey || one.key === plan.homeKey
+  const name = placeName(one.name, locale)
+  const tagline = placeTagline(one.tagline, locale)
+  const role = endpoint ? st(one.key === plan.arrivalKey ? 'Arrival city' : 'Departure city') : ''
+  return (
+    <div className="pl-add-row" data-on={on || (endpoint && one.comingSoon) || undefined} data-soon={one.comingSoon || undefined}>
+      <span className="pl-add-photo">
+        {one.image && !broken ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={one.image} alt="" style={{ objectPosition: one.focus }} draggable={false} loading="lazy" onError={() => setBroken(true)} />
+        ) : (
+          <em aria-hidden="true">{name.charAt(0)}</em>
+        )}
+        {on && (
+          <span className="pl-add-check" aria-hidden="true">
+            <Check size={13} strokeWidth={3} />
+          </span>
+        )}
+      </span>
+      <span className="pl-add-text">
+        <b>{name}</b>
+        <small>{[tagline, role].filter(Boolean).join(' · ')}</small>
+      </span>
+      <button
+        type="button"
+        className="pl-add-info"
+        aria-label={st('About {city}', { city: name })}
+        onClick={(event) => showPlace(citySubject(one, locale, st), event.currentTarget.closest<HTMLElement>('.pl-add-row'))}
+      >
+        <Info size={16} aria-hidden="true" />
+      </button>
+      {one.comingSoon ? (
+        <span className="pl-add-pill" data-soon>
+          {endpoint ? (
+            <>
+              <Check size={14} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')} · {st('Coming soon')}
+            </>
+          ) : (
+            st('Coming soon')
+          )}
+        </span>
+      ) : on && endpoint ? (
+        <span className="pl-add-pill" data-on>
+          <Check size={14} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}
+        </span>
+      ) : on ? (
+        <button type="button" className="pl-add-pill" data-on aria-label={st('Remove {city}', { city: name })} onClick={() => plan.pickCity(one.key)}>
+          <Check size={14} strokeWidth={2.8} aria-hidden="true" /> {st('Selected')}
+        </button>
+      ) : (
+        <button type="button" className="pl-add-pill" aria-label={`${st('Add')} ${name}`} onClick={() => plan.pickCity(one.key)}>
+          <Plus size={15} strokeWidth={2.8} aria-hidden="true" /> {st('Add')}
+        </button>
+      )}
+    </div>
+  )
+}
+
 function CityStep() {
   const plan = usePlan()
   const st = useSt()
-  const { mode, deck } = useStage()
+  const { mode } = useStage()
   return (
     <>
-      {/* The city cards are always there: the map and the cards both choose, from the first look. */}
+      {/* No city cards float over the sheet in this step: the map pins and the search
+          choose the cities. Beside the map the cards sit in the panel itself, so they stay. */}
       {plan.destinations.length === 0 ? (
         <p className="pl-empty">{st('No city is open yet. We open each one as soon as we can deliver a trip there.')}</p>
-      ) : (
-        <>
-          {mode === 'side' ? <PlaceSearch step="city">{deck ? null : <CityCards />}</PlaceSearch> : null}
-          {(deck || mode === 'sheet') && <Deck><CityCards /></Deck>}
-        </>
-      )}
+      ) : mode === 'side' ? (
+        <PlaceSearch step="city"><CityCards /></PlaceSearch>
+      ) : null}
       <Problem>{plan.problemFor('city') && st(plan.problemFor('city')!)}</Problem>
       <CityNights />
-      <RoadNote action />
       <NoStaysNote />
     </>
   )
 }
 
-/** How long he stays in each city. They always add up to the trip, so one night more here is one less there. */
+/**
+ * How long he stays in each city, as the timeline of the trip: the cities in
+ * his order, a road icon between two of them, and a handle to drag a city to
+ * another place in the order. They always add up to the trip, so one night
+ * more here is one less there.
+ */
 function CityNights() {
   const plan = usePlan()
   const st = useSt()
+  const nightsText = useNights()
   const day = useDay()
+  const { time } = useDrive()
   const { locale } = useLanguage()
   const { chosenCities, draft } = plan
-  if (chosenCities.length < 2) return null
-  /** When he sleeps there, the day he visits it, or nothing when he does not stop there. */
+  const [openLeg, setOpenLeg] = useState<string | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  const [drag, setDrag] = useState<{ key: string; from: number; target: number; dy: number; shift: number; centers: number[]; min: number; max: number } | null>(null)
+  const rows = useRef(new Map<string, HTMLDivElement>())
+  const startY = useRef(0)
+  const press = useRef<{ timer: number; y: number } | null>(null)
+  const cancelPress = () => {
+    if (press.current) window.clearTimeout(press.current.timer)
+    press.current = null
+  }
+  const single = chosenCities.length === 1
+  /** The day he reaches the city, for the date column of the timeline. */
   const when = (key: string) => {
     const leg = plan.legs.find((one) => one.key === key)
     const trip = plan.trips.find((one) => one.key === key)
     const date = leg?.startDate || (trip && draft.startDate ? addDaysIso(draft.startDate, trip.day) : '')
-    return [date && day(date, { day: 'numeric', month: 'short' }), trip ? st('Day trip') : st('Nights')].filter(Boolean).join(' · ')
+    return date ? day(date, { day: 'numeric', month: 'short' }) : ''
   }
+  /** The flight cities hold their ends: a city can be dragged between them, never past one. */
+  const bounds = (at: number) => {
+    let min = 0
+    let max = chosenCities.length - 1
+    chosenCities.forEach((one, i) => {
+      if (!draft.autoCities.includes(one.key)) return
+      if (i < at) min = Math.max(min, i + 1)
+      if (i > at) max = Math.min(max, i - 1)
+    })
+    return { min, max }
+  }
+  const draggable = (key: string, at: number) => !single && !draft.autoCities.includes(key) && bounds(at).min < bounds(at).max
+
+  /* The road between two stops, and what is worth warning about on it. The
+     explanation itself waits behind the icon between the two cities. */
+  type Stop = { name: string; lat: number; lon: number; key?: string }
+  const legInfo = (id: string, from: Stop, to: Stop, known: { seconds: number } | null) => {
+    const km = distanceKm(from.lat, from.lon, to.lat, to.lon)
+    const seconds = known ? known.seconds : roughSeconds(km)
+    const minutes = seconds / 60
+    const words = { time: time(seconds), from: placeName(from.name, locale), to: placeName(to.name, locale) }
+    let clash: string | undefined
+    let addCity: string | null = null
+    // Landing takes an hour to get out of; a flight home wants him there two hours before.
+    if (id === 'in' && plan.clockChosen && clockMinutes(draft.clock) + 60 + minutes > 23 * 60) {
+      clash = st('You land at {clock} and {to} is about {time} away by road, so you would arrive late at night. Spend your first night in {from} instead.', { ...words, clock: `\u2066${draft.clock}\u2069` })
+      addCity = plan.arrivalKey
+    }
+    if (id === 'out' && draft.leaveClock && clockMinutes(draft.leaveClock) - 120 - minutes < 6 * 60) {
+      clash = st('Your flight home leaves at {clock} and the airport is about {time} from {from}, so you would have to leave during the night. Spend your last night in {to} instead.', { ...words, clock: `\u2066${draft.leaveClock}\u2069` })
+      addCity = plan.homeKey
+    }
+    if (to.key && plan.legs.length > 1 && plan.nightsIn(to.key) === 1 && minutes >= 240)
+      clash = st('You reach {to} after about {time} on the road and sleep there only one night. With two nights, you would have a full day there.', words)
+    return { id, km, seconds, clash, addCity, from: words.from, to: words.to, road: st('{from} \u2192 {to}: about {time} by road', words) }
+  }
+  const { airport, leavesFrom: home } = plan
+  const first = chosenCities[0]
+  const last = chosenCities[chosenCities.length - 1]
+  const near = first ? airportsForCity(first.name, first.lat, first.lon, plan.airports).airports[0] : undefined
+  const inLeg = airport && first ? legInfo('in', { name: airport.city, lat: airport.lat, lon: airport.lon }, first, plan.legs[0]?.key === first.key ? (plan.road ?? null) : null) : null
+  const outLeg = home && last ? legInfo('out', last, { name: home.city, lat: home.lat, lon: home.lon }, plan.legs.length === 1 && home === airport ? (plan.road ?? null) : null) : null
+
+  /** The drive row between two stops; tapping it floats the explanation over the sheet. */
+  const connector = (info: ReturnType<typeof legInfo> | null, always = false) => {
+    if (!info || (!always && info.km < LONG_KM && !info.clash)) return <div className="pl-tl-link" aria-hidden="true"><span className="pl-tl-link-line" /></div>
+    const open = openLeg === info.id
+    return (
+      <div className="pl-tl-link" data-open={open || undefined}>
+        <button
+          type="button"
+          className="pl-tl-drive"
+          data-warn={info.clash ? true : undefined}
+          aria-expanded={open}
+          aria-label={info.road}
+          onClick={() => setOpenLeg(open ? null : info.id)}
+          onKeyDown={(event) => event.key === 'Escape' && setOpenLeg(null)}
+        >
+          <span className="pl-tl-drive-time">{time(info.seconds)}</span>
+          <span className="pl-tl-drive-car">{info.clash ? <TriangleAlert size={13} aria-hidden="true" /> : <Car size={14} aria-hidden="true" />}</span>
+          <span className="pl-tl-drive-text">{st('Drive')} {'\u00b7'} {info.from} {'\u2192'} {info.to}</span>
+        </button>
+        {open && (
+          <div className="pl-tl-pop" role="dialog" aria-label={info.road}>
+            <button type="button" className="pl-tl-pop-x" aria-label={st('Close')} onClick={() => setOpenLeg(null)}>
+              <X size={13} strokeWidth={3} aria-hidden="true" />
+            </button>
+            <p>
+              <Car size={15} aria-hidden="true" /> {info.road}
+            </p>
+            {info.clash && (
+              <p className="pl-tl-pop-warn">
+                <TriangleAlert size={15} aria-hidden="true" /> {info.clash}
+              </p>
+            )}
+            <p>{st('In the transport step, you choose a driver, public transport or a rental car for each journey.')}</p>
+            {info.addCity && !draft.cities.includes(info.addCity) && draft.cities.length < draft.nights && (
+              <button type="button" className="pl-tl-pop-act" onClick={() => plan.pickCity(info.addCity!)}>
+                {st('Add {city} to your trip', { city: placeName(plan.destinations.find((one) => one.key === info.addCity)?.name ?? '', locale) })}
+              </button>
+            )}
+            {info.id === 'in' && plan.far && near && airport && near.code !== airport.code && (
+              <button type="button" className="pl-tl-pop-act" onClick={() => plan.pickAirport(near.code)}>
+                {st('Land in {city} instead', { city: placeName(near.city, locale) })}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  /* Press and drag the handle: the card lifts and follows the finger, the
+     others make room, and letting go writes the new order. */
+  const startDrag = (event: { clientY: number; pointerId: number; currentTarget: HTMLElement }, key: string, at: number) => {
+    if (!draggable(key, at)) return
+    const tops = chosenCities.map((one) => rows.current.get(one.key)?.offsetTop ?? 0)
+    const heights = chosenCities.map((one) => rows.current.get(one.key)?.offsetHeight ?? 0)
+    const centers = tops.map((top, i) => top + heights[i]! / 2)
+    const shift = at < chosenCities.length - 1 ? tops[at + 1]! - tops[at]! : tops[at]! - tops[at - 1]!
+    startY.current = event.clientY
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setOpenLeg(null)
+    setDrag({ key, from: at, target: at, dy: 0, shift, centers, ...bounds(at) })
+  }
+  const moveDrag = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!drag) return
+    const dy = event.clientY - startY.current
+    const center = drag.centers[drag.from]! + dy
+    let target = drag.from
+    while (target < drag.max && center > drag.centers[target + 1]!) target += 1
+    while (target > drag.min && center < drag.centers[target - 1]!) target -= 1
+    setDrag({ ...drag, dy, target })
+  }
+  const endDrag = () => {
+    if (!drag) return
+    if (drag.target !== drag.from) plan.moveCity(drag.key, drag.target)
+    setDrag(null)
+  }
+  const rowStyle = (at: number): CSSProperties | undefined => {
+    if (!drag) return undefined
+    if (at === drag.from) return { transform: `translateY(${drag.dy}px) scale(1.02)`, zIndex: 5 }
+    if (drag.target > drag.from && at > drag.from && at <= drag.target) return { transform: `translateY(${-drag.shift}px)` }
+    if (drag.target < drag.from && at < drag.from && at >= drag.target) return { transform: `translateY(${drag.shift}px)` }
+    return undefined
+  }
+
   return (
     <>
-      <p className="pl-swap-label">{st('Nights')}</p>
-      <div className="pl-counts pl-city-nights">
-        {chosenCities.map((one) => (
-          <Stepper
-            key={one.key}
-            Icon={MapPin}
-            label={placeName(one.name, locale)}
-            hint={when(one.key)}
-            value={plan.nightsIn(one.key)}
-            min={0}
-            max={draft.nights}
-            onChange={(nights) => plan.shareCityNights(one.key, nights)}
-          />
-        ))}
+      <div className="pl-night-top">
+        <p className="pl-night-head">
+          <span className="pl-night-bed" aria-hidden="true">
+            <BedDouble size={21} />
+          </span>
+          <span className="pl-night-set">{st('Set the nights')}</span>
+          <span className="pl-night-total">{nightsText(draft.nights)}</span>
+        </p>
+        <button type="button" className="pl-add-city" aria-haspopup="dialog" aria-expanded={addOpen} onClick={() => setAddOpen(true)}>
+          <Plus size={18} strokeWidth={2.8} aria-hidden="true" />
+          {st('Add City')}
+        </button>
       </div>
+      {chosenCities.length > 0 && (
+      <div className="pl-timeline" data-dragging={drag ? true : undefined}>
+        {connector(inLeg)}
+        {chosenCities.map((one, i) => {
+          const name = placeName(one.name, locale)
+          const canDrag = draggable(one.key, i)
+          return (
+            <Fragment key={one.key}>
+              <div
+                className="pl-tl-row"
+                data-lifted={drag?.key === one.key || undefined}
+                data-draggable={canDrag || undefined}
+                tabIndex={canDrag ? 0 : undefined}
+                aria-label={canDrag ? st('Drag {city} to reorder', { city: name }) : undefined}
+                onKeyDown={(event) => {
+                  if (!canDrag) return
+                  const { min, max } = bounds(i)
+                  if (event.key === 'ArrowUp' && i > min) plan.moveCity(one.key, i - 1)
+                  if (event.key === 'ArrowDown' && i < max) plan.moveCity(one.key, i + 1)
+                }}
+                style={{ ...rowStyle(i), touchAction: drag?.key === one.key ? 'none' : undefined }}
+                ref={(node) => {
+                  if (node) rows.current.set(one.key, node)
+                  else rows.current.delete(one.key)
+                }}
+                onPointerDown={(event) => {
+                  if (!canDrag || drag || (event.target as HTMLElement).closest('button')) return
+                  const target = event.currentTarget
+                  const { clientY, pointerId } = event
+                  cancelPress()
+                  press.current = {
+                    y: clientY,
+                    timer: window.setTimeout(() => {
+                      press.current = null
+                      startDrag({ clientY, pointerId, currentTarget: target }, one.key, i)
+                    }, 380),
+                  }
+                }}
+                onPointerMove={(event) => {
+                  if (press.current && Math.abs(event.clientY - press.current.y) > 8) cancelPress()
+                  if (drag?.key === one.key) moveDrag(event)
+                }}
+                onPointerUp={() => {
+                  cancelPress()
+                  if (drag?.key === one.key) endDrag()
+                }}
+                onPointerCancel={() => {
+                  cancelPress()
+                  if (drag?.key === one.key) endDrag()
+                }}
+                onContextMenu={(event) => canDrag && event.preventDefault()}
+              >
+                <span className="pl-tl-date">
+                  <b>{when(one.key)}</b>
+                  <small>{Math.max(1, plan.nightsIn(one.key))}d {plan.nightsIn(one.key)}n</small>
+                </span>
+                <span className="pl-tl-pin" data-first={i === 0 || undefined} aria-hidden="true">
+                  <MapPin size={14} strokeWidth={2.2} />
+                </span>
+                <NightCard
+                  one={one}
+                  name={name}
+                  tagline={placeTagline(one.tagline, locale)}
+                  value={plan.nightsIn(one.key)}
+                  min={single ? plan.nightsIn(one.key) : 0}
+                  max={draft.nights}
+                  onChange={(nights) => plan.shareCityNights(one.key, nights)}
+                  onRemove={draft.autoCities.includes(one.key) ? undefined : () => plan.pickCity(one.key)}
+                />
+              </div>
+              {i < chosenCities.length - 1
+                ? connector(legInfo(`${one.key}>${chosenCities[i + 1]!.key}`, one, chosenCities[i + 1]!, null), true)
+                : connector(outLeg)}
+            </Fragment>
+          )
+        })}
+      </div>
+      )}
       <NoNightNotes />
+      {/* A second sheet over the timeline: the map and its route stay visible
+          above it, and the cities are rows he scrolls down. */}
+      <Pop
+        open={addOpen}
+        title={st('Add a city')}
+        onClose={() => setAddOpen(false)}
+        half
+        stacked
+        mapClear
+        foot={
+          <button type="button" className="pl-leg-done" onClick={() => setAddOpen(false)}>
+            {st('Done')}
+          </button>
+        }
+      >
+        <AddCityRows />
+      </Pop>
     </>
+  )
+}
+
+/** One city of the nights choice: its photo, its name, and the - count + pill. */
+function NightCard({ one, name, tagline, value, min, max, onChange, onRemove }: { one: Destination; name: string; tagline: string; value: number; min: number; max: number; onChange: (value: number) => void; onRemove?: () => void }) {
+  const st = useSt()
+  const nightsText = useNights()
+  const [broken, setBroken] = useState(false)
+  const now = useRef(value)
+  now.current = value
+  const timer = useRef(0)
+  const stop = () => window.clearTimeout(timer.current)
+  useEffect(() => stop, [])
+  const change = (by: number) => {
+    const next = Math.min(max, Math.max(min, now.current + by))
+    if (next === now.current) return stop()
+    now.current = next
+    onChange(next)
+  }
+  const hold = (by: number) => {
+    const again = () => {
+      change(by)
+      timer.current = window.setTimeout(again, 85)
+    }
+    stop()
+    timer.current = window.setTimeout(again, 450)
+  }
+  const key = (by: 1 | -1, text: string, Icon: LucideIcon) => (
+    <button
+      type="button"
+      aria-label={`${text}: ${name}`}
+      disabled={by < 0 ? value <= min : value >= max}
+      onPointerDown={() => hold(by)}
+      onPointerUp={stop}
+      onPointerLeave={stop}
+      onPointerCancel={stop}
+      onClick={() => change(by)}
+    >
+      <Icon size={17} aria-hidden="true" />
+    </button>
+  )
+  return (
+    <div className="pl-night-card" role="group" aria-label={name}>
+      {onRemove && (
+        <button type="button" className="pl-night-x" aria-label={st('Remove {city}', { city: name })} onClick={onRemove}>
+          <X size={15} strokeWidth={2.6} aria-hidden="true" />
+        </button>
+      )}
+      <span className="pl-night-photo">
+        {one.image && !broken ? (
+          <img src={one.image} alt="" style={{ objectPosition: one.focus }} draggable={false} loading="lazy" onError={() => setBroken(true)} />
+        ) : (
+          <em aria-hidden="true">{name.charAt(0)}</em>
+        )}
+      </span>
+      <div className="pl-night-main">
+        <b>
+          <span>{name}</span>
+        </b>
+        {tagline && <small>{tagline}</small>}
+        <div className="pl-night-pill" dir="ltr">
+          {key(-1, st('Fewer'), Minus)}
+          <output key={value} aria-live="polite">
+            {nightsText(value)}
+          </output>
+          {key(1, st('More'), Plus)}
+        </div>
+      </div>
+    </div>
   )
 }
 

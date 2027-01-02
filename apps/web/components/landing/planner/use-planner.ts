@@ -117,7 +117,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   /** The journey whose sheet was opened last. */
   const [rideId, setRideId] = useState<string | null>(null)
   /** The flights he chose a city for himself; a time counts on its own. */
-  const [legPicked, setLegPicked] = useState<Record<FlightLeg, boolean>>({ arrival: false, return: false })
+  const [legPicked, setLegPicked] = useState<Record<FlightLeg, boolean>>({ arrival: Boolean(held.airport), return: Boolean(held.home || held.leaveClock) })
   /** The flights he confirmed or skipped: Continue does not ask for them again. */
   const legSettled = useRef(new Set<FlightLeg>())
   /** Whether Continue opened the sheet, so its answer goes on to the next step. */
@@ -777,7 +777,16 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const legTime = (leg: FlightLeg) => (leg === 'arrival' ? clockChosen : Boolean(draft.leaveClock))
   /** Whether a flight sheet holds something to confirm. */
   const legFilled = (leg: FlightLeg) => legTime(leg) || legPicked[leg]
-  const legMissing = (leg: FlightLeg) => !legTime(leg) && !legSettled.current.has(leg)
+  /**
+   * Whether he already answered this flight, in whatever order he filled step 1.
+   * Arrival needs its city (its hour is optional, so a city alone is an answer;
+   * an hour alone is not). Return is answered by its city, its hour, or a skip.
+   * An answered flight is never presented again by the flow: only tapping its
+   * card reopens it, to change it.
+   */
+  const legEntered = (leg: FlightLeg) =>
+    legSettled.current.has(leg) || (leg === 'arrival' ? Boolean(draft.airport) : legPicked.return || Boolean(draft.home) || Boolean(draft.leaveClock))
+  const legMissing = (leg: FlightLeg) => !legEntered(leg)
 
   function openLeg(leg: FlightLeg | null) {
     legAsked.current = false
@@ -799,7 +808,10 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     legSettled.current.add(leg)
     if (leg === 'arrival' && legMissing('return')) return setLegOpen('return')
     setLegOpen(null)
-    if (leg === 'return' || legAsked.current) next()
+    if (leg === 'return' || legAsked.current) return next()
+    // He filled the flights before the dates: the dates are what is asked next,
+    // and confirming them will not present these sheets again.
+    if (!draft.startDate && !editing) openLayer('calendar')
   }
 
   function advanceFromStay() {
@@ -1096,6 +1108,22 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     }))
   }
 
+  /**
+   * Dates confirmed: ask only for the flights he has not answered yet, in order.
+   * Both already answered (or skipped) goes straight to the cities step; a sheet
+   * he answered before choosing dates is not presented again.
+   */
+  function confirmDates(startDate: string, nights: number) {
+    pickDates(startDate, nights)
+    if (step !== 'arrival' || draft.flightEntry !== 'manual') return
+    const missing = (['arrival', 'return'] as const).find(legMissing)
+    if (missing) {
+      legAsked.current = true
+      return setLegOpen(missing)
+    }
+    if (!editing) move(steps[index + 1]!)
+  }
+
   /** A city's chip or pin: chosen it is taken out again, so several can be held and any can be dropped. */
   function pickCity(key: string) {
     const dest = destinations.find((one) => one.key === key)
@@ -1110,13 +1138,30 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     if (!draft.cities.includes(dest.key) && draft.cities.length >= draft.nights) return setNotice(st('Your trip is too short for all these cities. Remove one, or choose longer dates.'))
     setNotice(null)
     setTried([])
-    setFocus(draft.cities.includes(dest.key) ? null : dest.key)
+    // Chosen or dropped, the info card closes so the route shows on the map.
+    setFocus(null)
     setPeek(null)
     setDraft((now) => {
       // The city he lands in comes first; the others follow along the road to his flight home.
       const next = now.cities.includes(dest.key) ? now.cities.filter((other) => other !== dest.key) : [...now.cities, dest.key]
       // Taking an auto city out by hand is his choice: it stops being auto, so it is not put back.
       return withCities({ ...now, autoCities: now.autoCities.filter((key) => key !== dest.key) }, orderCities(next, destinations, airport, leavesFrom))
+    })
+  }
+
+  /**
+   * His own order of the cities, dragged on the timeline. The nights each city
+   * holds travel with it; the flight cities keep their ends of the trip.
+   */
+  function moveCity(key: string, to: number) {
+    setNotice(null)
+    setDraft((now) => {
+      const from = now.cities.indexOf(key)
+      if (from < 0 || now.autoCities.includes(key)) return now
+      const next = [...now.cities]
+      next.splice(from, 1)
+      next.splice(Math.max(0, Math.min(next.length, to)), 0, key)
+      return withCities(now, next)
     })
   }
 
@@ -1249,6 +1294,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setLow,
     layer,
     legOpen,
+    legPicked,
     openLeg,
     legFilled,
     settleLeg,
@@ -1278,6 +1324,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     nightsIn,
     bookedIn,
     shareCityNights,
+    moveCity,
     arrivalKey,
     level,
     carsFailed,
@@ -1367,6 +1414,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     homeKey,
     pickHome,
     pickDates,
+    confirmDates,
     cities: chosenCities,
     citiesName,
     interestList,

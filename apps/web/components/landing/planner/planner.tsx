@@ -29,7 +29,7 @@ import { useWayLines } from '../trip/ways'
 import { JOURNEY_INFO, waySeconds } from './journeys'
 import { useStepPush } from './step-motion'
 import { LEVEL_LABEL, StepInfoBody, StepInfoButton, StepView } from './steps'
-import type { LonLat, Road } from './road'
+import { middleOf, type LonLat, type Road } from './road'
 import { cityArea, type CityArea } from './city-areas'
 import { PlannerContext, usePlan, usePlanner, type Way } from './use-planner'
 import { KeyboardMirror } from './keyboard-mirror'
@@ -229,10 +229,10 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           nights={plan.draft.nights}
           onClose={plan.closeLayer}
           onConfirm={(startDate, rangeNights) => {
-            plan.pickDates(startDate, rangeNights)
             plan.closeLayer()
-            // Straight into the Arrival sheet: city and hour next, no extra tap.
-            if (plan.step === 'arrival' && plan.draft.flightEntry === 'manual') plan.openLeg('arrival')
+            // Only the flights he has not answered yet are asked, in order;
+            // both answered goes straight to the cities step.
+            plan.confirmDates(startDate, rangeNights)
           }}
         />
       </div>
@@ -952,7 +952,13 @@ function usePins(): Pin[] {
         card: { title: st('{city} airport', { city: name }), price: '', meta: '', imageUrl: airportPhoto(one.code), type: `${one.name} (${one.code})`, query: one.name, chooseLabel: step !== 'arrival' ? undefined : chosen ? st('Continue') : st('Choose') },
       }
     }
-    if (step === 'arrival') return plan.airports.map((one) => landing(one, one.code === (plan.legOpen === 'return' ? (draft.home ?? draft.airport) : draft.airport)))
+    if (step === 'arrival')
+      return plan.airports.map((one) => ({
+        ...landing(one, one.code === (plan.legOpen === 'return' ? (draft.home ?? draft.airport) : draft.airport)),
+        plain: true,
+        // The cities he chose for his two flights wear the orange, pin and name alike.
+        picked: one.code === draft.airport || one.code === draft.home,
+      }))
 
     if (step === 'city') {
       return plan.destinations.map((one) => {
@@ -1117,7 +1123,15 @@ const NOWHERE: LonLat[] = []
 const near = (a: LonLat, b: LonLat) => distanceKm(a[1], a[0], b[1], b[0]) < 0.1
 /** The ways drawn on the steps about the whole trip: all of them, each road once, or only the one he taps. */
 function useShownWays(): Way[] {
-  const { step, ways, layer, rideId } = usePlan()
+  const { step, ways, layer, rideId, chosenCities } = usePlan()
+  // Choosing cities: the real road between each chosen city and the next, in trip order.
+  if (step === 'city') {
+    return chosenCities.slice(1).flatMap((to, i) => {
+      const from = chosenCities[i]!
+      const way: Way = { id: `city:${from.key}>${to.key}`, kind: 'road', day: i, mode: 'driver', fromCity: from.name, toCity: to.name, from: [from.lon, from.lat], to: [to.lon, to.lat] }
+      return near(way.from, way.to) ? [] : [way]
+    })
+  }
   if (!WHOLE_TRIP.includes(step)) return NO_WAYS
   const one = step === 'transport' && layer === 'ride' ? ways.find((way) => way.id === rideId) : undefined
   if (one) return [one]
@@ -1136,12 +1150,18 @@ function useRoad(): Road | null {
     if (lines.some((line) => line === undefined)) return null
     const ends = { from: shown[0]!.from, to: shown[shown.length - 1]!.to }
     const id = `ways|${shown.map((way) => `${way.id}:${way.mode}:${way.from}:${way.to}`).join('|')}`
-    const prefix = shown.length === 1 ? `${st(JOURNEY_INFO[shown[0]!.mode].label)} · ` : ''
-    // No road was found for one of them: a straight line would be a guess.
-    if (lines.some((line) => !line)) return shown.length === 1 ? { id, ...ends, line: null, label: prefix + st('About {km} km', { km: Math.max(1, Math.round(distanceKm(ends.from[1], ends.from[0], ends.to[1], ends.to[0]))) }) } : null
+    const prefix = step !== 'city' && shown.length === 1 ? `${st(JOURNEY_INFO[shown[0]!.mode].label)} · ` : ''
+    const badgesOf = (found: (GeoRouteDto | null | undefined)[]) => shown.map((way, i) => middleOf({ from: way.from, to: way.to, line: found[i] ? (found[i]!.line as LonLat[]) : null, id: way.id, label: '' }))
+    // No road was found for one of them: on the whole-trip steps a straight line would
+    // be a guess; while choosing cities the leg still shows, straight, until the road answers.
+    if (lines.some((line) => !line)) {
+      if (step !== 'city') return shown.length === 1 ? { id, ...ends, line: null, label: prefix + st('About {km} km', { km: Math.max(1, Math.round(distanceKm(ends.from[1], ends.from[0], ends.to[1], ends.to[0]))) }) } : null
+      const km = shown.reduce((sum, way, i) => sum + (lines[i] ? lines[i]!.meters / 1000 : distanceKm(way.from[1], way.from[0], way.to[1], way.to[0])), 0)
+      return { id, ...ends, line: shown.flatMap((way, i) => (lines[i] ? (lines[i]!.line as LonLat[]) : [way.from, way.to])), label: st('About {km} km', { km: Math.max(1, Math.round(km)) }), badges: badgesOf(lines) }
+    }
     const found = lines as GeoRouteDto[]
     const seconds = found.reduce((sum, line, i) => sum + waySeconds(shown[i]!, line), 0)
-    return { id, ...ends, line: found.flatMap((line) => line.line as LonLat[]), label: `${prefix}${time(seconds)} · ${length(found.reduce((sum, line) => sum + line.meters, 0) / 1000)}` }
+    return { id, ...ends, line: found.flatMap((line) => line.line as LonLat[]), label: `${prefix}${time(seconds)} · ${length(found.reduce((sum, line) => sum + line.meters, 0) / 1000)}`, badges: badgesOf(found) }
   }
   if (!airport || !roadEnd || roadKm === null || road === undefined || order(step) < order('stay') || step === 'interests') return null
   return {
@@ -1165,7 +1185,7 @@ function useArea(): CityArea | null {
 
 /** The whole country while choosing where; closer once one place is meant, from its pin or its card. */
 function useShot(drawn: Road | null): Shot {
-  const { step, draft, city: first, stayCity, stayIndex, airport: field, focus, peek, bed, roadEnd, road, roadKey, staySuggestions, destinations, airports, agencies, layer, stayDetail } = usePlan()
+  const { step, draft, city: first, stayCity, stayIndex, airport: field, focus, peek, bed, roadEnd, road, roadKey, staySuggestions, destinations, airports, agencies, layer, stayDetail, chosenCities } = usePlan()
   const spot = layer === 'spot' ? stayDetail?.service : undefined
   // The stay of a later city is looked at in that city, without the road from the airport.
   const city = step === 'stay' ? stayCity : first
@@ -1182,6 +1202,10 @@ function useShot(drawn: Road | null): Shot {
       return one ? { kind: 'spot', lat: one.lat, lon: one.lon, zoom: 9.6, pitch: 30, bearing: -8 } : { kind: 'all' }
     }
     if (step === 'city') {
+      // Two cities or more: frame their whole route, unless he is looking at a city
+      // he has not chosen (its card is open) or swiping the side cards.
+      const looking = peek ?? (focus && !chosenCities.some((one) => one.key === focus) ? focus : null)
+      if (!looking && stops.length > 1) return { kind: 'way', id: `${step}|${wayId}|${drawnId}`, points: stops }
       const one = destinations.find((other) => other.key === (peek ?? focus))
       return one ? { kind: 'spot', lat: one.lat, lon: one.lon, zoom: peek ? 7.6 : 9.4, pitch: 20, bearing: 0 } : { kind: 'all' }
     }
@@ -1203,7 +1227,7 @@ function useShot(drawn: Road | null): Shot {
     const start: LonLat[] = airport ? [[airport.lon, airport.lat]] : []
     return { kind: 'way', id: `${step}|` + (bed ? `${roadKey}|${road ? 'road' : ''}` : `trip|${airport?.code}|${city.key}|${road ? 'road' : ''}`), points: roadEnd && road ? [...start, ...(road.line as LonLat[]), end] : [...start, end] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, city, airport, stops, spot, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, draft.transportMode, staySuggestions, destinations, agencies])
+  }, [step, city, airport, stops, spot, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, draft.transportMode, staySuggestions, destinations, agencies, chosenCities, wayId, drawnId])
 }
 
 /** The card's own button: it makes the choice, or carries on when the choice is already made. */
@@ -1230,7 +1254,8 @@ function pressCard(plan: ReturnType<typeof usePlan>, pin: Pin) {
   plan.next()
 }
 
-/** Airports and cities are chosen by their pin, as by their card. A stay only opens its card. */
+/** Airports are chosen by their pin. A city pin only opens its info card: the
+ *  card's Choose/Selected button makes or undoes the choice, never the pin tap. */
 function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
   // Step 5 has no cards over the map: a stay pin only lights up; the options are in the sheet.
   if (pin.kind === 'stay' && plan.step === 'stay' && plan.draft.stayMode === 'recommend') {
@@ -1244,7 +1269,7 @@ function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
     return way && plan.openRide(way.id)
   }
   if (pin.kind === 'airport') return plan.step === 'arrival' ? (plan.legOpen === 'return' ? plan.pickHome(pin.id) : plan.pickAirport(pin.id)) : undefined
-  if (pin.kind === 'city') return plan.step === 'city' ? plan.pickCity(pin.id) : undefined
+  if (pin.kind === 'city') return plan.step === 'city' ? plan.lookCity(pin.id) : undefined
   if (pin.kind === 'stay' || pin.kind === 'activity' || pin.id.startsWith('agency:') || pin.chosen) return plan.setFocus(pin.active ? null : pin.id)
   const found = plan.places.find((one) => one.id === pin.id)
   if (!found) return

@@ -2,10 +2,10 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'mapli
 
 export type LonLat = [lon: number, lat: number]
 /** The drive drawn on the map. `line` is null when no road was found: then only the distance is known. */
-export type Road = { id: string; from: LonLat; to: LonLat; line: LonLat[] | null; label: string; /** Drawn at once: it moves along with him. */ live?: boolean }
+export type Road = { id: string; from: LonLat; to: LonLat; line: LonLat[] | null; label: string; /** Drawn at once: it moves along with him. */ live?: boolean; /** Where a car badge stands: midway on each leg of the route. */ badges?: LonLat[] }
 
 const BLUE = { light: { fill: '#1e90ff', edge: '#0b62c9' }, dark: { fill: '#4fb3ff', edge: '#0a4a94' } }
-const LAYERS = ['sf-road-dots', 'sf-road-rim', 'sf-road-edge', 'sf-road-fill']
+const LAYERS = ['sf-road-dots', 'sf-road-glow', 'sf-road-rim', 'sf-road-edge', 'sf-road-fill']
 const DRAW_MS = 1200
 
 const feature = (coordinates: LonLat[]) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates } })
@@ -57,7 +57,8 @@ export function drawRoad(map: MlMap, road: Road, dark: boolean, animate: boolean
   }
 
   const start = animate ? 0 : 1
-  const coats: [string, string, ExpressionSpecification][] = [
+  const coats: [string, string, ExpressionSpecification, number?][] = [
+    ['sf-road-glow', dark ? 'rgba(79,179,255,0.4)' : 'rgba(30,144,255,0.38)', width(15, 26), 7],
     ['sf-road-rim', rim, width(8, 15)],
     ['sf-road-edge', edge, width(6, 11)],
     ['sf-road-fill', fill, width(4, 7.5)],
@@ -67,7 +68,7 @@ export function drawRoad(map: MlMap, road: Road, dark: boolean, animate: boolean
   if (main) main.setData(data)
   else {
     map.addSource('sf-road', { type: 'geojson', data, lineMetrics: true })
-    for (const [id, color, size] of coats) map.addLayer({ id, type: 'line', source: 'sf-road', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-width': size, 'line-color': color } }, under)
+    for (const [id, color, size, blur] of coats) map.addLayer({ id, type: 'line', source: 'sf-road', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-width': size, 'line-color': color, ...(blur ? { 'line-blur': blur } : {}) } }, under)
   }
   const paint = (share: number) => {
     for (const [id, color] of coats) {

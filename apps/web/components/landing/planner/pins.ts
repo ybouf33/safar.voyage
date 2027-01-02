@@ -85,6 +85,8 @@ export function updatePin(mark: MapPin, pin: Pin) {
   hit.setAttribute('aria-label', pin.title)
   hit.setAttribute('aria-pressed', String(Boolean(pin.chosen)))
   el.toggleAttribute('data-chosen', Boolean(pin.chosen))
+  el.toggleAttribute('data-plain', Boolean(pin.plain))
+  el.toggleAttribute('data-picked', Boolean(pin.picked))
   el.toggleAttribute('data-lit', Boolean(pin.lit))
   el.toggleAttribute('data-soon', Boolean(pin.soon))
   name.replaceChildren()
@@ -139,7 +141,7 @@ function nameSpots({ mark: { nameW: w, nameH: h }, x, y }: Placed, { look, box }
 export function settlePins(list: Placed[], screen: Screen, blocked: Box[]) {
   const edge = { l: screen.cover.left + (screen.keys === 'left' ? 54 : 4), r: screen.w - screen.cover.right - (screen.keys === 'right' ? 54 : 4) }
   const seen = (one: Placed) => one.x > screen.cover.left && one.x < screen.w - screen.cover.right && one.y > 0 && one.y < screen.h - screen.cover.bottom
-  const rank = ({ pin }: Placed) => (pin.chosen ? 8 : 0) + (pin.active ? 4 : 0) + (pin.lit ? 2 : 0) + (pin.soon || pin.quiet ? 0 : 1)
+  const rank = ({ pin }: Placed) => (pin.chosen && !pin.plain ? 8 : 0) + (pin.active ? 4 : 0) + (pin.lit ? 2 : 0) + (pin.soon || pin.quiet ? 0 : 1)
   const order = [...list].sort((a, b) => rank(b) - rank(a) || list.indexOf(a) - list.indexOf(b))
   const held = new Map<Placed, Spot>()
   /** Where the name of a chosen place goes: decided first, and prices keep off it. */
@@ -160,7 +162,7 @@ export function settlePins(list: Placed[], screen: Screen, blocked: Box[]) {
   for (const one of order) {
     const { pin, mark, x, y } = one
     const dot: Spot = { look: 'dot', dx: 0, down: false, box: around(x, y, 14) }
-    if (pin.chosen) {
+    if (pin.chosen && !pin.plain) {
       const spot: Spot = { look: 'drop', dx: 0, down: false, box: { l: x - DROP.w / 2, r: x + DROP.w / 2, t: y - DROP.h, b: y + 5 } }
       held.set(one, spot)
       if (mark.nameW) {
@@ -170,8 +172,9 @@ export function settlePins(list: Placed[], screen: Screen, blocked: Box[]) {
         kept.set(one, sides.reduce((best, next) => (next.cost < best.cost ? next : best)).side)
       }
     } else if (!pin.label) {
-      const box = around(x, y, SIGN)
-      held.set(one, lost(box, one) <= SIGN * SIGN * 0.35 || pin.lit ? { look: 'sign', dx: 0, down: false, box } : dot)
+      const size = pin.plain ? 22 : SIGN
+      const box = around(x, y, size)
+      held.set(one, lost(box, one) <= size * size * 0.35 || pin.lit || pin.kind === 'city' || pin.kind === 'airport' ? { look: 'sign', dx: 0, down: false, box } : dot)
     } else {
       let best = { spot: dot, cost: Infinity }
       for (const spot of tagSpots('tag', mark.tagW, x, y)) {
@@ -211,7 +214,22 @@ export function settlePins(list: Placed[], screen: Screen, blocked: Box[]) {
     if (mark.nameW && look !== 'dot' && !(look === 'tag' && pin.quiet)) {
       const free = ([, area]: NameSpot) =>
         area.l > edge.l && area.r < edge.r && area.t > screen.cover.top && !blocked.some((other) => hits(area, other)) && !names.some((other) => hits(area, other)) && ![...held].some(([other, spot]) => other !== one && hits(area, spot.box))
-      const found = kept.get(one) ?? nameSpots(one, held.get(one)!).find(free)
+      // A city or airport name is never dropped for crowding: when no spot is fully
+      // free it takes the one that overlaps least, clear of the top bar and sheet.
+      const spots = nameSpots(one, held.get(one)!)
+      const fallback = pin.kind === 'city' || pin.kind === 'airport'
+        ? spots.reduce((best, spot) => {
+            const cost = ([, area]: NameSpot) =>
+              blocked.reduce((all, other) => all + shared(area, other), 0) +
+              names.reduce((all, other) => all + shared(area, other), 0) +
+              [...held].reduce((all, [other, heldSpot]) => all + (other !== one ? shared(area, heldSpot.box) : 0), 0) +
+              (Math.max(0, edge.l - area.l) + Math.max(0, area.r - edge.r)) * (area.b - area.t) +
+              Math.max(0, screen.cover.top - area.t) * 100 +
+              Math.max(0, area.b - (screen.h - screen.cover.bottom)) * 100
+            return cost(spot) < cost(best) ? spot : best
+          })
+        : undefined
+      const found = kept.get(one) ?? spots.find(free) ?? fallback
       if (found) {
         const [key, area] = found
         side = key
@@ -289,7 +307,7 @@ export function closeCard(mark: MapPin) {
   window.setTimeout(() => card.remove(), 260)
 }
 
-export type CardKeys = { choose: () => void; details: (card: HTMLElement) => void; share: () => void; words: { details: string; share: string } }
+export type CardKeys = { choose: () => void; details: (card: HTMLElement) => void; share: () => void; close: () => void; words: { details: string; share: string; close: string } }
 
 export function openCard(mark: MapPin, pin: Pin, keys: CardKeys) {
   if (!pin.card) return closeCard(mark)
@@ -369,6 +387,12 @@ function buildCard(pin: Pin, on: CardKeys): HTMLElement {
     if (pin.chosen) choose.dataset.chosen = ''
     keys.append(choose)
   }
-  card.append(photo, text, keys)
+  const shut = make('button', 'pl-gcard-x') as HTMLButtonElement
+  shut.type = 'button'
+  shut.setAttribute('aria-label', on.words.close)
+  shut.title = on.words.close
+  shut.innerHTML = svg('<path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/>')
+  shut.addEventListener('click', on.close)
+  card.append(photo, text, keys, shut)
   return card
 }

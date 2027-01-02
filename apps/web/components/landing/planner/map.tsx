@@ -37,6 +37,10 @@ export type Pin = {
   active?: boolean
   /** His choice: the large drop. */
   chosen?: boolean
+  /** Step 1 airports: every pin the same small sign, chosen or not; the sheet shows the choice. */
+  plain?: boolean
+  /** A flight city he chose on step 1: same small sign, but orange, name pill included. */
+  picked?: boolean
   /** The card he swiped to in the panel. */
   lit?: boolean
   soon?: boolean
@@ -169,6 +173,7 @@ export function PlannerMap({
   /** Counts the styles drawn so far: a new one comes without the road, which is then drawn again. */
   const [styles, setStyles] = useState(0)
   const roadTag = useRef<Marker | null>(null)
+  const roadCars = useRef<Marker[]>([])
   const settle = useRef(() => undefined as void)
   settle.current = () => map.current && settleAll(map.current, live.current, latest.current.cover, roadTag.current)
 
@@ -201,7 +206,13 @@ export function PlannerMap({
         // Its page finds the photo again, with the name of who took it, and the address in full.
         details: (card) => latest.current.onDetails(one.pin.kind === 'spot' ? { ...one.pin, card: { ...one.pin.card!, facts: [], imageUrl: null, chooseLabel: undefined } } : one.pin, card),
         share: () => latest.current.onShare(one.pin),
-        words: { details: st('Details'), share: st('Share') },
+        // The X only puts the card away: nothing is picked and the step does not move.
+        close: () => {
+          hovered.current = null
+          if (one.pin.kind === 'spot') setTapped(null)
+          latest.current.onBlank?.()
+        },
+        words: { details: st('Details'), share: st('Share'), close: st('Close') },
       })
     }
     settle.current()
@@ -562,6 +573,8 @@ export function PlannerMap({
     const now = latest.current.road
     roadTag.current?.remove()
     roadTag.current = null
+    roadCars.current.forEach((one) => one.remove())
+    roadCars.current = []
     try {
       if (!now) {
         drawnRoad.current = ''
@@ -584,6 +597,13 @@ export function PlannerMap({
       roadTag.current = new maplibregl.Marker({ element: tag, anchor: 'center', offset: narrow ? [0, -10] : [0, 0] })
         .setLngLat(middleOf(now, narrow ? 0.22 : 0.5))
         .addTo(on)
+      // A car badge midway on each leg, like the route reference.
+      for (const at of now.badges ?? []) {
+        const badge = document.createElement('div')
+        badge.className = 'pl-road-car'
+        badge.innerHTML = '<i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.9 6c-.2-.6-.8-1-1.4-1h-11c-.7 0-1.2.4-1.4 1L3 12v8c0 .6.5 1 1 1h1c.6 0 1-.4 1-1v-1h12v1c0 .6.5 1 1 1h1c.6 0 1-.4 1-1v-8l-2.1-6zM6.5 16a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zm11 0a1.5 1.5 0 1 1 0-3 1.5 1.5 0 0 1 0 3zM5 11l1.5-4.5h11L19 11H5z"/></svg></i>'
+        roadCars.current.push(new maplibregl.Marker({ element: badge, anchor: 'center' }).setLngLat(at).addTo(on))
+      }
       settle.current()
       return stop
     } catch {

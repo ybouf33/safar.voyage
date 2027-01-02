@@ -183,26 +183,26 @@ function RailTicket({ one, from, to, picked, onPick }: { one: TrainDeparture; fr
   const kind = st(one.by === 'coach' ? 'Supratours coach' : one.by === 'both' ? 'Train, then coach' : one.fast ? 'Al Boraq train' : 'Train')
   const after = arrivesAfter(one)
   return (
-    <button type="button" className="pl-rail" data-on={picked || undefined} aria-pressed={picked} onClick={onPick}>
-      <span className="pl-rail-main">
-        <span className="pl-rail-top">
+    <button type="button" className="pl-train" data-on={picked || undefined} aria-pressed={picked} onClick={onPick}>
+      <span className="pl-train-main">
+        <span className="pl-train-top">
           <em>
             <Icon size={15} aria-hidden="true" />
             {kind}
           </em>
           <em>{st(one.changes === 0 ? 'Direct' : one.changes === 1 ? '1 change' : '{n} changes', { n: one.changes })}</em>
         </span>
-        <span className="pl-rail-route">
-          <span className="pl-rail-stop">
+        <span className="pl-train-route">
+          <span className="pl-train-stop">
             <b dir="ltr">{one.departs}</b>
             <small>{placeName(from, locale)}</small>
           </span>
-          <span className="pl-rail-line" aria-hidden="true">
+          <span className="pl-train-line" aria-hidden="true">
             <i />
             <small>{time(one.minutes * 60)}</small>
             <i />
           </span>
-          <span className="pl-rail-stop pl-rail-stop-end">
+          <span className="pl-train-stop pl-train-stop-end">
             <b dir="ltr">
               {one.arrives}
               {after > 0 && <sup>+{after}</sup>}
@@ -211,11 +211,11 @@ function RailTicket({ one, from, to, picked, onPick }: { one: TrainDeparture; fr
           </span>
         </span>
       </span>
-      <span className="pl-rail-stub">
+      <span className="pl-train-stub">
         <b>{fare(one.priceMad, one.priceMad)}</b>
         <small>{st('per person')}</small>
         {picked && (
-          <i className="pl-rail-check" aria-hidden="true">
+          <i className="pl-train-check" aria-hidden="true">
             <Check size={14} />
           </i>
         )}
@@ -229,19 +229,19 @@ function RailLoading({ from, to }: { from: string; to: string }) {
   const st = useSt()
   const { locale } = useLanguage()
   return (
-    <div className="pl-rail-wait" role="status" aria-live="polite">
-      <div className="pl-rail-track" aria-hidden="true">
-        <span className="pl-rail-runner">
+    <div className="pl-train-wait" role="status" aria-live="polite">
+      <div className="pl-train-track" aria-hidden="true">
+        <span className="pl-train-runner">
           <TrainFront size={30} />
         </span>
-        <span className="pl-rail-sleepers" />
+        <span className="pl-train-sleepers" />
       </div>
       <p>
         <b>{st('Searching ONCF…')}</b>
         <small>{st('{from} → {to}', { from: placeName(from, locale), to: placeName(to, locale) })}</small>
       </p>
       {[0, 1, 2].map((one) => (
-        <span key={one} className="pl-rail-bone" aria-hidden="true" />
+        <span key={one} className="pl-train-bone" aria-hidden="true" />
       ))}
     </div>
   )
@@ -303,17 +303,17 @@ function TrainSheet({
       {!trains ? (
         <RailLoading from={journey.from} to={journey.to} />
       ) : empty ? (
-        <div className="pl-rail-empty">
-          <span className="pl-rail-empty-icon" aria-hidden="true">
+        <div className="pl-train-empty">
+          <span className="pl-train-empty-icon" aria-hidden="true">
             <TrainFront size={26} />
           </span>
           <p>{trains.status === 'none' ? st('ONCF has no train or coach on this road that day') : st('ONCF is not answering right now. Tap to try again.')}</p>
           {trains.status === 'unavailable' && (
-            <button type="button" className="pl-rail-retry" onClick={retry}>
+            <button type="button" className="pl-train-retry" onClick={retry}>
               {st('Try again')}
             </button>
           )}
-          <div className="pl-rail-fallbacks">
+          <div className="pl-train-fallbacks">
             <button type="button" onClick={onDriver}>
               <Car size={17} aria-hidden="true" />
               {st('Take a private driver instead')}
@@ -325,7 +325,7 @@ function TrainSheet({
           </div>
         </div>
       ) : (
-        <div className="pl-rail-list" role="group" aria-label={st('Departures')}>
+        <div className="pl-train-list" role="group" aria-label={st('Departures')}>
           {(all ? departures : departures.slice(0, SHOWN)).map((one) => (
             <RailTicket key={`${one.departs}${one.by}`} one={one} from={journey.from} to={journey.to} picked={same(one)} onPick={() => onPickTicket(one)} />
           ))}

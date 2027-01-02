@@ -2,7 +2,6 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, BedDouble, Check, LoaderCircle, MapPin, PencilLine, Search, X } from 'lucide-react'
-import { createPortal } from 'react-dom'
 import { airportsForCity, cleanServiceTitle } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { placeKey, placeName, placeTagline } from '../home/names'
@@ -11,7 +10,6 @@ import { useSt } from '../start-i18n'
 import { useStage } from './stage'
 import { usePlan } from './use-planner'
 import { shortAddress } from './address'
-import { closeKeyboard, useKeyboardSlot } from './keyboard-mirror'
 
 const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -158,8 +156,10 @@ function useRows(step: SearchStep): Row[] {
 }
 
 /**
- * One search for the three map steps. On phones it floats over the map and opens to the full
- * screen, above the keyboard; beside the map it is a field in the step with its results under it.
+ * One search for the three map steps. On phones it floats over the map at the top and is typed
+ * in where it stands — no second field over the keyboard; beside the map it is a field in the
+ * step with its results under it. A tap outside the open floating search folds it back into
+ * its round button.
  */
 export function PlaceSearch({ step, floating, children }: { step: SearchStep; floating?: boolean; children?: ReactNode }) {
   const plan = usePlan()
@@ -209,11 +209,25 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
       fab.current?.focus({ preventScroll: true })
     }
   }, [floating, open])
-  const collapse = (clear: boolean) => {
+  const collapse = (clear: boolean, refocusFab = true) => {
     if (clear) plan.setQuery('')
-    refocus.current = true
+    refocus.current = refocusFab
+    input.current?.blur()
     plan.closeLayer()
   }
+  // Open on the map, a tap anywhere outside the search folds it back into its round
+  // button and puts the keyboard away; the query stays, as with the back arrow.
+  // The tap itself is left to land where it was aimed (a pin, the sheet, a button).
+  useEffect(() => {
+    if (!floating || !open) return
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && root.current?.contains(event.target)) return
+      collapse(false, false)
+    }
+    document.addEventListener('pointerdown', outside, true)
+    return () => document.removeEventListener('pointerdown', outside, true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [floating, open])
 
   // Something was picked in the sheet or on the map meanwhile: its card takes the search's place.
   const { focus } = plan
@@ -229,7 +243,6 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
     if (row.soon) return
     plan.setQuery('')
     input.current?.blur()
-    closeKeyboard()
     if (floating) plan.closeLayer()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -255,12 +268,8 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
     to.focus()
   }
 
-  const kbSlot = useKeyboardSlot()
-  /** On a phone the field is typed in above the keys: the answers go there with it. */
-  const overKeys = !floating && mode === 'sheet' ? kbSlot : null
   const typed = plan.query.trim().length >= 2
   const showRows = open && typed
-  const over = (list: ReactNode) => (overKeys ? createPortal(list, overKeys) : list)
   // Closed on the map: the search is one round glass button, and pressing it opens the field.
   if (floating && !open) {
     return (
@@ -291,7 +300,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
       onKeyDown={onKeyDown}
       onBlur={(event) => {
         if (!floating || !open || plan.query.trim() !== '') return
-        if (event.relatedTarget instanceof Node && (root.current?.contains(event.relatedTarget) || (event.relatedTarget as HTMLElement).closest?.('[data-kb-mirror]'))) return
+        if (event.relatedTarget instanceof Node && root.current?.contains(event.relatedTarget)) return
         plan.closeLayer()
       }}
     >
@@ -306,7 +315,6 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         <input
           ref={input}
           id={SEARCH_ID}
-          data-kb-float
           data-field={floating ? undefined : step === 'arrival' ? 'airport' : step}
           type="text"
           inputMode="search"
@@ -337,7 +345,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         )}
       </div>
       {showRows ? (
-        over(<ul className={cn('pl-found', (floating || overKeys) && 'pl-liquid')}>
+        <ul className={cn('pl-found', floating && 'pl-liquid')}>
           {rows.map((row, i) => (
             <li key={row.id} style={{ '--i': Math.min(i, 8) } as CSSProperties}>
               <button type="button" aria-pressed={Boolean(row.on)} data-soon={row.soon || undefined} onClick={() => done(row)}>
@@ -352,7 +360,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
             </li>
           ))}
           {rows.length === 0 && <li className="pl-empty">{step === 'city' ? st('No destinations found') : st('No airport found. Try a city or a code such as RAK.')}</li>}
-        </ul>)
+        </ul>
       ) : floating && open ? (
         <p className="pl-search-hint pl-liquid">
           {step === 'arrival'

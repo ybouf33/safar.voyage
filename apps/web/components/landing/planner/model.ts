@@ -270,20 +270,15 @@ export function withPrefill(draft: Draft, destinations: Destination[], prefill: 
 }
 
 export function newDraft(destinations: Destination[], prefill: TripPrefill, airports: Airport[]): Draft {
-  const open = openCities(destinations)
-  // With a single open city there is nothing to choose, so it is already chosen.
-  const only = open.length === 1 ? open[0]! : null
-  // The planner opens on Marrakech: it is the city the catalogue can serve today, and a first
-  // screen that lands on whichever airport the list happens to start with asks nothing of him.
-  const home = open.find((dest) => placeKey(dest.name) === 'marrakech') ?? null
-  const start = only ?? home
+  // Nothing is chosen for him on the first screen: the Arrival and Return cards ask for a
+  // city, and only the cities he picks there (or a link names) join the trip in step 2.
   return withPrefill(
     {
-      airport: airportFor(start, airports)?.code ?? null,
+      airport: null,
       home: null,
-      city: start?.key ?? null,
-      cities: start ? [start.key] : [],
-      autoCities: start ? [start.key] : [],
+      city: null,
+      cities: [],
+      autoCities: [],
       cityNights: [],
       cityStays: {},
       cityBooked: {},
