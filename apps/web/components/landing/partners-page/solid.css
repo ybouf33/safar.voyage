@@ -1,0 +1,21 @@
+/* Blocks in CSS 3D, shared by the partners' page and the page that is not there. */
+@property --spin { syntax: '<angle>'; inherits: true; initial-value: 45deg; }
+@property --tilt { syntax: '<angle>'; inherits: true; initial-value: 58deg; }
+@property --k { syntax: '<number>'; inherits: true; initial-value: 1; }
+@property --fx { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --fy { syntax: '<length>'; inherits: true; initial-value: 0px; }
+
+.pt-solid, .pt-solid .pt-group, .pt-solid .pt-at, .pt-box, .pt-face { transform-style: preserve-3d; }
+.pt-solid { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: scale3d(calc(var(--k) * var(--fit, 1)), calc(var(--k) * var(--fit, 1)), calc(var(--k) * var(--fit, 1))) rotateX(var(--tilt)) rotateZ(var(--spin)) translate3d(calc(var(--fx) * -1), calc(var(--fy) * -1), 0); transition: --fx 1.3s var(--rise), --fy 1.3s var(--rise), --k 1.3s var(--rise), --spin 1.3s var(--rise), --tilt 1.3s var(--rise); }
+.pt-box, .pt-flat, .pt-at, .pt-face { position: absolute; }
+.pt-box { transform: translateZ(var(--z)); }
+.pt-box > i { position: absolute; display: block; font-style: normal; }
+.pt-box > .t { inset: 0; transform: translateZ(var(--h)); background: var(--c); }
+.pt-box > .s, .pt-box > .n { left: 0; top: 100%; width: 100%; height: var(--h); transform-origin: 0 0; transform: rotateX(-90deg) translateY(calc(var(--h) * -1)); background: color-mix(in srgb, var(--c) 84%, #1a1440); }
+.pt-box > .n { top: 0; }
+.pt-box > .e, .pt-box > .w { left: 100%; top: 100%; width: var(--d); height: var(--h); transform-origin: 0 0; transform: rotateZ(-90deg) rotateX(-90deg) translateY(calc(var(--h) * -1)); background: color-mix(in srgb, var(--c) 66%, #1a1440); }
+.pt-box > .w { left: 0; }
+.pt-flat { transform: translateZ(0.6px); }
+.pt-face { width: 0; height: 0; transform: translateZ(var(--z)) rotateZ(calc(var(--spin) * -1)) rotateX(calc(var(--tilt) * -1)); }
+.pt-face > * { position: absolute; bottom: 0; left: 0; transform: translateX(-50%); }
+.pt-under { position: absolute; left: -6%; top: -6%; }

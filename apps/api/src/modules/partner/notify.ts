@@ -3,6 +3,8 @@ import { cleanServiceTitle, needsSetup } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { partners, planItems, plans, services, whatsappOutbox, type PartnerRow, type PlanItemRow, type PlanRow, type ServiceRow } from '../../db/schema.js'
 import { publicLink } from '../../lib/public-link.js'
+import { cookingPlaces } from '../../lib/chef-place.js'
+import { photoOf } from '../../lib/service-photo.js'
 import { enqueueWhatsapp } from '../whatsapp/outbox.js'
 import { answerLink, cancelLink } from './answer-link.js'
 import { blocks, day, fill, lines, money, oneLine, partnerLocale, type WaLocale } from '../whatsapp/words.js'
@@ -13,8 +15,11 @@ export type PartnerNews = 'confirmed' | 'cancelled' | 'expired' | 'offerExpired'
 type Words = {
   request: string
   reminder: string
-  /** Under the lines of a request, above the link. */
+  /** Under the lines of a request, then the links that answer it. */
   answer: string
+  yes: string
+  no: string
+  other: string
   /** After he tapped "Modify": above the link, and under it. */
   change: string
   changeNote: string
@@ -23,6 +28,8 @@ type Words = {
   nights: (n: number) => string
   days: (n: number) => string
   guest: string
+  /** Where a private chef cooks. */
+  cooksAt: string
   party: (adults: number, children: number) => string
   arrives: string
   unknown: string
@@ -50,7 +57,10 @@ const TEXT: Record<WaLocale, Words> = {
   en: {
     request: '*New booking request*',
     reminder: '*Reminder: booking request*',
-    answer: 'Please answer within 24 hours, below or here:',
+    answer: 'Tap a link to answer, within 24 hours.',
+    yes: '✅ *Confirm*',
+    no: '❌ *Decline*',
+    other: '✏️ *Details or another price*',
     change: '*Propose a change*\nPrice, date or service:',
     changeNote: 'The booking is made only if the traveller accepts.',
     total: 'Total',
@@ -58,6 +68,7 @@ const TEXT: Record<WaLocale, Words> = {
     nights: (n) => `${n} night${s(n)}`,
     days: (n) => `${n} day${s(n)}`,
     guest: 'Guest',
+    cooksAt: 'Cooks at',
     party: (adults, children) => `${adults} adult${s(adults)}${children > 0 ? `, ${children} ${children > 1 ? 'children' : 'child'}` : ''}`,
     arrives: 'Landing',
     unknown: 'time to confirm',
@@ -88,7 +99,10 @@ const TEXT: Record<WaLocale, Words> = {
   fr: {
     request: '*Nouvelle demande de réservation*',
     reminder: '*Rappel : demande de réservation*',
-    answer: 'Merci de répondre sous 24 h, ci-dessous ou ici :',
+    answer: 'Touchez un lien pour répondre, sous 24 h.',
+    yes: '✅ *Confirmer*',
+    no: '❌ *Refuser*',
+    other: '✏️ *Détails ou autre prix*',
     change: '*Proposer une modification*\nPrix, date ou service :',
     changeNote: 'La réservation n’est faite qu’avec l’accord du voyageur.',
     total: 'Total',
@@ -96,6 +110,7 @@ const TEXT: Record<WaLocale, Words> = {
     nights: (n) => `${n} nuit${s(n)}`,
     days: (n) => `${n} jour${s(n)}`,
     guest: 'Client',
+    cooksAt: 'Lieu du dîner',
     party: (adults, children) => `${adults} adulte${s(adults)}${children > 0 ? `, ${children} enfant${s(children)}` : ''}`,
     arrives: 'Atterrissage',
     unknown: 'heure à confirmer',
@@ -126,7 +141,10 @@ const TEXT: Record<WaLocale, Words> = {
   ar: {
     request: '*طلب حجز جديد*',
     reminder: '*تذكير: طلب حجز*',
-    answer: 'يرجى الرد خلال 24 ساعة، في الأسفل أو من هنا:',
+    answer: 'اضغط على رابط للرد خلال 24 ساعة.',
+    yes: '✅ *تأكيد*',
+    no: '❌ *رفض*',
+    other: '✏️ *التفاصيل أو سعر آخر*',
     change: '*اقتراح تعديل*\nالسعر أو التاريخ أو الخدمة:',
     changeNote: 'لا يتم الحجز إلا بعد موافقة المسافر.',
     total: 'المجموع',
@@ -134,6 +152,7 @@ const TEXT: Record<WaLocale, Words> = {
     nights: (n) => `الليالي: ${n}`,
     days: (n) => `الأيام: ${n}`,
     guest: 'الضيف',
+    cooksAt: 'مكان الطهي',
     party: (adults, children) => `البالغون: ${adults}${children > 0 ? `، الأطفال: ${children}` : ''}`,
     arrives: 'وصول الطائرة',
     unknown: 'الوقت يُؤكَّد لاحقًا',
@@ -164,7 +183,10 @@ const TEXT: Record<WaLocale, Words> = {
   es: {
     request: '*Nueva solicitud de reserva*',
     reminder: '*Recordatorio: solicitud de reserva*',
-    answer: 'Responde en 24 h, abajo o aquí:',
+    answer: 'Toca un enlace para responder, en 24 h.',
+    yes: '✅ *Confirmar*',
+    no: '❌ *Rechazar*',
+    other: '✏️ *Detalles u otro precio*',
     change: '*Proponer un cambio*\nPrecio, fecha o servicio:',
     changeNote: 'La reserva solo se hace si el viajero acepta.',
     total: 'Total',
@@ -172,6 +194,7 @@ const TEXT: Record<WaLocale, Words> = {
     nights: (n) => `${n} noche${s(n)}`,
     days: (n) => `${n} día${s(n)}`,
     guest: 'Cliente',
+    cooksAt: 'Lugar de la cena',
     party: (adults, children) => `${adults} adulto${s(adults)}${children > 0 ? `, ${children} niño${s(children)}` : ''}`,
     arrives: 'Aterrizaje',
     unknown: 'hora por confirmar',
@@ -218,7 +241,7 @@ const guest = (plan: PlanRow, locale: WaLocale) => {
   return `${TEXT[locale].guest}: ${oneLine(plan.travellerName, 60)}${contact ? ` · ${oneLine(contact, 80)}` : ''}`
 }
 
-type Row = { item: PlanItemRow; service: ServiceRow; plan: PlanRow; partner: PartnerRow }
+type Row = { item: PlanItemRow; service: ServiceRow; plan: PlanRow; partner: PartnerRow; /** Of a travelling chef; empty while nobody knows. */ kitchen?: string }
 
 async function rowsOf(itemIds: string[]): Promise<Row[]> {
   if (itemIds.length === 0) return []
@@ -229,8 +252,17 @@ async function rowsOf(itemIds: string[]): Promise<Row[]> {
     .innerJoin(plans, eq(planItems.planId, plans.id))
     .innerJoin(partners, eq(planItems.partnerId, partners.id))
     .where(inArray(planItems.id, itemIds))
-  return rows.sort((a, b) => a.item.dayIndex - b.item.dayIndex)
+  const kitchens = await cookingPlaces(rows)
+  return rows.map((row) => ({ ...row, kitchen: kitchens.get(row.item.id) })).sort((a, b) => a.item.dayIndex - b.item.dayIndex)
 }
+
+const kitchenOf = (rows: Row[], locale: WaLocale) => {
+  const places = [...new Set(rows.flatMap(({ kitchen }) => (kitchen === undefined ? [] : [oneLine(kitchen, 120)])))]
+  return places.length > 0 && `${TEXT[locale].cooksAt}: ${places.filter(Boolean).join(' · ') || TEXT[locale].unknown}`
+}
+
+/** One photo for a message: of the first of its services that has one. */
+const photoIn = (rows: Row[]) => rows.map((row) => photoOf(row.service)).find(Boolean) ?? null
 
 /** The rows of each partner and trip: he gets one message for all his bookings of a trip. */
 function grouped(rows: Row[]): Row[][] {
@@ -259,6 +291,7 @@ export function requestMessage(rows: Row[], locale: WaLocale, reminder: boolean)
   const total = known.reduce((sum, row) => sum + row.item.proposedTotalCents!, 0)
   const landing = rows.some((row) => row.item.dayIndex === 0)
   const leaving = (plan.departureClock || plan.departureAirport) && rows.some((row) => row.service.type === 'stay' || row.service.details?.car || row.item.dayIndex === plan.nights)
+  const link = (what?: 'confirm' | 'decline') => answerLink(plan.id, rows[0]!.partner.id, locale, what)
   const ages = plan.childAges?.length ? ` (${t.ages}: ${plan.childAges.join(', ')})` : ''
   return blocks(
     reminder ? t.reminder : t.request,
@@ -274,7 +307,11 @@ export function requestMessage(rows: Row[], locale: WaLocale, reminder: boolean)
       plan.driverAge !== null && rows.some((row) => row.service.details?.car) && t.driver(plan.driverAge),
       plan.notes && `“${oneLine(plan.notes, 300)}”`,
     ),
-    `${t.answer}\n${answerLink(plan.id, rows[0]!.partner.id, locale)}`,
+    t.answer,
+    // A booking without a price cannot be confirmed in one tap: he writes his price on the page.
+    known.length === rows.length && `${t.yes}\n${link('confirm')}`,
+    `${t.no}\n${link('decline')}`,
+    `${t.other}\n${link()}`,
   )
 }
 
@@ -287,14 +324,14 @@ async function quietly(what: string, run: () => Promise<void>): Promise<void> {
   }
 }
 
-/** Asks every partner of these bookings to confirm, decline or change them: one message each, with a poll to answer. */
+/** Asks every partner of these bookings to confirm, decline or change them: one message each, with a link for each answer. */
 export const askPartners = (items: PlanItemRow[], reminder = false): Promise<void> =>
   quietly('partner request', async () => {
     for (const rows of grouped(await rowsOf(items.map((item) => item.id)))) {
       const { plan, partner } = rows[0]!
       const toNumber = numberOf(partner)
       if (!toNumber) continue
-      await enqueueWhatsapp({ toNumber, message: requestMessage(rows, await partnerLocale(partner.id), reminder), kind: 'partner', mode: 'confirm', planId: plan.id, partnerId: partner.id })
+      await enqueueWhatsapp({ toNumber, message: requestMessage(rows, await partnerLocale(partner.id), reminder), imageUrl: photoIn(rows), kind: 'partner', mode: 'confirm', planId: plan.id, partnerId: partner.id })
     }
   })
 
@@ -315,10 +352,10 @@ export const tellPartners = (itemIds: string[], news: PartnerNews, proposal?: Pr
       const booked = news === 'confirmed' || news === 'offerAccepted' || news === 'acceptedForYou'
       const message = blocks(
         t.news[news],
-        lines(...rows.map((row) => booking(other ? { ...row, service: other } : row, locale, proposal?.priceCents ?? row.item.confirmedPriceCents ?? row.item.proposedTotalCents, proposal?.dayIndex ?? undefined)), (booked || news === 'cancelled') && guest(plan, locale), t.more[news]),
+        lines(...rows.map((row) => booking(other ? { ...row, service: other } : row, locale, proposal?.priceCents ?? row.item.confirmedPriceCents ?? row.item.proposedTotalCents, proposal?.dayIndex ?? undefined)), (booked || news === 'cancelled') && guest(plan, locale), booked && kitchenOf(rows, locale), t.more[news]),
         booked && afterYes(plan.id, partner.id, locale),
       )
-      await enqueueWhatsapp({ toNumber, message, kind: 'partner', planId: plan.id, partnerId: partner.id })
+      await enqueueWhatsapp({ toNumber, message, imageUrl: booked ? (other ? photoOf(other) : photoIn(rows)) : null, kind: 'partner', planId: plan.id, partnerId: partner.id })
     }
   })
 
@@ -353,7 +390,7 @@ export async function answerReceipt(planId: string, partnerId: string, answer: '
 }
 
 /**
- * His first answer counts. Ticking the other box of the poll later changes nothing, so he reads
+ * His first answer counts. Tapping the other answer later changes nothing, so he reads
  * where the booking stands, with the link to cancel while it still works.
  */
 export async function lateAnswer(planId: string, partnerId: string): Promise<string> {
@@ -369,7 +406,7 @@ export async function changeInvitation(planId: string, partnerId: string): Promi
   const locale = await partnerLocale(partnerId)
   const t = TEXT[locale]
   if ((await stillOpen(planId, partnerId)).length === 0) return t.receipt.closed
-  return blocks(`${t.change}\n${answerLink(planId, partnerId, locale, true)}`, t.changeNote)
+  return blocks(`${t.change}\n${answerLink(planId, partnerId, locale, 'change')}`, t.changeNote)
 }
 
 /** An admin let his business in, or paused it. `accountLink` when he has no account yet. */

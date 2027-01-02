@@ -23,7 +23,7 @@ export async function enqueueWhatsapp(input: {
   /** The photo of a service: the message goes out as its caption. */
   imageUrl?: string | null
   kind?: OutboxKind
-  /** 'confirm' adds a poll. For a booking: Confirm or Decline, and the answer counts for his open lines. */
+  /** 'confirm' is a booking request: his answer, by its links or typed in the chat, counts for his open lines. */
   mode?: 'text' | 'confirm'
   planId?: string | null
   partnerId?: string | null
@@ -100,6 +100,7 @@ async function sendOne(row: OutboxRow) {
       const sent = await sendWhatsappConfirmation({
         toNumber: row.toNumber,
         question: row.message,
+        imageUrl: row.imageUrl,
         locale: row.partnerId ? await partnerLocale(row.partnerId) : undefined,
         planId: row.planId,
         partnerId: row.partnerId,

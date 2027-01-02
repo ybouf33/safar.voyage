@@ -1,5 +1,6 @@
 'use client'
 
+import { useSwipeTabs } from './swipe-tabs'
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { Check, ChevronLeft, ChevronRight, Minus, Plus, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -54,8 +55,9 @@ export function Opt({
 
 export function Segmented<T extends string>({ value, options, label, onChange }: { value: T; options: { value: T; label: string; Icon?: LucideIcon }[]; label: string; onChange: (value: T) => void }) {
   const at = Math.max(0, options.findIndex((option) => option.value === value))
+  const swipe = useSwipeTabs(options.length, at, (index) => onChange(options[index]!.value))
   return (
-    <div className="pl-seg" role="group" aria-label={label} style={{ '--n': options.length, '--at': at } as CSSProperties}>
+    <div {...swipe} className="pl-seg" role="group" aria-label={label} style={{ '--n': options.length, '--at': at } as CSSProperties}>
       {/* The lens slides; the drop inside it stretches on the way, so it runs like water. */}
       <span className="pl-seg-lens" aria-hidden="true">
         <i key={at} />

@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BadgeCheck, Check, Hourglass, Link2Off, LoaderCircle, MessageCircle, PenLine, Phone, PlaneLanding, Send, X } from 'lucide-react'
 import type { PartnerRequestDto, RequestAnswer } from '@safar/shared'
 import { ADMIN_THEME_KEY } from '@/components/admin/theme'
@@ -42,9 +42,10 @@ function answerOf(row: Line, { kind, draft, reason }: Choice): RequestAnswer | n
 /**
  * /answer/<key>: where the link of a WhatsApp request leads. He confirms or declines every booking he
  * was asked for, without signing in. `change` opens it on a proposal, `cancel` on a confirmation he
- * takes back: that link works for a day.
+ * takes back: that link works for a day. `now` is an answer he already gave by tapping its link: it is
+ * sent as the page opens, for every booking that waits for him.
  */
-export function AnswerPage({ token, change, cancel = false }: { token: string; change: boolean; cancel?: boolean }) {
+export function AnswerPage({ token, change, cancel = false, now }: { token: string; change: boolean; cancel?: boolean; now?: 'accept' | 'decline' }) {
   const w = useW()
   const { t, unit, money, dateTime, locale, dir } = useDash()
   const { show } = useDates()
@@ -54,12 +55,31 @@ export function AnswerPage({ token, change, cancel = false }: { token: string; c
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState<'answer' | 'cancel' | null>(null)
+  const answered = useRef(false)
   const path = apiPath(`/partner-request/${encodeURIComponent(token)}`)
 
   const load = useCallback(async () => {
     setFailed(null)
     try {
       const found = await apiFetch<PartnerRequestDto>(path)
+      const asked = found.rows.filter((row) => row.item.status === 'sent' && !isOffered(row))
+      if (now && !answered.current && asked.length > 0) {
+        answered.current = true
+        try {
+          const answers = asked.map((row) => ({ itemId: row.item.id, answer: now, ...(now === 'decline' ? { reason: 'Declined by the partner' } : {}) }))
+          setData(await apiFetch<PartnerRequestDto>(path, { method: 'POST', body: JSON.stringify({ answers }) }))
+          setSent('answer')
+          // Opened again later, the page shows where the booking stands and answers nothing.
+          window.history.replaceState(null, '', window.location.pathname)
+        } catch (caught) {
+          // Not saved: he sees why, and answers on the page.
+          setError(caught instanceof ApiError ? w(caught.message) : t('common.connectionError'))
+          setData(await apiFetch<PartnerRequestDto>(path).catch(() => found))
+        }
+        return
+      }
+      // The page opened twice at once: the other one is sending his answer.
+      if (now && answered.current) return
       setData(found)
       const open = found.rows.filter((row) => row.item.status === 'sent')
       // One booking: "Modify" can only be about that one.
@@ -67,7 +87,8 @@ export function AnswerPage({ token, change, cancel = false }: { token: string; c
     } catch (caught) {
       setFailed(caught instanceof ApiError && caught.status === 404 ? 'gone' : 'offline')
     }
-  }, [path, change])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, change, now])
   useEffect(() => void load(), [load])
 
   // Light unless he chose otherwise, like his dashboard.

@@ -12,6 +12,7 @@ import {
   mysqlTable,
   text,
   timestamp,
+  unique,
   varchar,
 } from 'drizzle-orm/mysql-core'
 
@@ -187,6 +188,24 @@ export const events = mysqlTable('events', {
   payload: json('payload').$type<Record<string, unknown>>().notNull().$defaultFn(() => ({})),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 })
+
+// The browsers that follow a trip. `lastDay` is the last morning each was told what the day holds.
+export const pushSubscriptions = mysqlTable(
+  'push_subscriptions',
+  {
+    id: id(),
+    planId: varchar('plan_id', { length: 36 })
+      .references(() => plans.id, { onDelete: 'cascade' })
+      .notNull(),
+    endpointHash: varchar('endpoint_hash', { length: 64 }).notNull(),
+    endpoint: varchar('endpoint', { length: 1000 }).notNull(),
+    p256dh: varchar('p256dh', { length: 120 }).notNull(),
+    auth: varchar('auth', { length: 40 }).notNull(),
+    lastDay: varchar('last_day', { length: 10 }),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [unique('push_subscriptions_plan_browser').on(table.planId, table.endpointHash)],
+)
 
 // Conversation about a trip between the traveller and the Safar team.
 export const planMessages = mysqlTable('plan_messages', {
@@ -553,7 +572,7 @@ export const whatsappOutbox = mysqlTable(
     // The photo of the service it is about: the text goes out as its caption.
     imageUrl: varchar('image_url', { length: 500 }),
     kind: mysqlEnum('kind', ['test', 'partner', 'client']).default('partner').notNull(),
-    // 'confirm' sends the text with a poll under it: Confirm / Decline.
+    // 'confirm' is a booking request, which carries its own links to confirm or decline.
     mode: mysqlEnum('mode', ['text', 'confirm']).default('text').notNull(),
     planId: varchar('plan_id', { length: 36 }),
     partnerId: varchar('partner_id', { length: 36 }),

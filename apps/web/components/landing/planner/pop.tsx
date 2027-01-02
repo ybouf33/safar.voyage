@@ -10,7 +10,7 @@ import { useStage } from './stage'
  * A card over the planner: a sheet from the bottom on phones, a card beside the panel on wide
  * screens. It floats over the step, so opening it never changes the step's height.
  */
-export function Pop({ open, title, onClose, children, foot, tall, full, mapThrough }: { open: boolean; title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; tall?: boolean; /** Map pins stay tappable above the sheet (Arrival/Return airport choice). */ mapThrough?: boolean; /** On phones: the whole height of the screen, closed by pulling its head down. */ full?: boolean }) {
+export function Pop({ open, title, onClose, children, foot, tall, full, half, mapThrough }: { open: boolean; title: string; onClose: () => void; children: ReactNode; foot?: ReactNode; tall?: boolean; /** On phones: never more than the lower part, so the map over it can be read. */ half?: boolean; /** Map pins stay tappable above the sheet (Arrival/Return airport choice). */ mapThrough?: boolean; /** On phones: the whole height of the screen, closed by pulling its head down. */ full?: boolean }) {
   const st = useSt()
   const { node: stage } = useStage()
   const card = useRef<HTMLDivElement>(null)
@@ -84,7 +84,7 @@ export function Pop({ open, title, onClose, children, foot, tall, full, mapThrou
   return createPortal(
     <div className="pl-pop" data-open={open || undefined} data-map-through={mapThrough || undefined}>
       <div className="pl-pop-shade" onClick={onClose} aria-hidden="true" />
-      <div ref={card} className="pl-pop-card" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} data-tall={tall || undefined} data-full={full || undefined}>
+      <div ref={card} className="pl-pop-card" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} data-tall={tall || undefined} data-full={full || undefined} data-half={half || undefined}>
         <header className="pl-pop-head" {...head}>
           <h3>{title}</h3>
           <button type="button" className="pl-round" aria-label={st('Close')} onClick={onClose}>

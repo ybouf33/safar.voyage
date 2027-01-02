@@ -23,7 +23,8 @@ function readTone(): { tone: Tone; top: boolean; cta: boolean; foot: boolean } {
     if (rect.top <= window.innerHeight - 60 && rect.bottom > window.innerHeight - 60) cta = node.dataset.cta === 'on'
   }
   // The footer carries its own call to action: the bar's copy of it steps aside rather than
-  // showing the same sentence twice on one screen.
+  // showing the same sentence twice on one screen. The partner form ends in a footer with its own
+  // button too, so the bar steps aside there as well.
   const foot = [...document.querySelectorAll<HTMLElement>('footer')].some((node) => {
     const rect = node.getBoundingClientRect()
     return rect.top < window.innerHeight - 24 && rect.bottom > 0
@@ -47,6 +48,18 @@ export function Nav() {
   const idle = useRef<number | null>(null)
 
   const [foot, setFoot] = useState(false)
+
+  // Without its button the bar is as wide as what is left in it: measured, so that the width can glide.
+  const bar = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const node = bar.current
+    if (!node) return
+    const parts = [...node.querySelectorAll<HTMLElement>('.hm-logo, .hm-nav-links, .hm-nav-side > :first-child')]
+    const measure = () => node.style.setProperty('--fit', `${Math.ceil(parts.reduce((sum, part) => sum + part.getBoundingClientRect().width, 0))}px`)
+    const watch = new ResizeObserver(measure)
+    parts.forEach((part) => watch.observe(part))
+    return () => watch.disconnect()
+  }, [])
 
   const dock = past && !quiet && !moving && !open && !foot
 
@@ -130,7 +143,7 @@ export function Nav() {
       <a href="#main" className="hm-skip">
         {copy.nav.skip}
       </a>
-      <header className="hm-nav" data-tone={tone} data-top={top || undefined}>
+      <header ref={bar} className="hm-nav" data-tone={tone} data-top={top || undefined} data-slim={foot || undefined}>
         <Link href="/" className="hm-logo" aria-label={t.nav.home} onClick={(event) => {
           if (window.location.pathname !== '/') return
           event.preventDefault()
@@ -147,7 +160,7 @@ export function Nav() {
         </nav>
         <div className="hm-nav-side">
           <LanguageDropdown tone={onPhoto ? 'onGlass' : 'onLight'} />
-          <Link href="/start" className="hm-nav-cta" aria-hidden={foot || undefined} tabIndex={foot ? -1 : undefined} style={foot ? { visibility: 'hidden', pointerEvents: 'none' } : undefined}>
+          <Link href="/start" className="hm-nav-cta" aria-hidden={foot || undefined} tabIndex={foot ? -1 : undefined}>
             {copy.hero.start}
           </Link>
           <button ref={trigger} type="button" className="hm-nav-menu" aria-label={t.nav.menu} aria-expanded={open} aria-controls="hm-menu" onClick={() => setOpen(true)}>

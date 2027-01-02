@@ -1,5 +1,5 @@
-import { Award, Ban, BedDouble, CalendarClock, Car, Clock3, Fuel, Gauge, HandCoins, HeartPulse, Home, Languages, MapPin, MoonStar, Package, Receipt, Route, ShieldCheck, Sparkles, UserRoundCheck, UsersRound, Utensils, type LucideIcon } from 'lucide-react'
-import { BEDS, moduleOf, type OutingKind, type PartnerTerms, type ServiceDetails, type ServiceType, type Sleeps } from '@safar/shared'
+import { Award, Ban, BedDouble, CalendarClock, Car, ChefHat, Clock3, Fuel, Gauge, HandCoins, HeartPulse, Home, Languages, MapPin, MoonStar, Package, Receipt, Route, ShieldCheck, Sparkles, UserRoundCheck, UsersRound, Utensils, type LucideIcon } from 'lucide-react'
+import { BEDS, isChef, moduleOf, type OutingKind, type PartnerTerms, type ServiceDetails, type ServiceType, type Sleeps } from '@safar/shared'
 import { ABOARD, AMENITY, BED, CAR_FEATURE, DOCUMENT, EFFORT, extraName, EXTRA, FUEL_POLICY, GEAR_NAME, LANGUAGE, MEAL, NOT_FOR_NAME, OUTING_NUMBER, OUTING_YES, PER, PICKUP, ROAD, ROOM_FEATURE, RULE, SPECIALTY, STAFFED } from './labels'
 import './terms.css'
 
@@ -36,7 +36,9 @@ export function termLines(terms: PartnerTerms, type: ServiceType, say: Say, mone
   if (module === 'activity' && offer?.outing) {
     const { outing } = offer
     const number = (key: keyof typeof OUTING_NUMBER) => counted(OUTING_NUMBER[key].label, outing[key], OUTING_NUMBER[key].unit)
-    add('sort', Gauge, 'The activity', facts(outing.kind && say(SPECIALTY[outing.kind as OutingKind].label), outing.effort && say(EFFORT[outing.effort]), number('distanceKm'), number('ascentM')))
+    add('cuisine', ChefHat, 'Cuisine', list(outing.cuisines, (one) => SPECIALTY[one].label))
+    add('menu', Utensils, 'The menu', offer.menu)
+    if (!isChef({ type, details: offer })) add('sort', Gauge, 'The activity', facts(outing.kind && say(SPECIALTY[outing.kind as OutingKind].label), outing.effort && say(EFFORT[outing.effort]), number('distanceKm'), number('ascentM')))
     add('limits', UserRoundCheck, 'Who can take part', facts(counted('Minimum age', offer.minAge), number('driverAge'), number('maxKg'), number('minHeightCm')))
     add('not', HeartPulse, 'Not advised for', list(outing.notFor, (one) => NOT_FOR_NAME[one]))
     add('gear', Package, 'Equipment included', list(outing.gear, (one) => GEAR_NAME[one]))

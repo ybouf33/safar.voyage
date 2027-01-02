@@ -76,7 +76,8 @@ export function ServiceForm({ service, partners, onClose, onSaved }: { service?:
   const [interests, setInterests] = useState<string[]>(service?.interests ?? (choices.length === 1 ? choices[0]!.defaultInterests ?? [] : []))
   const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }))
   const partner = partners.find((one) => one.id === partnerId)
-  const module = partner ? moduleOf({ type: partner.type as ServiceType, kind: partner.kind }) : null
+  // The chef of a riad is no room: it keeps its own way of counting.
+  const module = service && partner && service.type !== partner.type && service.type === 'activity' ? 'activity' : partner ? moduleOf({ type: partner.type as ServiceType, kind: partner.kind }) : null
   const rental = !service && module === 'rental'
   // The API sets these for stays and cars.
   const unit = module === 'stay' ? 'night' : module === 'rental' ? 'day' : form.unit

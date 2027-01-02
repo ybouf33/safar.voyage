@@ -78,7 +78,41 @@ export declare const createPlanSchema: z.ZodObject<{
             taxi: "taxi";
             own: "own";
         }>;
+        day: z.ZodOptional<z.ZodNumber>;
+        ticket: z.ZodOptional<z.ZodObject<{
+            date: z.ZodString;
+            departs: z.ZodString;
+            arrives: z.ZodString;
+            minutes: z.ZodNumber;
+            priceMad: z.ZodNumber;
+            changes: z.ZodNumber;
+            by: z.ZodEnum<{
+                train: "train";
+                coach: "coach";
+                both: "both";
+            }>;
+            fast: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>;
     }, z.core.$strip>>>;
+    airportRides: z.ZodOptional<z.ZodObject<{
+        in: z.ZodOptional<z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            own: "own";
+        }>>;
+        out: z.ZodOptional<z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            own: "own";
+        }>>;
+    }, z.core.$strip>>;
+    chef: z.ZodOptional<z.ZodObject<{
+        evenings: z.ZodEnum<{
+            one: "one";
+            all: "all";
+        }>;
+        serviceId: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
     level: z.ZodDefault<z.ZodEnum<{
         essential: "essential";
         comfort: "comfort";
@@ -107,13 +141,20 @@ export declare const createPlanSchema: z.ZodObject<{
 }, z.core.$strip>;
 /** Trip choices only, used to show a price per level before any contact details are given. */
 export declare const estimatePlanSchema: z.ZodObject<{
-    city: z.ZodString;
-    departureClock: z.ZodOptional<z.ZodString>;
     cities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     cityNights: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
+    nights: z.ZodNumber;
+    city: z.ZodString;
+    chef: z.ZodOptional<z.ZodObject<{
+        evenings: z.ZodEnum<{
+            one: "one";
+            all: "all";
+        }>;
+        serviceId: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
+    departureClock: z.ZodOptional<z.ZodString>;
     cityBooked: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     startDate: z.ZodString;
-    nights: z.ZodNumber;
     people: z.ZodNumber;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     arrivalAirport: z.ZodOptional<z.ZodString>;
@@ -144,7 +185,27 @@ export declare const estimatePlanSchema: z.ZodObject<{
             taxi: "taxi";
             own: "own";
         }>;
+        day: z.ZodOptional<z.ZodNumber>;
+        ticket: z.ZodOptional<z.ZodObject<{
+            date: z.ZodString;
+            departs: z.ZodString;
+            arrives: z.ZodString;
+            minutes: z.ZodNumber;
+            priceMad: z.ZodNumber;
+            changes: z.ZodNumber;
+            by: z.ZodEnum<{
+                train: "train";
+                coach: "coach";
+                both: "both";
+            }>;
+            fast: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>;
     }, z.core.$strip>>>;
+    stayKind: z.ZodOptional<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+    }>>;
     cityStays: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     dayPicks: z.ZodOptional<z.ZodArray<z.ZodObject<{
         day: z.ZodNumber;
@@ -160,28 +221,42 @@ export declare const estimatePlanSchema: z.ZodObject<{
         afternoon: "afternoon";
         evening: "evening";
     }>>;
-    stayKind: z.ZodOptional<z.ZodEnum<{
-        riad: "riad";
-        hotel: "hotel";
-        villa: "villa";
-    }>>;
     stayServiceId: z.ZodOptional<z.ZodString>;
     carServiceId: z.ZodOptional<z.ZodString>;
+    airportRides: z.ZodOptional<z.ZodObject<{
+        in: z.ZodOptional<z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            own: "own";
+        }>>;
+        out: z.ZodOptional<z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            own: "own";
+        }>>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 /** The same choices with the comfort and the budget: the whole plan, shown before he says who he is. */
 export declare const previewPlanSchema: z.ZodObject<{
+    cities: z.ZodDefault<z.ZodArray<z.ZodString>>;
+    cityNights: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
+    nights: z.ZodNumber;
     city: z.ZodString;
+    chef: z.ZodOptional<z.ZodObject<{
+        evenings: z.ZodEnum<{
+            one: "one";
+            all: "all";
+        }>;
+        serviceId: z.ZodOptional<z.ZodString>;
+    }, z.core.$strip>>;
     level: z.ZodDefault<z.ZodEnum<{
         essential: "essential";
         comfort: "comfort";
         vip: "vip";
     }>>;
     departureClock: z.ZodOptional<z.ZodString>;
-    cities: z.ZodDefault<z.ZodArray<z.ZodString>>;
-    cityNights: z.ZodOptional<z.ZodArray<z.ZodNumber>>;
     cityBooked: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     startDate: z.ZodString;
-    nights: z.ZodNumber;
     people: z.ZodNumber;
     activities: z.ZodDefault<z.ZodArray<z.ZodString>>;
     budgetCents: z.ZodOptional<z.ZodNumber>;
@@ -217,7 +292,27 @@ export declare const previewPlanSchema: z.ZodObject<{
             taxi: "taxi";
             own: "own";
         }>;
+        day: z.ZodOptional<z.ZodNumber>;
+        ticket: z.ZodOptional<z.ZodObject<{
+            date: z.ZodString;
+            departs: z.ZodString;
+            arrives: z.ZodString;
+            minutes: z.ZodNumber;
+            priceMad: z.ZodNumber;
+            changes: z.ZodNumber;
+            by: z.ZodEnum<{
+                train: "train";
+                coach: "coach";
+                both: "both";
+            }>;
+            fast: z.ZodOptional<z.ZodBoolean>;
+        }, z.core.$strip>>;
     }, z.core.$strip>>>;
+    stayKind: z.ZodOptional<z.ZodEnum<{
+        riad: "riad";
+        hotel: "hotel";
+        villa: "villa";
+    }>>;
     cityStays: z.ZodOptional<z.ZodArray<z.ZodNullable<z.ZodString>>>;
     dayPicks: z.ZodOptional<z.ZodArray<z.ZodObject<{
         day: z.ZodNumber;
@@ -233,13 +328,20 @@ export declare const previewPlanSchema: z.ZodObject<{
         afternoon: "afternoon";
         evening: "evening";
     }>>;
-    stayKind: z.ZodOptional<z.ZodEnum<{
-        riad: "riad";
-        hotel: "hotel";
-        villa: "villa";
-    }>>;
     stayServiceId: z.ZodOptional<z.ZodString>;
     carServiceId: z.ZodOptional<z.ZodString>;
+    airportRides: z.ZodOptional<z.ZodObject<{
+        in: z.ZodOptional<z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            own: "own";
+        }>>;
+        out: z.ZodOptional<z.ZodEnum<{
+            driver: "driver";
+            rental: "rental";
+            own: "own";
+        }>>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 export declare const updatePlanSchema: z.ZodObject<{
     items: z.ZodOptional<z.ZodArray<z.ZodObject<{

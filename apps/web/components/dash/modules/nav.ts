@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, CalendarSync, Car, FileCheck2, Home, Images, Inbox, KeyRound, Layers, MoonStar, Route, Settings, Star, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
+import { ChefHat, Building2, CalendarDays, CalendarSync, Car, FileCheck2, Home, Images, Inbox, KeyRound, Layers, MoonStar, Route, Settings, Star, Ticket, UsersRound, type LucideIcon } from 'lucide-react'
 import { moduleOf, type PartnerModule, type PartnerProfileDto } from '@safar/shared'
 import type { DashKey } from '../dict'
 
@@ -34,7 +34,7 @@ export const navFor = (profile: PartnerProfileDto | null): NavItem[] => [
   { href: '/partner', key: 'nav.overview', Icon: Home },
   { href: '/partner/inbox', key: 'nav.inbox', Icon: Inbox },
   { href: '/partner/calendar', key: 'nav.calendar', Icon: CalendarDays },
-  ...(profile ? OWN[moduleOf(profile)].map((one) => (profile.kind === 'villa' && one.href === '/partner/services' ? { href: one.href, label: 'My villa', Icon: Home } : one)) : []),
+  ...(profile ? OWN[moduleOf(profile)].map((one) => (profile.kind === 'villa' && one.href === '/partner/services' ? { href: one.href, label: 'My villa', Icon: Home } : profile.kind === 'chef' && one.href !== '/partner/conditions' ? (one.href === '/partner/services' ? { href: one.href, label: 'My menus', Icon: ChefHat } : { href: one.href, label: 'My dinners', Icon: UsersRound }) : one)) : []),
   ...(profile?.kind ? [{ href: '/partner/showcase', label: 'Photos and services', Icon: Images }] : []),
   { href: '/partner/reviews', key: 'nav.reviews', Icon: Star },
   { href: '/partner/profile', key: 'nav.profile', Icon: Building2 },

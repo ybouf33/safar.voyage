@@ -53,6 +53,7 @@ beforeEach(async () => {
     for (const table of [
       'events',
       'calendar_links',
+      'push_subscriptions',
       'outside_reservations',
       'plan_items',
       'plans',
@@ -796,6 +797,7 @@ test('the traveller confirms, the partner is asked, and his answer is saved and 
   const requests = asked.filter((row) => row.partnerId === partnerId)
   assert.equal(requests.length, 1, 'one request for both bookings')
   assert.equal(requests[0]!.mode, 'confirm')
+  for (const what of ['confirm', 'decline']) assert.match(requests[0]!.message, new RegExp(`/answer/[\\w-]+\\?do=${what}$`, 'm'))
   assert.ok(requests[0]!.message.includes('+33600000031') && requests[0]!.message.includes('Nadia'), requests[0]!.message)
   assert.equal(asked.filter((row) => row.kind === 'client').length, 1, 'one message to the traveller, not two')
 
@@ -891,6 +893,43 @@ test('the plan can be read before any name or number is given, and nothing is sa
   assert.equal(totals.totalCents, items.reduce((sum: number, item: { proposedTotalCents: number }) => sum + item.proposedTotalCents, 0))
   assert.equal((await db.select().from(plans)).length, 0)
   assert.equal((await visitor.req('POST', '/v1/plans/preview', { ...trip, budgetMode: 'set' })).statusCode, 400)
+})
+
+test('a private chef cooks only where he may, as often as asked, and for one table an evening', async () => {
+  const { id: riad } = await createPartnerRow(null, 'Riad With Chef')
+  await createServiceRow(riad, 'Room by the kitchen', 9000)
+  const { id: amina } = await createPartnerRow(null, 'Chef Amina', 'activity')
+  await db.update(partners).set({ kind: 'chef' }).where(eq(partners.id, amina))
+  const menu = async (partnerId: string, title: string, house: boolean) => {
+    const id = randomUUID()
+    await db.insert(services).values({ id, partnerId, type: 'activity', title, city: 'Marrakech', priceCents: 4000, unit: 'person', capacity: 8, active: true, details: { house, outing: { kind: 'private_chef' } } })
+    return id
+  }
+  const house = await menu(riad, 'Dinner of the riad', true)
+  const own = await menu(amina, 'Dinner of Amina', false)
+  const visitor = makeClient()
+  await visitor.req('GET', '/v1/auth/csrf')
+  const dinners = async (chef?: object, more: object = {}) => {
+    const res = await visitor.req('POST', '/v1/plans/preview', { city: 'Marrakech', startDate: '2027-03-10', nights: 3, people: 2, interests: ['food'], level: 'comfort', budgetMode: 'auto', chef, ...more })
+    assert.equal(res.statusCode, 200, res.body)
+    return (res.json().items as { dayIndex: number; service: { id: string }; proposedTotalCents: number }[])
+      .map(({ service, ...one }) => ({ ...one, serviceId: service.id }))
+      .filter((one) => one.serviceId === house || one.serviceId === own)
+  }
+  assert.equal((await dinners()).length, 0, 'never added without being asked for')
+  const all = await dinners({ evenings: 'all' })
+  assert.deepEqual(all.map((one) => [one.dayIndex, one.serviceId, one.proposedTotalCents]), [0, 1, 2].map((day) => [day, house, 8000]), 'the chef of his riad, every evening but the last day')
+  assert.equal((await dinners({ evenings: 'one' })).length, 1)
+  assert.deepEqual((await dinners({ evenings: 'one', serviceId: own })).map((one) => one.serviceId), [own], 'the one he picked')
+  const elsewhere = { stayMode: 'booked', stayBooked: 'My own villa' }
+  assert.deepEqual((await dinners({ evenings: 'one', serviceId: house }, elsewhere)).map((one) => one.serviceId), [own], 'the riad keeps its chef for its guests')
+
+  // Amina is taken on the second evening by someone else.
+  const other = await createPlanRow(null)
+  await db.update(plans).set({ startDate: '2027-03-11' }).where(eq(plans.id, other.id))
+  await createItemRow(other.id, own, amina, 'accepted')
+  // Another party size: the catalogue of the same question is kept for a few seconds.
+  assert.deepEqual((await dinners({ evenings: 'all' }, { ...elsewhere, people: 3 })).map((one) => one.dayIndex), [0, 2])
 })
 
 test('the id of a trip alone never gives its token, its contact or a way to take it', async () => {

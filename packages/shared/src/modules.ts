@@ -13,10 +13,10 @@ import type { ServiceType } from './types.js'
 export const PARTNER_KINDS = {
   stay: ['riad', 'hotel', 'villa'],
   transport: ['driver', 'rental'],
-  activity: ['guide', 'company'],
+  activity: ['guide', 'company', 'chef'],
 } as const satisfies Record<ServiceType, readonly string[]>
 export type PartnerKind = (typeof PARTNER_KINDS)[ServiceType][number]
-export const ALL_PARTNER_KINDS = ['riad', 'hotel', 'villa', 'driver', 'rental', 'guide', 'company'] as const satisfies readonly PartnerKind[]
+export const ALL_PARTNER_KINDS = ['riad', 'hotel', 'villa', 'driver', 'rental', 'guide', 'company', 'chef'] as const satisfies readonly PartnerKind[]
 export const kindFits = (type: ServiceType, kind: PartnerKind) => (PARTNER_KINDS[type] as readonly string[]).includes(kind)
 
 export type PartnerModule = 'stay' | 'driver' | 'rental' | 'activity'
@@ -214,6 +214,10 @@ export const serviceDetailsSchema = z
     guide: line(120),
     /** One group at a time. */
     private: z.boolean(),
+    /** Of a private chef: what he cooks, course by course. */
+    menu: line(1500),
+    /** The chef of a stay, who cooks for its guests only. Set by the API, never by the form. */
+    house: z.boolean(),
     /** His prices as he wrote them, `priceCents` included, when it was not in euros. */
     quote: quoteSchema.nullable(),
   })

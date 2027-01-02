@@ -5,7 +5,8 @@ const CONFIGURED_API_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost
 /**
  * The API address the browser should call. When the site is opened from another device
  * on the network (a phone tapping a WhatsApp link to http://<this PC>:3000), "localhost"
- * would point at that phone, so the API is reached on the same host the page came from.
+ * would point at that phone, and the API only listens on this PC. So the page asks its own
+ * address, and the site passes /v1 on to the API (next.config.ts).
  */
 function apiBase(): string {
   if (typeof window === 'undefined') return CONFIGURED_API_URL
@@ -14,8 +15,7 @@ function apiBase(): string {
     const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1'
     const here = window.location.hostname
     if (local && here && here !== 'localhost' && here !== '127.0.0.1') {
-      url.hostname = here
-      return url.toString().replace(/\/$/, '')
+      return window.location.origin
     }
   } catch {
     // Not a URL: use it as configured.

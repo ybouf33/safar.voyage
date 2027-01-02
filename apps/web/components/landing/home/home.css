@@ -181,8 +181,11 @@
 .hm-nav[data-tone='light'] .hm-nav-menu { background: var(--ink); color: #fff; }
 @media (min-width: 1024px) {
   .hm-nav-links { display: flex; }
-  .hm-nav-cta { display: grid; }
+  .hm-nav-cta { display: grid; max-width: 280px; overflow: hidden; transition: background-color 0.4s, color 0.4s, scale 0.35s var(--press), max-width 0.8s var(--rise), padding 0.8s var(--rise), margin 0.8s var(--rise), opacity 0.35s, visibility 0s; }
   .hm-nav-menu { display: none; }
+  /* The footer has the same button: the bar lets go of its own and closes round the rest. */
+  .hm-nav[data-slim] { width: min(calc(var(--fit, 1146px) + 90px), calc(100% - 28px)); }
+  .hm-nav[data-slim] .hm-nav-cta { max-width: 0; margin-inline-start: -8px; padding-inline: 0; opacity: 0; visibility: hidden; transition-delay: 0s, 0s, 0s, 0s, 0s, 0s, 0s, 0.35s; }
 }
 /* the longer languages keep to one line too */
 .hm-nav-links a, .hm-nav-cta { white-space: nowrap; }
@@ -192,6 +195,7 @@
   .hm-nav-side { gap: 6px; }
   .hm-nav .lg-cur { display: none; }
   .hm-nav-cta { padding-inline: 16px; font-size: 14px; }
+  .hm-nav[data-slim] .hm-nav-cta { margin-inline-start: -6px; }
 }
 
 .hm-menu {
@@ -385,7 +389,11 @@
   margin: calc(var(--d) / -2);
   transform: translate3d(calc(var(--dir) * (20.5vw + var(--ox, -0.45) * 15vw)), calc(var(--oy, 0.34) * 100vh + 4vh), 0) scale(calc(1 - var(--moon, 0) * 0.24));
 }
-.hm-orb > * { position: absolute; inset: 0; border-radius: 50%; }
+/* the living disc (sky-disc.ts), twice as wide as its ball for the light around it */
+.hm-orb > canvas { position: absolute; inset: -50%; height: 200%; width: 200%; opacity: 0; transition: opacity 0.8s; }
+.hm-orb[data-lit] > canvas { opacity: 1; }
+.hm-orb > :is(i, span) { position: absolute; inset: 0; border-radius: 50%; transition: opacity 0.8s; }
+.hm-orb[data-lit] > :is(i, span) { opacity: 0; visibility: hidden; transition: opacity 0.8s, visibility 0s 0.8s; animation: none; }
 /* the light around it, in two rings that breathe */
 .hm-orb > i { background: color-mix(in srgb, #aebaff calc(var(--moon, 0) * 100%), #ffb271); opacity: calc(0.26 - var(--moon, 0) * 0.17); scale: 1.24; animation: hm-breathe 5s ease-in-out infinite alternate; }
 .hm-orb > i + i { opacity: calc(0.17 - var(--moon, 0) * 0.11); scale: 1.52; animation-delay: -2.4s; }

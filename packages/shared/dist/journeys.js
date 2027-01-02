@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { distanceKm } from './airports.js';
-import { legOn, tripLegs } from './legs.js';
+import { addDaysIso } from './timeline.js';
+import { dayTrips, legOn, tripLegs } from './legs.js';
 /**
  * How he gets from one city of his trip to the next. A private driver is a partner's service and is
  * priced in the plan; a rental car is his own; trains, buses and shared taxis are tickets he buys
@@ -9,10 +10,32 @@ import { legOn, tripLegs } from './legs.js';
 export const JOURNEY_MODES = ['driver', 'rental', 'train', 'bus', 'taxi', 'own'];
 export const PUBLIC_MODES = ['train', 'bus', 'taxi'];
 export const isPublicMode = (mode) => PUBLIC_MODES.includes(mode);
+const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+/** One departure ONCF sells: a train, a Supratours coach, or a train and then a coach. */
+export const trainDepartureSchema = z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    departs: clock,
+    arrives: clock,
+    minutes: z.number().int().min(1).max(4320),
+    /** One seat in the ordinary class, in whole dirhams. */
+    priceMad: z.number().int().min(1).max(10_000),
+    changes: z.number().int().min(0).max(9),
+    by: z.enum(['train', 'coach', 'both']),
+    /** Part of it on Al Boraq, the high-speed line. */
+    fast: z.boolean().optional(),
+});
+/** How a departure counts among the modes: a coach all the way is a bus. */
+export const ticketMode = (ticket) => (ticket.by === 'coach' ? 'bus' : 'train');
+/** The day it arrives, counted from the day it leaves. */
+export const arrivesAfter = ({ departs, minutes }) => Math.floor((Number(departs.slice(0, 2)) * 60 + Number(departs.slice(3)) + minutes) / 1440);
 export const journeyChoiceSchema = z.object({
     from: z.string().trim().min(1).max(120),
     to: z.string().trim().min(1).max(120),
     mode: z.enum(JOURNEY_MODES),
+    /** Only on a day trip: the same road can be taken on another day too. */
+    day: z.number().int().min(0).max(60).optional(),
+    /** The departure he picked at ONCF: he still buys it himself. */
+    ticket: trainDepartureSchema.optional(),
 });
 /** When the fares below were last compared with what is published. */
 export const FARES_CHECKED = '2027-01-01';
@@ -54,16 +77,44 @@ const FARES = [
     ['tangier', 'chefchaouen', 'taxi', '', 80, 100, 150],
 ];
 const ALIAS = { fez: 'fes', tanger: 'tangier', tangiers: 'tangier', marrakesh: 'marrakech', mogador: 'essaouira' };
-const cityKey = (name) => {
+/** One spelling for each city a fare is known for. */
+export const fareCityKey = (name) => {
     const plain = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     return ALIAS[plain] ?? plain;
 };
 /** The trains, buses and shared taxis that link two cities without a change we know nothing about. */
 export function faresBetween(from, to) {
-    const [a, b] = [cityKey(from), cityKey(to)];
+    const [a, b] = [fareCityKey(from), fareCityKey(to)];
     return FARES.flatMap(([one, other, mode, operator, lowMad, highMad, minutes]) => (one === a && other === b) || (one === b && other === a) ? [{ mode, operator, lowMad, highMad, minutes }] : []);
 }
-export const fareOf = (journey) => faresBetween(journey.from, journey.to).find((one) => one.mode === journey.mode) ?? null;
+/** A departure he picked has one price and one length; otherwise what is published for that road. */
+export const fareOf = (journey) => journey.ticket && ticketMode(journey.ticket) === journey.mode
+    ? { mode: ticketMode(journey.ticket), operator: journey.ticket.by === 'coach' ? 'Supratours (ONCF)' : journey.ticket.by === 'both' ? 'ONCF, Supratours' : journey.ticket.fast ? 'ONCF Al Boraq' : 'ONCF', lowMad: journey.ticket.priceMad, highMad: journey.ticket.priceMad, minutes: journey.ticket.minutes }
+    : faresBetween(journey.from, journey.to).find((one) => one.mode === journey.mode) ?? null;
+/** A ticket is for one day: when the trip moves, the departure he picked no longer counts. */
+export const withTickets = (journeys, startDate) => journeys.map((one) => {
+    if (!one.ticket || (startDate && one.ticket.date === addDaysIso(startDate, one.day)))
+        return one;
+    const { ticket: _old, ...rest } = one;
+    return rest;
+});
+/* ---------- From and to an airport of his own city ---------- */
+/** A partner's driver, his rental car, or on his own. */
+export const AIRPORT_MODES = ['driver', 'rental', 'own'];
+/** How he leaves the airport and how he gets back to it. What is left out follows how he gets around. */
+export const airportRidesSchema = z.object({ in: z.enum(AIRPORT_MODES).optional(), out: z.enum(AIRPORT_MODES).optional() });
+/** What he can take to or from the airport on that day of the trip. */
+export function airportOptions(trip, day) {
+    const car = carPeriod(trip.nights, trip.carDays);
+    return [...(trip.transportMode === 'rental' && day >= car.from && day <= car.to ? ['rental'] : []), 'driver', 'own'];
+}
+export function airportMode(trip, end) {
+    const options = airportOptions(trip, end === 'in' ? 0 : trip.nights);
+    const wanted = trip.airportRides?.[end];
+    if (wanted && options.includes(wanted))
+        return wanted;
+    return trip.transportMode === 'none' ? 'own' : options[0];
+}
 export const carDaysSchema = z.object({ from: z.number().int().min(0).max(60), to: z.number().int().min(1).max(60) }).refine((value) => value.to > value.from, 'A car is rented for at least one day.');
 /** The days he has the car: all of the trip unless he said otherwise. */
 export function carPeriod(nights, days) {
@@ -106,12 +157,18 @@ export function tripJourneys(trip, far = null) {
     const roads = legs.slice(1).map((leg, i) => ({ day: leg.from, from: legs[i].city, to: leg.city }));
     if (far?.first && far.city !== legs[0].city)
         roads.unshift({ day: 0, from: far.city, to: legs[0].city });
+    // Out in the morning and back in the evening.
+    for (const { city, day, base } of dayTrips(trip))
+        roads.push({ day, from: base, to: city }, { day, from: city, to: base });
     const end = legs[legs.length - 1].city;
     if (far?.last && far.home !== end)
         roads.push({ day: trip.nights, from: end, to: far.home });
     return roads.map((road) => {
         const options = journeyOptions(trip, road);
-        const wanted = trip.journeys?.find((one) => one.from === road.from && one.to === road.to)?.mode;
+        const choice = trip.journeys?.find((one) => one.from === road.from && one.to === road.to);
+        const wanted = choice?.mode;
+        if (choice?.ticket && ticketMode(choice.ticket) === wanted)
+            return { ...road, mode: wanted, ticket: choice.ticket };
         const usual = options[0] === 'rental' ? 'rental' : trip.transportMode === 'driver' ? 'driver' : (options.find(isPublicMode) ?? (trip.transportMode === 'rental' ? 'driver' : 'own'));
         return { ...road, mode: wanted && options.includes(wanted) ? wanted : usual };
     });

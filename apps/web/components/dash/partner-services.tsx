@@ -3,8 +3,8 @@
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, BedDouble, CalendarCheck, Clock3, ExternalLink, Fuel, Layers, MapPin, MapPinOff, Moon, MoonStar, Pencil, Plus, Power, Route, Settings2, Trash2, Users } from 'lucide-react'
-import { LEVELS, moduleOf, type Level, type ServiceDto } from '@safar/shared'
+import { ArrowRight, BedDouble, CalendarCheck, ChefHat, Clock3, ExternalLink, Fuel, Layers, MapPin, MapPinOff, Moon, MoonStar, Pencil, Plus, Power, Route, Settings2, Trash2, Users } from 'lucide-react'
+import { isChef, LEVELS, moduleOf, type Level, type ServiceDto } from '@safar/shared'
 import { FUEL, GEARBOX, LEVEL } from '@/components/modules/labels'
 import { apiFetch, apiPath } from '@/lib/api'
 import type { DashKey } from './dict'
@@ -34,6 +34,8 @@ const FIRST = {
 
 const VILLA = { title: ['My villa', 'The whole house, with its price for the night.'], first: ['Add the house', 'It can be booked as soon as it has a price for the night.'] } as const
 
+const CHEF = { title: ['My menus', 'What you cook for travellers at their stay, with its group and its price.'], first: ['Add your first menu', 'Travellers can ask for it when they plan their evenings.'] } as const
+
 /** /partner/services — the rooms, cars, rides or activities he sells, with the form of his business in a sheet. */
 export function PartnerServices() {
   const w = useW()
@@ -48,7 +50,7 @@ export function PartnerServices() {
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   // null = sheet closed, 'new' = creating, otherwise the service being edited.
-  const [editing, setEditing] = useState<ServiceDto | 'new' | null>(null)
+  const [editing, setEditing] = useState<ServiceDto | 'new' | 'chef' | null>(null)
 
   // What a driver's tariff makes is changed in the tariff.
   const open = (service: ServiceDto) => (service.details?.ride ? router.push('/partner/tariff') : setEditing(service))
@@ -102,8 +104,8 @@ export function PartnerServices() {
   ]
   const words = offerWords(profile)
   const villa = profile?.kind === 'villa'
-  const [title, body] = villa ? VILLA.title : TITLE[module]
-  const [first, why] = villa ? VILLA.first : FIRST[module]
+  const [title, body] = villa ? VILLA.title : profile?.kind === 'chef' ? CHEF.title : TITLE[module]
+  const [first, why] = villa ? VILLA.first : profile?.kind === 'chef' ? CHEF.first : FIRST[module]
   // A villa is let as one house: once it is there, there is nothing to add.
   const full = villa && all.some((one) => one.type === 'stay')
   /** Rooms and cars are where the business is; only the business can be missing on the map. */
@@ -112,6 +114,8 @@ export function PartnerServices() {
   return (
     <>
       <Head title={w(title)} body={w(body)}>
+        {/* The chef of a house is sold beside its rooms, once there is a room to cook for. */}
+        {module === 'stay' && all.some((one) => one.type === 'stay') && <button type="button" className="sd-soft" onClick={() => setEditing('chef')}><ChefHat size={18} aria-hidden="true" />{w('Add a private chef')}</button>}
         {!full && <button type="button" className="sd-main" disabled={!profile} onClick={() => setEditing('new')}><span>{w(words.add)}</span><i><Plus size={18} aria-hidden="true" /></i></button>}
       </Head>
       {services === null || !profile ? (
@@ -151,7 +155,8 @@ export function PartnerServices() {
                         {service.type === 'stay' && service.minNights > 1 && <span><Moon size={14} aria-hidden="true" />{w('from {n}', { n: service.minNights })}</span>}
                         {ride && <span><Route size={14} aria-hidden="true" />{w('From your tariff')}</span>}
                         {coming > 0 && <span><CalendarCheck size={14} aria-hidden="true" />{w('coming up: {n}', { n: coming })}</span>}
-                        {!placed && service.type === 'activity' && <span data-warn><MapPinOff size={14} aria-hidden="true" />{w('Not on the map')}</span>}
+                        {isChef(service) && module === 'stay' && <span><ChefHat size={14} aria-hidden="true" />{w('Private chef')}</span>}
+                        {!placed && service.type === 'activity' && !isChef(service) && <span data-warn><MapPinOff size={14} aria-hidden="true" />{w('Not on the map')}</span>}
                       </span>
                       <span className="pro-cost">
                         {tariff ? (
@@ -183,7 +188,7 @@ export function PartnerServices() {
           </ul>
         </>
       )}
-      {editing !== null && profile && <OfferForm key={editing === 'new' ? 'new' : editing.id} service={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      {editing !== null && profile && <OfferForm key={typeof editing === 'string' ? editing : editing.id} chef={editing === 'chef'} service={typeof editing === 'string' ? null : editing} onClose={() => setEditing(null)} />}
     </>
   )
 }

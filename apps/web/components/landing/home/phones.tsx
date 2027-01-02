@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode, RefObject } from 'react'
 import { getImageProps } from 'next/image'
 import {
   ArrowRight,
+  BadgeCheck,
   BedDouble,
   CalendarDays,
   Camera,
@@ -17,7 +18,13 @@ import {
   Clock,
   Compass,
   Gem,
+  Layers,
   Globe,
+  House,
+  Hourglass,
+  Info,
+  Link2,
+  PenLine,
   Landmark,
   MapPin,
   Mic,
@@ -25,6 +32,9 @@ import {
   PhoneCall,
   Plane,
   PlaneLanding,
+  PlaneTakeoff,
+  Send,
+  Sparkles,
   Plus,
   Search,
   Share,
@@ -32,9 +42,10 @@ import {
   UserRound,
   UsersRound,
   Video,
-  Wallet,
 } from 'lucide-react'
+import { useCurrency } from '@/lib/currency'
 import { LogoMark } from '@/components/brand/logo'
+import { ZelligePattern } from '../bits'
 import { INTL_TAG, fill } from '../format'
 import { useLanguage } from '../language'
 import { SAMPLE_PLAN, sampleTotals } from '../sample'
@@ -49,7 +60,8 @@ import { placeKey, placeName, placeTagline } from './names'
  * by phones.css. The traveller's phone shows the app's own screens: the planner over the app's own
  * map, then the trip page. The partner's phone shows WhatsApp. Every value that moves is a CSS
  * variable painted by story.tsx; without them each screen rests on its finished state.
- * Map pictures: © OpenStreetMap contributors, OpenFreeMap. The road is the driving route from
+ * The satellite map is the planner's own: Esri, Maxar, Earthstar Geographics. The trip page's map:
+ * © OpenStreetMap contributors, OpenFreeMap. The road is the driving route from
  * the airport to the medina.
  */
 
@@ -68,7 +80,15 @@ const TOWNS = [
   [115.1, 390.1], [109.7, 348.2], [301.2, 364.9],
 ] as const
 const RAIL = [PlaneLanding, MapPin, UsersRound, Compass, Gem, BedDouble, Car, ClipboardCheck, UserRound]
-const REQUEST_ICONS = [MapPin, CalendarDays, UsersRound, Compass, Wallet]
+/** The satellite tiles behind the planner: where they stand when Morocco is 390 by 844. */
+const TILE = 187.09
+const TILES = [24, 25, 26, 27, 28].flatMap((y) => [29, 30, 31].map((x) => ({ x, y, left: x * TILE - 5552.6, top: y * TILE - 4533.4 })))
+/** The review: the lines of the sample, day by day. */
+const DAYS = [
+  [0, 1],
+  [2, 3, 4],
+] as const
+const LINE_NAME = ['Arrival transfer', 'Accommodation', 'Activity', 'Activity', 'Transport']
 const LINE_ICONS = [Car, BedDouble, Landmark, Mountain, Car]
 const LINE_KIND = ['go', 'bed', 'see', 'see', 'go']
 
@@ -76,6 +96,39 @@ const css = (vars: Record<string, string | number>) => vars as CSSProperties
 const small = (src: string, width: number, height: number) => {
   const { props } = getImageProps({ src, alt: '', width, height })
   return { src: props.src, srcSet: props.srcSet }
+}
+
+/** A phone as a solid: a titanium edge built from slices, its keys, its back, and the glass in front. */
+function Body({ className, screen, children }: { className: string; screen?: boolean; children: ReactNode }) {
+  return (
+    <div className={`hm-ph ${className}`} aria-hidden="true">
+      <div className="hm-ph-back">
+        <i />
+        <i />
+        <i />
+        <LogoMark label="" />
+      </div>
+      {Array.from({ length: 7 }, (_, i) => (
+        <i key={i} className="hm-ph-edge" data-keys={(i > 1 && i < 5) || undefined} style={css({ '--i': i })} />
+      ))}
+      <div className="hm-ph-face">
+        <div className="hm-ph-screen" data-app-screen={screen || undefined}>
+          {children}
+          <i className="hm-ph-glare" />
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** What the app shows while a service has no photo. */
+function NoPhoto({ className }: { className: string }) {
+  return (
+    <span className={`ap-shot ${className}`}>
+      <House size={28} strokeWidth={1.7} />
+      <b>safar</b>
+    </span>
+  )
 }
 
 function Status({ dark, time, clock }: { dark?: boolean; time: string; clock?: RefObject<HTMLElement | null> }) {
@@ -139,8 +192,6 @@ function Foot({ step, children, tap }: { step: number; children: ReactNode; tap:
 
 export type PhoneRefs = {
   panes: RefObject<HTMLDivElement | null>
-  sum: RefObject<HTMLElement | null>
-  fee: RefObject<HTMLElement | null>
   total: RefObject<HTMLElement | null>
   count: RefObject<HTMLElement | null>
   time: RefObject<HTMLElement | null>
@@ -149,23 +200,30 @@ export type PhoneRefs = {
 export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: PhoneRefs }) {
   const { locale } = useLanguage()
   const cost = usePrice()
-  const said = useSaidPrice()
+  const { currency } = useCurrency()
   const st = useSt()
   const s = useCopy().story
   const totals = sampleTotals()
-  const day = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(INTL_TAG[locale], { ...options, timeZone: 'UTC' }).format(new Date(`${SAMPLE_PLAN.startDate}T00:00:00Z`))
+  const day = (options: Intl.DateTimeFormatOptions, after = 0) => new Intl.DateTimeFormat(INTL_TAG[locale], { ...options, timeZone: 'UTC' }).format(new Date(Date.parse(`${SAMPLE_PLAN.startDate}T00:00:00Z`) + after * 864e5))
+  const short = { weekday: 'short', day: 'numeric', month: 'short' } as const
   const deck = [...cities].sort((a, b) => rank(a) - rank(b)).slice(0, 4)
   const [city, dates, people] = s.request.rows
 
   return (
-    <div className="hm-ph hm-ph--me" aria-hidden="true">
-      <div className="hm-ph-screen" data-app-screen>
+    <Body className="hm-ph--me" screen>
         <div className="ap">
           {/* The planner: the map, the rail of steps, the sheet */}
           <div className="ap-plan">
             <div className="ap-map">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/app/map-morocco.webp" alt="" width={390} height={844} draggable={false} />
+              {TILES.map(({ x, y, left, top }) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={`${x}-${y}`} src={`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/6/${y}/${x}`} alt="" loading="lazy" draggable={false} style={{ left, top }} />
+              ))}
+              <b className="ap-land">
+                Morocco
+                <br />
+                المغرب
+              </b>
               {AIRPORTS.map(([x, y], i) => (
                 <Sign key={i} x={x} y={y} glyph={PLANE} className={i === 0 ? 'ap-pin--air ap-pin--mine' : 'ap-pin--air'} style={css({ '--i': i })} />
               ))}
@@ -187,7 +245,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                 ))}
               </span>
               <span className="ap-lang">
-                <Globe size={14} /> {locale.toUpperCase()} <ChevronDown size={13} />
+                <Globe size={14} /> {locale.toUpperCase()} · {currency} <ChevronDown size={13} />
               </span>
             </div>
             <div className="ap-keys">
@@ -195,24 +253,31 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                 <Search size={18} />
               </span>
               <span>
-                <Plus size={18} />
+                <Layers size={18} />
               </span>
             </div>
 
             <div className="ap-deck">
               {deck.map((one, i) => (
-                <div key={one.slug} className="ap-city" data-on={i === 0 || undefined} style={css({ '--i': i })}>
+                <div key={one.slug} className="ap-city" data-on={i === 0 || undefined} data-soon={(i > 0 && one.comingSoon) || undefined} style={css({ '--i': i })}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img {...small(one.image, 160, 106)} alt="" style={{ objectPosition: one.focus }} draggable={false} />
+                  <img {...small(one.image, 320, 212)} alt="" style={{ objectPosition: one.focus }} draggable={false} />
+                  <i>
+                    <Info size={13} />
+                  </i>
                   <b>{placeName(one.city, locale)}</b>
                   <small>{placeTagline(one.tagline, locale)}</small>
+                  <u />
                   <em>
                     {i === 0 ? (
                       <>
-                        <Check size={14} strokeWidth={3} /> {st('Selected')}
+                        <span>{st('Choose')}</span>
+                        <span>
+                          <Check size={14} strokeWidth={3} /> {st('Selected')}
+                        </span>
                       </>
                     ) : (
-                      st('Coming soon')
+                      st(one.comingSoon ? 'Coming soon' : 'Choose')
                     )}
                   </em>
                 </div>
@@ -227,39 +292,36 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                     <b>1/9</b> {st('Arrival')}
                   </p>
                   <h4>{st('Your arrival & return')}</h4>
-                  <p>{st('Choose your airport, then your day and time.')}</p>
-                  <div className="ap-chips">
+                  <p>{st('Your arrival and return flights and travel dates. You choose the cities to visit in the next step.')}</p>
+                  <div className="ap-seg">
+                    <b>{st('Enter manually')}</b>
+                    <span>{st('Use flight number')}</span>
+                  </div>
+                  <div className="ap-box ap-dates">
+                    <CalendarDays size={23} />
+                    <span>
+                      <small>{st('Arrival & departure')}</small>
+                      <b style={css({ '--v': 'var(--d0, 1)' })}>
+                        {day(short)} → {day(short, SAMPLE_PLAN.nights)}
+                      </b>
+                    </span>
+                  </div>
+                  <div className="ap-ways">
                     {[
-                      [city!.value, 'RAK'],
-                      [placeName('Casablanca', locale), 'CMN'],
-                      [placeName('Agadir', locale), 'AGA'],
-                    ].map(([name, code], i) => (
-                      <span key={code} data-on={i === 0 || undefined}>
+                      { Icon: PlaneLanding, name: 'Arrival', note: '14:00' },
+                      { Icon: PlaneTakeoff, name: 'Return', note: st('Optional') },
+                    ].map(({ Icon, name, note }, i) => (
+                      <div key={name} className="ap-box">
                         <i>
-                          <Plane size={16} />
+                          <Icon size={17} />
                         </i>
                         <span>
-                          <b>{name}</b>
-                          <small>{code}</small>
+                          <small>{st(name)}</small>
+                          <b>{city!.value}</b>
+                          <small style={i === 0 ? css({ '--v': 'var(--d1, 1)' }) : undefined}>{note}</small>
                         </span>
-                      </span>
+                      </div>
                     ))}
-                  </div>
-                  <div className="ap-when">
-                    <span>
-                      <CalendarDays size={20} />
-                      <span>
-                        <small>{st('Arrival & departure')}</small>
-                        <b style={css({ '--v': 'var(--d0, 1)' })}>{day({ weekday: 'short', day: 'numeric', month: 'short' })}</b>
-                      </span>
-                    </span>
-                    <span>
-                      <Clock size={20} />
-                      <span>
-                        <small>{st('Landing time')}</small>
-                        <b style={css({ '--v': 'var(--d1, 1)' })}>14:00</b>
-                      </span>
-                    </span>
                   </div>
                   <Foot step={0} tap="var(--t0, 0)">
                     {st('Continue')}
@@ -270,34 +332,114 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                     <b>2/9</b> {st('Your route')}
                   </p>
                   <h4>{st('Cities you’ll visit')}</h4>
-                  <p>{st('We plan stays and transfers for each city.')}</p>
+                  <p>{st('Choose your cities and nights.')}</p>
                   <Foot step={1} tap="var(--t1, 0)">
                     {st('Continue')}
                   </Foot>
                 </div>
                 <div className="ap-pane" style={css({ '--at': 2 })}>
                   <p className="ap-label">
-                    <b>8/9</b> {st('Review')}
+                    <b>6/9</b> {st('Your stay')}
                   </p>
-                  <h4>{st('Check your trip')}</h4>
-                  <div className="ap-check">
-                    {s.request.rows.map((row, i) => {
-                      const Icon = REQUEST_ICONS[i]!
-                      return (
-                        <p key={row.label} style={css({ '--r': `var(--r${i}, 1)` })}>
-                          <i>
-                            <Icon size={18} />
-                          </i>
-                          <span>{row.label}</span>
-                          <b>{said(row.value)}</b>
-                        </p>
-                      )
-                    })}
+                  <h4>{st('Where would you like to stay?')}</h4>
+                  <div className="ap-seg">
+                    <b>{st('Recommend for me')}</b>
+                    <span>{st('Already booked')}</span>
                   </div>
-                  <Foot step={7} tap="var(--press, 0)">
-                    {s.request.action}
+                  <div className="ap-box ap-stay">
+                    <NoPhoto className="ap-stay-shot" />
+                    <span className="ap-best">
+                      <Sparkles size={11} /> {st('Best match')}
+                    </span>
+                    <div>
+                      <b>{s.plan.items[1]!.title}</b>
+                      <small>
+                        {st('Riad')} · {city!.value}
+                      </small>
+                      <p>
+                        <b>{cost(SAMPLE_PLAN.items[1]!.unitPriceCents)}</b> <small>{st('average per night')}</small>
+                      </p>
+                      <small>
+                        {cost(SAMPLE_PLAN.items[1]!.totalCents)} · {s.plan.items[1]!.meta}
+                      </small>
+                    </div>
+                    <span className="ap-key">
+                      <MapPin size={15} /> {st('Show on the map')}
+                    </span>
+                    <span className="ap-key ap-key--pick">
+                      <span>{st('Choose')}</span>
+                      <span>
+                        <Check size={15} strokeWidth={3} /> {st('Selected')}
+                      </span>
+                    </span>
+                  </div>
+                  <Foot step={5} tap="var(--press, 0)">
+                    {st('Continue')}
                   </Foot>
                 </div>
+              </div>
+            </div>
+
+            {/* Step 8: every line of the itinerary, and the key that sends it */}
+            <div className="ap-rev">
+              <div className="ap-rev-in">
+                <p className="ap-label">
+                  <b>8/9</b> {st('Review')}
+                </p>
+                <h4>{st('Review your proposed itinerary')}</h4>
+                <p className="ap-rev-say">{st('Nothing is booked yet — change anything before you send your request.')}</p>
+                <div className="ap-box ap-way">
+                  <span>
+                    <small>{st('Arrival')}</small>
+                    <b>RAK</b>
+                    <small>{day({ day: 'numeric', month: 'short' })} · 14:00</small>
+                  </span>
+                  <PlaneLanding size={26} />
+                  <span>
+                    <small>{st('Destination')}</small>
+                    <b>{city!.value}</b>
+                    <small>{s.plan.items[1]!.meta}</small>
+                  </span>
+                </div>
+                {DAYS.map((rows, d) => (
+                  <div key={d}>
+                    <h5>
+                      {st('Day {n}', { n: d + 1 })} <small>{day(short, d)}</small>
+                    </h5>
+                    <div className="ap-box ap-rows">
+                      {rows.map((i) => {
+                        const Icon = LINE_ICONS[i]!
+                        return (
+                          <div key={i} style={css({ '--l': `var(--l${i}, 1)` })}>
+                            <i>
+                              <Icon size={19} />
+                            </i>
+                            <span>
+                              <small>{st(LINE_NAME[i]!)}</small>
+                              <b>{s.plan.items[i]!.title}</b>
+                              <b>{cost(SAMPLE_PLAN.items[i]!.totalCents)}</b>
+                            </span>
+                            <i>
+                              <PenLine size={16} />
+                            </i>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="ap-rev-foot">
+                <span>
+                  <small>{st('Estimated total')}</small>
+                  <b ref={refs.total}>{cost(totals.totalCents)}</b>
+                </span>
+                <span className="ap-next" style={css({ '--tap': 'var(--send, 0)' })}>
+                  {st('Send my request')}
+                  <i>
+                    <Send size={16} className="rtl:-scale-x-100" />
+                  </i>
+                </span>
               </div>
             </div>
           </div>
@@ -371,7 +513,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
                   {s.plan.items.map((item, i) => {
                     const Icon = LINE_ICONS[i]!
                     return (
-                      <div key={i} className="ap-line" style={css({ '--l': `var(--l${i}, 1)`, '--c': `var(--c${i}, 1)` })}>
+                      <div key={i} className="ap-line" style={css({ '--c': `var(--c${i}, 1)` })}>
                         <i data-kind={LINE_KIND[i]}>
                           <Icon size={20} />
                         </i>
@@ -396,23 +538,11 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
               </div>
             </div>
             <div className="ap-dock">
-              <div className="ap-sums">
-                <p>
-                  <span>{s.plan.partners}</span>
-                  <b ref={refs.sum}>{cost(totals.baseCents)}</b>
-                </p>
-                {totals.serviceFeeCents > 0 && (
-                  <p>
-                    <span>{s.plan.fee}</span>
-                    <b ref={refs.fee}>{cost(totals.serviceFeeCents)}</b>
-                  </p>
-                )}
-              </div>
               <p className="ap-total">
                 <span>
                   {s.plan.total} <ChevronUp size={15} />
                 </span>
-                <b ref={refs.total}>{cost(totals.totalCents)}</b>
+                <b>{cost(totals.totalCents)}</b>
               </p>
             </div>
           </div>
@@ -428,8 +558,7 @@ export function TravellerPhone({ cities, refs }: { cities: CityRow[]; refs: Phon
           </div>
           <Status time="21:10" clock={refs.time} />
         </div>
-      </div>
-    </div>
+    </Body>
   )
 }
 
@@ -450,9 +579,13 @@ export function PartnerPhone() {
   const said = useSaidPrice()
   const s = useCopy().story
   const c = s.chat
+  const { locale } = useLanguage()
+  const cost = usePrice()
+  const st = useSt()
+  const [service, dates, people, price] = c.rows
+  const until = new Intl.DateTimeFormat(INTL_TAG[locale], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date('2027-02-21T19:36:00Z'))
   return (
-    <div className="hm-ph hm-ph--partner" aria-hidden="true">
-      <div className="hm-ph-screen">
+    <Body className="hm-ph--partner">
         <div className="ap wa">
           <div className="wa-head">
             <Status dark time={TIMES[0]} />
@@ -476,41 +609,33 @@ export function PartnerPhone() {
           <div className="wa-chat">
             <p className="wa-day">{c.today}</p>
             <div className="wa-in wa-ask">
+              <NoPhoto className="wa-shot" />
               <p>
-                <b>🧭 Safar · {c.intro}</b>
+                <b>{c.intro}</b>
               </p>
-              {c.rows.map(([label, value], i) => (
-                <p key={label}>
-                  {['🛏️', '🗓️', '👤', '💶'][i]} <b>{label}</b>
-                  <br />
-                  {said(value)}
+              <p>
+                {service![1]}
+                <br />
+                {dates![1]}
+                <br />
+                {people![0]}: {people![1]}
+                <br />
+                {price![0]}: <b>{said(price![1])}</b>
+              </p>
+              <p>{c.answer}</p>
+              {[
+                ['✅', c.yes, 'confirm'],
+                ['❌', c.no, 'decline'],
+                ['✏️', c.other, 'change'],
+              ].map(([sign, text, to], i) => (
+                <p key={to} className="wa-link" data-yes={i === 0 || undefined}>
+                  {sign} <b>{text}</b>
+                  <span dir="ltr">
+                    <Link2 size={13} /> safar/answer/{to}
+                  </span>
                 </p>
               ))}
               <time>{TIMES[0]}</time>
-            </div>
-            <div className="wa-in wa-poll">
-              <p>
-                <b>{c.ask}</b>
-              </p>
-              <p className="wa-one">
-                <CheckCheck size={15} strokeWidth={2.4} /> {c.one}
-              </p>
-              {[`✅ ${c.yes}`, `❌ ${c.no}`].map((text, i) => (
-                <div key={text} className="wa-opt" data-yes={i === 0 || undefined}>
-                  <i>
-                    <Check size={14} strokeWidth={3.4} />
-                  </i>
-                  <span>{text}</span>
-                  <small>{i === 0 ? 1 : 0}</small>
-                  <u />
-                </div>
-              ))}
-              <time>{TIMES[0]}</time>
-              <p className="wa-votes">{c.votes}</p>
-            </div>
-            <div className="wa-in wa-thx">
-              <p>{c.thanks}</p>
-              <time>{TIMES[1]}</time>
             </div>
           </div>
 
@@ -522,8 +647,46 @@ export function PartnerPhone() {
             <Camera size={25} strokeWidth={1.7} />
             <Mic size={25} strokeWidth={1.7} />
           </div>
+
+          {/* The page the link opens: his answer is already given */}
+          <div className="an-ph">
+            <header>
+              <ZelligePattern id="story-answer" size={92} className="an-ph-tiles" />
+              <LogoMark label="" />
+              <p>{st('Riad')}</p>
+              <h4>{c.guest}</h4>
+              <p>{dates![1]}</p>
+              <span>
+                <Hourglass size={14} /> {st('Answer before {time}', { time: until })}
+              </span>
+            </header>
+            <main>
+              <p className="an-ph-sent">
+                <BadgeCheck size={22} /> {st('Your answer is sent. We tell the traveller now.')}
+              </p>
+              <div className="an-ph-card">
+                <div>
+                  <i>
+                    <BedDouble size={19} />
+                  </i>
+                  <span>
+                    <b>{service![1]}</b>
+                    <small>{dates![1]}</small>
+                  </span>
+                  <b>{cost(SAMPLE_PLAN.items[1]!.totalCents)}</b>
+                </div>
+                <p className="an-ph-yes">
+                  <i>
+                    <Check size={16} strokeWidth={3.2} />
+                  </i>
+                  {s.confirmed}
+                </p>
+                <small>{st('You can cancel until {time}', { time: until })}</small>
+              </div>
+            </main>
+            <Status dark time={TIMES[1]} />
+          </div>
         </div>
-      </div>
-    </div>
+    </Body>
   )
 }

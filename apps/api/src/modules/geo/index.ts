@@ -26,7 +26,7 @@ type Bias = { lat: number; lon: number }
 
 /** A box around the trip's city, in the left,top,right,bottom order both services use. */
 function viewbox(bias: Bias): string {
-  const d = 0.6
+  const d = 0.4
   return [bias.lon - d, bias.lat + d, bias.lon + d, bias.lat - d].map((n) => n.toFixed(4)).join(',')
 }
 
@@ -64,7 +64,7 @@ async function nominatimSearch(query: string, bias: Bias | null): Promise<Place[
   url.searchParams.set('countrycodes', 'ma')
   if (bias) {
     url.searchParams.set('viewbox', viewbox(bias))
-    url.searchParams.set('bounded', '0')
+    url.searchParams.set('bounded', '1')
   }
 
   await respectNominatimRate()
@@ -91,12 +91,11 @@ async function locationIqSearch(query: string, key: string, bias: Bias | null): 
   url.searchParams.set('format', 'json')
   url.searchParams.set('limit', String(MAX_RESULTS))
   url.searchParams.set('accept-language', 'en')
-  // Morocco first, then the trip's own city. Not bounded: a traveller searching a
-  // foreign address still gets it, just below the local matches.
+  // Only Morocco, and only around the city he is asked about.
   url.searchParams.set('countrycodes', 'ma')
   if (bias) {
     url.searchParams.set('viewbox', viewbox(bias))
-    url.searchParams.set('bounded', '0')
+    url.searchParams.set('bounded', '1')
   }
 
   const body = await fetchJson(url.toString(), { headers: { Accept: 'application/json' } })
@@ -113,19 +112,22 @@ async function locationIqSearch(query: string, key: string, bias: Bias | null): 
     .filter((place) => place.name.length > 0 && Number.isFinite(place.lat) && Number.isFinite(place.lon))
 }
 
+/** A place this far from the middle of a city still counts as in it: a palm grove, a beach, a village next door. */
+const CITY_KM = 40
+
 /**
- * Morocco first, then the trip's city, then the bare query: a traveller searching a
- * foreign address still finds it, and "riad" stops answering with Riyadh.
+ * What he typed, in the city he stays in and nowhere else: a hotel of Chefchaouen is no answer for
+ * Casablanca. Written with the name of the city as well, for an address that is only known that way.
  */
 async function lookup(query: string, bias: Bias | null, near: string | null): Promise<Place[]> {
   const key = await getGeocoderKey()
-  const tries = [near ? `${query}, ${near}, Morocco` : `${query}, Morocco`, query]
-  for (const attempt of tries) {
+  const here = (places: Place[]) => (bias ? places.filter((place) => distanceKm(bias.lat, bias.lon, place.lat, place.lon) <= CITY_KM) : places)
+  for (const attempt of near ? [query, `${query}, ${near}`] : [query]) {
     if (key) {
-      const places = await locationIqSearch(attempt, key, bias)
+      const places = here(await locationIqSearch(attempt, key, bias))
       if (places.length > 0) return places
     }
-    const places = await nominatimSearch(attempt, bias)
+    const places = here(await nominatimSearch(attempt, bias))
     if (places.length > 0) return places
   }
   return []
@@ -241,8 +243,9 @@ export async function geoModule(app: FastifyInstance): Promise<void> {
     return { places }
   })
 
-  app.get('/geo/route', async (request, reply) => {
-    const params = (request.query ?? {}) as { from?: unknown; to?: unknown }
+  // No request log: the start of the drive can be where a traveller stands right now.
+  app.get('/geo/route', { logLevel: 'warn' }, async (request, reply) => {
+    const params = (request.query ?? {}) as { from?: unknown; to?: unknown; live?: unknown }
     const from = readPoint(params.from)
     const to = readPoint(params.to)
     if (!from || !to) return reply.status(400).send({ error: 'BadRequest', message: 'Two points in Morocco are needed.' })
@@ -260,7 +263,7 @@ export async function geoModule(app: FastifyInstance): Promise<void> {
     }
     const route = await pending
     // A failure is not remembered: the next visitor may get the road.
-    if (route) routes.set(key, { at: Date.now(), route })
+    if (route && !params.live) routes.set(key, { at: Date.now(), route })
     if (routes.size > CACHE_MAX) {
       const oldest = routes.keys().next().value
       if (oldest) routes.delete(oldest)

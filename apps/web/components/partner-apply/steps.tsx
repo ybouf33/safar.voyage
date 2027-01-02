@@ -33,8 +33,8 @@ const FACT_TITLES: Record<PartnerModule, string[]> = {
 /** The few things guests ask for first; the whole list comes with the first sign-in. */
 const MAIN_AMENITIES = ['wifi', 'breakfast', 'pool', 'air_conditioning', 'heating', 'parking', 'hammam', 'terrace', 'kitchen', 'restaurant'] as const satisfies readonly (typeof AMENITIES)[number][]
 /** What a field shows while it is empty. */
-const NAME_LIKE: Record<PartnerKind, string> = { riad: 'Riad Al Manar', hotel: 'Hôtel Atlas', villa: 'Villa Bahia', driver: 'Youssef Transport', rental: 'Atlas Rent a Car', guide: 'Amina Guide', company: 'Sahara Quad' }
-const LICENCE_LIKE: Record<PartnerKind, string> = { riad: '40000MH1234', hotel: '40000HT1234', villa: '40000VL1234', driver: 'A 12345', rental: 'RC 12345', guide: 'G-1234', company: 'RC 12345' }
+const NAME_LIKE: Record<PartnerKind, string> = { riad: 'Riad Al Manar', hotel: 'Hôtel Atlas', villa: 'Villa Bahia', driver: 'Youssef Transport', rental: 'Atlas Rent a Car', guide: 'Amina Guide', company: 'Sahara Quad', chef: 'Chef Amina' }
+const LICENCE_LIKE: Record<PartnerKind, string> = { riad: '40000MH1234', hotel: '40000HT1234', villa: '40000VL1234', driver: 'A 12345', rental: 'RC 12345', guide: 'G-1234', company: 'RC 12345', chef: 'CP 12345' }
 
 type Say = ReturnType<typeof moduleSay>
 
@@ -88,7 +88,7 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
   }
   /** What this step still needs, said in one sentence. */
   const lacks = (): string | null => {
-    if (step === 'first' && facts.specialties.length === 0) return say(kind === 'rental' ? 'Choose at least one class of cars.' : 'Choose at least one activity.')
+    if (step === 'first' && facts.specialties.length === 0) return say(kind === 'rental' ? 'Choose at least one class of cars.' : kind === 'chef' ? 'Choose at least one cuisine.' : 'Choose at least one activity.')
     if (step === 'where') {
       if (draft.name.trim().length < 2) return say('Write the name of your business.')
       if (!draft.city.trim()) return say('Choose your city.')
@@ -116,7 +116,7 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
     }
   }
 
-  const heading = step === 'what' ? words.type : step === 'where' ? say('Name and place of your business') : step === 'reach' ? say('How do we reach you?') : say(FACT_TITLES[module][['first', 'second', 'third'].indexOf(step)]!)
+  const heading = step === 'what' ? words.type : step === 'where' ? say('Name and place of your business') : step === 'reach' ? say('How do we reach you?') : say(kind === 'chef' && step === 'first' ? 'What you cook' : FACT_TITLES[module][['first', 'second', 'third'].indexOf(step)]!)
   const facet = { kind, module, facts, set: setFacts, say, locale }
   return (
     <form ref={root} className="pa" onSubmit={next} noValidate>
@@ -155,7 +155,7 @@ export function BusinessSteps({ business, locale, title, titleAs: Title = 'h3', 
                 {PARTNER_KINDS[type].map((one) => {
                   const { label, hint, Icon } = KIND[one]
                   return (
-                    <label key={one}>
+                    <label key={one} className="pa-kind">
                       <input type="radio" name="partner-kind" value={one} checked={kind === one} onChange={() => pickKind(one)} />
                       <Icon strokeWidth={1.8} aria-hidden="true" />
                       <span>
@@ -365,8 +365,8 @@ function KindFacts({ kind, module, facts, set, say, locale, part }: { locale: Lo
     )
   return part === 0 ? (
     <>
-      {sort(kind === 'company' ? 'Your activities' : 'Your guide card is for')}
-      {count('years', 'Years of experience', '5', kind === 'guide')}
+      {sort(kind === 'company' ? 'Your activities' : kind === 'chef' ? 'Your cuisines' : 'Your guide card is for')}
+      {count('years', 'Years of experience', '5', kind !== 'company')}
       {kind === 'company' && count('team', 'People in the team', '6')}
     </>
   ) : (

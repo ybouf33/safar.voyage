@@ -1,8 +1,11 @@
 import { z } from 'zod';
 import type { PartnerKind, PartnerModule } from './modules.js';
 /** Every sort of outing. */
-export declare const OUTINGS: readonly ["city_walk", "day_trip", "quad", "camel", "balloon", "hammam", "cooking", "water", "trek", "bike", "desert", "workshop"];
+export declare const OUTINGS: readonly ["city_walk", "day_trip", "quad", "camel", "balloon", "hammam", "cooking", "water", "trek", "bike", "desert", "workshop", "private_chef"];
 export type OutingKind = (typeof OUTINGS)[number];
+/** What a private chef cooks. */
+export declare const CUISINES: readonly ["moroccan", "mediterranean", "french_cuisine", "seafood", "barbecue_grill", "plant_based", "pastry"];
+export type Cuisine = (typeof CUISINES)[number];
 /** The classes of a rental fleet. */
 export declare const CAR_GROUPS: readonly ["city_car", "suv", "luxury", "van", "motorbike", "camper"];
 export type CarGroup = (typeof CAR_GROUPS)[number];
@@ -14,12 +17,13 @@ export declare const SPECIALTIES: {
     readonly driver: readonly ["tourist_car", "grand_taxi", "off_road", "minibus", "coach"];
     readonly rental: readonly ["city_car", "suv", "luxury", "van", "motorbike", "camper"];
     readonly guide: readonly ["city_guide", "nature_guide"];
-    readonly company: readonly ["city_walk", "day_trip", "quad", "camel", "balloon", "hammam", "cooking", "water", "trek", "bike", "desert", "workshop"];
+    readonly company: readonly ["city_walk", "day_trip", "quad", "camel", "balloon", "hammam", "cooking", "water", "trek", "bike", "desert", "workshop", "private_chef"];
+    readonly chef: readonly ["moroccan", "mediterranean", "french_cuisine", "seafood", "barbecue_grill", "plant_based", "pastry"];
 };
 export type Specialty = (typeof SPECIALTIES)[PartnerKind][number];
 export declare const ALL_SPECIALTIES: [Specialty, ...Specialty[]];
-/** A fleet has several classes and a company several activities; anything else is one thing. */
-export declare const manySpecialties: (kind: PartnerKind) => kind is "rental" | "company";
+/** A fleet has several classes, a company several activities and a chef several cuisines; anything else is one thing. */
+export declare const manySpecialties: (kind: PartnerKind) => kind is "rental" | "company" | "chef";
 /** The seats a vehicle of this class usually has, to start with. */
 export declare const USUAL_SEATS: Partial<Record<Specialty, number>>;
 /** Where the API keeps what a partner uploads: a folder of his own, one name per photo. */
@@ -95,6 +99,7 @@ export declare const outingSchema: z.ZodObject<{
         trek: "trek";
         bike: "bike";
         workshop: "workshop";
+        private_chef: "private_chef";
     }>>;
     effort: z.ZodOptional<z.ZodEnum<{
         easy: "easy";
@@ -132,6 +137,15 @@ export declare const outingSchema: z.ZodObject<{
         small_children: "small_children";
         reduced_mobility: "reduced_mobility";
     }>>>;
+    cuisines: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+        moroccan: "moroccan";
+        mediterranean: "mediterranean";
+        french_cuisine: "french_cuisine";
+        seafood: "seafood";
+        barbecue_grill: "barbecue_grill";
+        plant_based: "plant_based";
+        pastry: "pastry";
+    }>>>;
     licence: z.ZodOptional<z.ZodBoolean>;
     swim: z.ZodOptional<z.ZodBoolean>;
     separate: z.ZodOptional<z.ZodBoolean>;
@@ -141,15 +155,18 @@ export declare const outingSchema: z.ZodObject<{
     tickets: z.ZodOptional<z.ZodBoolean>;
     overnight: z.ZodOptional<z.ZodBoolean>;
     beginners: z.ZodOptional<z.ZodBoolean>;
+    groceries: z.ZodOptional<z.ZodBoolean>;
+    cleanup: z.ZodOptional<z.ZodBoolean>;
 }, z.core.$strip>;
 export type Outing = z.infer<typeof outingSchema>;
 type Ask = {
     numbers?: ('distanceKm' | 'ascentM' | 'driverAge' | 'maxKg' | 'minHeightCm')[];
-    yes?: ('licence' | 'swim' | 'separate' | 'market' | 'vegetarian' | 'keep' | 'tickets' | 'overnight' | 'beginners')[];
+    yes?: ('licence' | 'swim' | 'separate' | 'market' | 'vegetarian' | 'keep' | 'tickets' | 'overnight' | 'beginners' | 'groceries' | 'cleanup')[];
     gear?: (typeof GEAR)[number][];
     effort?: boolean;
     meals?: boolean;
     notFor?: boolean;
+    cuisines?: boolean;
 };
 /** What each sort of outing is asked. A camel ride has a weight limit, a cooking class a market. */
 export declare const OUTING_ASKS: Record<OutingKind, Ask>;
@@ -195,6 +212,7 @@ export declare const SETUP_STEPS: {
     readonly rental: readonly ["photos", "place", "offers", "extras", "rules", "papers"];
     readonly guide: readonly ["photos", "team", "place", "offers", "extras", "rules", "papers"];
     readonly company: readonly ["photos", "team", "place", "offers", "extras", "rules", "papers"];
+    readonly chef: readonly ["photos", "team", "offers", "rules", "papers"];
 };
 export type SetupStep = (typeof SETUP_STEPS)[PartnerKind][number];
 export declare const setupSchema: z.ZodObject<{

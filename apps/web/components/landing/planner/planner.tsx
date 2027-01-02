@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { ArrowLeft, ArrowRight, LoaderCircle, X } from 'lucide-react'
-import { DEFAULT_AIRPORTS, cleanServiceTitle, type Airport, type HeroSlideDto, type ServiceDto } from '@safar/shared'
+import { DEFAULT_AIRPORTS, cleanServiceTitle, distanceKm, type Airport, type GeoRouteDto, type HeroSlideDto, type ServiceDto } from '@safar/shared'
 import { Logo, LogoMark } from '@/components/brand/logo'
 import type { InterestDto } from '@safar/shared'
 import type { Destination } from '../destinations-data'
@@ -25,12 +25,13 @@ import { airportPhoto } from './airport-photo'
 import { shortAddress } from './address'
 import { PlacePage, sharePlace, type PlaceSubject } from './place-page'
 import { StageContext, type Stage } from './stage'
-import { useDriveThrough } from '../trip/trip-map'
+import { useWayLines } from '../trip/ways'
+import { JOURNEY_INFO, waySeconds } from './journeys'
 import { useStepPush } from './step-motion'
 import { LEVEL_LABEL, StepInfoBody, StepInfoButton, StepView } from './steps'
 import type { LonLat, Road } from './road'
 import { cityArea, type CityArea } from './city-areas'
-import { PlannerContext, usePlan, usePlanner } from './use-planner'
+import { PlannerContext, usePlan, usePlanner, type Way } from './use-planner'
 import { KeyboardMirror } from './keyboard-mirror'
 import { stayPhotos } from './stay-suggestions'
 import { CalendarPop, useCarsAvailable, useDrive, useGuestsCap } from './when'
@@ -104,7 +105,21 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
     setSpot({ place, from: from?.getBoundingClientRect() ?? null })
     openPlace.current('place')
   }, [])
-  const [cover, setCover] = useState<Cover>(NO_COVER)
+  const [under, setCover] = useState<Cover>(NO_COVER)
+  // The sheet of a journey takes its own part of the map: the road is framed in what it leaves.
+  const [ahead, setAhead] = useState<Partial<Cover> | null>(null)
+  const riding = plan.layer === 'ride' || plan.layer === 'spot'
+  useEffect(() => {
+    const card = riding ? node?.querySelector<HTMLElement>(':scope > .pl-pop[data-open] .pl-pop-card') : null
+    if (!node || !card) return setAhead(null)
+    const read = () => setAhead(mode === 'sheet' ? { bottom: node.clientHeight - card.offsetTop } : dir === 'rtl' ? { right: node.clientWidth - card.offsetLeft } : { left: card.offsetLeft + card.offsetWidth })
+    read()
+    const watch = new ResizeObserver(read)
+    watch.observe(card)
+    watch.observe(node)
+    return () => watch.disconnect()
+  }, [riding, node, mode, dir])
+  const cover = useMemo(() => (ahead ? { ...under, ...ahead } : under), [under, ahead])
   const stage = useMemo(() => ({ node, mode, deck: tall ? deck : null, showPlace }), [node, mode, deck, tall, showPlace])
 
   /* ---------- Scene ---------- */
@@ -128,7 +143,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
   const pins = usePins()
   const road = useRoad()
   const area = useArea()
-  const shot = useShot()
+  const shot = useShot(road)
   const searching = searchStep(plan.step, plan.draft.stayMode === 'booked')
 
   /* ---------- Entrance: the scene first, then the steps, then the sheet ---------- */
@@ -166,6 +181,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
           className="pl-stage"
           data-scene={scene}
           data-keys={keysFit}
+          data-no-card={(mode === 'sheet' && plan.step === 'city' && freeBand < 170) || undefined}
           data-enter={enter || undefined}
           data-low={plan.low || undefined}
           data-search={(plan.layer === 'search' && mode === 'sheet') || undefined}
@@ -193,7 +209,8 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
             </header>
           )}
 
-          {searching && mode === 'sheet' && <PlaceSearch key={searching} step={searching} floating />}
+          {/* The stay has its own field in the sheet: nothing floats over its map. */}
+          {searching && searching !== 'stay' && mode === 'sheet' && <PlaceSearch key={searching} step={searching} floating />}
           <div ref={setDeck} className="pl-deck" inert={layered} />
           <Panel root={root} panel={panel} mode={mode} onLayout={(nextMode, nextCover) => {
             setMode(nextMode)
@@ -217,7 +234,7 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
             plan.pickDates(startDate, rangeNights)
             plan.closeLayer()
             // Straight into the Arrival sheet: city and hour next, no extra tap.
-            if (plan.step === 'arrival' && plan.draft.flightEntry === 'manual') plan.setLegOpen('arrival')
+            if (plan.step === 'arrival' && plan.draft.flightEntry === 'manual') plan.openLeg('arrival')
           }}
         />
       </div>
@@ -309,6 +326,12 @@ function Panel({
   })
 
   const room = useRef(0)
+  /** Scrolled, the sheet grows up to the steps; `grow` is the height it reaches, `room` the one it rests at. */
+  const grow = useRef(0)
+  const [tallStep, setTallStep] = useState('')
+  const tall = tallStep === viewKey && mode === 'sheet' && !plan.low
+  const setTall = useCallback((next: boolean) => setTallStep(next ? viewKey : ''), [viewKey])
+  useEffect(() => setTallStep(''), [viewKey])
   const { title: stepHeading, hint: stepHint, label } = STEP_INFO[plan.step]
   const staySuggestions = plan.step === 'stay' && plan.draft.stayMode === 'recommend'
   const flightMode = plan.step === 'arrival' && plan.draft.flightEntry === 'number'
@@ -353,7 +376,7 @@ function Panel({
     const cards = stage.querySelector<HTMLElement>('.pl-deck')?.offsetHeight ?? 0
     const baseNow = form.offsetHeight - body.current.offsetHeight
     const naturalNow = headBox.current.offsetHeight + Math.max(inner.current.offsetHeight, inner.current.scrollHeight)
-    const sig = [viewKey, partKey, nextMode, staySuggestions, flightMode, kbOpen, low, Math.round(all.width), Math.round(all.height), cards, baseNow, naturalNow, px('--bars'), px('--float'), px('--gap'), style.getPropertyValue('--full').trim()].join('|')
+    const sig = [viewKey, partKey, nextMode, staySuggestions, flightMode, kbOpen, low, tall, Math.round(all.width), Math.round(all.height), cards, baseNow, naturalNow, px('--bars'), px('--float'), px('--gap'), style.getPropertyValue('--full').trim()].join('|')
     if (sig === measured.current) return
     measured.current = sig
     const setBand = (value: string) => {
@@ -372,6 +395,7 @@ function Panel({
     if (staySuggestions) {
       const base = form.offsetHeight - body.current.offsetHeight
       room.current = Math.max(240, Math.round(all.height - base))
+      grow.current = room.current
       applyHeight(room.current)
       if (low) {
         const band = Math.max(0, Math.round(all.height - form.offsetHeight))
@@ -414,9 +438,12 @@ function Panel({
     // clearly visible band of it at the top, even on a short phone: the sheet gives way and
     // its step scrolls instead of the map shrinking to a sliver under the rail.
     const mapStep = stepId === 'arrival' || stepId === 'city' || stepId === 'stay' || stepId === 'transport'
-    const mapBand = mapStep ? Math.min(300, Math.round(all.height * 0.36)) : 0
+    // Once he shares his nights between cities the whole list is on screen: the map, still there
+    // behind the cards and whole again when the sheet is lowered, gives up its band for it.
+    const nightsList = stepId === 'city' && inner.current.querySelector('.pl-city-nights') !== null
+    const mapBand = mapStep && !nightsList ? Math.min(300, Math.round(all.height * 0.36)) : 0
     // The map keeps whatever the sheet leaves it, and never less than a strip under the rail.
-    const strip = Math.max(listStep ? 88 : 56, railTop + 8, mapBand)
+    const strip = nightsList ? 4 : Math.max(listStep ? 88 : 56, railTop + 8, mapBand)
     // The sheet is its content, and the action bar under it is always on screen: the step is the
     // only thing that gives way, so a phone too short to hold a step scrolls that step inside the
     // sheet, with the bar pinned below it, rather than hiding the way forward under the fold.
@@ -429,15 +456,18 @@ function Panel({
     // Flight-number mode: the sheet fits its content normally and grows to the
     // full height under the rail only while the keyboard is up, then settles back.
     const shown = flightMode && kbOpen && !low ? space : Math.min(Math.ceil(natural) + 2, space)
-    applyHeight(shown)
+    // Grown, it stops under the steps, or where its content ends. The map and the cards stay as
+    // they were behind it, so nothing moves there and coming back down is just as calm.
     room.current = shown
+    grow.current = Math.max(shown, Math.min(Math.ceil(natural) + 2, Math.floor(all.height - base - float - railTop - 8)))
+    applyHeight(tall ? grow.current : shown)
     // Where the sheet's top edge sits: the cards floating above it hang from this line.
     const band = Math.max(strip, Math.floor(all.height - base - shown - float))
     setBand(`${band}px`)
     // What the map keeps clear at its foot: the sheet, the cards floating above it and the gap.
     const clear = Math.min(Math.round(all.height), Math.round(all.height - band + cards))
     layout.current('sheet', { top: railTop, bottom: clear, left: 0, right: 0 })
-  }, [root, panel, staySuggestions, flightMode, kbOpen, low, viewKey, partKey, applyHeight, applyPeek])
+  }, [root, panel, staySuggestions, flightMode, kbOpen, low, tall, viewKey, partKey, applyHeight, applyPeek])
 
   // Content that arrives after the step is drawn (a hint, a price line, a list) still has to fit:
   // the sheet is measured again whenever the step's own contents change.
@@ -478,7 +508,7 @@ function Panel({
     for (const one of [root.current, inner.current, panel.current?.querySelector('.pl-actions'), panel.current?.querySelector('.pl-head-box'), root.current?.querySelector('.pl-deck')]) if (one) observer.observe(one)
     return () => observer.disconnect()
   }, [measure, root, panel])
-  useLayout(measure, [measure, viewKey, partKey, low, mode, dir])
+  useLayout(measure, [measure, viewKey, partKey, low, tall, mode, dir])
 
   // Opening the full-height suggestions sheet: its height is 100dvh in CSS, which cannot
   // transition from the preferences sheet's auto height, so it used to jump. Pin the old
@@ -551,8 +581,8 @@ function Panel({
 
   const bar = useRef<HTMLButtonElement | null>(null)
   const peekShown = height !== null ? Math.min(peek, height) : peek
-  const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, room, enabled: mode === 'sheet' && plan.step !== 'review', height, peek: peekShown })
-  useKeyboardScroll({ body, panel, keyboard, measure })
+  const drag = useSheetDrag({ body, bar, low, setLow: plan.setLow, tall, setTall, room, grow, enabled: mode === 'sheet' && plan.step !== 'review', height, peek: peekShown })
+  useKeyboardHold({ panel, keyboard, measure })
 
   // Signed in, the plan itself is the last step; otherwise it is where to send it.
   const last = plan.index === plan.steps.length - 1
@@ -567,7 +597,7 @@ function Panel({
   const layered = plan.layer !== null && plan.layer !== 'search'
 
   return (
-    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-low={low || undefined} data-dragging={drag.dragging || undefined} data-stay-suggestions={staySuggestions || undefined} data-flight-full={flightMode || undefined} noValidate onSubmit={submit} inert={layered}>
+    <form ref={panel} className="pl-panel" data-flush={flush || undefined} data-low={low || undefined} data-tall={tall || undefined} data-dragging={drag.dragging || undefined} data-stay-suggestions={staySuggestions || undefined} data-flight-full={flightMode || undefined} noValidate onSubmit={submit} inert={layered}>
       <button type="button" className="pl-handle" ref={bar} aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>
@@ -651,114 +681,31 @@ function Actions({ action, last }: { action: string; last: boolean }) {
   )
 }
 
-/* ---------- The keyboard overlays the sheet; only the field moves ---------- */
+/* ---------- The sheet is not measured while the keyboard is up ---------- */
 
 /**
- * On a phone the keyboard is drawn over the sheet (interactive-widget=overlays-content),
- * so the sheet keeps its place and size. What gives way is the scroll surface: it gains
- * end padding the height of the keyboard (--kb) and scrolls just enough that the field
- * being typed in sits above the keys. Every input in the sheet gets this — the flight
- * number, the search, the budget, the contact fields.
+ * The keyboard is drawn over the page (interactive-widget=resizes-visual) and the sheet stands on
+ * it while he types (see keyboard-mirror.tsx). Its own size is left alone until the keys are gone.
  */
-function useKeyboardScroll({ body, panel, keyboard, measure }: { body: React.RefObject<HTMLDivElement | null>; panel: React.RefObject<HTMLFormElement | null>; keyboard: { current: number }; measure: () => void }) {
+function useKeyboardHold({ panel, keyboard, measure }: { panel: React.RefObject<HTMLFormElement | null>; keyboard: { current: number }; measure: () => void }) {
   const measureNow = useRef(measure)
   measureNow.current = measure
   useEffect(() => {
-    const scroller = body.current
-    const form = panel.current
-    if (!scroller || !form) return
-    const viewport = window.visualViewport
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    let focused: HTMLElement | null = null
-    let focusedAt = 0
-    let frame = 0
-    let timers: number[] = []
-    const typing = (node: EventTarget | null): HTMLElement | null => {
-      if (!(node instanceof HTMLElement) || node.closest('.pl-pop') || node.closest('[data-kb-mirror]')) return null
-      if (node instanceof HTMLTextAreaElement) return node
-      return node instanceof HTMLInputElement && ['', 'text', 'search', 'tel', 'email', 'number', 'password', 'url'].includes(node.type) ? node : null
-    }
-    const clearTimers = () => {
-      timers.forEach((timer) => window.clearTimeout(timer))
-      timers = []
-    }
-    // One pass: read the keyboard off the visual viewport, pad the surface by that much,
-    // and lift the field to 16px above the keys. Instant, pass after pass, so the field
-    // rides the keyboard's own animation instead of chasing it.
-    const pass = () => {
-      frame = 0
-      const height = viewport ? viewport.height : window.innerHeight
-      const top = viewport ? viewport.offsetTop : 0
-      const covered = Math.max(0, Math.round(window.innerHeight - height - top))
+    const look = () => {
+      const held = panel.current?.closest('.pl')?.hasAttribute('data-kb-held') ? 1 : 0
       const was = keyboard.current
-      if (covered > 0) {
-        keyboard.current = covered
-        scroller.style.setProperty('--kb', `${covered}px`)
-        if (focused && document.activeElement === focused) {
-          const overlap = focused.getBoundingClientRect().bottom - (top + height - 16)
-          if (overlap > 0) scroller.scrollTop += overlap
-        }
-        return
-      }
-      scroller.style.removeProperty('--kb')
-      // The keys are gone: the padding goes with them, nothing is scrolled back, and
-      // whatever changed under the keyboard is measured now the sheet may move again.
-      // A keyboard that never arrived (a hardware one) releases the sheet the same way.
-      if (was > 0 || (was < 0 && (!focused || performance.now() - focusedAt > 400))) {
-        keyboard.current = 0
-        measureNow.current()
-      }
+      keyboard.current = held
+      if (was && !held) measureNow.current()
     }
-    const queue = () => {
-      if (!frame) frame = window.requestAnimationFrame(pass)
-    }
-    const onFocusIn = (event: FocusEvent) => {
-      const field = typing(event.target)
-      if (!field) return
-      focused = field
-      focusedAt = performance.now()
-      // Hold the sheet still from the tap itself, before the keyboard is reported:
-      // a browser that shrinks the layout first must not move it either. -1 is the
-      // keyboard on its way; a pass replaces it with its real height.
-      if (keyboard.current === 0 && window.matchMedia('(pointer: coarse)').matches) keyboard.current = -1
-      clearTimers()
-      queue()
-      // The keyboard takes about 300ms to arrive and the visual viewport reports it in
-      // steps; keep passing until it has settled.
-      timers = [60, 140, 220, 300, 450].map((at) => window.setTimeout(queue, at))
-      // Still hidden once it has settled: bring the field to the middle of what is visible.
-      timers.push(
-        window.setTimeout(() => {
-          if (!focused || document.activeElement !== focused || keyboard.current === 0) return
-          const height = viewport ? viewport.height : window.innerHeight
-          const top = viewport ? viewport.offsetTop : 0
-          if (focused.getBoundingClientRect().bottom > top + height - 16) focused.scrollIntoView({ block: 'center', behavior: reduced ? 'auto' : 'smooth' })
-        }, 350),
-      )
-    }
-    const onFocusOut = (event: FocusEvent) => {
-      if (typing(event.relatedTarget)) return
-      focused = null
-      clearTimers()
-      // The keyboard closing is a visual-viewport resize and passes on its own; this
-      // covers the blur that closes nothing (a desktop, an already-hidden keyboard).
-      timers = [320].map((at) => window.setTimeout(queue, at))
-    }
-    form.addEventListener('focusin', onFocusIn)
-    form.addEventListener('focusout', onFocusOut)
-    viewport?.addEventListener('resize', queue)
-    viewport?.addEventListener('scroll', queue)
+    const root = panel.current?.closest('.pl')
+    if (!root) return
+    const watch = new MutationObserver(look)
+    watch.observe(root, { attributes: true, attributeFilter: ['data-kb-held'] })
     return () => {
-      form.removeEventListener('focusin', onFocusIn)
-      form.removeEventListener('focusout', onFocusOut)
-      viewport?.removeEventListener('resize', queue)
-      viewport?.removeEventListener('scroll', queue)
-      if (frame) window.cancelAnimationFrame(frame)
-      clearTimers()
+      watch.disconnect()
       keyboard.current = 0
-      scroller.style.removeProperty('--kb')
     }
-  }, [body, panel, keyboard])
+  }, [panel, keyboard])
 }
 
 /* ---------- Dragging the sheet ---------- */
@@ -767,19 +714,23 @@ function useKeyboardScroll({ body, panel, keyboard, measure }: { body: React.Ref
  * The sheet follows a finger on its handle, or one pulling down a list that is already at its
  * top. It never changes the step: only the buttons do that.
  */
-function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: { body: React.RefObject<HTMLDivElement | null>; bar: React.RefObject<HTMLButtonElement | null>; low: boolean; setLow: (low: boolean) => void; room: React.RefObject<number>; enabled: boolean; height: number | null; peek: number }) {
+function useSheetDrag({ body, bar, low, setLow, tall, setTall, room, grow, enabled, height, peek }: { body: React.RefObject<HTMLDivElement | null>; bar: React.RefObject<HTMLButtonElement | null>; low: boolean; setLow: (low: boolean) => void; tall: boolean; setTall: (tall: boolean) => void; room: React.RefObject<number>; grow: React.RefObject<number>; enabled: boolean; height: number | null; peek: number }) {
   const [dragging, setDragging] = useState(false)
   const from = useRef<{ y: number; x: number; h: number; t: number; on: boolean } | null>(null)
   const samples = useRef<{ y: number; t: number }[]>([])
   const frame = useRef(0)
   const pending = useRef<number | null>(null)
-  const full = Math.max(peek, Math.min(height ?? 0, room.current || Infinity))
-  const fullNow = useRef(full)
-  fullNow.current = full
+  const fullNow = useRef(0)
+  fullNow.current = Math.max(peek, height ?? 0)
   const peekNow = useRef(peek)
   peekNow.current = peek
   const lowNow = useRef(low)
   lowNow.current = low
+  const tallNow = useRef(tall)
+  tallNow.current = tall
+  /** Where the sheet can rest, from the bottom up: its head, its step, and the whole screen when the step has more to show. */
+  const canGrow = () => grow.current > room.current + 12
+  const rests = () => [peekNow.current, Math.max(peekNow.current, room.current || fullNow.current), ...(canGrow() ? [grow.current] : [])]
 
   const start = (x: number, y: number, on: boolean) => {
     from.current = { x, y, h: lowNow.current ? peekNow.current : fullNow.current, t: performance.now(), on }
@@ -793,7 +744,8 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
     samples.current = [...samples.current.filter((one) => now - one.t < 120), { y, t: now }]
     const wanted = from.current.h - (y - from.current.y)
     // Past the top it resists, like the edge of a phone list; below, the head stays in view.
-    pending.current = Math.max(peekNow.current, wanted > fullNow.current ? fullNow.current + (wanted - fullNow.current) * 0.18 : wanted)
+    const most = rests().at(-1)!
+    pending.current = Math.max(peekNow.current, wanted > most ? most + (wanted - most) * 0.18 : wanted)
     if (frame.current) return
     frame.current = window.requestAnimationFrame(() => {
       frame.current = 0
@@ -804,24 +756,28 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
       // The cards above the sheet hang from its top edge, also under a finger.
       const stage = node.closest<HTMLElement>('.pl-stage')
       const panel = node.parentElement
-      if (stage && panel) stage.style.setProperty('--band', `${Math.round(panel.getBoundingClientRect().top)}px`)
+      // Above its resting height the sheet slides over them instead.
+      if (stage && panel && pending.current <= room.current) stage.style.setProperty('--band', `${Math.round(panel.getBoundingClientRect().top)}px`)
     })
   }
   const settleGen = useRef(0)
-  const settle = (nextLow: boolean) => {
+  /** 0 is lowered to its head, 1 its step, 2 grown to the top. */
+  const settle = (rest: number) => {
     settleGen.current += 1
     const gen = settleGen.current
     setDragging(false)
-    setLow(nextLow)
+    setLow(rest === 0)
+    setTall(rest === 2)
     // Hand the height back to the transition: write the resting height once the
     // dragging attribute (which disables transitions) is gone.
-    const target = nextLow ? peekNow.current : fullNow.current
+    const target = rests()[rest] ?? fullNow.current
     window.requestAnimationFrame(() =>
       window.requestAnimationFrame(() => {
         if (body.current && settleGen.current === gen) body.current.style.height = `${target}px`
       }),
     )
   }
+  const restNow = () => (lowNow.current ? 0 : tallNow.current ? 2 : 1)
   const release = (y: number) => {
     const begin = from.current
     from.current = null
@@ -830,13 +786,20 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
     pending.current = null
     if (!begin?.on) return
     const moved = y - begin.y
-    if (Math.abs(moved) < 6) return settle(lowNow.current)
+    if (Math.abs(moved) < 6) return settle(restNow())
     // Velocity from the last moments of the gesture, not the whole drag: a flick
     // at the end decides, a slow pull that stops does not.
     const recent = samples.current
     const first = recent[0]
     const speed = first && recent.length > 1 ? (y - first.y) / Math.max(1, performance.now() - first.t) : moved / Math.max(1, performance.now() - begin.t)
-    settle(speed > 0.45 ? true : speed < -0.45 ? false : begin.h - moved - peekNow.current < (fullNow.current - peekNow.current) * 0.55)
+    const at = begin.h - moved
+    const all = rests()
+    const under = all.findLastIndex((one) => one < at)
+    const over = all.findIndex((one) => one > at)
+    // A flick goes to the next place on its way; a slow pull to the nearest one.
+    if (speed > 0.45) return settle(Math.max(0, under))
+    if (speed < -0.45) return settle(over < 0 ? all.length - 1 : over)
+    settle(all.reduce((best, one, index) => (Math.abs(one - at) < Math.abs(all[best]! - at) ? index : best), 0))
   }
   const cancel = () => {
     const begin = from.current
@@ -844,7 +807,7 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
     if (frame.current) window.cancelAnimationFrame(frame.current)
     frame.current = 0
     pending.current = null
-    if (begin?.on) settle(lowNow.current)
+    if (begin?.on) settle(restNow())
   }
 
   const wasDrag = useRef(false)
@@ -864,15 +827,18 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
     onPointerCancel: () => cancel(),
     onClick: () => {
       settleGen.current += 1
-      if (!wasDrag.current) setLow(!low)
+      if (!wasDrag.current) {
+        if (tall) setTall(false)
+        else setLow(!low)
+      }
       wasDrag.current = false
     },
   }
 
   // Touch events rather than pointer events here: the list must keep its own scrolling.
   const barNow = useRef(false)
-  const latest = useRef({ start, follow, release, cancel })
-  latest.current = { start, follow, release, cancel }
+  const latest = useRef({ start, follow, release, cancel, canGrow, setTall })
+  latest.current = { start, follow, release, cancel, canGrow, setTall }
   useEffect(() => {
     const node = body.current
     if (!node || !enabled) return
@@ -889,7 +855,7 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
       const touch = event.touches[0]!
       const target = event.target as HTMLElement
       from.current = null
-      if (event.touches.length > 1 || node.scrollTop > 0 || target.closest('input, .pl-daysky')) return
+      if (event.touches.length > 1 || (node.scrollTop > 0 && tallNow.current) || target.closest('input, .pl-daysky')) return
       latest.current.start(touch.clientX, touch.clientY, false)
     }
     const onMove = (event: TouchEvent) => {
@@ -900,9 +866,11 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
       if (!begin.on) {
         const side = Math.abs(touch.clientX - begin.x)
         // Down pulls the sheet away; up brings a collapsed sheet back. While the sheet is up an
-        // upward swipe on the list belongs to the list, so it is left to scroll; on the bar it
-        // is always the sheet.
-        if (down < 0 && !lowNow.current && !barNow.current) return void (from.current = null)
+        // upward swipe first grows it to show more, then belongs to the list; on the bar it is
+        // always the sheet.
+        if (down < 0 && !lowNow.current && !barNow.current && (tallNow.current || !latest.current.canGrow())) return void (from.current = null)
+        // A list already scrolled comes back to its top before the sheet goes down.
+        if (down > 0 && node.scrollTop > 0 && !barNow.current) return void (from.current = null)
         if (side > Math.max(8, Math.abs(down))) return void (from.current = null)
         if (Math.abs(down) < 10) return
         begin.on = true
@@ -921,6 +889,17 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
       latest.current.cancel()
       barNow.current = false
     }
+    // The same with a wheel: down shows more of the sheet, up from the top of the list gives the map back.
+    let wheelAt = 0
+    let wheelTop = true
+    const onWheel = (event: WheelEvent) => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || lowNow.current) return
+      if (event.timeStamp - wheelAt > 250) wheelTop = node.scrollTop <= 0
+      wheelAt = event.timeStamp
+      if (event.deltaY > 0 && !tallNow.current && latest.current.canGrow()) latest.current.setTall(true)
+      else if (event.deltaY < 0 && tallNow.current && wheelTop && node.scrollTop <= 0) latest.current.setTall(false)
+    }
+    node.addEventListener('wheel', onWheel, { passive: true })
     const rail = bar.current
     node.addEventListener('touchstart', onStart, { passive: true })
     node.addEventListener('touchmove', onMove, { passive: false })
@@ -931,6 +910,7 @@ function useSheetDrag({ body, bar, low, setLow, room, enabled, height, peek }: {
     rail?.addEventListener('touchend', onEnd)
     rail?.addEventListener('touchcancel', onCancel)
     return () => {
+      node.removeEventListener('wheel', onWheel)
       node.removeEventListener('touchstart', onStart)
       node.removeEventListener('touchmove', onMove)
       node.removeEventListener('touchend', onEnd)
@@ -956,6 +936,8 @@ function usePins(): Pin[] {
   const carsAvailable = useCarsAvailable()
   const { locale } = useLanguage()
   const { step, draft, city, cities, airport, focus, peek } = plan
+  const ride = step === 'transport' && plan.layer === 'ride' ? plan.ways.find((way) => way.id === plan.rideId) : undefined
+  const rideKey = ride ? `${ride.id}:${ride.from}:${ride.to}` : ''
   return useMemo(() => {
     const added = new Set(plan.outings.map((one) => one.id))
     const landing = (one: Airport, chosen: boolean): Pin => {
@@ -1084,6 +1066,8 @@ function usePins(): Pin[] {
     const start = airport && !(step === 'stay' && plan.stayIndex > 0) ? [landing(airport, false), ...(plan.leavesFrom && plan.leavesFrom !== airport && WHOLE_TRIP.includes(step) ? [landing(plan.leavesFrom, false)] : [])] : []
 
     if (step === 'stay') {
+      // One stay is looked at: its pin alone.
+      if (plan.layer === 'spot' && plan.stayDetail) return placed([plan.stayDetail.service]).map((pin) => ({ ...pin, lit: !pin.chosen, quiet: false }))
       if (draft.stayMode === 'recommend') return [...placed(plan.staySuggestions.map((one) => one.service)), ...(bed.length ? start : [])]
       const found = plan.query.trim().length > 2 ? plan.places.slice(0, 6) : []
       return [
@@ -1101,8 +1085,16 @@ function usePins(): Pin[] {
     }
     if (step === 'level') return placed(plan.allStays)
     /** The next cities of the trip, where the road goes on. */
-    const others = plan.legs.slice(1).map(({ dest }): Pin => ({ id: dest.key, kind: 'city', lat: dest.lat, lon: dest.lon, label: '', name: placeName(dest.name, locale), title: placeName(dest.name, locale), chosen: true }))
-    if (step === 'transport' && draft.transportMode === 'rental' && plan.agencies.length > 0) {
+    const others = [...plan.legs.slice(1), ...plan.trips].map(({ dest }): Pin => ({ id: dest.key, kind: 'city', lat: dest.lat, lon: dest.lon, label: '', name: placeName(dest.name, locale), title: placeName(dest.name, locale), chosen: true }))
+    // One journey is open: only where it starts and where it ends.
+    if (ride) {
+      const end = (spot: LonLat, name: string, side: string): Pin => {
+        const same = [...start, ...bed].find((pin) => near([pin.lon, pin.lat], spot))
+        return same ?? { id: `end:${side}`, kind: 'city', lat: spot[1], lon: spot[0], label: '', name: placeName(name, locale), title: placeName(name, locale), chosen: true }
+      }
+      return [end(ride.from, ride.fromCity, 'from'), end(ride.to, ride.toCity, 'to')]
+    }
+    if (step === 'transport' && plan.rideTab === 'car' && draft.transportMode === 'rental' && plan.agencies.length > 0) {
       const mine = plan.car?.partnerId ?? draft.agencyId
       const desks = plan.agencies.flatMap((one): Pin[] =>
         one.place
@@ -1120,27 +1112,41 @@ function usePins(): Pin[] {
     const town: Pin[] = city ? [{ id: city.key, kind: 'city', lat: city.lat, lon: city.lon, label: '', name: plan.cityName, title: plan.cityName, chosen: true }] : []
     return [...start, ...(step !== 'guests' && bed.length ? bed : town), ...(step === 'transport' ? others : [])]
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, draft.airport, draft.home, draft.stayMode, draft.stayPlace, draft.stayId, draft.stayKind, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.staySuggestions, plan.allStays, plan.matching, plan.activities, plan.outings, plan.agencies, plan.car, draft.agencyId, draft.transportMode, draft.level, plan.places, plan.query, plan.legOpen, draft.startDate, draft.nights, locale, st])
+  }, [step, draft.airport, draft.home, draft.stayMode, draft.stayPlace, draft.stayId, draft.stayKind, city, cities, plan.stay, plan.preview, plan.editing, focus, peek, plan.destinations, plan.staySuggestions, plan.allStays, plan.matching, plan.activities, plan.outings, plan.agencies, plan.car, draft.agencyId, draft.transportMode, draft.level, plan.places, plan.query, plan.legOpen, rideKey, plan.rideTab, plan.layer === 'spot' ? plan.stayDetail : null, draft.startDate, draft.nights, locale, st])
 }
 
 const WHOLE_TRIP = ['transport', 'review', 'details']
+const NO_WAYS: Way[] = []
 const NOWHERE: LonLat[] = []
-/** The way through all his cities, on the steps about the whole trip. Empty when he stays in one. */
-function useStops(): LonLat[] {
-  const { step, airport, leavesFrom: home, legs } = usePlan()
-  const back = home && home !== airport ? home : null
-  return useMemo(() => ((legs.length < 2 && !back) || !WHOLE_TRIP.includes(step) ? NOWHERE : [...(airport ? [[airport.lon, airport.lat] as LonLat] : []), ...legs.map(({ dest }): LonLat => [dest.lon, dest.lat]), ...(back ? [[back.lon, back.lat] as LonLat] : [])]), [step, airport, back, legs])
+const near = (a: LonLat, b: LonLat) => distanceKm(a[1], a[0], b[1], b[0]) < 0.1
+/** The ways drawn on the steps about the whole trip: all of them, each road once, or only the one he taps. */
+function useShownWays(): Way[] {
+  const { step, ways, layer, rideId } = usePlan()
+  if (!WHOLE_TRIP.includes(step)) return NO_WAYS
+  const one = step === 'transport' && layer === 'ride' ? ways.find((way) => way.id === rideId) : undefined
+  if (one) return [one]
+  // There and back over the same road is one line.
+  return ways.filter((way, i) => !near(way.from, way.to) && !ways.slice(0, i).some((other) => near(other.from, way.to) && near(other.to, way.from)))
 }
 
-/** The drive from the airport to where he sleeps, from the moment he has chosen it; with several cities, the road through them all. */
+/** The drive from the airport to where he sleeps, from the moment he has chosen it; on the steps about the whole trip, every way he makes. */
 function useRoad(): Road | null {
-  const stops = useStops()
-  const through = useDriveThrough(stops)
+  const shown = useShownWays()
+  const lines = useWayLines(shown.map(({ from, to, fromCity, toCity, mode }) => ({ from, to, fromCity, toCity, train: mode === 'train' })))
   const st = useSt()
   const { time, length } = useDrive()
   const { step, airport, roadEnd, roadKm, road, roadKey } = usePlan()
-  if (stops.length > 1)
-    return through && { id: `trip|${stops.join('|')}`, from: stops[0]!, to: stops[stops.length - 1]!, line: through.line as LonLat[], label: `${time(through.seconds)} · ${length(through.meters / 1000)}` }
+  if (shown.length > 0) {
+    if (lines.some((line) => line === undefined)) return null
+    const ends = { from: shown[0]!.from, to: shown[shown.length - 1]!.to }
+    const id = `ways|${shown.map((way) => `${way.id}:${way.mode}:${way.from}:${way.to}`).join('|')}`
+    const prefix = shown.length === 1 ? `${st(JOURNEY_INFO[shown[0]!.mode].label)} · ` : ''
+    // No road was found for one of them: a straight line would be a guess.
+    if (lines.some((line) => !line)) return shown.length === 1 ? { id, ...ends, line: null, label: prefix + st('About {km} km', { km: Math.max(1, Math.round(distanceKm(ends.from[1], ends.from[0], ends.to[1], ends.to[0]))) }) } : null
+    const found = lines as GeoRouteDto[]
+    const seconds = found.reduce((sum, line, i) => sum + waySeconds(shown[i]!, line), 0)
+    return { id, ...ends, line: found.flatMap((line) => line.line as LonLat[]), label: `${prefix}${time(seconds)} · ${length(found.reduce((sum, line) => sum + line.meters, 0) / 1000)}` }
+  }
   if (!airport || !roadEnd || roadKm === null || road === undefined || order(step) < order('stay') || step === 'interests') return null
   return {
     id: roadKey,
@@ -1162,12 +1168,17 @@ function useArea(): CityArea | null {
 }
 
 /** The whole country while choosing where; closer once one place is meant, from its pin or its card. */
-function useShot(): Shot {
-  const { step, draft, city: first, stayCity, stayIndex, airport: field, focus, peek, bed, roadEnd, road, roadKey, staySuggestions, destinations, airports, agencies } = usePlan()
+function useShot(drawn: Road | null): Shot {
+  const { step, draft, city: first, stayCity, stayIndex, airport: field, focus, peek, bed, roadEnd, road, roadKey, staySuggestions, destinations, airports, agencies, layer, stayDetail } = usePlan()
+  const spot = layer === 'spot' ? stayDetail?.service : undefined
   // The stay of a later city is looked at in that city, without the road from the airport.
   const city = step === 'stay' ? stayCity : first
   const airport = step === 'stay' && stayIndex > 0 ? null : field
-  const stops = useStops()
+  const ways = useShownWays()
+  const wayId = ways.map((way) => `${way.id}:${way.from}:${way.to}`).join('|')
+  const drawnId = ways.length > 0 && drawn?.line ? drawn.id : ''
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stops = useMemo<LonLat[]>(() => (wayId ? [...ways.flatMap((way) => [way.from, way.to]), ...(drawnId ? drawn!.line! : [])] : NOWHERE), [wayId, drawnId])
   return useMemo<Shot>(() => {
     if (step === 'arrival') {
       const one = airports.find((other) => other.code === focus)
@@ -1186,16 +1197,17 @@ function useShot(): Shot {
     }
     if (step === 'guests' || step === 'level' || step === 'interests') return { kind: 'around', ...near }
     if (step === 'stay') {
+      if (spot && spot.lat !== null && spot.lon !== null) return { kind: 'spot', lat: spot.lat, lon: spot.lon, zoom: 15.2 }
       const seen = draft.stayMode === 'recommend' && peek && peek !== draft.stayId ? staySuggestions.find((one) => one.service.id === peek)?.service : undefined
       if (seen && seen.lat !== null && seen.lon !== null) return { kind: 'spot', lat: seen.lat, lon: seen.lon, zoom: 14.8 }
       if (!bed || !airport) return { kind: 'around', ...near }
     }
-    if (stops.length > 1) return { kind: 'way', id: `${step}|trip|${stops.join('|')}`, points: stops }
+    if (stops.length > 1) return { kind: 'way', id: `${step}|${wayId}|${drawnId}`, points: stops }
     const end: LonLat = bed ? [bed.lon, bed.lat] : [city.lon, city.lat]
     const start: LonLat[] = airport ? [[airport.lon, airport.lat]] : []
     return { kind: 'way', id: `${step}|` + (bed ? `${roadKey}|${road ? 'road' : ''}` : `trip|${airport?.code}|${city.key}|${road ? 'road' : ''}`), points: roadEnd && road ? [...start, ...(road.line as LonLat[]), end] : [...start, end] }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, city, airport, stops, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, draft.transportMode, staySuggestions, destinations, agencies])
+  }, [step, city, airport, stops, spot, focus, peek, roadEnd, roadKey, road, draft.stayMode, draft.stayId, draft.transportMode, staySuggestions, destinations, agencies])
 }
 
 /** The card's own button: it makes the choice, or carries on when the choice is already made. */
@@ -1228,6 +1240,12 @@ function pressPin(plan: ReturnType<typeof usePlan>, pin: Pin) {
   if (pin.kind === 'stay' && plan.step === 'stay' && plan.draft.stayMode === 'recommend') {
     plan.setFocus(null)
     return plan.setPeek(plan.peek === pin.id ? null : pin.id)
+  }
+  // On the transport step a place opens the journey that goes there.
+  if (plan.step === 'transport' && (pin.kind === 'airport' || pin.kind === 'city')) {
+    const name = plan.destinations.find((one) => one.key === pin.id)?.name
+    const way = pin.kind === 'city' ? plan.ways.find((one) => one.toCity === name) : (plan.ways.find((one) => one.kind === 'in' && plan.airport?.code === pin.id) ?? plan.ways.find((one) => one.kind === 'out'))
+    return way && plan.openRide(way.id)
   }
   if (pin.kind === 'airport') return plan.step === 'arrival' ? (plan.legOpen === 'return' ? plan.pickHome(pin.id) : plan.pickAirport(pin.id)) : undefined
   if (pin.kind === 'city') return plan.step === 'city' ? plan.pickCity(pin.id) : undefined

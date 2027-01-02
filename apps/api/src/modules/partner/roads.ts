@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, notInArray } from 'drizzle-orm'
-import { cleanServiceTitle, homeAirport, legOn, tripLegs, type OrderStopDto, type TripLeg } from '@safar/shared'
+import { dayTrips, cleanServiceTitle, homeAirport, legOn, tripLegs, type OrderStopDto, type TripLeg } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { planItems, services, type PlanItemRow, type PlanRow, type ServiceRow } from '../../db/schema.js'
 import { airportRows } from '../../lib/airports.js'
@@ -19,7 +19,7 @@ export async function roadsOf(orders: Order[]): Promise<Map<string, OrderStopDto
   if (rides.length === 0) return roads
 
   const planIds = [...new Set(rides.map(({ plan }) => plan.id))]
-  const cityNames = [...new Set(rides.flatMap(({ plan }) => tripLegs(plan).map((leg) => leg.city)))]
+  const cityNames = [...new Set(rides.flatMap(({ plan }) => [...tripLegs(plan), ...dayTrips(plan)].map((one) => one.city)))]
   const [placed, points, airports] = await Promise.all([
     db
       .select({ planId: planItems.planId, day: planItems.dayIndex, type: services.type, title: services.title, lat: services.lat, lon: services.lon })
@@ -51,9 +51,11 @@ export async function roadsOf(orders: Order[]): Promise<Map<string, OrderStopDto
     const field = airports.find((one) => one.code === (item.dayIndex >= plan.nights ? homeAirport(plan) : plan.arrivalAirport))
     const airport: OrderStopDto | null = field ? { kind: 'airport', name: field.name, lat: field.lat, lon: field.lon } : null
     const visits = near.filter((row) => row.type === 'activity' && row.day === item.dayIndex).map((row) => stop(row, 'activity'))
+    const trip = dayTrips(plan).find((one) => one.day === item.dayIndex)
+    const away = trip ? centre.get(trip.city) : undefined
     // The car for the whole day goes where the day goes, whatever day it is.
     const transfer = service.details?.ride !== 'day'
-    const road = transfer && item.dayIndex === 0 ? [airport, base] : transfer && item.dayIndex >= plan.nights ? [base, airport] : transfer && leg.from > 0 && item.dayIndex === leg.from ? [baseOf(legOn(legs, leg.from - 1)), base] : [base, ...visits]
+    const road = transfer && item.dayIndex === 0 ? [airport, base] : transfer && item.dayIndex >= plan.nights ? [base, airport] : transfer && leg.from > 0 && item.dayIndex === leg.from ? [baseOf(legOn(legs, leg.from - 1)), base] : transfer && trip && away ? [base, { kind: 'city' as const, name: trip.city, ...away }, base] : [base, ...visits]
     const known = road.filter((one) => one !== null)
     if (known.length > 0) roads.set(item.id, known)
   }

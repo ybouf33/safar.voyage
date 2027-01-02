@@ -65,6 +65,7 @@ textarea.pa-input { display: block; height: auto; min-height: 78px; padding-bloc
 .pa-kinds label:has(input:checked) { background: var(--pa-go); color: var(--pa-go-ink); }
 .pa-kinds label:has(input:focus-visible) { outline: 3px solid var(--pa-dot); outline-offset: 2px; }
 .pa-kinds--named label { align-content: center; place-content: center stretch; background: color-mix(in srgb, var(--kind) 9%, var(--pa-card)); }
+.pa-kinds.pa-kinds--named label.pa-kind { height: auto; padding: 14px 10px; }
 .pa-kinds--named label:hover { background: color-mix(in srgb, var(--kind) 16%, var(--pa-card)); }
 .pa-kinds--named label > span { display: grid; gap: 2px; line-height: 1.28; }
 .pa-kinds--named b { font-weight: 600; }

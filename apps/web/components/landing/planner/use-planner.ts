@@ -2,8 +2,10 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import {
+import { chefServes, isChef,
   type Airport,
+  airportMode,
+  type AirportMode,
   airportServes,
   arrivalTimeOf,
   addDaysIso,
@@ -14,9 +16,13 @@ import {
   stretchNights,
   createPlanSchema,
   tripJourneys,
+  ticketMode,
+  withTickets,
+  type TrainDeparture,
   farEnds,
   type Journey,
   type JourneyMode,
+  DAY_TRIP_KM,
   distanceKm,
   LEVELS,
   nightsCents,
@@ -42,6 +48,9 @@ import {
   orderCities,
   withAutoCities,
   withCities,
+  baseOf,
+  setNightsAt,
+  sleepsIn,
   unnamedStays,
   STEP_IDS,
   STEP_OF_INPUT,
@@ -64,10 +73,12 @@ import {
   type TripPrefill,
 } from './model'
 import { rankStaySuggestions } from './stay-suggestions'
+import type { LonLat } from './road'
 import { useCurrency, writePrice } from '@/lib/currency'
 
 /** Something open over the step. It has its own history entry, so the phone's Back key closes it. */
-export type Layer = 'search' | 'calendar' | 'clock' | 'leave' | 'countries' | 'place' | 'cars' | 'swap' | 'stay'
+export type FlightLeg = 'arrival' | 'return'
+export type Layer = 'search' | 'calendar' | 'clock' | 'leave' | 'countries' | 'place' | 'cars' | 'swap' | 'stay' | 'spot' | 'ride'
 type Entry = { trip: string; step: StepId; depth: number; prev: StepId | null; layer?: Layer }
 export type Rate = { provider: string; amount: number; currency: string }
 
@@ -76,6 +87,9 @@ const entry = () => ((window.history.state as { safarPlanner?: Entry } | null)?.
 const write = (how: 'pushState' | 'replaceState', next: Entry) => window.history[how]({ ...window.history.state, safarPlanner: next }, '')
 const newTrip = () => Math.random().toString(36).slice(2, 10)
 
+/** One way he makes: from the airport, between two cities, or back to the airport. */
+export type Way = { id: string; kind: 'in' | 'road' | 'out'; day: number; mode: JourneyMode; journey?: Journey; fromCity: string; toCity: string; from: LonLat; to: LonLat }
+
 export function usePlanner({ destinations, prefill, interests: interestRows = [], airports, embedded }: { destinations: Destination[]; prefill: TripPrefill; interests?: InterestDto[]; /** Where he can land, in the admin's order: the cards and the map show exactly these. */ airports: Airport[]; embedded: boolean }) {
   const st = useSt()
   const router = useRouter()
@@ -83,7 +97,11 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [held, setDraft] = useState<Draft>(() => newDraft(destinations, prefill, airports))
   /** The city whose stay he is choosing; null is the first one. */
   const [stayAt, setStayAt] = useState<string | null>(null)
-  const stayKey = stayAt && held.cities.includes(stayAt) ? stayAt : held.city
+  const baseKey = baseOf(held)
+  const beds = sleepsIn(held)
+  /** The first city he sleeps in: the one he lands in can have no night. */
+  const firstKey = beds[0] ?? held.city
+  const stayKey = stayAt && beds.includes(stayAt) ? stayAt : firstKey
   const draft = useMemo<Draft>(() => {
     const own = stayKey ? held.cityBooked[stayKey] : undefined
     return { ...held, stayId: (stayKey && held.cityStays[stayKey]) || null, stayMode: own?.on ? 'booked' : 'recommend', stayName: own?.name ?? '', stayPlace: own?.place ?? null }
@@ -93,7 +111,17 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [layer, setLayer] = useState<Layer | null>(null)
   // Which half of step 1 is open (Arrival / Return sheet), so a map pin tap
   // chooses the airport for that half.
-  const [legOpen, setLegOpen] = useState<'arrival' | 'return' | null>(null)
+  const [legOpen, setLegOpen] = useState<FlightLeg | null>(null)
+  /** The transport step has two sides: his journeys, and the car he rents. */
+  const [rideTab, setRideTab] = useState<'ways' | 'car'>('ways')
+  /** The journey whose sheet was opened last. */
+  const [rideId, setRideId] = useState<string | null>(null)
+  /** The flights he chose a city for himself; a time counts on its own. */
+  const [legPicked, setLegPicked] = useState<Record<FlightLeg, boolean>>({ arrival: false, return: false })
+  /** The flights he confirmed or skipped: Continue does not ask for them again. */
+  const legSettled = useRef(new Set<FlightLeg>())
+  /** Whether Continue opened the sheet, so its answer goes on to the next step. */
+  const legAsked = useRef(false)
   /** The landing time starts on 14:00 by default: that is not a time he chose. */
   const [clockChosen, setClockChosen] = useState(Boolean(prefill.arrive))
   const [ready, setReady] = useState(false)
@@ -126,7 +154,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       else delete patch.cityStays[stayKey]
     }
     // New wishes fill the days again: a list he arranged for the old ones no longer answers them.
-    const refill = 'interests' in patch || 'pace' in patch || 'outings' in patch
+    const refill = 'interests' in patch || 'pace' in patch || 'outings' in patch || 'chef' in patch
     if (refill && draft.dayPicks) setNotice(st('We fill your days again around your new choices.'))
     setDraft((current) => ({ ...current, ...(refill ? { dayPicks: null } : {}), ...patch }))
   }
@@ -168,25 +196,52 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   /* ---------- Catalogue ---------- */
 
-  const city = destinations.find((dest) => dest.key === draft.city && !dest.comingSoon) ?? null
+  const city = destinations.find((dest) => dest.key === firstKey && !dest.comingSoon) ?? null
   const cityName = city ? placeName(city.name, locale) : ''
   /** Every city he chose, in his order. The first is where he lands: stays, the car and the days are there. */
-  const cities = draft.cities
+  const chosenCities = draft.cities
     .map((key) => destinations.find((dest) => dest.key === key))
     .filter((dest): dest is Destination => Boolean(dest && !dest.comingSoon))
-  const citiesName = cities.map((dest) => placeName(dest.name, locale)).join(' · ')
+  /** His nights in a city of the trip, 0 included. */
+  const nightsIn = (key: string) => nightsPerCity(held)[held.cities.indexOf(key)] ?? 0
   /** Each city with its nights and the day he gets there, in the order of the trip. */
   const legs = useMemo(() => {
     const nights = nightsPerCity(held)
     let from = 0
     return held.cities.flatMap((key, i) => {
       const dest = destinations.find((one) => one.key === key)
-      if (!dest || dest.comingSoon) return []
-      const leg = { key, city: dest.name, dest, from, nights: Math.max(1, nights[i] ?? 1), startDate: isDay(held.startDate) ? addDaysIso(held.startDate, from) : '' }
+      if (!dest || dest.comingSoon || !nights[i]) return []
+      const leg = { key, city: dest.name, dest, from, nights: nights[i]!, startDate: isDay(held.startDate) ? addDaysIso(held.startDate, from) : '' }
       from += leg.nights
       return [leg]
     })
   }, [held, destinations])
+  /**
+   * The cities without a night. The one of his flight he only passes through; the others are seen in a day
+   * from the closest city he sleeps in, when the road is short and a day is free there.
+   */
+  const { trips, leftOut, passing } = useMemo(() => {
+    const trips: { key: string; city: string; dest: Destination; day: number; base: string; baseKey: string }[] = []
+    const leftOut: Destination[] = []
+    const passing: Destination[] = []
+    for (const key of held.cities) {
+      const dest = destinations.find((one) => one.key === key)
+      if (!dest || dest.comingSoon || legs.some((leg) => leg.key === key)) continue
+      if (held.autoCities.includes(key)) {
+        passing.push(dest)
+        continue
+      }
+      const taken = (leg: (typeof legs)[number]) => trips.filter((one) => one.baseKey === leg.key).length
+      const km = (leg: (typeof legs)[number]) => distanceKm(leg.dest.lat, leg.dest.lon, dest.lat, dest.lon) * 1.3
+      const base = legs.filter((leg) => km(leg) <= DAY_TRIP_KM && taken(leg) + 1 < leg.nights).sort((a, b) => km(a) - km(b))[0]
+      if (base) trips.push({ key, city: dest.name, dest, day: base.from + taken(base) + 1, base: base.city, baseKey: base.key })
+      else leftOut.push(dest)
+    }
+    return { trips, leftOut, passing }
+  }, [held, legs, destinations])
+  /** Every city of the plan as the shared rules read it: each day trip right after the city it starts from. */
+  const planned = legs.flatMap((leg) => [{ key: leg.key, city: leg.city, nights: leg.nights }, ...trips.filter((one) => one.baseKey === leg.key).map((one) => ({ key: one.key, city: one.city, nights: 0 }))])
+  const citiesName = planned.map((one) => placeName(one.city, locale)).join(' · ')
   const stayIndex = Math.max(0, legs.findIndex((leg) => leg.key === stayKey))
   const stayLeg = legs[stayIndex] ?? null
   const stayCity = stayLeg?.dest ?? city
@@ -216,26 +271,38 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   /** The trip as the shared rules read it: its cities, its roads and the days of the car. */
   const route = {
     city: city?.name ?? '',
-    cities: legs.map((leg) => leg.city),
-    cityNights: legs.map((leg) => leg.nights),
+    cities: planned.map((one) => one.city),
+    cityNights: planned.map((one) => one.nights),
     nights: draft.nights,
     transportMode: draft.transportMode,
     carDays: draft.carDays,
-    journeys: Object.entries(draft.journeys).map(([key, mode]) => ({ from: key.split('>')[0]!, to: key.split('>')[1] ?? '', mode })),
+    journeys: Object.entries(draft.journeys).map(([key, mode]) => ({ from: key.split('>')[0]!, to: key.split('>')[1] ?? '', mode, ...(draft.tickets[key] ? { ticket: draft.tickets[key] } : {}) })),
   }
   const end = legs[legs.length - 1]?.dest
   const ends = farEnds(airport, leavesFrom, city, end ?? null)
   /** Every road between two cities, and from or to an airport that is not near, with how he makes it. */
-  const journeys: Journey[] = city && legs.length > 0 ? tripJourneys(route, ends) : []
+  const journeys: Journey[] = city && legs.length > 0 ? withTickets(tripJourneys(route, ends), isDay(draft.startDate) ? draft.startDate : null) : []
   const carCity = city && legs.length > 0 ? carCityOf(route, ends) : ''
   const carRent = carPeriod(draft.nights, draft.carDays)
   const carLength = carRent.to - carRent.from
-  const pickJourney = ({ from, to }: Pick<Journey, 'from' | 'to'>, mode: JourneyMode) => set({ journeys: { ...draft.journeys, [`${from}>${to}`]: mode } })
+  const pickJourney = ({ from, to }: Pick<Journey, 'from' | 'to'>, mode: JourneyMode) => {
+    const { [`${from}>${to}`]: _old, ...tickets } = draft.tickets
+    set({ journeys: { ...draft.journeys, [`${from}>${to}`]: mode }, tickets })
+  }
+  /** A departure of ONCF: a train, or a coach, which counts as a bus. */
+  const pickTicket = ({ from, to }: Pick<Journey, 'from' | 'to'>, ticket: TrainDeparture) =>
+    set({ journeys: { ...draft.journeys, [`${from}>${to}`]: ticketMode(ticket) }, tickets: { ...draft.tickets, [`${from}>${to}`]: ticket } })
+  const airportTrip = { nights: draft.nights, transportMode: draft.transportMode, carDays: draft.carDays, airportRides: draft.airportRides }
+  const pickAirportRide = (end: 'in' | 'out', mode: AirportMode) => set({ airportRides: { ...draft.airportRides, [end]: mode } })
+  /** One choice for all of them: it sets every journey again, and he can still change each one. */
+  const pickTransport = (transportMode: Draft['transportMode']) => set({ transportMode, journeys: {}, tickets: {}, airportRides: {} })
+  /** Nothing was chosen for one journey alone. */
+  const sameForAll = Object.keys(draft.journeys).length === 0 && Object.keys(draft.airportRides ?? {}).length === 0
   const farKm = airport && city ? Math.round(distanceKm(airport.lat, airport.lon, city.lat, city.lon) / 10) * 10 : 0
 
   const [services, setServices] = useState<ServiceDto[] | null>(null)
   const cityKey = city?.name ?? null
-  const citiesKey = JSON.stringify(legs.map((leg) => leg.city))
+  const citiesKey = JSON.stringify(planned.map((one) => one.city))
   useEffect(() => {
     setServices(null)
     const names = JSON.parse(citiesKey) as string[]
@@ -259,7 +326,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   const people = draft.adults + draft.children
   const fitting = useMemo(() => (services ?? []).filter((one) => { const fit = capOf(one.capacity); return fit === null || fit >= people }), [services, people])
-  const activities = useMemo(() => fitting.filter((one) => one.type === 'activity'), [fitting])
+  const activities = useMemo(() => fitting.filter((one) => one.type === 'activity' && !isChef(one)), [fitting])
   const matching = useMemo(
     () => (draft.interests.length === 0 ? activities : activities.filter((one) => one.interests.some((interest) => draft.interests.includes(interest)))),
     [activities, draft.interests],
@@ -393,12 +460,23 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   const bookedIn = (key: string) => held.cityBooked[key]?.on === true
   const allBooked = legs.length > 0 && legs.every((leg) => bookedIn(leg.key))
+  /** Chefs of his cities who take his group, and among them those who can cook where he sleeps. */
+  const around = fitting.filter((one) => isChef(one) && priceOf(one.priceCents) !== null && (one.details?.minPeople ?? 0) <= people && legs.some((leg) => leg.city === one.city))
+  const chefs = around.filter((one) => {
+    const key = legs.find((leg) => leg.city === one.city)!.key
+    const bed = bookedIn(key) ? undefined : fitting.find((other) => other.id === held.cityStays[key])
+    return chefServes(one, bed)
+  })
+  /** Before he picks a stay, its chef is only promised when one of the stays has one. */
+  const chefsAround = around.length > 0
+  const chefId = chefs.find((one) => one.id === draft.chef?.id)?.id ?? null
   const tripInput =
     city && isDay(draft.startDate)
       ? {
           city: city.name,
-          cities: legs.map((leg) => leg.city),
-          ...(legs.length > 1 ? { cityNights: legs.map((leg) => leg.nights), cityStays: legs.map((leg) => (bookedIn(leg.key) ? null : (held.cityStays[leg.key] ?? null))), cityBooked: legs.map((leg) => (bookedIn(leg.key) ? '' : null)) } : {}),
+          cities: route.cities,
+          ...(planned.length > 1 ? { cityNights: route.cityNights } : {}),
+          ...(legs.length > 1 ? { cityStays: planned.map((one) => (bookedIn(one.key) || !one.nights ? null : (held.cityStays[one.key] ?? null))), cityBooked: planned.map((one) => (bookedIn(one.key) && one.nights ? '' : null)) } : {}),
           startDate: draft.startDate,
           nights: draft.nights,
           people,
@@ -417,7 +495,9 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
           transportMode: draft.transportMode,
           carServiceId: draft.transportMode === 'rental' ? (draft.carId ?? undefined) : undefined,
           carDays: draft.transportMode === 'rental' && draft.carDays ? carRent : undefined,
-          journeys: journeys.length > 0 ? journeys.map(({ from, to, mode }) => ({ from, to, mode })) : undefined,
+          journeys: journeys.length > 0 ? journeys.map(({ from, to, mode, ticket }) => ({ from, to, mode, ...(ticket ? { ticket } : {}) })) : undefined,
+          chef: draft.chef && chefsAround ? { evenings: draft.chef.evenings, serviceId: chefId ?? undefined } : undefined,
+          airportRides: Object.keys(draft.airportRides).length > 0 ? { in: airportMode(airportTrip, 'in'), out: airportMode(airportTrip, 'out') } : undefined,
         }
       : null
   const tripKey = tripInput ? JSON.stringify(tripInput) : ''
@@ -516,16 +596,45 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const bedKm = landing && bed ? distanceKm(landing.lat, landing.lon, bed.lat, bed.lon) : null
   const roadKm = landing && roadEnd ? distanceKm(landing.lat, landing.lon, roadEnd.lat, roadEnd.lon) : null
 
+  /* ---------- Every way of the trip, from landing to take-off ---------- */
+
+  /** Where he sleeps in a city: his own place, the stay he picked or was given, or the middle of the city before that. */
+  const sleepsAt = (leg: (typeof legs)[number]): LonLat => {
+    if (bookedIn(leg.key)) {
+      const own = held.cityBooked[leg.key]?.place
+      return own ? [own.lon, own.lat] : [leg.dest.lon, leg.dest.lat]
+    }
+    const picked = services?.find((one) => one.id === held.cityStays[leg.key]) ?? preview?.items.find((one) => one.service?.type === 'stay' && one.service.city === leg.city)?.service
+    return picked && picked.lat !== null && picked.lon !== null ? [picked.lon, picked.lat] : [leg.dest.lon, leg.dest.lat]
+  }
+  const ways: Way[] = (() => {
+    const [first, last] = [legs[0], legs[legs.length - 1]]
+    if (!first || !last) return []
+    const spotIn = (name: string, field: Airport | null): LonLat => {
+      const leg = legs.find((one) => one.city === name)
+      if (leg) return sleepsAt(leg)
+      const trip = trips.find((one) => one.city === name)
+      return trip ? [trip.dest.lon, trip.dest.lat] : field ? [field.lon, field.lat] : [first.dest.lon, first.dest.lat]
+    }
+    const list: Way[] = journeys.map((one) => ({ id: `${one.from}>${one.to}`, kind: 'road', day: one.day, mode: one.mode, journey: one, fromCity: one.from, toCity: one.to, from: spotIn(one.from, one.day === 0 ? airport : leavesFrom), to: spotIn(one.to, one.day === 0 ? airport : leavesFrom) }))
+    if (airport && !(ends?.first && ends.city !== first.city)) list.unshift({ id: 'in', kind: 'in', day: 0, mode: airportMode(airportTrip, 'in'), fromCity: airport.city, toCity: first.city, from: [airport.lon, airport.lat], to: sleepsAt(first) })
+    if (leavesFrom && !(ends?.last && ends.home !== last.city)) list.push({ id: 'out', kind: 'out', day: draft.nights, mode: airportMode(airportTrip, 'out'), fromCity: last.city, toCity: leavesFrom.city, from: sleepsAt(last), to: [leavesFrom.lon, leavesFrom.lat] })
+    return list.sort((a, b) => a.day - b.day)
+  })()
+
   /* ---------- Address search ("I already booked") ---------- */
 
   const [places, setPlaces] = useState<GeoPlaceDto[]>([])
   const [rates, setRates] = useState<Record<string, Rate>>({})
   const [searching, setSearching] = useState(false)
   const wanted = step === 'stay' && booked ? query.trim() : ''
-  const lat = city?.lat
-  const lon = city?.lon
+  // The city whose stay is being asked for, not the first one of the trip.
+  const lat = stayCity?.lat
+  const lon = stayCity?.lon
+  const stayKeyName = stayCity?.name ?? null
+  const stayFrom = stayLeg?.startDate ?? draft.startDate
   useEffect(() => {
-    if (wanted.length < 3 || lat === undefined || lon === undefined || !cityKey) {
+    if (wanted.length < 3 || lat === undefined || lon === undefined || !stayKeyName) {
       setPlaces([])
       setSearching(false)
       return
@@ -533,7 +642,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     let gone = false
     setSearching(true)
     const timer = window.setTimeout(() => {
-      apiFetch<{ places: GeoPlaceDto[] }>(apiPath(`/geo/search?q=${encodeURIComponent(wanted)}&lat=${lat}&lon=${lon}&near=${encodeURIComponent(cityKey)}`))
+      apiFetch<{ places: GeoPlaceDto[] }>(apiPath(`/geo/search?q=${encodeURIComponent(wanted)}&lat=${lat}&lon=${lon}&near=${encodeURIComponent(stayKeyName)}`))
         .then((next) => !gone && setPlaces(next.places))
         .catch(() => !gone && setPlaces([]))
         .finally(() => !gone && setSearching(false))
@@ -542,21 +651,21 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       gone = true
       window.clearTimeout(timer)
     }
-  }, [wanted, lat, lon, cityKey])
+  }, [wanted, lat, lon, stayKeyName])
 
   const placesKey = places
     .slice(0, 3)
     .map((place) => place.id)
     .join(',')
   useEffect(() => {
-    if (!placesKey || !cityKey || !isDay(draft.startDate)) return
+    if (!placesKey || !stayKeyName || !isDay(stayFrom)) return
     let gone = false
     const ask = async (place: GeoPlaceDto) => {
       const params = new URLSearchParams({
-        city: cityKey,
+        city: stayKeyName,
         name: place.name,
-        checkIn: draft.startDate,
-        checkOut: addDaysIso(draft.startDate, draft.nights),
+        checkIn: stayFrom,
+        checkOut: addDaysIso(stayFrom, stayNights),
         adults: String(people),
         rooms: '1',
       })
@@ -568,7 +677,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       gone = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [placesKey, cityKey, draft.startDate, draft.nights, people])
+  }, [placesKey, stayKeyName, stayFrom, stayNights, people])
 
   /* ---------- Moving between the steps ---------- */
 
@@ -611,6 +720,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setTried((now) => [...new Set([...now, ...problems.map((one) => one.field)])])
     if (first.step !== step) move(first.step)
     if (first.field === 'stay' && !(stayKey && unnamedStays(held).includes(stayKey))) setStayAt(unnamedStays(held)[0] ?? null)
+    if (first.field === 'car' || first.field === 'driver') setRideTab('car')
     setLow(false)
     // The day is the one thing nobody can guess for him: the calendar opens instead of only asking.
     if (first.field === 'date') return openLayer('calendar', first.step)
@@ -636,16 +746,60 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setClockChosen(clock !== null)
   }
 
+  /** His nights per city, before he chose one bed for all of them. */
+  const sharedNights = useRef<number[]>([])
+  /** One bed for the whole trip in this city, or null for a stay in each. What he picked in the others is kept. */
+  function pickBase(key: string | null) {
+    lookStays(key ?? stayKey ?? '')
+    setDraft((now) => {
+      if (key !== null && baseOf(now) === null) sharedNights.current = now.cityNights
+      // Back to a stay in each: the nights he had shared out, when they still fit.
+      const before = sharedNights.current
+      const back = before.length === now.cities.length && before.reduce((sum, one) => sum + one, 0) === now.nights ? before : []
+      return { ...now, cityNights: key === null ? back : now.cities.map((one) => (one === key ? now.nights : 0)), dayPicks: null, agencyId: null, carId: null }
+    })
+  }
+
   /** The same step, for the stay of another city. */
   function lookStays(key: string) {
     setWay(legs.findIndex((leg) => leg.key === key) >= stayIndex ? 1 : -1)
     setStayAt(key)
+    // What was found in the other city is not an answer here.
+    setPlaces([])
     setStayPrompt(false)
     setStayDetailId(null)
     setFocus(null)
     setPeek(null)
     setTried([])
     setQuery('')
+  }
+
+  const legTime = (leg: FlightLeg) => (leg === 'arrival' ? clockChosen : Boolean(draft.leaveClock))
+  /** Whether a flight sheet holds something to confirm. */
+  const legFilled = (leg: FlightLeg) => legTime(leg) || legPicked[leg]
+  const legMissing = (leg: FlightLeg) => !legTime(leg) && !legSettled.current.has(leg)
+
+  function openLeg(leg: FlightLeg | null) {
+    legAsked.current = false
+    setLegOpen(leg)
+  }
+
+  /** The answer to a flight sheet: what he filled in, or nothing. Then the other flight, then the next step. */
+  function settleLeg(leg: FlightLeg, skip: boolean) {
+    // Where he lands is the one thing the trip cannot do without.
+    if (leg === 'arrival' && !draft.airport) return setTried((now) => [...new Set<Field>([...now, 'airport'])])
+    if (skip) {
+      if (leg === 'arrival') chooseClock(null)
+      else {
+        set({ leaveClock: '' })
+        if (draft.airport) pickHome(draft.airport)
+      }
+      setLegPicked((now) => ({ ...now, [leg]: false }))
+    }
+    legSettled.current.add(leg)
+    if (leg === 'arrival' && legMissing('return')) return setLegOpen('return')
+    setLegOpen(null)
+    if (leg === 'return' || legAsked.current) next()
   }
 
   function advanceFromStay() {
@@ -697,6 +851,14 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     // date, and the step does not move until one is chosen.
     if (!draft.startDate && step === 'arrival' && draft.flightEntry === 'number' && flightLookup) return halt(check(step))
     if (!draft.startDate && step === 'arrival') return openLayer('calendar')
+    // A flight he has not filled in yet is asked for once; he can skip it.
+    if (step === 'arrival' && draft.flightEntry === 'manual') {
+      const missing = (['arrival', 'return'] as const).find(legMissing)
+      if (missing) {
+        legAsked.current = true
+        return setLegOpen(missing)
+      }
+    }
     // The time sheet comes up once, with 14:00 ready, when he has never picked a time himself.
     // By flight number the lookup sets the time (or the default stands): no time sheet is mounted.
     go(steps[index + 1]!)
@@ -856,7 +1018,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       travellerContact: draft.email.trim() || phone,
       whatsapp: phone || undefined,
       stayName: legs.length === 1 && allBooked ? held.cityBooked[legs[0]!.key]!.name.trim() : undefined,
-      cityBooked: legs.length > 1 ? legs.map((leg) => (bookedIn(leg.key) ? held.cityBooked[leg.key]!.name.trim() : null)) : undefined,
+      cityBooked: legs.length > 1 ? planned.map((one) => (bookedIn(one.key) && one.nights ? held.cityBooked[one.key]!.name.trim() : null)) : undefined,
       level,
       budgetMode: draft.budgetMode,
       budgetCents: draft.budgetMode === 'set' ? budgetCents : undefined,
@@ -893,6 +1055,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   /* ---------- Choices that touch more than one field ---------- */
 
   function pickAirport(code: string) {
+    setLegPicked((now) => ({ ...now, arrival: true }))
     const one = airports.find((airport) => airport.code === code)
     const changed = code !== draft.airport
     set({ airport: code })
@@ -910,6 +1073,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   /** The airport he flies home from. Its city joins the trip as the last one, and leaves it again with the airport. */
   function pickHome(code: string) {
+    setLegPicked((now) => ({ ...now, return: true }))
     const one = airports.find((airport) => airport.code === code)
     if (!one || code === leavesFrom?.code) return
     setTried([])
@@ -943,7 +1107,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     }
     // Arrival and departure cities stay chosen: they are where he lands and leaves.
     if (draft.cities.includes(dest.key) && draft.autoCities.includes(dest.key)) return
-    if (!draft.cities.includes(dest.key) && draft.cities.length >= draft.nights) return setNotice(st('Each city needs at least one night. Remove a city, or choose longer dates.'))
+    if (!draft.cities.includes(dest.key) && draft.cities.length >= draft.nights) return setNotice(st('Your trip is too short for all these cities. Remove one, or choose longer dates.'))
     setNotice(null)
     setTried([])
     setFocus(draft.cities.includes(dest.key) ? null : dest.key)
@@ -956,16 +1120,15 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     })
   }
 
-  /** Another night here comes out of the longest other stay; one less goes to the next city. */
-  function shareCityNights(at: number, nights: number) {
-    const now = legs.map((leg) => leg.nights)
-    const by = nights - now[at]!
-    const others = now.map((_, i) => i).filter((i) => i !== at)
-    const from = by > 0 ? others.reduce((best, i) => (now[i]! > now[best]! ? i : best), others[0]!) : (others.find((i) => i > at) ?? others[others.length - 1]!)
-    if (by === 0 || now[from]! - by < 1) return
-    now[at]! += by
-    now[from]! -= by
-    setDraft((current) => ({ ...current, cityNights: now, dayPicks: null }))
+  /** Any number of nights here, 0 included: the other cities share what is left of the trip. */
+  function shareCityNights(key: string, nights: number) {
+    setDraft((now) => {
+      const at = now.cities.indexOf(key)
+      if (at < 0 || now.cities.length < 2) return now
+      const cityNights = setNightsAt(nightsPerCity(now), at, nights)
+      const moved = sleepsIn({ ...now, cityNights })[0] !== sleepsIn(now)[0]
+      return { ...now, cityNights, dayPicks: null, ...(moved ? { agencyId: null, carId: null } : {}) }
+    })
   }
 
   /** Looking at a city on the map without choosing it: its pin opens, the choice stays as it was. */
@@ -1025,6 +1188,14 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     openLayer('stay')
   }
 
+  /** Where a stay is: its pin alone on the map, over a small sheet. */
+  function openStaySpot(id: string) {
+    setStayDetailId(id)
+    setFocus(null)
+    setPeek(id)
+    openLayer('spot')
+  }
+
   /** An outing he adds to his trip, or takes out again, from its card on the map. */
   function toggleOuting(one: ServiceDto) {
     set({ outings: outings.some((other) => other.id === one.id) ? outings.filter((other) => other.id !== one.id) : [...outings, { id: one.id, title: one.title }].slice(-20) })
@@ -1059,7 +1230,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
 
   // A detail whose stay left the catalogue must not leave the panel inert behind it.
   useEffect(() => {
-    if (layer === 'stay' && services !== null && !stayDetail) closeLayer()
+    if ((layer === 'stay' || layer === 'spot') && services !== null && !stayDetail) closeLayer()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layer, services, stayDetail])
 
@@ -1078,7 +1249,9 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     setLow,
     layer,
     legOpen,
-    setLegOpen,
+    openLeg,
+    legFilled,
+    settleLeg,
     openLayer,
     closeLayer,
     editing,
@@ -1096,6 +1269,13 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     stayCityName,
     stayNights,
     lookStays,
+    baseKey,
+    pickBase,
+    chosenCities,
+    trips,
+    leftOut,
+    passing,
+    nightsIn,
     bookedIn,
     shareCityNights,
     arrivalKey,
@@ -1109,6 +1289,9 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     farKm,
     services,
     activities,
+    chefs,
+    chefsAround,
+    chefId,
     matching,
     covered,
     interestsOptional,
@@ -1129,6 +1312,19 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     carCity,
     carRent,
     pickJourney,
+    pickTicket,
+    ways,
+    pickAirportRide,
+    pickTransport,
+    sameForAll,
+    rideTab,
+    setRideTab,
+    rideId,
+    openRide: (id: string) => {
+      setRideId(id)
+      setFocus(null)
+      if (layer !== 'ride') openLayer('ride')
+    },
     outings,
     toggleOuting,
     changeDay,
@@ -1171,7 +1367,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     homeKey,
     pickHome,
     pickDates,
-    cities,
+    cities: chosenCities,
     citiesName,
     interestList,
     lookCity,
@@ -1181,6 +1377,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
     letSafarChooseStay,
     pickStayMode,
     openStayDetail,
+    openStaySpot,
     pickPlace,
     focus,
     setFocus,

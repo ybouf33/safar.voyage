@@ -246,7 +246,7 @@ const en = {
     gets: [
       'Requests for your real services, with dates and traveller numbers',
       'You set the final price. Safar never changes it.',
-      'No listing fee, and no commission taken out of your price',
+      'No listing fee. Safar takes a commission only on confirmed bookings',
       'One WhatsApp message per item, with what you need to answer',
       'You can decline. A decline is not held against you.',
     ],
@@ -582,7 +582,7 @@ const fr: Dictionary = {
     gets: [
       'Des demandes pour vos vrais services, avec dates et nombre de voyageurs',
       'Vous fixez le prix final. Safar ne le modifie jamais.',
-      'Pas de frais d’inscription, et aucune commission prélevée sur votre prix',
+      'Pas de frais d’inscription. Safar prélève une commission uniquement sur les réservations confirmées',
       'Un message WhatsApp par ligne, avec ce qu’il faut pour répondre',
       'Vous pouvez refuser. Un refus n’est pas retenu contre vous.',
     ],
@@ -907,7 +907,7 @@ const ar: Dictionary = {
     gets: [
       'طلبات لخدماتكم الحقيقية، بالتواريخ وعدد المسافرين',
       'أنتم تحددون السعر النهائي. سفر لا يغيّره أبدًا.',
-      'لا رسم إدراج، ولا عمولة تُخصم من سعركم',
+      'لا رسوم تسجيل. تأخذ سفر عمولة على الحجوزات المؤكَّدة فقط',
       'رسالة واتساب واحدة لكل بند، فيها ما تحتاجونه للرد',
       'يمكنكم الاعتذار. والاعتذار لا يُحسب ضدكم.',
     ],

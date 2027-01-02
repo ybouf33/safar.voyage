@@ -108,6 +108,92 @@ export function useScene(
   }, [el, pin, still])
 }
 
+/** How long his own scrolling must be over before the page scrolls by itself. */
+const QUIET_MS = 320
+const HANDS = ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown'] as const
+
+/**
+ * Scrolls a pinned section by itself, in `seconds` from end to end, once he has arrived from above and
+ * let go. The first wheel, touch, key or click gives the page back to him, and it stays his until he
+ * has gone back above the section. Never runs for a visitor who asked for less motion.
+ */
+export function useAutoScroll(el: RefObject<HTMLElement | null>, pin: RefObject<HTMLElement | null>, seconds: number) {
+  const still = useStill()
+  useEffect(() => {
+    const node = el.current
+    const stage = pin.current
+    if (still || !node || !stage || seconds <= 0) return
+    let armed = true
+    let run = 0
+    let wait = 0
+    let held = false
+    let from = window.scrollY
+    let down = false
+
+    const stop = () => {
+      cancelAnimationFrame(run)
+      run = 0
+    }
+    const play = () => {
+      const { top, height } = node.getBoundingClientRect()
+      const length = height - stage.offsetHeight
+      // Arriving, or in its first third: further in, he is already moving through it himself.
+      if (!armed || run || held || !down || length <= 0 || top > window.innerHeight * 0.3 || -top > length * 0.34) return
+      armed = false
+      const end = Math.round(window.scrollY + top + length)
+      const speed = length / (seconds * 1000)
+      const soft = window.innerHeight * 0.2
+      let at = window.scrollY
+      let before = performance.now()
+      let age = 0
+      const step = (now: number) => {
+        // Something else moved the page: the scrollbar, a link, a menu that locks it.
+        if (Math.abs(window.scrollY - at) > 4) return stop()
+        const dt = Math.min(50, Math.max(0, now - before))
+        before = now
+        age += dt
+        at = Math.min(end, at + speed * dt * Math.min(1, age / 700) * Math.max(0.2, Math.min(1, (end - at) / soft)))
+        window.scrollTo({ top: at, behavior: 'instant' })
+        run = at < end ? requestAnimationFrame(step) : 0
+      }
+      run = requestAnimationFrame(step)
+    }
+    const later = () => {
+      window.clearTimeout(wait)
+      wait = window.setTimeout(play, QUIET_MS)
+    }
+    const moved = () => {
+      const y = window.scrollY
+      if (y !== from) down = y > from
+      from = y
+      if (run) return
+      if (node.getBoundingClientRect().top > window.innerHeight * 0.6) armed = true
+      if (armed) later()
+    }
+    const taken = (event: Event) => {
+      if (event.type === 'touchstart') held = true
+      if (run) stop()
+      else if (armed) later()
+    }
+    const released = (event: TouchEvent) => {
+      held = event.touches.length > 0
+      if (armed) later()
+    }
+    window.addEventListener('scroll', moved, { passive: true })
+    for (const name of HANDS) window.addEventListener(name, taken, { passive: true })
+    window.addEventListener('touchend', released, { passive: true })
+    window.addEventListener('touchcancel', released, { passive: true })
+    return () => {
+      stop()
+      window.clearTimeout(wait)
+      window.removeEventListener('scroll', moved)
+      for (const name of HANDS) window.removeEventListener(name, taken)
+      window.removeEventListener('touchend', released)
+      window.removeEventListener('touchcancel', released)
+    }
+  }, [el, pin, seconds, still])
+}
+
 /** True when the visitor prefers reduced motion. False on the server and on the first render. */
 export function useStill(): boolean {
   const [still, setStill] = useState(false)

@@ -1,5 +1,6 @@
 import { ownStayIn, tripLegs, type PartnerItemRow } from '@safar/shared'
 import type { PlanItemRow, PlanRow, ServiceRow } from '../../db/schema.js'
+import { cookingPlaces } from '../../lib/chef-place.js'
 import { offeredServices } from '../../lib/offered-services.js'
 import { serializeItem, serializePlan, serializeService, toPartnerPlan } from '../serialize.js'
 import { roadsOf } from './roads.js'
@@ -13,7 +14,7 @@ function bookedStay({ plan, service }: { plan: PlanRow; service: ServiceRow }): 
 
 /** Requests and bookings as their partner sees them. */
 export async function partnerRowsOf(rows: { item: PlanItemRow; plan: PlanRow; service: ServiceRow }[]): Promise<PartnerItemRow[]> {
-  const [roads, offered] = await Promise.all([roadsOf(rows), offeredServices(rows.map((row) => row.item))])
+  const [roads, offered, kitchens] = await Promise.all([roadsOf(rows), offeredServices(rows.map((row) => row.item)), cookingPlaces(rows)])
   return rows.map((row) => {
     // He gets the traveller's number and hotel with the booking, not with the question.
     const booked = row.item.status === 'accepted' && row.plan.status !== 'cancelled'
@@ -22,7 +23,7 @@ export async function partnerRowsOf(rows: { item: PlanItemRow; plan: PlanRow; se
       plan: toPartnerPlan(serializePlan(row.plan)),
       service: serializeService(row.service),
       road: roads.get(row.item.id) ?? null,
-      contact: booked ? { phone: row.plan.whatsapp || row.plan.travellerContact || null, stay: bookedStay(row) } : null,
+      contact: booked ? { phone: row.plan.whatsapp || row.plan.travellerContact || null, stay: kitchens.get(row.item.id) || bookedStay(row) } : null,
     }
   })
 }

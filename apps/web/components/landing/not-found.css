@@ -1,0 +1,54 @@
+/* The page that is not there: a night in the desert, in the navy and the one orange of the landing page. */
+.nf { display: flex; min-height: 100vh; min-height: 100svh; flex-direction: column; justify-content: space-between; overflow: clip; background: linear-gradient(#0b1024 0, #1a2350 46%, #4a3a5e 64%, #0b1024 100%); color: #fff; }
+.nf-bar { position: relative; z-index: 3; display: flex; align-items: center; justify-content: space-between; padding: 22px var(--edge); }
+.nf-bar a { display: grid; min-height: 44px; align-items: center; }
+.nf-bar svg { height: 36px; width: auto; }
+.nf-bar .lg-chip svg { height: revert-layer; }
+.nf-sky { position: absolute; inset: 0 0 45%; background: radial-gradient(circle, #fff 0 1px, transparent 1.6px) 0 0 / 130px 110px, radial-gradient(circle, rgba(255, 255, 255, 0.6) 0 0.8px, transparent 1.4px) 47px 33px / 90px 84px; -webkit-mask: linear-gradient(#000 30%, transparent); mask: linear-gradient(#000 30%, transparent); }
+
+.nf-scene { position: absolute; inset: 60px 0 210px; perspective: 1500px; }
+.nf-scene .pt-solid { --fx: 320px; --fy: 200px; --spin: 24deg; --tilt: 66deg; --fit: 1.1; top: 66%; transition-duration: 0.9s; }
+.nf-land { position: absolute; left: -760px; top: -560px; height: 1500px; width: 2160px; background: radial-gradient(closest-side, #c98a62 0, #9c6350 34%, rgba(74, 48, 88, 0.75) 66%, transparent 100%); }
+.nf-track { position: absolute; left: 4px; top: 74px; height: 286px; width: 632px; border: 14px solid rgba(66, 34, 44, 0.3); border-radius: 76px; transform: translateZ(1px); }
+.nf-road { position: absolute; left: 220px; top: 200px; height: 360px; width: 200px; transform: translateZ(2px); }
+.nf-road path { fill: none; stroke: #2a2547; stroke-width: 44; }
+.nf-road path + path { stroke: #ffd9b0; stroke-width: 3; stroke-dasharray: 15 15; }
+.nf-light { position: absolute; left: 180px; top: 198px; height: 270px; width: 280px; clip-path: polygon(26% 0, 74% 0, 100% 100%, 0 100%); background: linear-gradient(rgba(255, 176, 92, 0.85), transparent); transform: translateZ(3px); animation: nf-glow 5s ease-in-out infinite alternate; }
+
+/* The door: eighteen cuts of the sign, one behind the other. */
+.nf-door { position: absolute; left: 226px; top: 150px; height: 220px; width: 188px; transform-style: preserve-3d; transform-origin: 0 0; transform: rotateX(-90deg) translateY(-206px); }
+.nf-door svg { position: absolute; inset: 0; height: 100%; width: 100%; transform: translateZ(calc(var(--i) * 3px)); }
+.nf-door path { fill: none; stroke: #b56f50; stroke-width: 13; stroke-linejoin: round; }
+.nf-door svg:nth-of-type(18) path { stroke: #f0b48c; }
+.nf-door .nf-dawn { fill: #ffb45c; stroke: none; animation: nf-glow 5s ease-in-out infinite alternate; }
+@keyframes nf-glow { from { opacity: 0.78; } to { opacity: 1; } }
+.nf-enter { position: absolute; inset: 14px 18px; border-radius: 90px 90px 12px 12px; transform: translateZ(54px); }
+
+/* Somebody else is lost too: round and round the number. */
+.nf-lost { position: absolute; left: 0; top: 0; height: 32px; width: 62px; transform-style: preserve-3d; animation: nf-round 15s linear infinite; }
+.nf-beam { position: absolute; left: 60px; top: -14px; height: 60px; width: 110px; clip-path: polygon(0 36%, 100% 0, 100% 100%, 0 64%); background: linear-gradient(90deg, rgba(255, 226, 160, 0.8), transparent); transform: translateZ(4px); }
+@keyframes nf-round {
+  0% { transform: translate3d(70px, 334px, 0); }
+  32% { transform: translate3d(510px, 334px, 0); }
+  38% { transform: translate3d(582px, 280px, 0) rotateZ(-90deg); }
+  48% { transform: translate3d(582px, 130px, 0) rotateZ(-90deg); }
+  54% { transform: translate3d(510px, 66px, 0) rotateZ(-180deg); }
+  84% { transform: translate3d(70px, 66px, 0) rotateZ(-180deg); }
+  90% { transform: translate3d(-4px, 130px, 0) rotateZ(-270deg); }
+  95% { transform: translate3d(-4px, 280px, 0) rotateZ(-270deg); }
+  100% { transform: translate3d(70px, 334px, 0) rotateZ(-360deg); }
+}
+
+.nf-copy { position: relative; z-index: 2; display: grid; gap: 22px 60px; padding: 0 var(--edge) calc(40px + env(safe-area-inset-bottom)); }
+.nf-copy::before { content: ''; position: absolute; inset: -120px 0 0; z-index: -1; background: linear-gradient(transparent, #0b1024 62%); pointer-events: none; }
+.nf .nf-copy h1 { font-size: clamp(36px, 5vw, 76px); }
+.nf-copy p { margin-top: 14px; max-width: 36em; color: #dbe0f5; }
+.nf-acts { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (min-width: 1024px) { .nf-copy { grid-template-columns: minmax(0, 1fr) auto; align-items: end; } }
+@media (max-width: 1023px) {
+  .nf-scene { inset: 70px 0 300px; }
+  .nf-scene .pt-solid { --fit: 0.5; top: 62%; }
+  .nf-acts .hm-btn { flex: 1 1 220px; }
+}
+@media (min-width: 640px) and (max-width: 1023px) { .nf-scene .pt-solid { --fit: 0.95; } }
+@media (prefers-reduced-motion: reduce) { .nf-lost, .nf-light, .nf-door .nf-dawn { animation: none; } .nf-lost { transform: translate3d(70px, 334px, 0); } }

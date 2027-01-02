@@ -1,3 +1,4 @@
+import { isChef } from './chef.js';
 const SLOT_ORDER = [
     'checkout',
     'arrival',
@@ -14,6 +15,8 @@ export function isFullDayTitle(title) {
     return /day trip|full[- ]day|excursion/i.test(title);
 }
 export const isEveningTitle = (title) => /dinner|sunset|evening|night|stargaz/i.test(title);
+/** A chef cooks dinner, whatever he calls his menu. */
+export const isEvening = (service) => isChef(service) || isEveningTitle(service.title);
 export const isMorningTitle = (title) => /balloon|sunrise|morning|breakfast/i.test(title);
 export function addDaysIso(iso, days) {
     const date = new Date(`${iso}T00:00:00Z`);
@@ -34,7 +37,7 @@ export function buildTimeline(items, startDate, nights) {
         // A sunrise balloon already takes the morning, so the next activity goes to the afternoon.
         const early = today.some((item) => {
             const title = item.service?.title ?? '';
-            return item.service?.type === 'activity' && isMorningTitle(title) && !isEveningTitle(title) && !isFullDayTitle(title);
+            return item.service?.type === 'activity' && !isChef(item.service) && isMorningTitle(title) && !isEveningTitle(title) && !isFullDayTitle(title);
         });
         let daytime = early ? 1 : 0;
         const entries = today
@@ -51,6 +54,8 @@ export function buildTimeline(items, startDate, nights) {
                     return { item, slot: 'transfer' };
                 return { item, slot: kind === 'arrival' ? 'arrival' : kind === 'return' ? 'departure' : 'fullday' };
             }
+            if (isChef(item.service))
+                return { item, slot: 'evening' };
             if (isFullDayTitle(title))
                 return { item, slot: 'fullday' };
             if (isEveningTitle(title))

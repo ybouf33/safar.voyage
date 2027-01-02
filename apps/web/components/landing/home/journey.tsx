@@ -9,7 +9,7 @@ import { useLanguage } from '../language'
 import type { CityRow } from '../types'
 import { useCopy } from './copy'
 import { COAST, MAP_HEIGHT, MAP_WIDTH, OUTLINE, isInside, project, type LonLat } from './morocco'
-import { ease, mix, seg, useScene, useStill } from './motion'
+import { ease, mix, seg, useAutoScroll, useScene, useStill } from './motion'
 import { placeKey, placeName, placeTagline } from './names'
 
 /** Closest the camera gets. The map is laid out at this size and scaled down, so it stays sharp. */
@@ -96,6 +96,8 @@ export function Journey({ cities }: { cities: CityRow[] }) {
   const shown = useRef(last)
 
   useEffect(() => setDots(dotPath()), [])
+  // The flight plays by itself: about two seconds from one city to the next.
+  useAutoScroll(section, pin, last > 0 ? last * 2 + 2 : 0)
 
   useScene(section, pin, (p) => {
     const stage = pin.current

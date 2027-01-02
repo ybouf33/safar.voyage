@@ -1,11 +1,12 @@
 import { asc, eq, inArray } from 'drizzle-orm'
 import { cleanServiceTitle } from '@safar/shared'
 import { db } from '../../db/index.js'
-import { events, partners, planItems, plans, services, users, type PlanItemRow, type PlanRow } from '../../db/schema.js'
+import { cities, events, partners, planItems, plans, services, users, type PlanItemRow, type PlanRow } from '../../db/schema.js'
 import { offeredServices } from '../../lib/offered-services.js'
 import { publicLink } from '../../lib/public-link.js'
 import { allowPerHour } from '../../plugins/rate-limit.js'
 import { photoOf } from '../../lib/service-photo.js'
+import { pushToPlan } from './push.js'
 import { enqueueWhatsapp } from '../whatsapp/outbox.js'
 import { asLocale, blocks, day, days, fill, lines, money, oneLine, type WaLocale } from '../whatsapp/words.js'
 
@@ -159,6 +160,12 @@ async function loadPlan(planId: string) {
   return { plan, items: await db.select().from(planItems).where(eq(planItems.planId, planId)) }
 }
 
+/** The photo of the first city of a trip, for the messages about the whole of it. */
+async function cityPhoto(plan: PlanRow): Promise<string | null> {
+  const [city] = await db.select({ image: cities.image }).from(cities).where(eq(cities.name, plan.city.split(' · ')[0]!.trim())).limit(1)
+  return city?.image || null
+}
+
 async function bookingsOf(itemIds: string[]) {
   if (itemIds.length === 0) return []
   return db
@@ -212,6 +219,7 @@ async function tell(planId: string, about: string, write: (loaded: { plan: PlanR
     const note = await write({ ...loaded, t: TEXT[locale], locale })
     if (!note) return
     const { message, imageUrl } = typeof note === 'string' ? { message: note, imageUrl: null } : note
+    void pushToPlan(loaded.plan, about, message)
     const plan = await withNumber(loaded.plan)
     await deliver(plan, message, about, ip === undefined ? undefined : tooMany(about, ip, digitsOf(plan.whatsapp)), imageUrl)
   } catch (error) {
@@ -220,11 +228,11 @@ async function tell(planId: string, about: string, write: (loaded: { plan: PlanR
 }
 
 export const notifyPlanCreated = (planId: string, ip: string): Promise<void> =>
-  tell(planId, 'plan_created', ({ plan, t }) => blocks(head(plan), `${t.created}\n${planLink(plan)}`), ip)
+  tell(planId, 'plan_created', async ({ plan, t }) => ({ message: blocks(head(plan), `${t.created}\n${planLink(plan)}`), imageUrl: await cityPhoto(plan) }), ip)
 
 /** The requests are on their way to the partners: how many, for how much, and where to follow them. */
 export const notifyPlanConfirmed = (planId: string, ip: string, asked: number): Promise<void> =>
-  tell(planId, 'plan_confirmed', ({ plan, items, t, locale }) => blocks(lines(head(plan), t.asked(asked), fill(t.total, { total: money(totalOf(items), locale) })), `${t.follow}\n${planLink(plan)}`), ip)
+  tell(planId, 'plan_confirmed', async ({ plan, items, t, locale }) => ({ message: blocks(lines(head(plan), t.asked(asked), fill(t.total, { total: money(totalOf(items), locale) })), `${t.follow}\n${planLink(plan)}`), imageUrl: await cityPhoto(plan) }), ip)
 
 /** What a partner proposes instead, in one message for all his bookings of the trip, with the link to answer. */
 export const notifyOffers = (planId: string, itemIds: string[]): Promise<void> =>
@@ -248,10 +256,10 @@ export const notifyOffers = (planId: string, itemIds: string[]): Promise<void> =
       }),
       `${t.offerAsk}\n${planLink(plan)}`,
     )
-    // Another service than the one he chose: he sees what it looks like.
+    // He sees what it is about; another service than the one he chose, above all.
     const other = rows.map(({ item }) => item.offeredServiceId).find(Boolean)
     const [shown] = other ? await db.select().from(services).where(eq(services.id, other)).limit(1) : []
-    return { message, imageUrl: shown ? photoOf(shown) : null }
+    return { message, imageUrl: shown ? photoOf(shown) : (rows.map((row) => photoOf(row.service)).find(Boolean) ?? null) }
   })
 
 export type PartnerAnswer = 'accepted' | 'declined' | 'expired' | 'offerExpired' | 'withdrawn'

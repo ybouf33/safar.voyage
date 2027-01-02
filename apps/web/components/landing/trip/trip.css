@@ -335,3 +335,19 @@ html:has(.tp-sheet[open]) { overflow: hidden; }
   :is(.tp-group, .tp-card, .tp-facts, .tp-story) { box-shadow: inset 0 0 0 1px #d8dbe4; }
   .sd-body { margin: 0 !important; padding: 0 !important; }
 }
+
+/* ---------- The trip as it happens ---------- */
+.tp-live { margin-top: 12px; }
+.tp-live-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tp-live-head h2 { display: grid; gap: 1px; }
+.tp-live ul { margin: 0 -18px; padding: 0; list-style: none; }
+.tp-live .tp-row[data-quiet] { padding-inline: 18px 10px; }
+.tp-live .tp-row[data-done] b { color: var(--ink-2); text-decoration: line-through; }
+.tp-live .tp-row[data-done] .tp-tile { opacity: 0.55; }
+.tp-tick { box-shadow: inset 0 0 0 1.5px var(--line); }
+.tp-tick[aria-pressed='true'] { background: #e3f2ec; box-shadow: none; color: #0d6549; }
+.tp-live-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+.tp-live-keys { display: flex; flex-wrap: wrap; gap: 8px; }
+.tp-live-keys:empty { display: none; }
+.tp-live-keys .tp-cta { flex: 1 1 auto; padding-inline: 18px; }
+.tp-key:disabled { opacity: 0.4; }

@@ -14,7 +14,7 @@ import type {
   ServiceDto,
   UserDto,
 } from '@safar/shared'
-import { journeyDay, termsOf, tripLegs, type Journey, type ServiceDetails } from '@safar/shared'
+import { withTickets, dayTrips, journeyDay, termsOf, tripLegs, type Journey, type ServiceDetails } from '@safar/shared'
 import type {
   CategoryRow,
   CityRow,
@@ -82,7 +82,9 @@ export function serializeOffer(row: ServiceRow, partner?: PartnerRow | null): Se
 /** His journeys on their days, which move with the nights of each city. */
 function journeysOf(row: PlanRow): Journey[] {
   const legs = tripLegs(row)
-  return (row.journeys ?? []).map((one) => ({ ...one, day: journeyDay(legs, row.nights, one) }))
+  const trips = dayTrips(row)
+  const dated = (row.journeys ?? []).flatMap((one) => (one.day === undefined ? [{ ...one, day: journeyDay(legs, row.nights, one) }] : trips.some((trip) => trip.day === one.day) ? [{ ...one, day: one.day }] : []))
+  return withTickets(dated, row.startDate)
 }
 
 export function serializePlan(row: PlanRow): PlanDto {

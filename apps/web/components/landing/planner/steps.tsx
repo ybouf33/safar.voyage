@@ -9,6 +9,7 @@ import {
   Car,
   CarFront,
   Check,
+  ChefHat,
   ChevronLeft,
   ChevronRight,
   Crown,
@@ -25,6 +26,7 @@ import {
   PlaneLanding,
   PlaneTakeoff,
   RotateCw,
+  Route,
   Search,
   Settings2,
   Sparkles,
@@ -38,7 +40,7 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react'
-import { INTERESTS, LEVELS, PACES, addDaysIso, airportsForCity, arrivalTimeOf, cleanServiceTitle, distanceKm, type Level, type Pace, type ServiceDto, type StayKind, type TransportMode } from '@safar/shared'
+import { INTERESTS, LEVELS, PACES, addDaysIso, airportsForCity, arrivalTimeOf, cleanServiceTitle, distanceKm, isHouseChef, type Level, type Pace, type ServiceDto, type StayKind, type TransportMode } from '@safar/shared'
 import { FUEL, GEARBOX } from '@/components/modules/labels'
 import { Terms } from '@/components/modules/terms'
 import { moduleSay } from '@/lib/module-words'
@@ -50,7 +52,8 @@ import { useLanguage } from '../language'
 import { useSt } from '../start-i18n'
 import { cleanText } from '../trip/model'
 import { clockMinutes, BUDGET_RANGE, MAX_PEOPLE, resizeAges, type StepId } from './model'
-import { CarDaysPicker, JOURNEY_INFO, Journeys, useJourney } from './journeys'
+import { ChefChoice } from './chef'
+import { CarDaysPicker, JourneySheet, JOURNEY_INFO, Journeys, useJourney } from './journeys'
 import { PlanDays } from './plan-days'
 import { CardRow, Deck, Opt, Problem, Segmented, Stepper, Tick } from './parts'
 import { PhoneInput } from './phone'
@@ -95,7 +98,18 @@ function ArrivalStep() {
   const { draft } = plan
   const [findTried, setFindTried] = useState(false)
   const leg = plan.legOpen
-  const setLeg = plan.setLegOpen
+  const setLeg = plan.openLeg
+  /** Two answers under each flight: what he filled in, or nothing for now. */
+  const legFoot = (which: 'arrival' | 'return') => (
+    <>
+      <button type="button" className="pl-clock-clear" onClick={() => plan.settleLeg(which, true)}>
+        {st('Skip')}
+      </button>
+      <button type="button" className="pl-leg-done" disabled={!plan.legFilled(which)} onClick={() => plan.settleLeg(which, false)}>
+        {st('Done')}
+      </button>
+    </>
+  )
   const airportProblem = plan.problemFor('airport')
   const dateProblem = plan.problemFor('date')
   const list = (
@@ -157,17 +171,17 @@ function ArrivalStep() {
         {legChoice('return', PlaneTakeoff, 'Return', returnAirport, draft.leaveClock)}
       </div>
       <Problem>{airportProblem && st(airportProblem)}</Problem>
-      <Pop mapThrough open={leg === 'arrival'} title={st('Arrival')} onClose={() => setLeg(null)} foot={<button type="button" className="pl-leg-done" onClick={() => setLeg('return')}>{st('Done')}</button>}>
+      <Pop mapThrough open={leg === 'arrival'} title={st('Arrival')} onClose={() => setLeg(null)} foot={legFoot('arrival')}>
         {mode === 'side' ? <PlaceSearch step="arrival">{list}</PlaceSearch> : list}
+        <Problem>{airportProblem && st(airportProblem)}</Problem>
         {timeButton('clock', PlaneLanding, 'Arrival time', plan.clockChosen ? draft.clock : '', 'Add a time')}
       </Pop>
-      <Pop mapThrough open={leg === 'return'} title={st('Return')} onClose={() => setLeg(null)} foot={<button type="button" className="pl-leg-done" onClick={() => { setLeg(null); plan.next() }}>{st('Done')}</button>}>
+      <Pop mapThrough open={leg === 'return'} title={st('Return')} onClose={() => setLeg(null)} foot={legFoot('return')}>
         <FlyHome airports={plan.airports} code={draft.airport} home={draft.home} onPick={plan.pickHome} />
         {timeButton('leave', PlaneTakeoff, 'Departure time', draft.leaveClock, 'Optional')}
       </Pop>
       <FlightTimes
         tab={plan.layer === 'leave' || plan.layer === 'clock' ? plan.layer : null}
-        onTab={plan.openLayer}
         onClose={plan.closeLayer}
         leave={draft.leaveClock}
         onLeave={(leaveClock) => plan.set({ leaveClock })}
@@ -412,24 +426,33 @@ function CityNights() {
   const st = useSt()
   const day = useDay()
   const { locale } = useLanguage()
-  if (plan.legs.length < 2) return null
+  const { chosenCities, draft } = plan
+  if (chosenCities.length < 2) return null
+  /** When he sleeps there, the day he visits it, or nothing when he does not stop there. */
+  const when = (key: string) => {
+    const leg = plan.legs.find((one) => one.key === key)
+    const trip = plan.trips.find((one) => one.key === key)
+    const date = leg?.startDate || (trip && draft.startDate ? addDaysIso(draft.startDate, trip.day) : '')
+    return [date && day(date, { day: 'numeric', month: 'short' }), trip ? st('Day trip') : st('Nights')].filter(Boolean).join(' · ')
+  }
   return (
     <>
       <p className="pl-swap-label">{st('Nights')}</p>
       <div className="pl-counts pl-city-nights">
-        {plan.legs.map((leg, i) => (
+        {chosenCities.map((one) => (
           <Stepper
-            key={leg.key}
+            key={one.key}
             Icon={MapPin}
-            label={placeName(leg.city, locale)}
-            hint={[leg.startDate && day(leg.startDate, { day: 'numeric', month: 'short' }), st('Nights')].filter(Boolean).join(' · ')}
-            value={leg.nights}
-            min={1}
-            max={plan.draft.nights - plan.legs.length + 1}
-            onChange={(nights) => plan.shareCityNights(i, nights)}
+            label={placeName(one.name, locale)}
+            hint={when(one.key)}
+            value={plan.nightsIn(one.key)}
+            min={0}
+            max={draft.nights}
+            onChange={(nights) => plan.shareCityNights(one.key, nights)}
           />
         ))}
       </div>
+      <NoNightNotes />
     </>
   )
 }
@@ -716,6 +739,12 @@ function StaySuggestionCard({ suggestion, index }: { suggestion: StaySuggestion;
           </span>
         </span>
       </button>
+      <div className="pl-suggest-acts">
+      {service.lat !== null && service.lon !== null && (
+        <button type="button" className="pl-suggest-choose" aria-haspopup="dialog" aria-label={`${st('Show on the map')}: ${title}`} onClick={() => plan.openStaySpot(service.id)}>
+          <MapPin size={16} aria-hidden="true" /> {st('Show on the map')}
+        </button>
+      )}
       <button
         type="button"
         className="pl-suggest-choose"
@@ -732,7 +761,62 @@ function StaySuggestionCard({ suggestion, index }: { suggestion: StaySuggestion;
           st('Choose')
         )}
       </button>
+      </div>
     </article>
+  )
+}
+
+/** Where a stay is. The map over the sheet shows its pin; from here he chooses it or goes back to the list. */
+function StaySpot() {
+  const plan = usePlan()
+  const st = useSt()
+  const nights = useNights()
+  const { length } = useDrive()
+  const suggestion = plan.stayDetail
+  const service = suggestion?.service
+  if (!suggestion || !service) return null
+  const on = service.id === plan.draft.stayId
+  const area = /[\p{L}]/u.test(service.location ?? '') ? service.location! : plan.stayCityName
+  return (
+    <Pop
+      mapThrough
+      half
+      open={plan.layer === 'spot'}
+      title={cleanServiceTitle(service.title)}
+      onClose={plan.closeLayer}
+      foot={
+        <div className="pl-stay-detail-foot">
+          <p className="pl-sum">
+            <small>{suggestion.totalCents !== null ? st('{price} for {nights}', { price: plan.money(suggestion.totalCents), nights: nights(plan.stayNights) }) : st('Price on request')}</small>
+            {suggestion.nightlyCents !== null && <b>{plan.money(suggestion.nightlyCents)} <small>{st('average per night')}</small></b>}
+          </p>
+          <button
+            type="button"
+            className="pl-cta"
+            onClick={() => {
+              if (!on) plan.chooseStay(service.id)
+              plan.closeLayer()
+            }}
+          >
+            <span>{on ? st('Selected') : st('Choose this stay')}</span>
+            <i aria-hidden="true">
+              <Check size={18} />
+            </i>
+          </button>
+        </div>
+      }
+    >
+      <div className="pl-spot">
+        <p dir="auto">
+          <MapPin size={16} aria-hidden="true" /> {[st(kindLabelOf(service)), area].join(' · ')}
+        </p>
+        {suggestion.distanceKm !== null && (
+          <p>
+            <Car size={16} aria-hidden="true" /> {st('{distance} from the airport, in a straight line', { distance: length(suggestion.distanceKm) })}
+          </p>
+        )}
+      </div>
+    </Pop>
   )
 }
 
@@ -753,21 +837,82 @@ function StayEscape() {
   )
 }
 
-/** Which city the list is for, when there is more than one to sleep in. */
-function StayCities() {
+/** What becomes of the cities without a night. */
+function NoNightNotes() {
+  const plan = usePlan()
+  const st = useSt()
+  const { locale } = useLanguage()
+  const named = (list: { name: string }[]) => list.map((one) => placeName(one.name, locale)).join(', ')
+  return (
+    <>
+      {plan.legs.map((leg) => {
+        const list = plan.trips.filter((one) => one.baseKey === leg.key).map((one) => one.dest)
+        return list.length > 0 && <p key={leg.key} className="pl-hint">{st('Day trips from {city}: {list}. You are back every evening.', { city: placeName(leg.city, locale), list: named(list) })}</p>
+      })}
+      {plan.passing.length > 0 && <p className="pl-hint">{st('No night in {list}: you only pass through for your flight.', { list: named(plan.passing) })}</p>}
+      {plan.leftOut.length > 0 && <p className="pl-hint">{st('Not in your plan, as it is too far or your trip is too short: {list}.', { list: named(plan.leftOut) })}</p>}
+    </>
+  )
+}
+
+/** A stay in each city, or one bed for the whole trip with the other cities as day trips. */
+function StayBase() {
+  const plan = usePlan()
+  const st = useSt()
+  const { baseKey, chosenCities } = plan
+  if (chosenCities.length < 2) return null
+  return (
+    <div className="pl-base">
+      <Segmented
+        label={st('Where do you want to sleep?')}
+        value={baseKey ? 'one' : 'each'}
+        options={[
+          { value: 'each', label: st('A stay in each city') },
+          { value: 'one', label: st('One city only') },
+        ]}
+        onChange={(value) => plan.pickBase(value === 'one' ? (plan.stayCity?.key ?? chosenCities[0]!.key) : null)}
+      />
+      <NoNightNotes />
+    </div>
+  )
+}
+
+/**
+ * The cities he sleeps in, as the tabs of a folder: everything under them is about the open one alone.
+ * With one city for all his nights, the same tabs move them to another city.
+ */
+function StayCities({ children }: { children: ReactNode }) {
   const plan = usePlan()
   const st = useSt()
   const nights = useNights()
   const { locale } = useLanguage()
-  if (plan.legs.length < 2) return null
+  const row = useRef<HTMLDivElement>(null)
+  const open = plan.baseKey ?? plan.legs[plan.stayIndex]?.key
+  useEffect(() => {
+    const tab = row.current?.querySelector<HTMLElement>('[data-on]')
+    if (tab && row.current) row.current.scrollTo({ left: tab.offsetLeft - (row.current.clientWidth - tab.offsetWidth) / 2, behavior: 'smooth' })
+  }, [open])
+  if (plan.legs.length < 2 && !plan.baseKey) return children
+  const tabs = plan.baseKey
+    ? plan.chosenCities.map((one) => ({ key: one.key, name: one.name, nights: one.key === plan.baseKey ? plan.draft.nights : 0 }))
+    : plan.legs.map((leg) => ({ key: leg.key, name: leg.city, nights: leg.nights }))
   return (
-    <div className="pl-kinds" role="group" aria-label={st('Your stay in each city')}>
-      {plan.legs.map((leg, i) => (
-        <Opt key={leg.key} on={i === plan.stayIndex} className="pl-kind" onPick={() => plan.lookStays(leg.key)}>
-          {(plan.bookedIn(leg.key) ? plan.draft.cityBooked[leg.key]!.name.trim().length >= 2 : plan.draft.cityStays[leg.key]) ? <Check size={16} aria-hidden="true" /> : <BedDouble size={16} aria-hidden="true" />}
-          <span>{`${placeName(leg.city, locale)} · ${nights(leg.nights)}`}</span>
-        </Opt>
-      ))}
+    <div className="pl-nest">
+      <div ref={row} className="pl-nest-tabs" role="group" aria-label={st('Your stay in each city')}>
+        {tabs.map((tab) => {
+          const ready = plan.bookedIn(tab.key) ? plan.draft.cityBooked[tab.key]!.name.trim().length >= 2 : Boolean(plan.draft.cityStays[tab.key])
+          return (
+            <button key={tab.key} type="button" aria-pressed={tab.key === open} data-on={tab.key === open || undefined} onClick={() => tab.key !== open && (plan.baseKey ? plan.pickBase(tab.key) : plan.lookStays(tab.key))}>
+              <b dir="auto">
+                {ready && tab.nights > 0 && <Check size={14} aria-hidden="true" />}
+                {placeName(tab.name, locale)}
+              </b>
+              <small>{tab.nights > 0 ? nights(tab.nights) : st('Sleep here')}</small>
+            </button>
+          )
+        })}
+      </div>
+      <div className="pl-nest-body">{children}</div>
     </div>
   )
 }
@@ -953,6 +1098,8 @@ function StayDetail() {
         suggestion?.distanceKm !== null && suggestion?.distanceKm !== undefined && [st('From the airport'), st('{distance} in a straight line', { distance: length(suggestion.distanceKm) })],
       ].filter(Boolean) as [string, string][])
     : []
+  const chef = service && plan.services?.find((one) => isHouseChef(one) && one.partnerId === service.partnerId && one.priceCents > 0)
+  if (chef) facts.push([st('Private chef'), st(chef.unit === 'person' ? 'On request, from {price} per person' : 'On request, from {price} per dinner', { price: plan.money(chef.priceCents) })])
   const choose = () => {
     if (!service) return
     if (!on) plan.chooseStay(service.id)
@@ -1102,15 +1249,11 @@ function StayStep() {
   const { mode } = useStage()
   const { draft } = plan
   const problem = plan.problemFor('stay')
-  const openSearch = () => {
-    // Inside the tap, so the phone brings its keyboard up without a second touch.
-    plan.openLayer('search')
-    window.setTimeout(focusSearch, 30)
-  }
   return (
     <>
       {/* First the city, then the choice for that city alone. */}
-      <StayCities />
+      <StayBase />
+      <StayCities>
       <Segmented
           label={plan.stayCityName ? st('Your stay in {city}', { city: plan.stayCityName }) : st('Your stay')}
           value={draft.stayMode}
@@ -1123,7 +1266,7 @@ function StayStep() {
             ;(document.activeElement as HTMLElement | null)?.blur?.()
             plan.closeLayer()
             plan.pickStayMode(stayMode)
-            if (stayMode === 'booked' && !draft.stayName && mode === 'sheet') openSearch()
+            if (stayMode === 'booked' && !draft.stayName && mode === 'sheet') window.setTimeout(focusSearch, 30)
           }}
         />
       <div key={`${plan.stayIndex}:${draft.stayMode}`} className="pl-part">
@@ -1131,8 +1274,8 @@ function StayStep() {
         <StaySuggestions />
       ) : (
         <>
-          {mode === 'side' && <PlaceSearch step="stay" />}
-          {draft.stayName ? (
+          <PlaceSearch step="stay" />
+          {draft.stayName && (
             <div className="pl-booked">
               <i>
                 <BedDouble size={20} aria-hidden="true" />
@@ -1141,27 +1284,19 @@ function StayStep() {
                 <b dir="auto">{draft.stayName}</b>
                 <small dir="auto">{draft.stayPlace ? shortAddress(draft.stayPlace.address, draft.stayName) || plan.stayCityName : st('We confirm the address with you on WhatsApp.')}</small>
               </span>
-              <button type="button" className="pl-round" aria-label={st('Change stay')} onClick={() => (mode === 'sheet' ? openSearch() : focusSearch())}>
+              <button type="button" className="pl-round" aria-label={st('Change stay')} onClick={focusSearch}>
                 <PencilLine size={17} aria-hidden="true" />
               </button>
             </div>
-          ) : (
-            mode === 'sheet' && (
-              <button type="button" className="pl-date" data-field="stay" data-empty data-bad={problem ? true : undefined} onClick={openSearch}>
-                <Search size={20} aria-hidden="true" />
-                <span>
-                  <small>{st('Your riad or hotel in {city}', { city: plan.stayCityName })}</small>
-                  <b>{st('Search a name or an address')}</b>
-                </span>
-              </button>
-            )
           )}
           <Problem>{problem && st(problem)}</Problem>
           {draft.stayPlace && <DriveLine />}
         </>
       )}
       </div>
+      </StayCities>
       <StayDetail />
+      <StaySpot />
     </>
   )
 }
@@ -1279,41 +1414,45 @@ function TransportStep() {
   const carsAvailable = useCarsAvailable()
   const { mode: stage } = useStage()
   const fleet = useFleet()
-  const { draft, cars, car, agencies } = plan
+  const { draft, cars, car, agencies, rideTab: tab } = plan
   const sheet = stage === 'sheet'
   const problem = plan.problemFor('driver')
   return (
     <>
-      <div className="pl-levels" role="group" aria-label={st('How will you get around?')}>
-        {(Object.keys(RIDES) as TransportMode[]).map((mode) => {
-          const { label, hint, Icon } = rideOf(mode, plan.journeys)
-          return (
-            <Opt
-              key={mode}
-              on={draft.transportMode === mode}
-              className="pl-level"
-              onPick={() => {
-                plan.set({ transportMode: mode })
-                // On a phone the catalogue opens at once: choosing a car is the next thing to do.
-                if (mode === 'rental' && sheet && !car) plan.openLayer('cars')
-              }}
-            >
-              <Icon size={24} aria-hidden="true" />
-              <span>
-                <strong>{st(label)}</strong>
-                <small>{st(hint)}</small>
-              </span>
-            </Opt>
-          )
-        })}
+      <div className="pl-journeys pl-ride-tabs">
+        <Segmented
+          label={st('How will you get around?')}
+          value={tab}
+          options={[
+            { value: 'ways', label: st('Your journeys'), Icon: Route },
+            { value: 'car', label: st('Rent a car'), Icon: CarFront },
+          ]}
+          onChange={plan.setRideTab}
+        />
       </div>
-      {draft.transportMode === 'driver' && (
+      {tab === 'ways' && <Journeys />}
+      {tab === 'car' && draft.transportMode !== 'rental' && (
         <>
-          <Drivers />
-          <p className="pl-hint">{st('These rides are priced line by line in your itinerary. Getting around inside a city is not included.')}</p>
+          <button
+            type="button"
+            className="pl-date pl-rent"
+            data-empty
+            onClick={() => {
+              plan.pickTransport('rental')
+              // On a phone the catalogue opens at once: choosing a car is the next thing to do.
+              if (sheet) plan.openLayer('cars')
+            }}
+          >
+            <CarFront size={20} aria-hidden="true" />
+            <span>
+              <small>{st(RIDES.rental.hint)}</small>
+              <b>{st('Choose your car')}</b>
+            </span>
+          </button>
+          <p className="pl-hint">{st('Your journeys on the days you have the car are then made with it. You can change each one.')}</p>
         </>
       )}
-      {draft.transportMode === 'rental' && (
+      {tab === 'car' && draft.transportMode === 'rental' && (
         <>
           <CarDaysPicker />
           {plan.carsFailed ? (
@@ -1374,9 +1513,13 @@ function TransportStep() {
               {car && <Conditions of={car} />}
             </>
           )}
+          <button type="button" className="pl-days-key pl-rent-off" onClick={() => plan.set({ transportMode: 'driver', carId: null, agencyId: null, carDays: null })}>
+            <X size={16} aria-hidden="true" />
+            {st('Do not rent a car')}
+          </button>
         </>
       )}
-      <Journeys />
+      <JourneySheet drivers={<Drivers />} />
       <Pop
         full
         open={sheet && plan.layer === 'cars'}
@@ -1546,6 +1689,7 @@ function InterestsStep() {
         </div>
         <Segmented label={st('Pace')} value={draft.pace} options={PACES.map((pace) => ({ value: pace, label: st(PACE_INFO[pace].label) }))} onChange={(pace) => plan.set({ pace })} />
       </div>
+      <ChefChoice />
     </>
   )
 }
@@ -1841,9 +1985,9 @@ function ReviewStep() {
             'Change transport',
             plan.car ? cleanServiceTitle(plan.car.title) : st(ride.label),
             [
-              ...(plan.car ? [plan.car.terms?.name, plan.money(plan.carPrice(plan.car).total)] : [draft.transportMode === 'rental' ? st('We will choose the car for you') : plan.journeys.length === 0 && st(ride.hint)]),
+              ...(plan.car ? [plan.car.terms?.name, plan.money(plan.carPrice(plan.car).total)] : [draft.transportMode === 'rental' ? st('We will choose the car for you') : plan.ways.length === 0 && st(ride.hint)]),
               draft.transportMode === 'rental' && draft.carDays && `${day(addDaysIso(draft.startDate, plan.carRent.from))} – ${day(addDaysIso(draft.startDate, plan.carRent.to))}`,
-              ...plan.journeys.map((one) => `${title(one)}: ${st(JOURNEY_INFO[one.mode].label)}`),
+              ...plan.ways.map((way) => `${way.journey ? title(way.journey) : st(way.kind === 'in' ? 'From the airport to your stay' : 'From your stay to the airport')}: ${st(JOURNEY_INFO[way.mode].label)}`),
             ]
               .filter(Boolean)
               .map((one) => `\u2068${one}\u2069`)
@@ -1857,6 +2001,15 @@ function ReviewStep() {
             draft.interests.length + plan.outings.length > 0 ? [...draft.interests.map((one) => plan.interestList.find((row) => row.key === one)?.label ?? st(INTEREST_INFO[one]?.label ?? one)), ...plan.outings.map((one) => cleanServiceTitle(one.title))].join(', ') : st('We will choose activities for you'),
             `${st(PACE_INFO[draft.pace].label)} · ${st(PACE_INFO[draft.pace].hint)}`,
           )}
+          {draft.chef && plan.chefsAround &&
+            row(
+              'interests',
+              ChefHat,
+              'Private chef',
+              'Change your private chef',
+              st(draft.chef.evenings === 'one' ? 'One dinner' : 'Every evening'),
+              plan.chefId ? cleanServiceTitle(plan.chefs.find((one) => one.id === plan.chefId)?.title) : st('We will choose the chef for you'),
+            )}
           {plan.account && row('details', UserRound, 'Send updates to', 'Change contact', draft.name, contact)}
         </ul>
       </div>
@@ -1904,8 +2057,8 @@ function stepNotes(plan: ReturnType<typeof usePlan>, st: (text: string, vars?: R
   const notes: ReactNode[] = []
   if (plan.step === 'arrival') notes.push(st(HINTS[arrivalTimeOf(draft.clock)]))
   if (plan.step === 'guests') {
-    if (plan.cities.length > 1)
-      notes.push(st('Your trip covers {cities}. We plan a stay in each city and the transfers between them.', { cities: plan.citiesName }))
+    if (plan.legs.length > 1)
+      notes.push(st('Your trip covers {cities}. We plan a stay in each city and the transfers between them.', { cities: plan.legs.map((leg) => placeName(leg.city, locale)).join(' · ') }))
     if (draft.children > 0) notes.push(st('Children count as travellers in the price. We tell each partner how many there are.'))
   }
   if (plan.step === 'stay') {

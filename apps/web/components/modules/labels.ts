@@ -1,4 +1,4 @@
-import { Baby, BedDouble, Building2, CarFront, CigaretteOff, Compass, CreditCard, DoorOpen, FileHeart, FileText, Globe2, HeartPulse, Home, IdCard, MoonStar, PartyPopper, PawPrint, Route, ShieldCheck, Ticket, Warehouse, type LucideIcon } from 'lucide-react'
+import { Baby, BedDouble, Building2, CarFront, ChefHat, CigaretteOff, Compass, CreditCard, DoorOpen, FileHeart, FileText, Globe2, HeartPulse, Home, IdCard, MoonStar, PartyPopper, PawPrint, Route, ShieldCheck, Ticket, Warehouse, type LucideIcon } from 'lucide-react'
 import type { AMENITIES, BedKind, CAR_FEATURES, DocumentKind, EFFORTS, ExtraId, ExtraUnit, FUELS, FUEL_POLICIES, GEAR, GEARBOXES, HOUSE_RULES, Level, MEALS, NOT_FOR, ONBOARD, Outing, Papers, PartnerKind, PartnerModule, PICKUPS, ROADS, ROOM_FEATURES, SetupStep, Specialty, SPOKEN, STAFF } from '@safar/shared'
 
 /** The names of every choice a partner has. English is the key; lib/module-words.ts has the other languages. */
@@ -12,6 +12,7 @@ export const KIND: Record<PartnerKind, { label: string; hint: string; Icon: Luci
   rental: { label: 'Car rental agency', hint: 'Cars clients drive themselves', Icon: Warehouse },
   guide: { label: 'Independent guide', hint: 'I lead the outings myself', Icon: Compass },
   company: { label: 'Activity company', hint: 'A team and several outings', Icon: Ticket },
+  chef: { label: 'Private chef', hint: 'I cook where travellers stay', Icon: ChefHat },
 }
 
 export const DOCUMENT: Record<DocumentKind, { label: string; Icon: LucideIcon }> = {
@@ -102,6 +103,14 @@ export const SPECIALTY: Record<Specialty, { label: string; hint: string }> = {
   bike: { label: 'Mountain bike', hint: 'Tracks and passes' },
   desert: { label: 'Desert dinner or night', hint: 'Under the stars' },
   workshop: { label: 'Craft workshop', hint: 'Pottery, zellige, leather' },
+  private_chef: { label: 'Private chef', hint: 'Dinner cooked at the stay' },
+  moroccan: { label: 'Moroccan cuisine', hint: 'Tagine, couscous, pastilla' },
+  mediterranean: { label: 'Mediterranean cuisine', hint: 'Olive oil, herbs, vegetables' },
+  french_cuisine: { label: 'French cuisine', hint: 'Classic and bistro dishes' },
+  seafood: { label: 'Fish and seafood', hint: 'From the market of the day' },
+  barbecue_grill: { label: 'Barbecue and mechoui', hint: 'Cooked over the fire' },
+  plant_based: { label: 'Vegetarian and vegan', hint: 'Without meat or fish' },
+  pastry: { label: 'Pastry and desserts', hint: 'Moroccan and French' },
 }
 /** How the number of his licence is called in each business. */
 export const LICENCE: Record<PartnerKind, string> = {
@@ -112,6 +121,7 @@ export const LICENCE: Record<PartnerKind, string> = {
   rental: 'Agency licence number',
   guide: 'Guide card number',
   company: 'Licence number',
+  chef: 'Professional card number',
 }
 export const PAPER: Record<keyof Papers, string> = {
   licenceUntil: 'Valid until',
@@ -194,6 +204,8 @@ export const OUTING_YES: Record<Exclude<{ [K in keyof Outing]-?: NonNullable<Out
   tickets: 'Entrance tickets included',
   overnight: 'Includes a night on the way',
   beginners: 'Good for beginners',
+  groceries: 'Ingredients included',
+  cleanup: 'Kitchen left clean',
 }
 
 /* ---------- Services with a price ---------- */
@@ -259,6 +271,11 @@ const PHOTOS: Record<PartnerModule, string> = {
   activity: 'Your outings, your team and your equipment. The first photo is the cover.',
 }
 export function stepWords(step: SetupStep, module: PartnerModule, kind: PartnerKind): Step {
+  if (kind === 'chef') {
+    if (step === 'photos') return { title: 'Your photos', body: 'Your dishes, your tables and you at work. The first photo is the cover.' }
+    if (step === 'team') return { title: 'What you cook', body: 'Your cuisines and your experience.' }
+    if (step === 'offers') return { title: 'Your menus', body: 'Each menu with its dishes, its group, what is included and its price.' }
+  }
   if (step === 'offers') return OFFERED[module]
   if (step === 'photos') return { title: 'Your photos', body: PHOTOS[module] }
   if (step === 'home') return { title: kind === 'villa' ? 'The house' : 'The place', body: kind === 'villa' ? 'Bedrooms, salons, beds and everything guests find.' : 'What your guests find outside their room.' }

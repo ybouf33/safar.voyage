@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { BedDouble, Car, Check, Compass, PencilLine, PlaneLanding, PlaneTakeoff, Plus, RotateCw, Trash2, type LucideIcon } from 'lucide-react'
-import { addDaysIso, arrivalTimeOf, buildTimeline, distanceKm, fareOf, fillsDay, ticketsMad, citiesOn, cleanServiceTitle, legOn, weekdayOf, type PlanPreviewDto, type ServiceDto, type ServiceType } from '@safar/shared'
+import { BedDouble, Car, Check, ChefHat, Compass, PencilLine, PlaneLanding, PlaneTakeoff, Plus, RotateCw, Trash2, type LucideIcon } from 'lucide-react'
+import { addDaysIso, arrivalTimeOf, buildTimeline, distanceKm, fareOf, fillsDay, ticketsMad, citiesOn, cleanServiceTitle, isChef, legOn, weekdayOf, type PlanPreviewDto, type ServiceDto, type ServiceType } from '@safar/shared'
 import { LANGUAGE } from '@/components/modules/labels'
 import { fromEuros, toEuros, useCurrency } from '@/lib/currency'
 import { moduleSay } from '@/lib/module-words'
@@ -10,7 +10,7 @@ import { useLanguage } from '../language'
 import { placeName } from '../home/names'
 import { planNote, useSt } from '../start-i18n'
 import { cleanText, lineLabel } from '../trip/model'
-import { JOURNEY_INFO, useJourney } from './journeys'
+import { BuyTicket, JOURNEY_INFO, useJourney } from './journeys'
 import type { PlaceSubject } from './place-page'
 import { Pop } from './pop'
 import { useStage } from './stage'
@@ -23,6 +23,8 @@ const ICON: Record<ServiceType, LucideIcon> = { stay: BedDouble, activity: Compa
 const DAY_MAX = 3
 /** What the planner could not do, said where he reads the plan. */
 const TOLD = [
+  'No private chef is free for your stay, dates and group, so none is in your plan yet.',
+  'A private chef is not available every evening within your plan, so some evenings are without one.',
   'An activity you chose is not available on that day any more, so it is not in your plan.',
   'No driver is available between two of your cities, so that journey is not priced in your plan yet.',
   'The stay you chose does not fit your dates, group or budget, so we suggest another one.',
@@ -37,9 +39,9 @@ const TOLD = [
 /** What the sheet is changing: the stay, one activity of a day, or a new one for that day. */
 type Swap = { kind: 'stay' } | { kind: 'activity'; day: number; service: ServiceDto | null }
 
-function Picture({ service }: { service: ServiceDto }) {
+export function Picture({ service }: { service: ServiceDto }) {
   const [broken, setBroken] = useState(false)
-  const Icon = ICON[service.type]
+  const Icon = isChef(service) ? ChefHat : ICON[service.type]
   return (
     <span className="pl-item-pic" aria-hidden="true">
       {service.imageUrl && !broken ? (
@@ -74,7 +76,7 @@ export function PlanDays() {
   const days = useMemo(() => (shown ? buildTimeline(shown.items, draft.startDate, shown.nights) : []), [shown, draft.startDate])
   const [swap, setSwap] = useState<Swap | null>(null)
   const { fare, title: roadTitle, about } = useJourney()
-  const spot = (name: string) => plan.legs.find((leg) => leg.city === name)?.dest ?? [plan.airport, plan.leavesFrom].find((one) => one?.city === name) ?? undefined
+  const spot = (name: string) => [...plan.legs, ...plan.trips].find((leg) => leg.city === name)?.dest ?? [plan.airport, plan.leavesFrom].find((one) => one?.city === name) ?? undefined
   /** A long road takes the whole day: nothing else fits on it. */
   const onTheRoad = (index: number) =>
     (shown?.journeys ?? []).some((one) => {
@@ -163,7 +165,7 @@ export function PlanDays() {
       ...(service.type === 'activity'
         ? [
             known('duration', details?.minutes ? time(details.minutes * 60) : ''),
-            known('meeting point', details?.meeting || (terms?.pickupIncluded && say('We pick you up at your stay'))),
+            known('meeting point', (isChef(service) && st('At your stay')) || details?.meeting || (terms?.pickupIncluded && say('We pick you up at your stay'))),
             known('language', spoken?.map((one) => say(LANGUAGE[one])).join(', ')),
             details?.private ? st('Private group') : known('group size', service.capacity ? st('Up to {n} travellers', { n: service.capacity }) : ''),
           ]
@@ -177,7 +179,7 @@ export function PlanDays() {
         ? { label: 'Change stay', run: () => open({ kind: 'stay' }, service.city) }
         : service.type === 'transport'
           ? { label: 'Change transport', run: () => plan.edit('transport') }
-          : { label: 'Change this activity', run: () => open({ kind: 'activity', day: item.dayIndex, service }) }
+          : { label: isChef(service) ? 'Change your private chef' : 'Change this activity', run: () => open({ kind: 'activity', day: item.dayIndex, service }) }
     const inside = (
       <>
         <Picture service={service} />
@@ -239,7 +241,7 @@ export function PlanDays() {
           return (
             <li key={one.dayIndex}>
               <h3>
-                {st('Day {n}', { n: one.dayIndex + 1 })} <span>{[day(one.date), plan.legs.length > 1 && placeName(legOn(plan.legs, one.dayIndex).city, locale), one.kind === 'day' && shown.journeys.some((road) => road.day === one.dayIndex) && st('Travel day')].filter(Boolean).join(' · ')}</span>
+                {st('Day {n}', { n: one.dayIndex + 1 })} <span>{[day(one.date), (plan.legs.length > 1 || plan.trips.length > 0) && placeName(plan.trips.find((trip) => trip.day === one.dayIndex)?.city ?? legOn(plan.legs, one.dayIndex).city, locale), one.kind === 'day' && shown.journeys.some((road) => road.day === one.dayIndex) && st('Travel day')].filter(Boolean).join(' · ')}</span>
               </h3>
               <ul>
                 {one.kind === 'arrival' && (
@@ -275,6 +277,7 @@ export function PlanDays() {
                           <b dir="auto">{roadTitle(road)}</b>
                           <i dir="auto">{about(road)}</i>
                           {ticket && <i>{st('{price} for your group', { price: fare(ticket.lowMad * plan.people, ticket.highMad * plan.people) })}</i>}
+                          {road.ticket && <BuyTicket from={road.from} to={road.to} date={road.ticket.date} />}
                         </span>
                       </div>
                       <button type="button" className="pl-round" aria-label={`${st('Change transport')}: ${roadTitle(road)}`} onClick={() => plan.edit('transport')}>
@@ -441,12 +444,13 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
   const day = useDay()
   const { draft, people } = plan
   const runsOn = (one: ServiceDto, index: number) => {
-    if (!citiesOn(plan.legs, index).includes(one.city)) return false
+    if (!citiesOn(plan.legs, index, plan.trips).includes(one.city)) return false
     const weekdays = one.details?.weekdays
     return !weekdays?.length || weekdays.includes(weekdayOf(addDaysIso(draft.startDate, index)))
   }
   const now = swap?.kind === 'activity' ? swap.service : null
   const at = swap?.kind === 'activity' ? swap.day : 0
+  const dinner = isChef(now)
 
   const choice = (one: ServiceDto, cost: string, on: boolean, choose: () => void) => (
     <li key={one.id}>
@@ -477,18 +481,19 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
   const wanted = new Set(plan.matching.map((one) => one.id))
   const others =
     swap?.kind === 'activity'
-      ? plan.activities
-          .filter((one) => one.priceCents > 0 && !taken.has(one.id) && (one.details?.minPeople ?? 0) <= people && runsOn(one, at))
+      ? (dinner ? plan.chefs : plan.activities)
+          // The same chef can cook on several evenings.
+          .filter((one) => one.priceCents > 0 && (dinner ? one.id !== now?.id : !taken.has(one.id)) && (one.details?.minPeople ?? 0) <= people && runsOn(one, at))
           // What he said he loves comes first.
           .sort((a, b) => Number(wanted.has(b.id)) - Number(wanted.has(a.id)))
       : []
-  const elsewhere = now ? Array.from({ length: shown.nights + 1 }, (_, index) => index).filter((index) => index === at || (hasRoom(index) && runsOn(now, index))) : []
+  const elsewhere = now ? Array.from({ length: shown.nights + 1 }, (_, index) => index).filter((index) => index === at || (hasRoom(index) && runsOn(now, index) && !(dinner && (index >= shown.nights || shown.items.some((one) => one.dayIndex === index && isChef(one.service)))))) : []
 
   return (
     <Pop
       tall
       open={plan.layer === 'swap' && swap !== null}
-      title={st(swap?.kind === 'stay' ? 'Change your stay' : now ? 'Change this activity' : 'Add an activity')}
+      title={st(swap?.kind === 'stay' ? 'Change your stay' : dinner ? 'Change your private chef' : now ? 'Change this activity' : 'Add an activity')}
       onClose={plan.closeLayer}
       foot={
         swap?.kind === 'stay' ? (
@@ -557,7 +562,7 @@ function SwapSheet({ swap, shown, hasRoom }: { swap: Swap | null; shown: PlanPre
             </>
           )}
           {others.length === 0 ? (
-            <p className="pl-empty">{st('Nothing else runs on this day for your group.')}</p>
+            <p className="pl-empty">{st(dinner ? 'No other chef can cook at your stay that evening.' : 'Nothing else runs on this day for your group.')}</p>
           ) : (
             <ul className="pl-swap">
               {others.map((one) =>

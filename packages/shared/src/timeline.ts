@@ -1,4 +1,5 @@
-import type { PlanItemDto } from './types.js'
+import { isChef } from './chef.js'
+import type { PlanItemDto, ServiceDto } from './types.js'
 
 export type TimelineSlot =
   | 'arrival'
@@ -35,6 +36,8 @@ export function isFullDayTitle(title: string): boolean {
   return /day trip|full[- ]day|excursion/i.test(title)
 }
 export const isEveningTitle = (title: string) => /dinner|sunset|evening|night|stargaz/i.test(title)
+/** A chef cooks dinner, whatever he calls his menu. */
+export const isEvening = (service: Pick<ServiceDto, 'type' | 'title' | 'details'>) => isChef(service) || isEveningTitle(service.title)
 export const isMorningTitle = (title: string) => /balloon|sunrise|morning|breakfast/i.test(title)
 
 export function addDaysIso(iso: string, days: number): string {
@@ -61,7 +64,7 @@ export function buildTimeline<T extends Pick<PlanItemDto, 'dayIndex' | 'service'
     // A sunrise balloon already takes the morning, so the next activity goes to the afternoon.
     const early = today.some((item) => {
       const title = item.service?.title ?? ''
-      return item.service?.type === 'activity' && isMorningTitle(title) && !isEveningTitle(title) && !isFullDayTitle(title)
+      return item.service?.type === 'activity' && !isChef(item.service) && isMorningTitle(title) && !isEveningTitle(title) && !isFullDayTitle(title)
     })
     let daytime = early ? 1 : 0
     const entries = today
@@ -75,6 +78,7 @@ export function buildTimeline<T extends Pick<PlanItemDto, 'dayIndex' | 'service'
           if (kind === 'day' && item.service.details?.ride === 'fare') return { item, slot: 'transfer' }
           return { item, slot: kind === 'arrival' ? 'arrival' : kind === 'return' ? 'departure' : 'fullday' }
         }
+        if (isChef(item.service)) return { item, slot: 'evening' }
         if (isFullDayTitle(title)) return { item, slot: 'fullday' }
         if (isEveningTitle(title)) return { item, slot: 'evening' }
         if (isMorningTitle(title)) return { item, slot: 'morning' }

@@ -15,8 +15,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 
 /**
  * Media lives outside the web public folder, on the API host only:
- *   storage/media/hero/<slide-slug>-<slide-id>/<slide-slug>-card.jpg
- *   storage/media/hero/<slide-slug>-<slide-id>/<slide-slug>-slider.jpg
+ *   storage/media/hero/<slide-slug>-<slide-id>/<slide-slug>-card-<upload>.jpg
+ *   storage/media/hero/<slide-slug>-<slide-id>/<slide-slug>-slider-<upload>.jpg
  *   storage/media/destinations/  bundled destination photos used across the site
  *   storage/media/partners/<partner-id>/<photo-id>.jpg
  * Every hero slide owns a folder named after the slide plus its id and keeps
@@ -181,7 +181,7 @@ export async function mediaModule(app: FastifyInstance): Promise<void> {
 
   // Admin: upload an image. The browser compresses the file and sends it as a data URL,
   // so the endpoint stays JSON like every other admin route (same CSRF handling).
-  // Uploads are stored per slide: hero/<slug>-<slideId>/<slug>-<card|slider>.<ext>.
+  // Uploads are stored per slide: hero/<slug>-<slideId>/<slug>-<card|slider>-<upload>.<ext>.
   app.post(
     '/admin/media',
     { preHandler: guard('POST /v1/admin/media'), bodyLimit: UPLOAD_BODY_LIMIT },
@@ -206,14 +206,14 @@ export async function mediaModule(app: FastifyInstance): Promise<void> {
         const folder = `${slug}-${slideId}`
         const dir = path.join(MEDIA_ROOT, 'hero', folder)
         await mkdir(dir, { recursive: true })
-        // Replacing an image can change format (jpg -> png); drop the stale file.
-        const existing = await readdir(dir).catch(() => [] as string[])
-        for (const name of existing) {
-          if (name.startsWith(`${slug}-${kind}.`) && name !== `${slug}-${kind}.${detected.ext}`) {
-            await unlink(path.join(dir, name)).catch(() => undefined)
-          }
+        // Uploads of a form that was never saved: no slide shows them, and a day has passed.
+        for (const name of await readdir(dir).catch(() => [] as string[])) {
+          const info = await stat(path.join(dir, name)).catch(() => null)
+          if (info?.isFile() && Date.now() - info.mtimeMs > DAY_MS) await deleteHeroMediaIfUnused([`/media/hero/${folder}/${name}`])
         }
-        const name = `${slug}-${kind}.${detected.ext}`
+        await mkdir(dir, { recursive: true })
+        // A new name each time: browsers keep an image for a year, and the live one stays until the slide is saved.
+        const name = `${slug}-${kind}-${randomUUID().slice(0, 8)}.${detected.ext}`
         await writeFile(path.join(dir, name), buffer)
         return reply.status(201).send({
           url: `/media/hero/${folder}/${name}`,

@@ -14,6 +14,7 @@ export declare const createPartnerSchema: z.ZodObject<{
         rental: "rental";
         guide: "guide";
         company: "company";
+        chef: "chef";
     }>>>;
     city: z.ZodString;
     phone: z.ZodString;
@@ -43,6 +44,7 @@ export declare const createPartnerCompanySchema: z.ZodObject<{
         rental: "rental";
         guide: "guide";
         company: "company";
+        chef: "chef";
     }>>>;
     city: z.ZodString;
     phone: z.ZodString;
@@ -66,6 +68,7 @@ export declare const updatePartnerSchema: z.ZodObject<{
         rental: "rental";
         guide: "guide";
         company: "company";
+        chef: "chef";
     }>>>>;
     city: z.ZodOptional<z.ZodString>;
     phone: z.ZodOptional<z.ZodString>;

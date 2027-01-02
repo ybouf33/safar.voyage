@@ -594,6 +594,8 @@ type MessageKind = 'test' | 'partner' | 'client'
 // A number that fires bursts, or writes like a machine, gets banned by WhatsApp.
 const spaced = sendingLine(4_000, 4_000)
 
+const CAPTION_MAX = 1_000
+
 /** `kept` is what the message log shows instead of the text, for a message with a secret in it. */
 async function sendText(toNumber: string, message: string, kind: MessageKind, { lane, kept = message, image }: { lane?: Lane; kept?: string; image?: Buffer | null } = {}) {
   const jid = toJid(toNumber)
@@ -609,7 +611,10 @@ async function sendText(toNumber: string, message: string, kind: MessageKind, { 
 
   try {
     const socket = activeSocket
-    const sent = await spaced(() => socket.sendMessage(jid, image ? { image, caption: message, mimetype: 'image/jpeg' } : { text: message }), lane)
+    // WhatsApp cuts a long text under a photo: then the photo goes first, and the text after it.
+    const apart = Boolean(image) && message.length > CAPTION_MAX
+    if (image && apart) await spaced(() => socket.sendMessage(jid, { image, mimetype: 'image/jpeg' }), lane)
+    const sent = await spaced(() => socket.sendMessage(jid, image && !apart ? { image, caption: message, mimetype: 'image/jpeg' } : { text: message }), lane)
     const stored = await insertMessage({
       direction: 'outbound',
       toNumber: cleanNumber,
@@ -686,7 +691,7 @@ export function parseConfirmationAnswer(text: string): ConfirmationAnswer | null
   return null
 }
 
-// ---- Tap-to-answer: the question is sent as a single-choice WhatsApp poll. ----
+// ---- Tap-to-answer for a question of the team: a single-choice WhatsApp poll. A booking request has links instead. ----
 
 const POLL: Record<WaLocale, { ask: string; yes: string; no: string; change: string }> = {
   en: { ask: 'Do you confirm this booking?', yes: '✅ Confirm', no: '❌ Decline', change: '✏️ Modify' },
@@ -730,11 +735,10 @@ function loadPoll(id: string): StoredPoll | undefined {
 const optionHash = (name: string) => createHash('sha256').update(Buffer.from(name)).digest('hex')
 
 /**
- * Sends the question as a poll. A booking request goes as text first, because a phone number and a
- * link can only be tapped in a text, then the poll under it; so does a question too long for a poll.
+ * Sends the question as a poll. One too long for a poll goes as text first, then the poll under it.
  * Two boxes, one answer: the first one he ticks counts.
  */
-async function sendConfirmationPoll(toNumber: string, question: string, locale: WaLocale, isBooking: boolean) {
+async function sendConfirmationPoll(toNumber: string, question: string, locale: WaLocale) {
   const { ask, yes, no } = POLL[locale]
   const values = [yes, no]
   const jid = toJid(toNumber)
@@ -750,7 +754,7 @@ async function sendConfirmationPoll(toNumber: string, question: string, locale: 
   }
 
   try {
-    const short = !isBooking && question.trim().length <= POLL_NAME_MAX
+    const short = question.trim().length <= POLL_NAME_MAX
     const socket = activeSocket
     if (!short) await spaced(() => socket.sendMessage(jid, { text: question.trim() }))
     const sent = await spaced(() => socket.sendMessage(jid, {
@@ -816,8 +820,13 @@ export async function sendWhatsappConfirmation(input: {
   locale?: WaLocale
   planId?: string | null
   partnerId?: string | null
+  imageUrl?: string | null
 }) {
-  const { stored, jid, sentJid } = await sendConfirmationPoll(input.toNumber, input.question, input.locale ?? 'en', Boolean(input.planId))
+  // A booking request carries its own links to answer, so it is a plain message: no vote under it.
+  const image = input.planId && input.imageUrl ? await photoBytes(input.imageUrl) : null
+  const { stored, jid, sentJid } = input.planId
+    ? await sendText(input.toNumber, input.question.trim(), 'partner', { image })
+    : await sendConfirmationPoll(input.toNumber, input.question, input.locale ?? 'en')
 
   let toLid: string | null = sentJid && sentJid.endsWith('@lid') ? sentJid : null
   if (!toLid) {

@@ -1,8 +1,9 @@
 'use client'
 
+import { useWayLines, type WayEnds } from './ways'
 import dynamic from 'next/dynamic'
 import { useEffect, useMemo, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { cleanServiceTitle, distanceKm, legOn, tripLegs, type TripLeg, type Airport, type GeoRouteDto, type PlanItemDto, type PlanResponse, type ServiceDto, type TimelineSlot } from '@safar/shared'
+import { cleanServiceTitle, distanceKm, fareOf, legOn, tripLegs, type TripLeg, type Airport, type GeoRouteDto, type PlanItemDto, type PlanResponse, type ServiceDto, type TimelineSlot } from '@safar/shared'
 import { apiFetch, apiPath } from '@/lib/api'
 import { placeName } from '../home/names'
 import { useLanguage } from '../language'
@@ -75,20 +76,29 @@ function ask(leg: string): Promise<void> {
 }
 
 /** The drive of every leg between these stops: undefined while it is looked up, null when there is none. */
-export function useLegs(stops: LonLat[]): (GeoRouteDto | null | undefined)[] {
-  const legs = stops.slice(1).map((stop, i) => legKey(stops[i]!, stop))
+export const useLegs = (stops: LonLat[]) => useRoutes(stops.slice(1).map((stop, i) => [stops[i]!, stop]))
+
+/** The drive of each pair of places; null asks for none. */
+export function useRoutes(pairs: ([LonLat, LonLat] | null)[]): (GeoRouteDto | null | undefined)[] {
+  const legs = pairs.map((pair) => (pair ? legKey(pair[0], pair[1]) : ''))
   const key = legs.join('|')
   const [, redraw] = useState(0)
   useEffect(() => {
     let gone = false
-    const missing = key.split('|').filter((leg) => leg && !known.has(leg))
+    const missing = [...new Set(key.split('|'))].filter((leg) => leg && !known.has(leg))
     if (missing.length === 0) return
-    void Promise.all(missing.map(ask)).then(() => !gone && redraw((n) => n + 1))
+    // A few at a time: the service looks up no more than six roads at once.
+    void (async () => {
+      for (let i = 0; i < missing.length && !gone; i += 3) {
+        await Promise.all(missing.slice(i, i + 3).map(ask))
+        if (!gone) redraw((n) => n + 1)
+      }
+    })()
     return () => {
       gone = true
     }
   }, [key])
-  return legs.map((leg) => known.get(leg))
+  return legs.map((leg) => (leg ? known.get(leg) : null))
 }
 
 /** A place of the day, in the order he reaches it. `n` is the number of a visit, in the list and on its pin. */
@@ -128,8 +138,9 @@ export function stopsOf({ items, plan }: Pick<PlanResponse, 'items' | 'plan'>, s
 }
 
 /** The drive through the stops of a day, one leg after another. Null until all of it is known. */
-export function useDriveThrough(stops: LonLat[]): GeoRouteDto | null {
-  const found = useLegs(stops)
+export function useDriveThrough(stops: LonLat[], first?: GeoRouteDto): GeoRouteDto | null {
+  const roads = useLegs(stops)
+  const found = first ? [first, ...roads.slice(1)] : roads
   if (found.length === 0 || found.some((one) => one === undefined)) return null
   // Two places next to each other have no road between them: the rest of the day is still drawn.
   const all = found.filter((one): one is GeoRouteDto => Boolean(one))
@@ -139,6 +150,7 @@ export function useDriveThrough(stops: LonLat[]): GeoRouteDto | null {
 }
 
 const NO_CENTRES: Centres = {}
+const NO_WAYS: WayEnds[] = []
 
 /** The trip on the map: the whole of it, or one day with the drive between its places. */
 export function TripMap({
@@ -159,6 +171,7 @@ export function TripMap({
   onCopied,
   cover: own,
   calm,
+  live,
 }: {
   data: PlanResponse
   days: Day[]
@@ -182,6 +195,8 @@ export function TripMap({
   /** What stands in front of the map, when it is not the trip page's own sheet. */
   cover?: Cover
   calm?: boolean
+  /** Where he is, and the road to his next place, which takes the place of the day's own. */
+  live?: { at: LonLat; to: LonLat | null; toId: string; road: GeoRouteDto | null } | null
 }) {
   const st = useSt()
   const { locale } = useLanguage()
@@ -212,10 +227,17 @@ export function TripMap({
   )
   const landsAt = airport
   const stops = stopsOf(data, shown, airport, centres, leavesFrom).map((stop) => stop.at)
-  const drive = useDriveThrough(stops)
-  const roadKey = stops.map((stop) => stop.join()).join('|')
-  const road: Road | null =
-    drive && stops.length > 1
+  // The day he takes the train to the next city is drawn over the tracks.
+  const train = shown && data.plan.journeys?.find((one) => one.day === shown.dayIndex && one.mode === 'train' && tripLegs(data.plan).some((leg) => leg.from > 0 && leg.from === one.day && leg.city === one.to))
+  const [rail] = useWayLines(train && stops.length > 1 ? [{ from: stops[0]!, to: stops[1]!, fromCity: train.from, toCity: train.to, train: true }] : NO_WAYS)
+  const drive = useDriveThrough(stops, train && rail?.seconds === 0 ? { ...rail, seconds: (fareOf(train)?.minutes ?? 0) * 60 } : undefined)
+  const roadKey = `${stops.map((stop) => stop.join()).join('|')}${train ? '|train' : ''}`
+  const ahead = live?.to && live.road ? live.road : null
+  const road: Road | null = ahead
+    ? { id: `live|${live!.toId}|${ahead.line[0]?.join()}|${ahead.meters}`, from: live!.at, to: live!.to!, line: ahead.line as LonLat[], label: `${time(ahead.seconds)} · ${length(ahead.meters / 1000)}`, live: true }
+    : live
+      ? null
+      : drive && stops.length > 1
       ? { id: roadKey, from: stops[0]!, to: stops[stops.length - 1]!, line: drive.line as LonLat[], label: `${time(drive.seconds)} · ${length(drive.meters / 1000)}` }
       : null
 
@@ -304,7 +326,10 @@ export function TripMap({
   // The landing is the only pin on a plan with nothing in it yet: show the city it lands in,
   // not the runway. A stay or an activity alone keeps the close camera.
   const onlyAirport = Boolean(only && airport && Math.abs(only[0] - airport.lon) < 1e-6 && Math.abs(only[1] - airport.lat) < 1e-6)
-  const shot: Shot = only
+  // Framed again only for another place: between two, he moves the map as he likes.
+  const shot: Shot = live?.to
+    ? { kind: 'way', id: `live|${live.toId}|${ahead ? 'road' : ''}|${Object.values(cover).join()}`, points: [live.at, live.to, ...((ahead?.line ?? []) as LonLat[])] }
+    : only
     ? { kind: 'spot', lat: only[1], lon: only[0], zoom: onlyAirport ? 11.4 : 13.6, pitch: onlyAirport ? 0 : 30, bearing: 0 }
     : seen.length === 0
       ? { kind: 'all' }
@@ -322,6 +347,7 @@ export function TripMap({
         cover={cover}
         shown
         calm={calm}
+        me={live?.at ?? null}
         onPin={(pin) => onFocus(focus === pin.id ? null : pin.id)}
         onCard={(pin) => {
           const item = itemOf(pin)

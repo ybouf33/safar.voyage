@@ -1,10 +1,13 @@
 import {
   arrivalTimeOf,
   citiesOn,
+  dayTrips,
   faresBetween,
   fillsDay,
   type Journey,
-  isEveningTitle,
+  chefServes,
+  isChef,
+  isEvening,
   isFullDayTitle,
   isMorningTitle,
   LEVELS,
@@ -93,8 +96,10 @@ export function rowsOf(day: Day, plan: PlanDto, suggest: boolean, items: PlanIte
   const live = day.entries.filter(({ item }) => !isOff(item))
   const has = (...slots: TimelineSlot[]) => live.some(({ slot }) => slots.includes(slot))
   const rows: Row[] = day.entries.map(({ item, slot }) => ({ kind: 'item', at: AT[slot], item, slot }))
+  /** The way back from a day trip closes the day. */
+  const back = (journey: Journey) => dayTrips(plan).some((one) => one.day === journey.day && one.city === journey.from)
   const roads = (plan.journeys ?? []).filter((one) => one.day === day.dayIndex)
-  for (const journey of roads) if (journey.mode !== 'driver') rows.push({ kind: 'journey', at: day.kind === 'return' ? 11 : 2, journey })
+  for (const journey of roads) if (journey.mode !== 'driver') rows.push({ kind: 'journey', at: day.kind === 'return' ? 11 : back(journey) ? 10 : 2, journey })
   for (const item of items) if (item.service?.details?.car && !isOff(item) && item.dayIndex + item.quantity === day.dayIndex) rows.push({ kind: 'car-back', at: 10, item })
   /** On the day he changes city only the evening is free, and not after a long road. */
   const travels = day.kind === 'day' && roads.length > 0
@@ -125,8 +130,11 @@ export function rowsOf(day: Day, plan: PlanDto, suggest: boolean, items: PlanIte
   return rows.sort((a, b) => a.at - b.at)
 }
 
+/** A chef cooks where he sleeps: one who travels, or the one of his own stay. */
+const cooksFor = (service: ServiceDto, { items }: PlanResponse) => !isChef(service) || chefServes(service, items.find((one) => one.service?.type === 'stay' && !isOff(one) && one.service.city === service.city)?.service)
+
 const suits = (service: ServiceDto, part: FreePart) => {
-  const evening = isEveningTitle(service.title) && !isFullDayTitle(service.title)
+  const evening = isChef(service) || (isEvening(service) && !isFullDayTitle(service.title))
   if (part === 'evening') return evening
   if (part === 'day') return !evening
   return !evening && !isFullDayTitle(service.title) && !isMorningTitle(service.title)
@@ -139,7 +147,7 @@ export function ideasFor(catalog: ServiceDto[], data: PlanResponse, part: FreePa
   const score = (service: ServiceDto) => service.interests.filter((one) => plan.interests.includes(one)).length
   const gap = (service: ServiceDto) => (service.level ? Math.abs(LEVELS.indexOf(service.level) - LEVELS.indexOf(plan.level)) : 0)
   return catalog
-    .filter((one) => one.type === 'activity' && !taken.has(one.id) && fits(one, plan.people) && (part === null || suits(one, part)))
+    .filter((one) => one.type === 'activity' && !taken.has(one.id) && fits(one, plan.people) && cooksFor(one, data) && (part === null || suits(one, part)))
     .sort((a, b) => score(b) - score(a) || gap(a) - gap(b) || a.priceCents - b.priceCents)
 }
 
@@ -148,20 +156,21 @@ export function swapsFor(catalog: ServiceDto[], data: PlanResponse, item: PlanIt
   const service = item.service
   if (!service) return []
   const taken = new Set(data.items.map((one) => one.serviceId))
-  const evening = isEveningTitle(service.title)
+  const evening = isEvening(service)
   const same = (one: ServiceDto) =>
-    one.type !== 'activity' || (isEveningTitle(one.title) === evening && isFullDayTitle(one.title) === isFullDayTitle(service.title)) ? 0 : 1
+    one.type !== 'activity' || (isEvening(one) === evening && isFullDayTitle(one.title) === isFullDayTitle(service.title)) ? 0 : 1
   const now = paidFor(item) ?? 0
   const far = (one: ServiceDto) => Math.abs((costOf(one, data.plan) ?? now) - now)
   return catalog
-    .filter((one) => one.type === service.type && one.city === service.city && !taken.has(one.id) && fits(one, data.plan.people) && (one.type !== 'stay' || one.minNights <= nightsAt(data.plan, one.city)))
+    .filter((one) => one.type === service.type && one.city === service.city && !taken.has(one.id) && fits(one, data.plan.people) && isChef(one) === isChef(service) && cooksFor(one, data) && (one.type !== 'stay' || one.minNights <= nightsAt(data.plan, one.city)))
     .sort((a, b) => same(a) - same(b) || far(a) - far(b))
 }
 
 /** Whether he is in the city of this service that day. */
 export function isIn(plan: PlanDto, service: ServiceDto, day: number): boolean {
   const legs = tripLegs(plan)
-  return legs.length === 1 || citiesOn(legs, day).includes(service.city)
+  const trips = dayTrips(plan)
+  return (legs.length === 1 && trips.length === 0) || citiesOn(legs, day, trips).includes(service.city)
 }
 
 /** The days an activity can move to: a full-day trip needs a full day, and nothing fits after a late landing. */

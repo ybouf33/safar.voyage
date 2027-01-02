@@ -43,7 +43,11 @@ type Draft = {
   title: string
   description: string
   backdropUrl: string
+  /** The card's own photo; unused while the card is cropped from the backdrop. */
   cardUrl: string
+  cardFromBackdrop: boolean
+  /** The crop of the other source, so switching back and forth loses nothing. */
+  otherCrop: CropValues
   linkUrl: string
   cardFocusX: number
   cardFocusY: number
@@ -54,6 +58,7 @@ type Draft = {
 }
 
 type ImageField = 'backdropUrl' | 'cardUrl'
+const CENTERED: CropValues = { focusX: 50, focusY: 50, cropSize: HERO_CROP_DEFAULT }
 
 function newId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -74,6 +79,8 @@ function makeEmptyDraft(): Draft {
     description: '',
     backdropUrl: '',
     cardUrl: '',
+    cardFromBackdrop: true,
+    otherCrop: CENTERED,
     linkUrl: '',
     cardFocusX: 50,
     cardFocusY: 50,
@@ -178,7 +185,9 @@ export function AdminHeroPage() {
       title: slide.title,
       description: slide.description,
       backdropUrl: slide.backdropUrl,
-      cardUrl: slide.cardUrl,
+      cardUrl: slide.cardUrl === slide.backdropUrl ? '' : slide.cardUrl,
+      cardFromBackdrop: slide.cardUrl === slide.backdropUrl,
+      otherCrop: CENTERED,
       linkUrl: slide.linkUrl,
       cardFocusX: clampPercent(slide.cardFocusX ?? 50),
       cardFocusY: clampPercent(slide.cardFocusY ?? 50),
@@ -216,6 +225,39 @@ export function AdminHeroPage() {
     setDraftError(null)
   }
 
+  /** The card shows its own photo, or a part of the backdrop. */
+  function setCardSource(fromBackdrop: boolean) {
+    setDraft((current) =>
+      current && current.cardFromBackdrop !== fromBackdrop
+        ? {
+            ...current,
+            cardFromBackdrop: fromBackdrop,
+            otherCrop: { focusX: current.cardFocusX, focusY: current.cardFocusY, cropSize: current.cardCropSize },
+            cardFocusX: current.otherCrop.focusX,
+            cardFocusY: current.otherCrop.focusY,
+            cardCropSize: current.otherCrop.cropSize,
+          }
+        : current,
+    )
+    setDraftError(null)
+  }
+
+  /** A new photo starts with a centred crop; the crop of the other source stays. */
+  function setImage(field: ImageField, url: string) {
+    setDraft((current) => {
+      if (!current) return current
+      const shown = current.cardFromBackdrop === (field === 'backdropUrl')
+      return {
+        ...current,
+        [field]: url,
+        ...(shown
+          ? { cardFocusX: CENTERED.focusX, cardFocusY: CENTERED.focusY, cardCropSize: CENTERED.cropSize }
+          : { otherCrop: CENTERED }),
+      }
+    })
+    setDraftError(null)
+  }
+
   async function handleFile(field: ImageField, event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -234,7 +276,7 @@ export function AdminHeroPage() {
           kind: field === 'backdropUrl' ? 'slider' : 'card',
         }),
       })
-      updateDraft(field, uploaded.url)
+      setImage(field, uploaded.url)
     } catch (caught) {
       setDraftError(
         `${t('admin.hero.uploadFailed')} ${caught instanceof Error ? caught.message : ''}`.trim(),
@@ -250,7 +292,8 @@ export function AdminHeroPage() {
       setDraftError(t('admin.hero.titleRequired'))
       return
     }
-    if (!draft.backdropUrl.trim() || !draft.cardUrl.trim()) {
+    const cardUrl = (draft.cardFromBackdrop ? draft.backdropUrl : draft.cardUrl).trim()
+    if (!draft.backdropUrl.trim() || !cardUrl) {
       setDraftError(t('admin.hero.imagesRequired'))
       return
     }
@@ -262,7 +305,7 @@ export function AdminHeroPage() {
         title: draft.title.trim(),
         description: draft.description.trim(),
         backdropUrl: draft.backdropUrl.trim(),
-        cardUrl: draft.cardUrl.trim(),
+        cardUrl,
         linkUrl: draft.linkUrl.trim(),
         cardFocusX: draft.cardFocusX,
         cardFocusY: draft.cardFocusY,
@@ -638,17 +681,30 @@ export function AdminHeroPage() {
               {/* Backdrop image */}
               <div className="block">
                 <span className={LABEL}>{t('admin.hero.fieldBackdrop')}</span>
-                <div className="relative aspect-video w-full overflow-hidden rounded-md border border-sneat-line bg-sneat-bg">
+                <button
+                  type="button"
+                  onClick={() => backdropInput.current?.click()}
+                  disabled={uploading !== null || saving}
+                  aria-label={`${t('admin.hero.fieldBackdrop')}: ${draft.backdropUrl ? t('admin.hero.replace') : t('admin.hero.upload')}`}
+                  className="group/pick relative block aspect-video w-full overflow-hidden rounded-md border border-sneat-line bg-sneat-bg transition-colors hover:border-sneat-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sneat-teal/50"
+                >
                   {draft.backdropUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={draft.backdropUrl} alt="" className="h-full w-full object-cover" />
+                    <>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={draft.backdropUrl} alt="" className="h-full w-full object-cover" />
+                      <span className="absolute bottom-2 end-2 inline-flex items-center gap-1.5 rounded-md bg-black/60 px-2.5 py-1.5 text-xs font-medium text-white transition-colors group-hover/pick:bg-sneat-teal">
+                        <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                        {uploading === 'backdropUrl' ? t('admin.hero.uploading') : t('admin.hero.replace')}
+                      </span>
+                    </>
                   ) : (
-                    <span className="flex h-full w-full items-center justify-center text-sneat-faint">
+                    <span className="flex h-full w-full flex-col items-center justify-center gap-2 text-sm font-medium text-sneat-faint transition-colors group-hover/pick:text-sneat-teal">
                       <ImagePlus className="h-7 w-7" aria-hidden="true" />
+                      {uploading === 'backdropUrl' ? t('admin.hero.uploading') : t('admin.hero.tapToUpload')}
                     </span>
                   )}
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2">
+                </button>
+                <div className="mt-2">
                   <input
                     ref={backdropInput}
                     id="hero-backdrop-file"
@@ -657,24 +713,12 @@ export function AdminHeroPage() {
                     className="hidden"
                     onChange={(event) => void handleFile('backdropUrl', event)}
                   />
-                  <button
-                    type="button"
-                    onClick={() => backdropInput.current?.click()}
-                    disabled={uploading !== null || saving}
-                    className={BTN_OUTLINE}
-                  >
-                    {uploading === 'backdropUrl'
-                      ? t('admin.hero.uploading')
-                      : draft.backdropUrl
-                        ? t('admin.hero.replace')
-                        : t('admin.hero.upload')}
-                  </button>
                   <span className="text-xs text-sneat-faint">{t('admin.hero.orUrl')}</span>
                 </div>
                 <input
                   className={`${INPUT} mt-2`}
                   value={draft.backdropUrl}
-                  onChange={(event) => updateDraft('backdropUrl', event.target.value)}
+                  onChange={(event) => setImage('backdropUrl', event.target.value)}
                   placeholder="/media/hero/backdrop.jpg"
                   aria-label={t('admin.hero.fieldBackdrop')}
                 />
@@ -684,43 +728,67 @@ export function AdminHeroPage() {
               {/* Card image + square crop picker */}
               <div className="block">
                 <span className={LABEL}>{t('admin.hero.fieldCard')}</span>
+                <div className="grid grid-cols-2 gap-1 rounded-md bg-sneat-tint p-1" role="group" aria-label={t('admin.hero.fieldCard')}>
+                  {([true, false] as const).map((fromBackdrop) => (
+                    <button
+                      key={String(fromBackdrop)}
+                      type="button"
+                      aria-pressed={draft.cardFromBackdrop === fromBackdrop}
+                      onClick={() => setCardSource(fromBackdrop)}
+                      disabled={uploading !== null || saving}
+                      className={cn(
+                        'min-h-9 rounded px-2 py-1.5 text-xs font-medium transition-colors disabled:opacity-60',
+                        draft.cardFromBackdrop === fromBackdrop ? 'bg-sneat-card text-sneat-teal shadow-sm' : 'text-sneat-muted hover:text-sneat-ink',
+                      )}
+                    >
+                      {t(fromBackdrop ? 'admin.hero.cardFromBackdrop' : 'admin.hero.cardOwn')}
+                    </button>
+                  ))}
+                </div>
                 <HeroCropPicker
-                  imageUrl={draft.cardUrl}
+                  key={draft.cardFromBackdrop ? 'backdrop' : 'own'}
+                  imageUrl={draft.cardFromBackdrop ? draft.backdropUrl : draft.cardUrl}
+                  onPick={() => (draft.cardFromBackdrop ? backdropInput : cardInput).current?.click()}
+                  busy={uploading !== null || saving}
                   focusX={draft.cardFocusX}
                   focusY={draft.cardFocusY}
                   cropSize={draft.cardCropSize}
                   onChange={setCrop}
                 />
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <input
-                    ref={cardInput}
-                    id="hero-card-file"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/avif"
-                    className="hidden"
-                    onChange={(event) => void handleFile('cardUrl', event)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => cardInput.current?.click()}
-                    disabled={uploading !== null || saving}
-                    className={BTN_OUTLINE}
-                  >
-                    {uploading === 'cardUrl'
-                      ? t('admin.hero.uploading')
-                      : draft.cardUrl
-                        ? t('admin.hero.replace')
-                        : t('admin.hero.upload')}
-                  </button>
-                  <span className="text-xs text-sneat-faint">{t('admin.hero.orUrl')}</span>
-                </div>
                 <input
-                  className={`${INPUT} mt-2`}
-                  value={draft.cardUrl}
-                  onChange={(event) => updateDraft('cardUrl', event.target.value)}
-                  placeholder="/media/hero/card.jpg"
-                  aria-label={t('admin.hero.fieldCard')}
+                  ref={cardInput}
+                  id="hero-card-file"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  className="hidden"
+                  onChange={(event) => void handleFile('cardUrl', event)}
                 />
+                {!draft.cardFromBackdrop ? (
+                  <>
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => cardInput.current?.click()}
+                        disabled={uploading !== null || saving}
+                        className={BTN_OUTLINE}
+                      >
+                        {uploading === 'cardUrl'
+                          ? t('admin.hero.uploading')
+                          : draft.cardUrl
+                            ? t('admin.hero.replace')
+                            : t('admin.hero.upload')}
+                      </button>
+                      <span className="text-xs text-sneat-faint">{t('admin.hero.orUrl')}</span>
+                    </div>
+                    <input
+                      className={`${INPUT} mt-2`}
+                      value={draft.cardUrl}
+                      onChange={(event) => setImage('cardUrl', event.target.value)}
+                      placeholder="/media/hero/card.jpg"
+                      aria-label={t('admin.hero.fieldCard')}
+                    />
+                  </>
+                ) : null}
                 <span className="mt-1 block text-xs text-sneat-faint">{t('admin.hero.fieldCardHint')}</span>
               </div>
 

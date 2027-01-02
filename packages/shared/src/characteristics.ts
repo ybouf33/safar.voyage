@@ -17,8 +17,11 @@ const some = <const T extends readonly [string, ...string[]]>(all: T) => z.array
 /* ---------- Specialities ---------- */
 
 /** Every sort of outing. */
-export const OUTINGS = ['city_walk', 'day_trip', 'quad', 'camel', 'balloon', 'hammam', 'cooking', 'water', 'trek', 'bike', 'desert', 'workshop'] as const
+export const OUTINGS = ['city_walk', 'day_trip', 'quad', 'camel', 'balloon', 'hammam', 'cooking', 'water', 'trek', 'bike', 'desert', 'workshop', 'private_chef'] as const
 export type OutingKind = (typeof OUTINGS)[number]
+/** What a private chef cooks. */
+export const CUISINES = ['moroccan', 'mediterranean', 'french_cuisine', 'seafood', 'barbecue_grill', 'plant_based', 'pastry'] as const
+export type Cuisine = (typeof CUISINES)[number]
 /** The classes of a rental fleet. */
 export const CAR_GROUPS = ['city_car', 'suv', 'luxury', 'van', 'motorbike', 'camper'] as const
 export type CarGroup = (typeof CAR_GROUPS)[number]
@@ -32,11 +35,12 @@ export const SPECIALTIES = {
   rental: CAR_GROUPS,
   guide: ['city_guide', 'nature_guide'],
   company: OUTINGS,
+  chef: CUISINES,
 } as const satisfies Record<PartnerKind, readonly string[]>
 export type Specialty = (typeof SPECIALTIES)[PartnerKind][number]
 export const ALL_SPECIALTIES = Object.values(SPECIALTIES).flat() as [Specialty, ...Specialty[]]
-/** A fleet has several classes and a company several activities; anything else is one thing. */
-export const manySpecialties = (kind: PartnerKind) => kind === 'rental' || kind === 'company'
+/** A fleet has several classes, a company several activities and a chef several cuisines; anything else is one thing. */
+export const manySpecialties = (kind: PartnerKind) => kind === 'rental' || kind === 'company' || kind === 'chef'
 /** The seats a vehicle of this class usually has, to start with. */
 export const USUAL_SEATS: Partial<Record<Specialty, number>> = { tourist_car: 4, grand_taxi: 6, off_road: 5, minibus: 17, coach: 48 }
 
@@ -112,6 +116,7 @@ export const outingSchema = z
     gear: some(GEAR),
     meals: some(MEALS),
     notFor: some(NOT_FOR),
+    cuisines: some(CUISINES),
     licence: z.boolean(),
     swim: z.boolean(),
     /** Women and men apart. */
@@ -122,11 +127,14 @@ export const outingSchema = z
     tickets: z.boolean(),
     overnight: z.boolean(),
     beginners: z.boolean(),
+    /** Of a chef: he shops, and leaves the kitchen clean. */
+    groceries: z.boolean(),
+    cleanup: z.boolean(),
   })
   .partial()
 export type Outing = z.infer<typeof outingSchema>
 
-type Ask = { numbers?: ('distanceKm' | 'ascentM' | 'driverAge' | 'maxKg' | 'minHeightCm')[]; yes?: ('licence' | 'swim' | 'separate' | 'market' | 'vegetarian' | 'keep' | 'tickets' | 'overnight' | 'beginners')[]; gear?: (typeof GEAR)[number][]; effort?: boolean; meals?: boolean; notFor?: boolean }
+type Ask = { numbers?: ('distanceKm' | 'ascentM' | 'driverAge' | 'maxKg' | 'minHeightCm')[]; yes?: ('licence' | 'swim' | 'separate' | 'market' | 'vegetarian' | 'keep' | 'tickets' | 'overnight' | 'beginners' | 'groceries' | 'cleanup')[]; gear?: (typeof GEAR)[number][]; effort?: boolean; meals?: boolean; notFor?: boolean; cuisines?: boolean }
 /** What each sort of outing is asked. A camel ride has a weight limit, a cooking class a market. */
 export const OUTING_ASKS: Record<OutingKind, Ask> = {
   city_walk: { effort: true, numbers: ['distanceKm'], yes: ['tickets'] },
@@ -141,6 +149,7 @@ export const OUTING_ASKS: Record<OutingKind, Ask> = {
   bike: { effort: true, numbers: ['distanceKm', 'ascentM'], gear: ['helmet', 'gloves'], yes: ['beginners'], notFor: true },
   desert: { meals: true, gear: ['tent'], yes: ['overnight'], notFor: true },
   workshop: { gear: ['apron', 'materials'], yes: ['keep', 'beginners'] },
+  private_chef: { cuisines: true, yes: ['groceries', 'cleanup', 'vegetarian', 'market'] },
 }
 
 /* ---------- Services with a price ---------- */
@@ -227,6 +236,7 @@ export const PAPERS: Record<PartnerKind, readonly (keyof Papers)[]> = {
   rental: ['licenceUntil', ...COMPANY],
   guide: ['licenceUntil', 'insurer', 'policy', 'insuredUntil'],
   company: ['licenceUntil', ...COMPANY],
+  chef: ['register', 'taxId', 'insurer', 'policy', 'insuredUntil'],
 }
 
 /* ---------- The first sign-in ---------- */
@@ -239,6 +249,8 @@ export const SETUP_STEPS = {
   rental: ['photos', 'place', 'offers', 'extras', 'rules', 'papers'],
   guide: ['photos', 'team', 'place', 'offers', 'extras', 'rules', 'papers'],
   company: ['photos', 'team', 'place', 'offers', 'extras', 'rules', 'papers'],
+  // He comes to the traveller, and his menus say what there is: no meeting point, no extras.
+  chef: ['photos', 'team', 'offers', 'rules', 'papers'],
 } as const satisfies Record<PartnerKind, readonly string[]>
 export type SetupStep = (typeof SETUP_STEPS)[PartnerKind][number]
 export const setupSchema = z.object({ step: few(20), done: z.boolean() })

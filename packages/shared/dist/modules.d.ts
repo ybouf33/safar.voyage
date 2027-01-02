@@ -8,10 +8,10 @@ import type { ServiceType } from './types.js';
 export declare const PARTNER_KINDS: {
     readonly stay: readonly ["riad", "hotel", "villa"];
     readonly transport: readonly ["driver", "rental"];
-    readonly activity: readonly ["guide", "company"];
+    readonly activity: readonly ["guide", "company", "chef"];
 };
 export type PartnerKind = (typeof PARTNER_KINDS)[ServiceType][number];
-export declare const ALL_PARTNER_KINDS: readonly ["riad", "hotel", "villa", "driver", "rental", "guide", "company"];
+export declare const ALL_PARTNER_KINDS: readonly ["riad", "hotel", "villa", "driver", "rental", "guide", "company", "chef"];
 export declare const kindFits: (type: ServiceType, kind: PartnerKind) => boolean;
 export type PartnerModule = 'stay' | 'driver' | 'rental' | 'activity';
 export declare const moduleOf: (partner: {
@@ -186,6 +186,7 @@ export declare const partnerDetailsSchema: z.ZodObject<{
     firstAid: z.ZodOptional<z.ZodBoolean>;
     specialties: z.ZodOptional<z.ZodArray<z.ZodEnum<{
         desert: "desert";
+        coach: "coach";
         hammam: "hammam";
         water: "water";
         traditional_riad: "traditional_riad";
@@ -202,7 +203,6 @@ export declare const partnerDetailsSchema: z.ZodObject<{
         grand_taxi: "grand_taxi";
         off_road: "off_road";
         minibus: "minibus";
-        coach: "coach";
         city_car: "city_car";
         suv: "suv";
         luxury: "luxury";
@@ -220,6 +220,14 @@ export declare const partnerDetailsSchema: z.ZodObject<{
         trek: "trek";
         bike: "bike";
         workshop: "workshop";
+        private_chef: "private_chef";
+        moroccan: "moroccan";
+        mediterranean: "mediterranean";
+        french_cuisine: "french_cuisine";
+        seafood: "seafood";
+        barbecue_grill: "barbecue_grill";
+        plant_based: "plant_based";
+        pastry: "pastry";
     }>>>;
     intro: z.ZodOptional<z.ZodString>;
     photos: z.ZodOptional<z.ZodArray<z.ZodString>>;
@@ -476,6 +484,7 @@ export declare const serviceDetailsSchema: z.ZodObject<{
             trek: "trek";
             bike: "bike";
             workshop: "workshop";
+            private_chef: "private_chef";
         }>>;
         effort: z.ZodOptional<z.ZodEnum<{
             easy: "easy";
@@ -513,6 +522,15 @@ export declare const serviceDetailsSchema: z.ZodObject<{
             small_children: "small_children";
             reduced_mobility: "reduced_mobility";
         }>>>;
+        cuisines: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+            moroccan: "moroccan";
+            mediterranean: "mediterranean";
+            french_cuisine: "french_cuisine";
+            seafood: "seafood";
+            barbecue_grill: "barbecue_grill";
+            plant_based: "plant_based";
+            pastry: "pastry";
+        }>>>;
         licence: z.ZodOptional<z.ZodBoolean>;
         swim: z.ZodOptional<z.ZodBoolean>;
         separate: z.ZodOptional<z.ZodBoolean>;
@@ -522,6 +540,8 @@ export declare const serviceDetailsSchema: z.ZodObject<{
         tickets: z.ZodOptional<z.ZodBoolean>;
         overnight: z.ZodOptional<z.ZodBoolean>;
         beginners: z.ZodOptional<z.ZodBoolean>;
+        groceries: z.ZodOptional<z.ZodBoolean>;
+        cleanup: z.ZodOptional<z.ZodBoolean>;
     }, z.core.$strip>>;
     excludes: z.ZodOptional<z.ZodString>;
     minutes: z.ZodOptional<z.ZodNumber>;
@@ -543,6 +563,8 @@ export declare const serviceDetailsSchema: z.ZodObject<{
     cutoffHours: z.ZodOptional<z.ZodNumber>;
     guide: z.ZodOptional<z.ZodString>;
     private: z.ZodOptional<z.ZodBoolean>;
+    menu: z.ZodOptional<z.ZodString>;
+    house: z.ZodOptional<z.ZodBoolean>;
     quote: z.ZodOptional<z.ZodNullable<z.ZodObject<{
         currency: z.ZodEnum<{
             EUR: "EUR";

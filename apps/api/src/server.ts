@@ -3,6 +3,7 @@ import { env } from './env.js'
 import { startDirectSync } from './modules/channels/direct.js'
 import { startCalendarSync } from './modules/channels/sync.js'
 import { startQuoteRefresh } from './modules/currency/quotes.js'
+import { startMornings } from './modules/plans/push.js'
 import { expireStaleItems } from './modules/plans/planner.js'
 import { startWhatsappKeepAlive } from './modules/whatsapp/openwa.js'
 import { startWhatsappOutbox } from './modules/whatsapp/outbox.js'
@@ -25,6 +26,8 @@ try {
   startCalendarSync(app.log)
   // Those connected with a login: their reservations come in, free nights and prices go out.
   startDirectSync(app.log)
+  // Travellers on their trip read each morning what the day holds.
+  startMornings(app.log)
   // Partner requests and other queued messages leave one by one, oldest first.
   startWhatsappOutbox(app.log)
 } catch (error) {

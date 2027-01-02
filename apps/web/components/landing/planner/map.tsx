@@ -86,13 +86,15 @@ function readMode(): MapMode {
 }
 
 const VIEW_KEY = 'safar-map-view'
+/** What he sees until he picks another view himself. */
+const DEFAULT_VIEW: MapView = 'satellite'
 const VIEW_INFO = { map: { label: 'Map', Icon: MapIcon }, satellite: { label: 'Satellite', Icon: Satellite }, terrain: { label: 'Terrain', Icon: Mountain } }
 
 function readView(): MapView {
   try {
-    return MAP_VIEWS.find((one) => one === localStorage.getItem(VIEW_KEY)) ?? 'map'
+    return MAP_VIEWS.find((one) => one === localStorage.getItem(VIEW_KEY)) ?? DEFAULT_VIEW
   } catch {
-    return 'map'
+    return DEFAULT_VIEW
   }
 }
 
@@ -112,6 +114,7 @@ export function PlannerMap({
   onTone,
   calm = false,
   plain = false,
+  me = null,
 }: {
   pins: Pin[]
   /** The drive from the airport to where he sleeps. */
@@ -136,6 +139,8 @@ export function PlannerMap({
   onTone?: (tone: 'light' | 'dark') => void
   /** On a page that scrolls: one finger and the wheel move the page, two fingers move the map. */
   calm?: boolean
+  /** Where the traveller is right now. */
+  me?: LonLat | null
   /** Only shows something: the places of the map itself do not open. */
   plain?: boolean
 }) {
@@ -153,7 +158,7 @@ export function PlannerMap({
   const [moved, setMoved] = useState(false)
   const [mode, setMode] = useState<MapMode>('auto')
   const [systemDark, setSystemDark] = useState(false)
-  const [view, setView] = useState<MapView>('map')
+  const [view, setView] = useState<MapView>(DEFAULT_VIEW)
   const [viewsOpen, setViewsOpen] = useState(false)
   const views = useRef<HTMLDivElement>(null)
   // Names and pins on a photo are white, whatever the device prefers.
@@ -453,7 +458,7 @@ export function PlannerMap({
     const observer = new ResizeObserver(() => {
       // While typing, the keyboard must not move the map: some browsers shrink
       // the viewport, and resizing the canvas then reframes/zooms the map.
-      if (document.querySelector('.pl[data-kb-typing]')) return
+      if (document.querySelector('.pl:is([data-kb-typing], [data-kb-held])')) return
       map.current?.resize()
     })
     observer.observe(box.current)
@@ -563,7 +568,7 @@ export function PlannerMap({
         clearRoad(on)
         return settle.current()
       }
-      const animate = drawnRoad.current !== roadId && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      const animate = drawnRoad.current !== roadId && !now.live && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
       drawnRoad.current = roadId
       const stop = drawRoad(on, now, latest.current.dark, animate)
       const tag = document.createElement('div')
@@ -585,6 +590,25 @@ export function PlannerMap({
       // The style is still loading: the road is drawn when it arrives.
     }
   }, [roadId, road?.label, loaded, styles])
+
+  /* ---------- Where he is ---------- */
+
+  const meMark = useRef<Marker | null>(null)
+  const meKey = me ? me.join() : ''
+  useEffect(() => {
+    const on = map.current
+    if (!on || !loaded || !me) {
+      meMark.current?.remove()
+      meMark.current = null
+      return
+    }
+    if (meMark.current) return void meMark.current.setLngLat(me)
+    const dot = document.createElement('div')
+    dot.className = 'pl-me'
+    dot.setAttribute('role', 'img')
+    dot.setAttribute('aria-label', latest.current.st('Your location'))
+    meMark.current = new maplibregl.Marker({ element: dot, anchor: 'center' }).setLngLat(me).addTo(on)
+  }, [meKey, loaded]) // eslint-disable-line react-hooks/exhaustive-deps -- `meKey` is `me`
 
   /* ---------- Camera ---------- */
 
@@ -625,9 +649,9 @@ export function PlannerMap({
     if (shot.kind === 'way') {
       shot.points.forEach((point) => bounds.extend(point))
       // On a phone the route takes the strip the sheet leaves, so a long way there zooms out to
-      // fit above the panel instead of running behind it.
+      // fit above the panel instead of running behind it. Its ends stay clear of the map's buttons.
       const edge = w < 640
-        ? { top: cover.top + 10, bottom: bottomRoom + 10, left: 16, right: 16 }
+        ? { top: cover.top + 10, bottom: bottomRoom + 10, left: mirrored ? 62 : 26, right: mirrored ? 26 : 62 }
         // The drop at its end stands 52px above its point.
         : { ...padding, top: cover.top + Math.min(72, free.h * 0.3) }
       on.fitBounds(bounds, { padding: edge, maxZoom: 15.2, pitch: 0, bearing: 0, duration, essential: true })

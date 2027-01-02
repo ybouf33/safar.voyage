@@ -10,6 +10,32 @@ export type JourneyMode = (typeof JOURNEY_MODES)[number];
 export declare const PUBLIC_MODES: readonly ["train", "bus", "taxi"];
 export type PublicMode = (typeof PUBLIC_MODES)[number];
 export declare const isPublicMode: (mode: JourneyMode) => mode is PublicMode;
+/** One departure ONCF sells: a train, a Supratours coach, or a train and then a coach. */
+export declare const trainDepartureSchema: z.ZodObject<{
+    date: z.ZodString;
+    departs: z.ZodString;
+    arrives: z.ZodString;
+    minutes: z.ZodNumber;
+    priceMad: z.ZodNumber;
+    changes: z.ZodNumber;
+    by: z.ZodEnum<{
+        train: "train";
+        coach: "coach";
+        both: "both";
+    }>;
+    fast: z.ZodOptional<z.ZodBoolean>;
+}, z.core.$strip>;
+export type TrainDeparture = z.infer<typeof trainDepartureSchema>;
+/** What ONCF answered for one road on one day. `bookUrl` is its own page with the search filled in. */
+export type TrainSearchDto = {
+    status: 'ok' | 'none' | 'unavailable';
+    departures: TrainDeparture[];
+    bookUrl: string | null;
+};
+/** How a departure counts among the modes: a coach all the way is a bus. */
+export declare const ticketMode: (ticket: Pick<TrainDeparture, "by">) => "train" | "bus";
+/** The day it arrives, counted from the day it leaves. */
+export declare const arrivesAfter: ({ departs, minutes }: Pick<TrainDeparture, "departs" | "minutes">) => number;
 export declare const journeyChoiceSchema: z.ZodObject<{
     from: z.ZodString;
     to: z.ZodString;
@@ -21,6 +47,21 @@ export declare const journeyChoiceSchema: z.ZodObject<{
         taxi: "taxi";
         own: "own";
     }>;
+    day: z.ZodOptional<z.ZodNumber>;
+    ticket: z.ZodOptional<z.ZodObject<{
+        date: z.ZodString;
+        departs: z.ZodString;
+        arrives: z.ZodString;
+        minutes: z.ZodNumber;
+        priceMad: z.ZodNumber;
+        changes: z.ZodNumber;
+        by: z.ZodEnum<{
+            train: "train";
+            coach: "coach";
+            both: "both";
+        }>;
+        fast: z.ZodOptional<z.ZodBoolean>;
+    }, z.core.$strip>>;
 }, z.core.$strip>;
 export type JourneyChoice = z.infer<typeof journeyChoiceSchema>;
 /** One journey of a trip, on its day. */
@@ -38,9 +79,43 @@ export type PublicFare = {
 };
 /** When the fares below were last compared with what is published. */
 export declare const FARES_CHECKED = "2027-01-01";
+/** One spelling for each city a fare is known for. */
+export declare const fareCityKey: (name: string) => string;
 /** The trains, buses and shared taxis that link two cities without a change we know nothing about. */
 export declare function faresBetween(from: string, to: string): PublicFare[];
+/** A departure he picked has one price and one length; otherwise what is published for that road. */
 export declare const fareOf: (journey: JourneyChoice) => PublicFare | null;
+/** A ticket is for one day: when the trip moves, the departure he picked no longer counts. */
+export declare const withTickets: <T extends Journey>(journeys: T[], startDate: string | null) => T[];
+/** A partner's driver, his rental car, or on his own. */
+export declare const AIRPORT_MODES: readonly ["driver", "rental", "own"];
+export type AirportMode = (typeof AIRPORT_MODES)[number];
+/** How he leaves the airport and how he gets back to it. What is left out follows how he gets around. */
+export declare const airportRidesSchema: z.ZodObject<{
+    in: z.ZodOptional<z.ZodEnum<{
+        driver: "driver";
+        rental: "rental";
+        own: "own";
+    }>>;
+    out: z.ZodOptional<z.ZodEnum<{
+        driver: "driver";
+        rental: "rental";
+        own: "own";
+    }>>;
+}, z.core.$strip>;
+export type AirportRides = z.infer<typeof airportRidesSchema>;
+/** What he can take to or from the airport on that day of the trip. */
+export declare function airportOptions(trip: {
+    nights: number;
+    transportMode: string;
+    carDays?: CarDays | null;
+}, day: number): AirportMode[];
+export declare function airportMode(trip: {
+    nights: number;
+    transportMode: string;
+    carDays?: CarDays | null;
+    airportRides?: AirportRides | null;
+}, end: 'in' | 'out'): AirportMode;
 /** Pick-up and return, as days of the trip. */
 export type CarDays = {
     from: number;

@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowLeft, BedDouble, Check, LoaderCircle, MapPin, PencilLine, Search, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { airportsForCity, cleanServiceTitle } from '@safar/shared'
 import { cn } from '@/lib/utils'
 import { placeKey, placeName, placeTagline } from '../home/names'
@@ -10,6 +11,7 @@ import { useSt } from '../start-i18n'
 import { useStage } from './stage'
 import { usePlan } from './use-planner'
 import { shortAddress } from './address'
+import { closeKeyboard, useKeyboardSlot } from './keyboard-mirror'
 
 const useIsoLayout = typeof window === 'undefined' ? useEffect : useLayoutEffect
 
@@ -44,7 +46,7 @@ export const focusSearch = () => document.getElementById(SEARCH_ID)?.focus()
 
 type Row = { id: string; mark: ReactNode; title: string; sub: string; end?: string; on?: boolean; soon?: boolean; pick: () => void }
 
-const PLACEHOLDER = { arrival: 'City or airport code', city: 'Search destinations', stay: 'Riad, hotel or address' } as const
+const PLACEHOLDER = { arrival: 'City or airport code', city: 'Search destinations', stay: 'Riad, hotel or address in {city}' } as const
 export type SearchStep = keyof typeof PLACEHOLDER
 export const searchStep = (step: string, booked: boolean): SearchStep | null => (step === 'arrival' || step === 'city' ? step : step === 'stay' && booked ? 'stay' : null)
 
@@ -118,7 +120,7 @@ function useRows(step: SearchStep): Row[] {
       id: one.id,
       mark: <BedDouble size={18} aria-hidden="true" />,
       title: cleanServiceTitle(one.title),
-      sub: one.location ?? plan.cityName,
+      sub: one.location ?? plan.stayCityName,
       pick: () =>
         plan.pickPlace(
           cleanServiceTitle(one.title),
@@ -227,6 +229,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
     if (row.soon) return
     plan.setQuery('')
     input.current?.blur()
+    closeKeyboard()
     if (floating) plan.closeLayer()
   }
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -252,8 +255,12 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
     to.focus()
   }
 
+  const kbSlot = useKeyboardSlot()
+  /** On a phone the field is typed in above the keys: the answers go there with it. */
+  const overKeys = !floating && mode === 'sheet' ? kbSlot : null
   const typed = plan.query.trim().length >= 2
   const showRows = open && typed
+  const over = (list: ReactNode) => (overKeys ? createPortal(list, overKeys) : list)
   // Closed on the map: the search is one round glass button, and pressing it opens the field.
   if (floating && !open) {
     return (
@@ -262,7 +269,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         type="button"
         className="pl-search-fab pl-liquid"
         aria-expanded={false}
-        aria-label={st(PLACEHOLDER[step])}
+        aria-label={st(PLACEHOLDER[step], { city: plan.stayCityName })}
         onClick={() => {
           // An open card would sit under the results.
           plan.setFocus(null)
@@ -299,6 +306,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         <input
           ref={input}
           id={SEARCH_ID}
+          data-kb-float
           data-field={floating ? undefined : step === 'arrival' ? 'airport' : step}
           type="text"
           inputMode="search"
@@ -307,8 +315,8 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
           autoCorrect="off"
           spellCheck={false}
           value={plan.query}
-          placeholder={st(PLACEHOLDER[step])}
-          aria-label={st(PLACEHOLDER[step])}
+          placeholder={st(PLACEHOLDER[step], { city: plan.stayCityName })}
+          aria-label={st(PLACEHOLDER[step], { city: plan.stayCityName })}
           onFocus={() => floating && plan.layer !== 'search' && plan.openLayer('search')}
           onChange={(event) => plan.setQuery(event.target.value)}
         />
@@ -329,7 +337,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
         )}
       </div>
       {showRows ? (
-        <ul className={cn('pl-found', floating && 'pl-liquid')}>
+        over(<ul className={cn('pl-found', (floating || overKeys) && 'pl-liquid')}>
           {rows.map((row, i) => (
             <li key={row.id} style={{ '--i': Math.min(i, 8) } as CSSProperties}>
               <button type="button" aria-pressed={Boolean(row.on)} data-soon={row.soon || undefined} onClick={() => done(row)}>
@@ -344,7 +352,7 @@ export function PlaceSearch({ step, floating, children }: { step: SearchStep; fl
             </li>
           ))}
           {rows.length === 0 && <li className="pl-empty">{step === 'city' ? st('No destinations found') : st('No airport found. Try a city or a code such as RAK.')}</li>}
-        </ul>
+        </ul>)
       ) : floating && open ? (
         <p className="pl-search-hint pl-liquid">
           {step === 'arrival'

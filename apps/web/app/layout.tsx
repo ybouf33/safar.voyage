@@ -44,12 +44,13 @@ const arabic = Cairo({
   display: 'swap',
 })
 
-// The on-screen keyboard is drawn over the page instead of resizing it: the planner's
-// sheet keeps its place and only the field being typed in scrolls above the keys.
+// The on-screen keyboard never resizes the page, so the planner and its map keep their place.
+// It does shrink the visual viewport, the only way to know where the keys start: with
+// 'overlays-content' Android reports nothing and a field cannot be put on top of them.
 export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
-  interactiveWidget: 'overlays-content',
+  interactiveWidget: 'resizes-visual',
 }
 
 export const metadata: Metadata = {

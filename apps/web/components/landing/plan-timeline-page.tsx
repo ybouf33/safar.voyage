@@ -46,7 +46,7 @@ import {
   type PlanItemDto,
   type PlanResponse,
   type ServiceDto,
-  fareOf, homeAirport, tripLegs, type ServiceType, type Interest } from '@safar/shared'
+  fareOf, homeAirport, dayTrips, tripLegs, type ServiceType, type Interest } from '@safar/shared'
 import { useKnownAirports } from '@/lib/airports'
 import { Terms } from '@/components/modules/terms'
 import { apiFetch, apiPath } from '@/lib/api'
@@ -63,8 +63,11 @@ import { PlacePage, usePlace } from './planner/place-page'
 import { CalendarGrid, useDay, useDrive, useNights, useParty, usePeople, useRange } from './planner/when'
 import { planNote, useSt } from './start-i18n'
 import { download, tripCalendar } from './trip/calendar'
-import { JOURNEY_INFO, useJourney } from './planner/journeys'
+import { BuyTicket, JOURNEY_INFO, useJourney } from './planner/journeys'
 import { canMoveTo, cleanText, costOf, fits, ideasFor, lineLabel, isChange, isIn, isLocked, isOff, isOffer, LEVEL_LABEL, paidFor, rowsOf, SLOT_LABEL, swapsFor, TYPE_LABEL, undoOf, withFee, type Day, type FreePart, type PlanEdit } from './trip/model'
+import { LiveTrip, type LiveStop } from './trip/live-trip'
+import { metersBetween, tellHere, useDone, useLivePosition, useLiveRoad, useTripPush } from './trip/use-live'
+import { directionsLink } from './planner/place-page'
 import { Sheet } from './trip/sheet'
 import { DayRoute } from './trip/day-route'
 import { CENTRE, type Centres, serviceSubject, spotOf, stopsOf, TripMap, useLegs, useWide } from './trip/trip-map'
@@ -89,6 +92,8 @@ const ITEM_STATUS: Record<ItemStatus, { label: string; tone: string } | null> = 
 const TYPES: ServiceType[] = ['activity', 'stay', 'transport']
 const POLL_MS = 20_000
 const UNDO_MS = 8_000
+/** Close enough to have arrived: an address is rarely the door itself. */
+const HERE_M = 150
 
 type Panel =
   | { view: 'item' | 'swap' | 'move'; id: string }
@@ -174,7 +179,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
   }, [load])
 
   const city = data?.plan.city
-  const cityList = data ? JSON.stringify(tripLegs(data.plan).map((leg) => leg.city)) : ''
+  const cityList = data ? JSON.stringify([...tripLegs(data.plan), ...dayTrips(data.plan)].map((one) => one.city)) : ''
   useEffect(() => {
     if (!city || !cityList) return
     const names = JSON.parse(cityList) as string[]
@@ -241,6 +246,67 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
     const leg = index > 0 ? legs[index - 1] : null
     return leg && leg.meters > 150 ? `${time(leg.seconds)} · ${length(leg.meters / 1000)}` : null
   }
+
+  /* ---------- The trip as it happens ---------- */
+  const [now, setNow] = useState(() => moroccoToday())
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(moroccoToday()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+  const mine = Boolean(data) && (embedded || Boolean(planToken)) && data!.plan.status !== 'cancelled' && !over
+  const todayAt = mine ? days.findIndex((day) => day.date === now) : -1
+  const today = todayAt >= 0 ? days[todayAt] : undefined
+  const done = useDone(planId)
+  const position = useLivePosition(planId, Boolean(today))
+  const push = useTripPush(planId, (path, body) => apiFetch(apiPath(`/plans/${planId}${path}`), withToken({ method: 'POST', body: JSON.stringify(body) })))
+  const [asking, setAsking] = useState(false)
+  const ahead = useMemo<LiveStop[]>(() => {
+    if (!data || !today) return []
+    const named = stopsOf(data, today, airport, centres, home).map((stop): LiveStop => ({ ...stop, name: stop.kind === 'city' ? st('City centre') : stop.kind === 'airport' ? st('{city} airport', { city: placeName((stop.id === home?.code ? home : airport)?.city ?? '', locale) }) : stop.name }))
+    // The day starts where he slept, or where he landed: that place is behind him.
+    const list = named[0] && named[0].kind !== 'activity' ? named.slice(1) : named
+    for (const { item } of today.entries) {
+      if (item.service?.type === 'activity' && !isOff(item) && !spotOf(item)) list.push({ id: item.id, kind: 'activity', at: null, name: cleanServiceTitle(item.service.title) })
+    }
+    // In the evening he goes back to where he sleeps tonight.
+    const bed = today.kind === 'return' ? undefined : named.filter((stop) => stop.kind === 'stay' || stop.kind === 'city').at(-1)
+    return bed && list.at(-1)?.id !== bed.id && !(today.kind !== 'day' && list.length === 0) ? [...list, { ...bed, id: `${bed.id}:night` }] : list
+  }, [data, today, airport, centres, home, st, locale])
+  const isDone = (id: string) => done.done.includes(`${now}:${id}`)
+  const nextStop = ahead.find((stop) => !isDone(stop.id)) ?? null
+  const way = useLiveRoad(position.at, nextStop?.at ?? null)
+  const here = Boolean(position.at && nextStop?.at && metersBetween(position.at, nextStop.at) < HERE_M)
+  const arrived = here && nextStop ? `${now}:${nextStop.id}` : null
+  const told = useRef<string | null>(null)
+  useEffect(() => {
+    if (!arrived || told.current === arrived) return
+    told.current = arrived
+    void tellHere(st('You have arrived'), nextStop?.name ?? '', window.location.pathname).catch(() => undefined)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each place he reaches
+  }, [arrived])
+  async function askPush(off = false) {
+    setAsking(true)
+    try {
+      if (off) await push.disable()
+      else await push.enable()
+    } catch {
+      setToast({ text: st('Notifications could not be changed. Please try again.') })
+    } finally {
+      setAsking(false)
+    }
+  }
+  /** One tap asks for both: notifications first, as a browser only asks right after a tap. */
+  async function startLive() {
+    if (push.state === 'off') await askPush()
+    position.start()
+    showLive()
+  }
+  function showLive() {
+    if (todayAt < 0) return
+    pick(todayAt)
+    if (!wide) mapRef.current?.parentElement?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }
+
   /** Opens a place on the map, on its own day. */
   const look = (id: string, day: number) => {
     if (day !== shownDay) pick(day)
@@ -861,6 +927,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
               <b>{road.title(row.journey)}</b>
               <small>{road.about(row.journey)}</small>
               {ticket && <small>{st('{price} for your group', { price: road.fare(ticket.lowMad * plan.people, ticket.highMad * plan.people) })}</small>}
+              {row.journey.ticket && <BuyTicket from={row.journey.from} to={row.journey.to} date={row.journey.ticket.date} />}
             </p>
           </li>
         )
@@ -1027,6 +1094,7 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           onChange={(item) => open({ view: 'item', id: item.id })}
           onDetails={spot.show}
           onCopied={() => setToast({ text: st('Link copied') })}
+          live={position.at && shownDay === todayAt && way !== 'away' ? { at: position.at, to: nextStop?.at ?? null, toId: nextStop?.id ?? '', road: way } : null}
         />
         {wide && shownDay !== null && days[shownDay] && (
           <DayRoute
@@ -1108,6 +1176,28 @@ export function PlanTimelinePage({ id, embedded = false, openAt, onOpened, onCha
           </ol>
           <p>{story}</p>
         </section>
+
+        {mine && (todayAt >= 0 || now < plan.startDate) && (
+          <LiveTrip
+            today={today ? `${dayName(today)} · ${dayText(today.date, { weekday: 'long', day: 'numeric', month: 'long' })}` : null}
+            from={dayText(plan.startDate)}
+            stops={ahead}
+            next={nextStop}
+            road={way && way !== 'away' ? `${time(way.seconds)} · ${length(way.meters / 1000)}` : null}
+            here={here}
+            away={way === 'away'}
+            done={isDone}
+            live={position}
+            push={push.state}
+            busy={asking}
+            directions={nextStop?.at ? directionsLink({ lon: nextStop.at[0], lat: nextStop.at[1] }) : null}
+            onDone={(id) => done.toggle(`${now}:${id}`)}
+            onStart={() => void startLive()}
+            onStop={position.stop}
+            onPush={() => void askPush(push.state === 'on')}
+            onShow={nextStop?.at && way !== 'away' ? showLive : null}
+          />
+        )}
 
         <div ref={topRef} className="tp-anchor" />
         <nav aria-label={st('Days of your trip')} className="tp-rail">

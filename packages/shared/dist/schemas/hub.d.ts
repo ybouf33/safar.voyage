@@ -164,6 +164,7 @@ export declare const adminServiceSchema: z.ZodObject<{
                 trek: "trek";
                 bike: "bike";
                 workshop: "workshop";
+                private_chef: "private_chef";
             }>>;
             effort: z.ZodOptional<z.ZodEnum<{
                 easy: "easy";
@@ -201,6 +202,15 @@ export declare const adminServiceSchema: z.ZodObject<{
                 small_children: "small_children";
                 reduced_mobility: "reduced_mobility";
             }>>>;
+            cuisines: z.ZodOptional<z.ZodArray<z.ZodEnum<{
+                moroccan: "moroccan";
+                mediterranean: "mediterranean";
+                french_cuisine: "french_cuisine";
+                seafood: "seafood";
+                barbecue_grill: "barbecue_grill";
+                plant_based: "plant_based";
+                pastry: "pastry";
+            }>>>;
             licence: z.ZodOptional<z.ZodBoolean>;
             swim: z.ZodOptional<z.ZodBoolean>;
             separate: z.ZodOptional<z.ZodBoolean>;
@@ -210,6 +220,8 @@ export declare const adminServiceSchema: z.ZodObject<{
             tickets: z.ZodOptional<z.ZodBoolean>;
             overnight: z.ZodOptional<z.ZodBoolean>;
             beginners: z.ZodOptional<z.ZodBoolean>;
+            groceries: z.ZodOptional<z.ZodBoolean>;
+            cleanup: z.ZodOptional<z.ZodBoolean>;
         }, z.core.$strip>>;
         excludes: z.ZodOptional<z.ZodString>;
         minutes: z.ZodOptional<z.ZodNumber>;
@@ -231,6 +243,8 @@ export declare const adminServiceSchema: z.ZodObject<{
         cutoffHours: z.ZodOptional<z.ZodNumber>;
         guide: z.ZodOptional<z.ZodString>;
         private: z.ZodOptional<z.ZodBoolean>;
+        menu: z.ZodOptional<z.ZodString>;
+        house: z.ZodOptional<z.ZodBoolean>;
         quote: z.ZodOptional<z.ZodNullable<z.ZodObject<{
             currency: z.ZodEnum<{
                 EUR: "EUR";

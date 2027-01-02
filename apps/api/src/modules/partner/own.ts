@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { FastifyRequest } from 'fastify'
-import { kindFits, moduleOf, needsSetup, NEW_SETUP, type PartnerApplicationInput, type PartnerKind, type ServiceInput, type ServiceType } from '@safar/shared'
+import { isChef, isHouseChef, kindFits, moduleOf, needsSetup, NEW_SETUP, type PartnerApplicationInput, type PartnerKind, type ServiceInput, type ServiceType } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { partners, services, type PartnerRow, type ServiceRow } from '../../db/schema.js'
 import { assertKnownCity } from '../../lib/city.js'
@@ -78,27 +78,37 @@ function placeOf(partner: PartnerRow) {
 export async function syncPlace(partner: PartnerRow): Promise<void> {
   if (!housed(partner)) return
   await db.update(services).set(placeOf(partner)).where(and(eq(services.partnerId, partner.id), eq(services.type, partner.type)))
+  const own = await db.select().from(services).where(and(eq(services.partnerId, partner.id), eq(services.type, 'activity')))
+  const cooks = own.filter(isHouseChef).map((one) => one.id)
+  if (cooks.length > 0) await db.update(services).set(placeOf(partner)).where(inArray(services.id, cooks))
 }
 
 const STAYS: readonly string[] = ['riad', 'hotel', 'villa']
 
 /** What the module of the partner decides about an offer, whatever was sent. */
 export function shapeOffer(partner: PartnerRow, input: Partial<ServiceInput>, before?: ServiceRow): Partial<ServiceInput> {
-  const { ride: _ride, ...own } = input.details ?? {}
-  const details = input.details ? { ...own, ...(own.photos ? { photos: ownPhotos(partner, own.photos) } : {}) } : input.details
+  const { ride: _ride, house: _house, ...own } = input.details ?? {}
+  const sent = input.details || (partner.kind === 'chef' && !before)
+  const details = sent ? { ...own, ...(own.photos ? { photos: ownPhotos(partner, own.photos) } : {}) } : input.details
   if (input.imageUrl?.startsWith('/media/') && ownPhotos(partner, [input.imageUrl]).length === 0) input = { ...input, imageUrl: null }
+  const waiting = needsSetup({ ...partner, kind: partner.kind ?? null, details: partner.details ?? null }) ? { active: false } : {}
+  // A riad, a hotel or a villa can have a chef of its own, beside its rooms.
+  if (partner.type === 'stay' && (before ? isHouseChef(before) : isChef({ type: input.type ?? partner.type, details }))) {
+    return { ...input, details: details && { ...details, outing: { ...details.outing, kind: 'private_chef' }, house: true }, type: 'activity', stayKind: null, ...placeOf(partner), ...waiting }
+  }
   // An offer from before the modules can be of another type: it stays what it is.
   if (before && before.type !== partner.type) return { ...input, type: before.type, details }
   const module = moduleOf(partner)
   if (module === 'rental' && !before && !input.details?.car) throw httpError(400, 'BadRequest', 'Fill in the car first.')
   return {
     ...input,
-    details,
+    // All a chef sells is his cooking.
+    details: partner.kind === 'chef' && details ? { ...details, outing: { ...details.outing, kind: 'private_chef' as const } } : details,
     type: partner.type,
     // An offer from before the business had a place keeps its own until he saves one.
     ...(housed(partner) && (!before || partner.details?.place) ? placeOf(partner) : {}),
     // What he adds during his first sign-in waits until he has finished it.
-    ...(needsSetup({ ...partner, kind: partner.kind ?? null, details: partner.details ?? null }) ? { active: false } : {}),
+    ...waiting,
     ...(module === 'stay' ? { unit: 'night' as const } : module === 'rental' ? { unit: 'day' as const } : {}),
     ...(module === 'stay' ? (partner.kind && STAYS.includes(partner.kind) ? { stayKind: partner.kind as ServiceInput['stayKind'] } : {}) : { stayKind: null }),
   }

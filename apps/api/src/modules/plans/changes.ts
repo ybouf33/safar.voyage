@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm'
-import { addDaysIso, carPeriod, citiesOn, cleanServiceTitle, legOn, tripLegs, weekdayOf, type ChangeItemInput, type ChangeOptionDto, type RequestAnswer } from '@safar/shared'
+import { dayTrips, addDaysIso, carPeriod, citiesOn, cleanServiceTitle, isChef, legOn, tripLegs, weekdayOf, type ChangeItemInput, type ChangeOptionDto, type RequestAnswer } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { partnerBlocks, planItems, services, type PlanItemRow, type ServiceRow } from '../../db/schema.js'
 import { bookable } from '../../lib/availability.js'
@@ -47,6 +47,7 @@ export async function changeOptions(item: PlanItemRow): Promise<ChangeOptionDto[
           service.type === asked.type &&
           !service.details?.ride &&
           Boolean(service.details?.car) === Boolean(asked.details?.car) &&
+          isChef(service) === isChef(asked) &&
           (moves || service.unit === asked.unit) &&
           service.minNights <= Math.max(leg.nights, 1) &&
           (service.capacity === null || service.capacity >= plan.people) &&
@@ -63,7 +64,7 @@ export async function changeOptions(item: PlanItemRow): Promise<ChangeOptionDto[
     const weekdays = service.details?.weekdays
     return (
       date >= today &&
-      (legs.length === 1 || citiesOn(legs, dayIndex).includes(service.city)) &&
+      ((legs.length === 1 && dayTrips(plan).length === 0) || citiesOn(legs, dayIndex, dayTrips(plan)).includes(service.city)) &&
       !(dayIndex === 0 && landsLate) &&
       (!weekdays?.length || weekdays.includes(weekdayOf(date))) &&
       !blocks.some((block) => block.startDate <= date && date <= block.endDate && (!block.serviceId || block.serviceId === service.id))

@@ -132,7 +132,6 @@ export function Ask({ airports, stage: node }: { airports: Airport[]; stage: HTM
       />
       <FlightTimes
         tab={layer === 'clock' || layer === 'leave' ? layer : null}
-        onTab={setLayer}
         onClose={close}
         leave={leave}
         onLeave={setLeave}

@@ -1,5 +1,7 @@
 'use client'
 
+import type { CSSProperties } from 'react'
+import { useSwipeTabs } from '@/components/landing/planner/swipe-tabs'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -139,6 +141,8 @@ export function TravellerLogin() {
   }
   const signup = tab === 'signup'
 
+  const swipe = useSwipeTabs(2, tab === 'login' ? 0 : 1, (index) => switchTab(index === 0 ? 'login' : 'signup'))
+
   return (
     <TravellerDoor
       say={si('Continue your journey with Safar')}
@@ -175,7 +179,7 @@ export function TravellerLogin() {
           <h1>{signup ? si('Create your account') : si('Welcome back!')}</h1>
           <p className="tl-lead">{signup ? si('Start planning your Morocco trip') : si('Sign in to your account')}</p>
 
-          <div role="tablist" className="tl-tabs" data-at={tab}>
+          <div {...swipe} role="tablist" className="tl-tabs" style={{ '--at': tab === 'login' ? 0 : 1 } as CSSProperties}>
             {(['login', 'signup'] as const).map((key) => (
               <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => switchTab(key)}>
                 {key === 'login' ? si('Login') : si('Sign Up')}

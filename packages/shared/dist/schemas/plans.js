@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { carDaysSchema, journeyChoiceSchema } from '../journeys.js';
+import { CHEF_EVENINGS } from '../chef.js';
+import { airportRidesSchema, carDaysSchema, journeyChoiceSchema } from '../journeys.js';
 import { TRANSPORT_MODES } from '../modules.js';
 import { ARRIVAL_TIMES, BUDGET_MODES, LEVELS, PACES, STAY_KINDS, STAY_MODES } from '../interests.js';
 const dateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD');
@@ -34,8 +35,8 @@ const planFields = z.object({
     // `city` is the city to visit: every service of the plan comes from it. Where the traveller
     // lands is `arrivalAirport`. This is the ordered list of cities of the trip.
     cities: z.array(z.string().trim().min(1).max(120)).max(12).default([]),
-    // Nights in each of `cities`. Left out, the whole trip is planned in `city`.
-    cityNights: z.array(z.number().int().min(1).max(60)).max(12).optional(),
+    // Nights in each of `cities`; 0 makes it a day trip from the city before it. Left out, the whole trip is planned in `city`.
+    cityNights: z.array(z.number().int().min(0).max(60)).max(12).optional(),
     // The stay picked in each of `cities`; null leaves that one to us.
     cityStays: z.array(z.string().uuid().nullable()).max(12).optional(),
     // The place he booked himself in each of `cities`; null asks us for a stay there.
@@ -68,6 +69,10 @@ const planFields = z.object({
     carDays: carDaysSchema.optional(),
     // How he makes each journey between two cities. What is left out follows `transportMode`.
     journeys: z.array(journeyChoiceSchema).max(14).optional(),
+    // How he leaves the airport of his first city, and gets back to the one of his last.
+    airportRides: airportRidesSchema.optional(),
+    // A private chef where he sleeps: how often, and which one. Left out, none is added.
+    chef: z.object({ evenings: z.enum(CHEF_EVENINGS), serviceId: z.string().uuid().optional() }).optional(),
     level: z.enum(LEVELS).default('comfort'),
     budgetMode: z.enum(BUDGET_MODES).default('set'),
     // Needed unless the planner works the budget out.
@@ -94,7 +99,9 @@ const planFields = z.object({
 const hasBudget = (value) => value.budgetMode === 'auto' || value.budgetCents !== undefined;
 const NO_BUDGET = { message: 'Enter a budget or let us calculate it.', path: ['budgetCents'] };
 /** Every city once, the first one being `city`, and nights that add up to the trip. */
-const routeAddsUp = ({ city, cities, cityNights, nights }) => !cityNights || (cities.length === cityNights.length && cities[0] === city && new Set(cities).size === cities.length && cityNights.reduce((sum, one) => sum + one, 0) === nights);
+const routeAddsUp = ({ city, cities, cityNights, nights }) => !cityNights || (cities.length === cityNights.length && cities[0] === city && new Set(cities).size === cities.length && cityNights.reduce((sum, one) => sum + one, 0) === nights &&
+    // A city without a night is a day trip from the one before it, so the first one has to have some.
+    cityNights[0] >= 1);
 const BAD_ROUTE = { message: 'The nights in each city must add up to your trip.', path: ['cityNights'] };
 export const createPlanSchema = planFields
     .refine(routeAddsUp, BAD_ROUTE)
@@ -119,6 +126,8 @@ const TRIP_CHOICES = {
     carServiceId: true,
     carDays: true,
     journeys: true,
+    airportRides: true,
+    chef: true,
     stayMode: true,
     stayKind: true,
     stayServiceId: true,

@@ -32,7 +32,11 @@ const nextConfig: NextConfig = {
     return [{ source: '/login', destination: '/login/traveller', permanent: false }]
   },
   async rewrites() {
-    return [{ source: '/media/:path*', destination: `${API_ORIGIN}/v1/media/:path*` }]
+    return [
+      { source: '/media/:path*', destination: `${API_ORIGIN}/v1/media/:path*` },
+      // The API for a page opened from another device, which cannot reach this PC's own localhost (lib/api.ts).
+      { source: '/v1/:path*', destination: `${API_ORIGIN}/v1/:path*` },
+    ]
   },
 }
 

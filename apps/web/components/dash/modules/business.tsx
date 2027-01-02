@@ -244,7 +244,7 @@ export function TeamPart({ kind, draft, set }: PartProps) {
   const company = kind === 'company'
   return (
     <Card>
-      <SpecialtyField kind={kind} draft={draft} set={set} label={company ? 'Your activities' : 'Your guide card is for'} />
+      <SpecialtyField kind={kind} draft={draft} set={set} label={company ? 'Your activities' : kind === 'chef' ? 'Your cuisines' : 'Your guide card is for'} />
       <div className="pm-counts">
         <Count id="s-years" label="Years of experience" max={80} value={draft.years} onChange={(years) => set({ years })} />
         {company && <Count id="s-team" label="People in the team" max={1000} value={draft.teamSize} onChange={(teamSize) => set({ teamSize })} />}
@@ -274,7 +274,7 @@ export function ExtrasPart({ module, draft, set }: PartProps) {
   const [own, setOwn] = useState('')
   const extras = draft.extras ?? []
   const change = (id: string, next: Partial<Extra>) => set({ extras: extras.map((one) => (one.id === id ? { ...one, ...next } : one)) })
-  const usual: readonly (readonly [string, ExtraUnit])[] = EXTRAS[module]
+  const usual: readonly (readonly [string, ExtraUnit])[] = EXTRAS[module].filter(([id]) => id !== 'private_cook' || extras.some((one) => one.id === id)) // A chef is a service of its own now, with a menu and a price.
   const rows: Extra[] = [...usual.map(([id, per]) => extras.find((one) => one.id === id) ?? { id, per, cents: 0 }), ...extras.filter((one) => !usual.some(([id]) => id === one.id))]
   const add = () => {
     const name = own.trim()

@@ -2,7 +2,7 @@ import type { ExpressionSpecification, GeoJSONSource, Map as MlMap } from 'mapli
 
 export type LonLat = [lon: number, lat: number]
 /** The drive drawn on the map. `line` is null when no road was found: then only the distance is known. */
-export type Road = { id: string; from: LonLat; to: LonLat; line: LonLat[] | null; label: string }
+export type Road = { id: string; from: LonLat; to: LonLat; line: LonLat[] | null; label: string; /** Drawn at once: it moves along with him. */ live?: boolean }
 
 const BLUE = { light: { fill: '#1e90ff', edge: '#0b62c9' }, dark: { fill: '#4fb3ff', edge: '#0a4a94' } }
 const LAYERS = ['sf-road-dots', 'sf-road-rim', 'sf-road-edge', 'sf-road-fill']

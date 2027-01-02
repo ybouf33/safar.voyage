@@ -66,12 +66,17 @@ export function HeroCropPicker({
   focusY,
   cropSize,
   onChange,
+  onPick,
+  busy = false,
 }: {
   imageUrl: string
   focusX: number
   focusY: number
   cropSize: number
   onChange: (values: CropValues) => void
+  /** Opens the file picker from the empty area. */
+  onPick: () => void
+  busy?: boolean
 }) {
   const { t } = useDash()
   const [imageSize, setImageSize] = useState<ImageSize | null>(null)
@@ -300,9 +305,15 @@ export function HeroCropPicker({
                 ) : null}
               </div>
             ) : (
-              <span className="flex h-full w-full items-center justify-center text-sneat-faint">
+              <button
+                type="button"
+                onClick={onPick}
+                disabled={busy}
+                className="flex h-full w-full flex-col items-center justify-center gap-2 rounded text-sm font-medium text-sneat-faint transition-colors hover:bg-sneat-hover hover:text-sneat-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sneat-teal/50"
+              >
                 <ImagePlus className="h-7 w-7" aria-hidden="true" />
-              </span>
+                {busy ? t('admin.hero.uploading') : t('admin.hero.tapToUpload')}
+              </button>
             )}
           </div>
         </div>

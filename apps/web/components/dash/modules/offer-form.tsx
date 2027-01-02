@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { X } from 'lucide-react'
-import { bedsIn, CAR_FEATURES, CAR_GROUPS, EFFORTS, FUELS, GEARBOXES, INTERESTS, LEVELS, MAX_OFFER_PHOTOS, MEALS, moduleOf, NOT_FOR, OUTING_ASKS, OUTINGS, quoteIn, ROOM_FEATURES, SEASONS, SPOKEN, STAY_KINDS, type Car, type CarGroup, type Outing, type OutingKind, type PartnerKind, type PartnerProfileDto, type Interest, type Level, type PartnerModule, type Season, type ServiceDetails, type ServiceDto, type StayKind, type Town, type Unit } from '@safar/shared'
+import { bedsIn, CAR_FEATURES, CAR_GROUPS, CUISINES, EFFORTS, FUELS, GEARBOXES, INTERESTS, isChef, LEVELS, MAX_OFFER_PHOTOS, MEALS, moduleOf, NOT_FOR, OUTING_ASKS, OUTINGS, quoteIn, ROOM_FEATURES, SEASONS, SPOKEN, STAY_KINDS, type Car, type CarGroup, type Outing, type OutingKind, type PartnerKind, type PartnerProfileDto, type Interest, type Level, type PartnerModule, type Season, type ServiceDetails, type ServiceDto, type StayKind, type Town, type Unit } from '@safar/shared'
 import { useKnownAirports } from '@/lib/airports'
 import { CAR_FEATURE, EFFORT, FUEL, GEAR_NAME, GEARBOX, LANGUAGE, LEVEL, MEAL, NOT_FOR_NAME, OUTING_NUMBER, OUTING_YES, ROOM_FEATURE, SPECIALTY } from '@/components/modules/labels'
 import { airportStops, CityField } from '@/components/places/city-field'
@@ -31,7 +31,9 @@ const WORDS: Record<PartnerModule, { add: string; edit: string; name: string; ex
 }
 /** A villa is let as one house: it has no rooms to add. */
 const HOUSE = { add: 'Add the house', edit: 'Change the house', name: 'Name of the house', example: 'Villa Bahia' }
-const wordsOf = (module: PartnerModule, kind: PartnerKind | null | undefined) => (module === 'stay' && kind === 'villa' ? HOUSE : WORDS[module])
+/** A menu of a private chef, whether he works for himself or for a house. */
+const MENU = { add: 'Add a menu', edit: 'Change the menu', name: 'Name of the menu', example: 'Moroccan dinner for the family' }
+const wordsOf = (module: PartnerModule, kind: PartnerKind | null | undefined) => (kind === 'chef' ? MENU : module === 'stay' && kind === 'villa' ? HOUSE : WORDS[module])
 export const offerWords = (profile: PartnerProfileDto | null) => (profile ? wordsOf(moduleOf(profile), profile.kind) : WORDS.stay)
 /** What the description could say. */
 const STORY: Record<PartnerModule, string> = {
@@ -80,7 +82,13 @@ type Draft = {
   details: ServiceDetails
 }
 
-function draftFrom(module: PartnerModule, service: ServiceDto | null, city: string, business: PartnerProfileDto | null): Draft {
+/** A dinner at the stay: he shops, cooks, serves and cleans. */
+const CHEF_START = (business: PartnerProfileDto | null): ServiceDetails => {
+  const own = CUISINES.filter((one) => business?.details?.specialties?.includes(one))
+  return { outing: { kind: 'private_chef', cuisines: own.length ? own : ['moroccan'], groceries: true, cleanup: true }, minutes: 180, slots: ['19:30'], weekdays: [], minPeople: 2, languages: business?.details?.languages ?? ['fr', 'en'], cutoffHours: 48, private: true }
+}
+
+function draftFrom(module: PartnerModule, service: ServiceDto | null, city: string, business: PartnerProfileDto | null, chef: boolean): Draft {
   if (service) {
     return {
       title: service.title,
@@ -107,7 +115,7 @@ function draftFrom(module: PartnerModule, service: ServiceDto | null, city: stri
     stay: { rooms: 1, beds: 1, sleeps: { double: 1 }, baths: 1, features: ['private_bathroom'] },
     driver: {},
     rental: { car: { ...NEW_CAR, group: fleetOf(business)[0] } },
-    activity: { outing: { kind: outingsOf(business)[0] }, minutes: 180, slots: ['09:00'], weekdays: [], minPeople: 1, minAge: 0, languages: ['fr', 'en'], cutoffHours: 24, private: false },
+    activity: chef ? CHEF_START(business) : { outing: { kind: outingsOf(business)[0] }, minutes: 180, slots: ['09:00'], weekdays: [], minPeople: 1, minAge: 0, languages: ['fr', 'en'], cutoffHours: 24, private: false },
   }
   return {
     title: '',
@@ -115,16 +123,16 @@ function draftFrom(module: PartnerModule, service: ServiceDto | null, city: stri
     description: '',
     priceCents: undefined,
     unit: module === 'stay' ? 'night' : module === 'rental' ? 'day' : module === 'activity' ? 'person' : 'trip',
-    capacity: module === 'stay' ? 2 : module === 'activity' ? 8 : module === 'rental' ? 5 : 4,
+    capacity: module === 'stay' ? 2 : module === 'activity' ? (chef ? 10 : 8) : module === 'rental' ? 5 : 4,
     minNights: 1,
     season: 'all',
     active: true,
     // The usual meeting point of an activity, until it gets its own.
-    location: module === 'activity' ? (business?.details?.address ?? '') : '',
-    place: module === 'activity' ? (business?.details?.place ?? null) : null,
+    location: module === 'activity' && !chef ? (business?.details?.address ?? '') : '',
+    place: module === 'activity' && !chef ? (business?.details?.place ?? null) : null,
     from: null,
     to: null,
-    interests: [],
+    interests: chef ? ['food'] : [],
     stayKind: null,
     level: module === 'activity' ? null : 'comfort',
     imageUrl: '',
@@ -143,7 +151,7 @@ const WEEK = [1, 2, 3, 4, 5, 6, 0]
 const dayOfWeek = (index: number) => `2025-01-${String(5 + index).padStart(2, '0')}`
 
 /** The form of one offer, with the fields of its business only. */
-export function OfferForm({ service, business, onClose }: { service: ServiceDto | null; /** During the first sign-in: his business as he has just filled it in. */ business?: PartnerProfileDto; onClose: () => void }) {
+export function OfferForm({ service, business, chef = false, onClose }: { service: ServiceDto | null; /** A new menu of the chef of a stay, instead of a room. */ chef?: boolean; /** During the first sign-in: his business as he has just filled it in. */ business?: PartnerProfileDto; onClose: () => void }) {
   const w = useW()
   const { t, locale } = useDash()
   const { show } = useDates()
@@ -153,11 +161,11 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
   const profile = business ?? saved
   const own = profile ? moduleOf(profile) : 'stay'
   // An offer from before the modules can be of another type: it keeps its own fields.
-  const module: PartnerModule = !service || service.type === profile?.type ? own : service.type === 'transport' ? 'driver' : service.type
+  const module: PartnerModule = chef ? 'activity' : !service || service.type === profile?.type ? own : service.type === 'transport' ? 'driver' : service.type
   const type = MODULE_TYPE[module]
   const { exchange } = useCurrency()
   const [form, setForm] = useState(() => {
-    const start = draftFrom(module, service, profile?.city || services?.[0]?.city || '', profile)
+    const start = draftFrom(module, service, profile?.city || services?.[0]?.city || '', profile, chef || profile?.kind === 'chef')
     // A new offer is priced like the others, or in the currency he reads prices in.
     const currency = profile?.details?.quote?.currency ?? services?.find((one) => one.details?.quote)?.details?.quote?.currency ?? exchange.currency
     return service || !exchange.rates ? start : { ...start, details: { ...start.details, quote: quoteIn({ priceCents: start.priceCents, ...start.details }, currency, exchange.rates) } }
@@ -172,7 +180,10 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
   const setOuting = (next: Partial<Outing>) => more({ outing: { ...outing, ...next } })
   const photos = form.details.photos ?? []
   const house = module === 'stay' && profile?.kind === 'villa'
-  const words = wordsOf(module, module === own ? profile?.kind : null)
+  const cooks = module === 'activity' && isChef({ type: 'activity', details: form.details })
+  /** He sells nothing but dinners: there is no other sort to choose. */
+  const onlyCooks = cooks && (profile?.kind === 'chef' || profile?.type === 'stay')
+  const words = wordsOf(module, cooks ? 'chef' : module === own ? profile?.kind : null)
   /** A ride from one place to another, unlike the car for a day. */
   const ride = module === 'driver' && form.unit !== 'day'
   const usual = module === 'rental' ? [car.make, car.model, car.year].filter(Boolean).join(' ') : ride && form.from && form.to ? `${form.from.name} → ${form.to.name}` : ''
@@ -200,7 +211,7 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
         minNights: form.minNights || 1,
         season: form.season,
         active: form.active,
-        ...(module === 'activity' ? { location: form.location.trim() || null, lat: form.place?.lat ?? null, lon: form.place?.lon ?? null } : {}),
+        ...(cooks ? { location: null, lat: null, lon: null } : module === 'activity' ? { location: form.location.trim() || null, lat: form.place?.lat ?? null, lon: form.place?.lon ?? null } : {}),
         interests: module === 'activity' ? form.interests : [],
         stayKind: module === 'stay' ? form.stayKind : null,
         level: form.level,
@@ -254,11 +265,11 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
           )}
 
           <Part title={module === 'rental' ? 'In the catalogue' : 'What you offer'}>
-            {module === 'activity' && <Choice label="Sort of activity" options={withOwn(outingsOf(profile), outing.kind)} value={outing.kind} name={(one) => SPECIALTY[one].label} onChange={(kind) => setOuting({ kind })} />}
+            {module === 'activity' && !onlyCooks && <Choice label="Sort of activity" options={withOwn(outingsOf(profile), outing.kind)} value={outing.kind} name={(one) => SPECIALTY[one].label} onChange={(kind) => setOuting({ kind })} />}
             <Field label={words.name} id="o-title"><input id="o-title" className={P_INPUT} maxLength={200} placeholder={usual || words.example} value={form.title} onChange={(event) => set({ title: event.target.value })} /></Field>
-            <Field label="Description" id="o-text"><textarea id="o-text" rows={3} maxLength={2000} className={P_INPUT} placeholder={w(STORY[module])} value={form.description} onChange={(event) => set({ description: event.target.value })} /></Field>
+            <Field label="Description" id="o-text"><textarea id="o-text" rows={3} maxLength={2000} className={P_INPUT} placeholder={w(cooks ? 'Your style, the produce you use, how the evening goes.' : STORY[module])} value={form.description} onChange={(event) => set({ description: event.target.value })} /></Field>
             {photos.length === 0 && service?.imageUrl?.startsWith('https://') && <Field label="Link to a photo" hint="Upload photos above to replace it." id="o-photo"><input id="o-photo" type="url" dir="ltr" className={P_INPUT} maxLength={500} placeholder="https://" value={form.imageUrl} onChange={(event) => set({ imageUrl: event.target.value })} /></Field>}
-            {module === 'activity' && <Chips label="Good for" options={INTERESTS} value={form.interests} name={(one) => t(`interest.${one}` as DashKey)} onChange={(interests) => set({ interests })} />}
+            {module === 'activity' && !cooks && <Chips label="Good for" options={INTERESTS} value={form.interests} name={(one) => t(`interest.${one}` as DashKey)} onChange={(interests) => set({ interests })} />}
             {module === 'stay' && !profile?.kind && <Choice label="Kind of place" options={STAY_KINDS} value={form.stayKind} name={(one) => t(`stayKind.${one}` as DashKey)} onChange={(stayKind) => set({ stayKind })} />}
             {module !== 'rental' && level}
           </Part>
@@ -331,6 +342,11 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
           {module === 'activity' && (
             <>
               {outing.kind && <OutingFields outing={outing} kind={outing.kind} set={setOuting} />}
+              {cooks && (
+                <Part title="The menu">
+                  <Field label="Dishes, course by course" id="o-menu"><textarea id="o-menu" rows={4} maxLength={1500} className={P_INPUT} placeholder={w('Moroccan salads, lamb tagine with prunes, orange with cinnamon…')} value={form.details.menu ?? ''} onChange={(event) => more({ menu: event.target.value })} /></Field>
+                </Part>
+              )}
               <Part title="Days and hours">
                 <div className="pm-grid">
                   <Field label="Length in hours" id="o-length"><Num id="o-length" placeholder="3" decimal max={336} value={form.details.minutes === undefined ? undefined : form.details.minutes / 60} onChange={(hours) => more({ minutes: hours === undefined ? undefined : Math.round(hours * 60) })} /></Field>
@@ -343,11 +359,11 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
                 <div className="pm-grid">
                   <Field label="At most" id="o-max"><Num id="o-max" placeholder="8" min={1} max={500} value={form.capacity} onChange={(capacity) => set({ capacity })} /></Field>
                   <Field label="Goes ahead from" id="o-least"><Num id="o-least" placeholder="1" min={1} max={100} value={form.details.minPeople} onChange={(minPeople) => more({ minPeople })} /></Field>
-                  <Field label="Minimum age" id="o-age"><Num id="o-age" placeholder="0" max={99} value={form.details.minAge} onChange={(minAge) => more({ minAge })} /></Field>
-                  <Field label="Guide" id="o-guide"><input id="o-guide" className={P_INPUT} placeholder={w('Name of the guide')} maxLength={120} value={form.details.guide ?? ''} onChange={(event) => more({ guide: event.target.value })} /></Field>
+                  {!cooks && <Field label="Minimum age" id="o-age"><Num id="o-age" placeholder="0" max={99} value={form.details.minAge} onChange={(minAge) => more({ minAge })} /></Field>}
+                  <Field label={cooks ? 'Chef' : 'Guide'} id="o-guide"><input id="o-guide" className={P_INPUT} placeholder={w(cooks ? 'Name of the chef' : 'Name of the guide')} maxLength={120} value={form.details.guide ?? ''} onChange={(event) => more({ guide: event.target.value })} /></Field>
                 </div>
-                <Yes label="Private: one group at a time" on={form.details.private === true} onChange={(on) => more({ private: on })} />
-                <Chips label="Languages of the outing" options={SPOKEN} value={form.details.languages} name={(one) => LANGUAGE[one]} onChange={(languages) => more({ languages })} />
+                {!cooks && <Yes label="Private: one group at a time" on={form.details.private === true} onChange={(on) => more({ private: on })} />}
+                <Chips label={cooks ? 'Languages' : 'Languages of the outing'} options={SPOKEN} value={form.details.languages} name={(one) => LANGUAGE[one]} onChange={(languages) => more({ languages })} />
               </Part>
               <Part title="Price">
                 <CurrencyPick />
@@ -355,14 +371,19 @@ export function OfferForm({ service, business, onClose }: { service: ServiceDto 
                 {price('Price')}
               </Part>
               <Part title="Good to know">
-                <Field label="Included" id="o-in"><textarea id="o-in" rows={2} placeholder={w('Tea, helmet, insurance…')} maxLength={600} className={P_INPUT} value={form.details.includes ?? ''} onChange={(event) => more({ includes: event.target.value })} /></Field>
-                <Field label="Not included" id="o-out"><textarea id="o-out" rows={2} placeholder={w('Lunch, drinks, tips…')} maxLength={600} className={P_INPUT} value={form.details.excludes ?? ''} onChange={(event) => more({ excludes: event.target.value })} /></Field>
-                <Field label="To bring" id="o-bring"><textarea id="o-bring" rows={2} placeholder={w('Closed shoes, sun cream, water…')} maxLength={600} className={P_INPUT} value={form.details.bring ?? ''} onChange={(event) => more({ bring: event.target.value })} /></Field>
+                <Field label="Included" id="o-in"><textarea id="o-in" rows={2} placeholder={w(cooks ? 'Shopping, service at the table, mint tea…' : 'Tea, helmet, insurance…')} maxLength={600} className={P_INPUT} value={form.details.includes ?? ''} onChange={(event) => more({ includes: event.target.value })} /></Field>
+                <Field label="Not included" id="o-out"><textarea id="o-out" rows={2} placeholder={w(cooks ? 'Drinks, tips…' : 'Lunch, drinks, tips…')} maxLength={600} className={P_INPUT} value={form.details.excludes ?? ''} onChange={(event) => more({ excludes: event.target.value })} /></Field>
+                {!cooks && <Field label="To bring" id="o-bring"><textarea id="o-bring" rows={2} placeholder={w('Closed shoes, sun cream, water…')} maxLength={600} className={P_INPUT} value={form.details.bring ?? ''} onChange={(event) => more({ bring: event.target.value })} /></Field>}
               </Part>
             </>
           )}
 
-          {module === 'activity' && (
+          {cooks && profile?.type !== 'stay' && (
+            <Part title="Where you cook">
+              <Field label="City" hint="You cook at the traveller’s riad, villa or rented home in this city." id="o-city"><CityField id="o-city" value={form.city} locale={locale} inputClass={P_INPUT} onChange={(city) => set({ city })} /></Field>
+            </Part>
+          )}
+          {module === 'activity' && !cooks && (
             <Part title="Where you meet">
               <Field label="City" hint="Travellers who stay here see it." id="o-city"><CityField id="o-city" value={form.city} locale={locale} inputClass={P_INPUT} onChange={(city) => set({ city })} /></Field>
               <Field label="Meeting point" id="o-place">
@@ -401,6 +422,7 @@ function OutingFields({ kind, outing, set }: { kind: OutingKind; outing: Outing;
   const asks = OUTING_ASKS[kind]
   return (
     <Part title={SPECIALTY[kind].label}>
+      {asks.cuisines && <Chips label="Cuisine" options={CUISINES} value={outing.cuisines} name={(one) => SPECIALTY[one].label} onChange={(cuisines) => set({ cuisines })} />}
       {asks.effort && <Choice label="Effort" options={EFFORTS} value={outing.effort} name={(one) => EFFORT[one]} onChange={(effort) => set({ effort })} />}
       {asks.numbers && (
         <div className="pm-grid">

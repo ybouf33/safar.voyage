@@ -234,7 +234,7 @@ export const es: Dictionary = {
     gets: [
       'Solicitudes para tus servicios reales, con fechas y número de viajeros',
       'Tú fijas el precio final. Safar nunca lo cambia.',
-      'Sin cuota de alta y sin comisión descontada de tu precio',
+      'Sin cuota de alta. Safar cobra una comisión solo por las reservas confirmadas',
       'Un mensaje de WhatsApp por elemento, con lo necesario para responder',
       'Puedes rechazar. Un rechazo no te perjudica.',
     ],

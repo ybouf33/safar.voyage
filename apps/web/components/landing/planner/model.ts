@@ -1,5 +1,5 @@
 import { BedDouble, Car, ClipboardCheck, Compass, Gem, MapPin, PlaneLanding, UserRound, UsersRound, type LucideIcon } from 'lucide-react'
-import {
+import { CHEF_EVENINGS, type ChefEvenings,
   addDaysIso,
   AIRPORTS,
   airportsForCity,
@@ -15,7 +15,9 @@ import {
   type StayKind,
   type StayMode,
   type TransportMode,
+  airportRidesSchema, trainDepartureSchema, type TrainDeparture,
   carDaysSchema,
+  type AirportRides,
   JOURNEY_MODES,
   type CarDays,
   type JourneyMode,
@@ -112,6 +114,10 @@ export type Draft = {
   carDays: CarDays | null
   /** How he makes a journey, where he chose it himself: by "from>to". */
   journeys: Record<string, JourneyMode>
+  /** The ONCF departure he picked for a journey, by the same key. */
+  tickets: Record<string, TrainDeparture>
+  /** The same for the airport of his first and last city. */
+  airportRides: AirportRides
   /** Who drives the rental car, as typed. */
   driverAge: string
   interests: string[]
@@ -119,6 +125,8 @@ export type Draft = {
   outings: { id: string; title: string }[]
   /** The activities of each day once he has changed one in the plan; null while we fill the days. */
   dayPicks: { day: number; serviceId: string }[] | null
+  /** A private chef at his stay: how often, and which one; null leaves that to us. */
+  chef: { evenings: ChefEvenings; id: string | null } | null
   pace: Pace
   level: Level
   budgetMode: BudgetMode
@@ -142,9 +150,9 @@ export const budgetFloor = (draft: Pick<Draft, 'nights' | 'adults' | 'children'>
   Math.max(MIN_BUDGET, draft.nights * (draft.adults + draft.children) * BUDGET_PER_NIGHT_PERSON)
 export const BUDGET_RANGE = { min: 200, max: 5000, step: 50 }
 
-/** Nights in each city: his own shares while they still add up, otherwise shared out evenly. */
+/** Nights in each city: his own shares while they still add up, 0 included, otherwise shared out evenly. */
 export const nightsPerCity = (draft: Pick<Draft, 'cities' | 'cityNights' | 'nights'>): number[] =>
-  draft.cityNights.length === draft.cities.length && draft.cityNights.every((one) => one >= 1) && draft.cityNights.reduce((sum, one) => sum + one, 0) === draft.nights
+  draft.cityNights.length === draft.cities.length && draft.cityNights.every((one) => one >= 0) && draft.cityNights.reduce((sum, one) => sum + one, 0) === draft.nights
     ? draft.cityNights
     : shareNights(draft.nights, draft.cities.length)
 
@@ -165,13 +173,52 @@ export function orderCities(keys: string[], destinations: Destination[], landing
   return [...start, ...routeOrder(rest, landing ?? null, home ?? landing ?? null).map((i) => rest[i]!.key)]
 }
 
+/** His own shares of the nights, for another list of cities: a new one takes a night, a city taken out leaves its own. */
+function carryNights(draft: Draft, cities: string[]): number[] {
+  if (draft.cityNights.length === 0 || draft.cityNights.length !== draft.cities.length || cities.length < 2) return []
+  const had = new Map(draft.cities.map((key, i) => [key, draft.cityNights[i]!]))
+  const next = cities.map((key) => had.get(key) ?? 0)
+  const last = next.findLastIndex((one) => one > 0)
+  if (last < 0) return []
+  let free = draft.nights - next.reduce((sum, one) => sum + one, 0)
+  const oneBed = draft.cities.length > 1 && baseOf(draft) !== null
+  cities.forEach((key, i) => {
+    if (had.has(key) || oneBed) return
+    const most = next.indexOf(Math.max(...next))
+    if (free > 0) free -= 1
+    else if (next[most]! > 1) next[most]! -= 1
+    else return
+    next[i] = 1
+  })
+  next[last]! += free
+  return next
+}
+
+/** The same nights with another number for one city. The rest goes to, or comes from, the cities after it first, and none falls to 0 while another can still give. */
+export function setNightsAt(shares: number[], at: number, nights: number): number[] {
+  const total = shares.reduce((sum, one) => sum + one, 0)
+  const next = [...shares]
+  next[at] = Math.min(total, Math.max(0, nights))
+  const others = shares.map((_, i) => i).filter((i) => i !== at).sort((a, b) => Number(a < at) - Number(b < at) || a - b)
+  let free = total - next.reduce((sum, one) => sum + one, 0)
+  if (free > 0) next[others.find((i) => next[i]! > 0) ?? others[0]!]! += free
+  for (const keep of [1, 0])
+    while (free < 0) {
+      const most = others.reduce((best, i) => (next[i]! > keep && (best < 0 || ((i > at) === (best > at) && next[i]! > next[best]!)) ? i : best), -1)
+      if (most < 0) break
+      next[most]! -= 1
+      free += 1
+    }
+  return next
+}
+
 /** The same trip through these cities. What he chose in a city he still visits is kept. */
 export function withCities(draft: Draft, cities: string[]): Draft {
   const city = cities[0] ?? null
   const kept = <T,>(of: Record<string, T>) => Object.fromEntries(Object.entries(of).filter(([key]) => cities.includes(key)))
   const same = cities.length === draft.cities.length && cities.every((key, i) => key === draft.cities[i])
   if (same) return draft
-  return { ...draft, cities, city, autoCities: draft.autoCities.filter((key) => cities.includes(key)), cityNights: [], cityStays: kept(draft.cityStays), cityBooked: kept(draft.cityBooked), dayPicks: null, ...(city === draft.city ? {} : { agencyId: null, carId: null, outings: [] }) }
+  return { ...draft, cities, city, autoCities: draft.autoCities.filter((key) => cities.includes(key)), cityNights: carryNights(draft, cities), cityStays: kept(draft.cityStays), cityBooked: kept(draft.cityBooked), dayPicks: null, ...(city === draft.city ? {} : { agencyId: null, carId: null, outings: [] }) }
 }
 
 /**
@@ -260,10 +307,13 @@ export function newDraft(destinations: Destination[], prefill: TripPrefill, airp
       carId: null,
       carDays: null,
       journeys: {},
+      tickets: {},
+      airportRides: {},
       driverAge: '',
       interests: [],
       outings: [],
       dayPicks: null,
+      chef: null,
       pace: 'balanced',
       level: 'comfort',
       budgetMode: 'auto',
@@ -291,6 +341,11 @@ function readCarDays(raw: unknown): CarDays | null {
   return days.success ? days.data : null
 }
 
+function readChef(raw: unknown): Draft['chef'] {
+  const { evenings, id } = (raw ?? {}) as { evenings?: unknown; id?: unknown }
+  return oneOf(CHEF_EVENINGS, evenings) ? { evenings, id: isText(id) ? id : null } : null
+}
+
 /** The bookings of the cities he still visits. */
 function readBooked(raw: unknown, cities: string[]): Draft['cityBooked'] {
   if (typeof raw !== 'object' || raw === null) return {}
@@ -304,7 +359,17 @@ function readBooked(raw: unknown, cities: string[]): Draft['cityBooked'] {
 }
 
 /** The cities where he said he has a place, without naming it. */
-export const unnamedStays = (draft: Pick<Draft, 'cities' | 'cityBooked'>) => draft.cities.filter((key) => draft.cityBooked[key]?.on && draft.cityBooked[key].name.trim().length < 2)
+/** The cities he sleeps in. */
+export const sleepsIn = (draft: Pick<Draft, 'cities' | 'cityNights' | 'nights'>) => {
+  const nights = nightsPerCity(draft)
+  return draft.cities.filter((_, i) => nights[i]! > 0)
+}
+/** Where he sleeps throughout, when one of several cities has every night. */
+export const baseOf = (draft: Pick<Draft, 'cities' | 'cityNights' | 'nights'>) => {
+  const beds = sleepsIn(draft)
+  return draft.cities.length > 1 && beds.length === 1 ? beds[0]! : null
+}
+export const unnamedStays = (draft: Pick<Draft, 'cities' | 'cityBooked' | 'cityNights' | 'nights'>) => sleepsIn(draft).filter((key) => draft.cityBooked[key]?.on && draft.cityBooked[key].name.trim().length < 2)
 
 /** A stored draft, field by field: whatever no longer makes sense falls back to a fresh one. */
 export function readDraft(raw: unknown, destinations: Destination[], fresh: Draft): Draft {
@@ -335,7 +400,7 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
           return dest ? [dest.key] : []
         })
     ).filter((key) => held.includes(key)),
-    cityNights: [],
+    cityNights: Array.isArray(saved.cityNights) && saved.cityNights.length === held.length && held.every((key, i) => key === kept[i]) && saved.cityNights.every((one) => whole(one, 0, MAX_NIGHTS)) ? (saved.cityNights as number[]) : [],
     cityStays: {},
     cityBooked: first && saved.stayMode === 'booked' && !saved.cityBooked && isText(saved.stayName) ? { [first]: { on: true, name: saved.stayName, place: null } } : readBooked(saved.cityBooked, held),
     startDate: isText(saved.startDate) && isDay(saved.startDate) ? saved.startDate : fresh.startDate,
@@ -358,9 +423,12 @@ export function readDraft(raw: unknown, destinations: Destination[], fresh: Draf
     carId: isText(saved.carId) ? saved.carId : null,
     carDays: readCarDays(saved.carDays),
     journeys: typeof saved.journeys === 'object' && saved.journeys !== null ? Object.fromEntries(Object.entries(saved.journeys as Record<string, unknown>).filter((one): one is [string, JourneyMode] => oneOf(JOURNEY_MODES, one[1]))) : {},
+    tickets: typeof saved.tickets === 'object' && saved.tickets !== null ? Object.fromEntries(Object.entries(saved.tickets as Record<string, unknown>).flatMap(([key, one]) => { const { data } = trainDepartureSchema.safeParse(one); return data ? [[key, data]] : [] })) : {},
+    airportRides: airportRidesSchema.safeParse(saved.airportRides).data ?? {},
     driverAge: isText(saved.driverAge) ? saved.driverAge : '',
     outings: Array.isArray(saved.outings) ? (saved.outings as Draft['outings']).filter((one) => isText(one?.id) && isText(one?.title)).slice(0, 20).map(({ id, title }) => ({ id, title })) : [],
     dayPicks: null,
+    chef: readChef(saved.chef),
     notes: isText(saved.notes) ? saved.notes : '',
     // The list lives in the admin now, so a saved key is kept even when the code list does not know it.
     interests: Array.isArray(saved.interests) ? (saved.interests as unknown[]).filter((one): one is Interest => typeof one === 'string' && one.length > 0 && one.length <= 40) : [],
@@ -460,7 +528,7 @@ export function problemsIn(
     else if (age < known.driverMin) add('driver', 'This agency asks for an older driver. Choose another car, or a private driver.')
   }
   if (step === 'city' && !known.city) add('city', 'Choose a city to visit.')
-  else if (step === 'city' && draft.cities.length > draft.nights) add('city', 'Each city needs at least one night. Remove a city, or choose longer dates.')
+  else if (step === 'city' && draft.cities.length > draft.nights) add('city', 'Your trip is too short for all these cities. Remove one, or choose longer dates.')
   if (step === 'stay' && unnamedStays(draft).length > 0) add('stay', 'Enter the name or address of your riad or hotel.')
   if (step === 'interests' && !known.interestsOptional && draft.interests.length === 0 && draft.outings.length === 0) add('interests', 'Choose at least one interest.')
   if (step === 'level' && draft.budgetMode === 'set') {
@@ -494,6 +562,7 @@ export const STEP_OF_INPUT: Record<string, StepId> = {
   driverAge: 'transport',
   activities: 'interests',
   dayPicks: 'review',
+  chef: 'interests',
   notes: 'review',
   nights: 'guests',
   people: 'guests',

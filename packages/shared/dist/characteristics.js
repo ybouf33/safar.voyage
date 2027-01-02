@@ -12,7 +12,9 @@ const date = z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Us
 const some = (all) => z.array(z.enum(all)).max(all.length);
 /* ---------- Specialities ---------- */
 /** Every sort of outing. */
-export const OUTINGS = ['city_walk', 'day_trip', 'quad', 'camel', 'balloon', 'hammam', 'cooking', 'water', 'trek', 'bike', 'desert', 'workshop'];
+export const OUTINGS = ['city_walk', 'day_trip', 'quad', 'camel', 'balloon', 'hammam', 'cooking', 'water', 'trek', 'bike', 'desert', 'workshop', 'private_chef'];
+/** What a private chef cooks. */
+export const CUISINES = ['moroccan', 'mediterranean', 'french_cuisine', 'seafood', 'barbecue_grill', 'plant_based', 'pastry'];
 /** The classes of a rental fleet. */
 export const CAR_GROUPS = ['city_car', 'suv', 'luxury', 'van', 'motorbike', 'camper'];
 /** What a business is exactly, within its kind. */
@@ -24,10 +26,11 @@ export const SPECIALTIES = {
     rental: CAR_GROUPS,
     guide: ['city_guide', 'nature_guide'],
     company: OUTINGS,
+    chef: CUISINES,
 };
 export const ALL_SPECIALTIES = Object.values(SPECIALTIES).flat();
-/** A fleet has several classes and a company several activities; anything else is one thing. */
-export const manySpecialties = (kind) => kind === 'rental' || kind === 'company';
+/** A fleet has several classes, a company several activities and a chef several cuisines; anything else is one thing. */
+export const manySpecialties = (kind) => kind === 'rental' || kind === 'company' || kind === 'chef';
 /** The seats a vehicle of this class usually has, to start with. */
 export const USUAL_SEATS = { tourist_car: 4, grand_taxi: 6, off_road: 5, minibus: 17, coach: 48 };
 /* ---------- Photos ---------- */
@@ -90,6 +93,7 @@ export const outingSchema = z
     gear: some(GEAR),
     meals: some(MEALS),
     notFor: some(NOT_FOR),
+    cuisines: some(CUISINES),
     licence: z.boolean(),
     swim: z.boolean(),
     /** Women and men apart. */
@@ -100,6 +104,9 @@ export const outingSchema = z
     tickets: z.boolean(),
     overnight: z.boolean(),
     beginners: z.boolean(),
+    /** Of a chef: he shops, and leaves the kitchen clean. */
+    groceries: z.boolean(),
+    cleanup: z.boolean(),
 })
     .partial();
 /** What each sort of outing is asked. A camel ride has a weight limit, a cooking class a market. */
@@ -116,6 +123,7 @@ export const OUTING_ASKS = {
     bike: { effort: true, numbers: ['distanceKm', 'ascentM'], gear: ['helmet', 'gloves'], yes: ['beginners'], notFor: true },
     desert: { meals: true, gear: ['tent'], yes: ['overnight'], notFor: true },
     workshop: { gear: ['apron', 'materials'], yes: ['keep', 'beginners'] },
+    private_chef: { cuisines: true, yes: ['groceries', 'cleanup', 'vegetarian', 'market'] },
 };
 /* ---------- Services with a price ---------- */
 export const EXTRA_UNITS = ['person', 'night', 'day', 'once'];
@@ -194,6 +202,7 @@ export const PAPERS = {
     rental: ['licenceUntil', ...COMPANY],
     guide: ['licenceUntil', 'insurer', 'policy', 'insuredUntil'],
     company: ['licenceUntil', ...COMPANY],
+    chef: ['register', 'taxId', 'insurer', 'policy', 'insuredUntil'],
 };
 /* ---------- The first sign-in ---------- */
 export const SETUP_STEPS = {
@@ -204,6 +213,8 @@ export const SETUP_STEPS = {
     rental: ['photos', 'place', 'offers', 'extras', 'rules', 'papers'],
     guide: ['photos', 'team', 'place', 'offers', 'extras', 'rules', 'papers'],
     company: ['photos', 'team', 'place', 'offers', 'extras', 'rules', 'papers'],
+    // He comes to the traveller, and his menus say what there is: no meeting point, no extras.
+    chef: ['photos', 'team', 'offers', 'rules', 'papers'],
 };
 export const setupSchema = z.object({ step: few(20), done: z.boolean() });
 export const NEW_SETUP = { step: 0, done: false };

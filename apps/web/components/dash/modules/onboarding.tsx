@@ -81,11 +81,11 @@ export function Onboarding({ profile, kind }: { profile: PartnerProfileDto; kind
         return w('Your place is not on the map yet. Tap the map to add your pin, or press Continue again to do it later.')
       }
     }
-    if (step === 'team' && !draft.specialties?.length) return w('Choose at least one activity.')
+    if (step === 'team' && !draft.specialties?.length) return w(kind === 'chef' ? 'Choose at least one cuisine.' : 'Choose at least one activity.')
     if (step === 'price' && !shownPrice.priceCents) return w('Write the price of a night.')
     if (step === 'vehicle' && (!draft.vehicle?.make?.trim() || !draft.vehicle.model?.trim() || !draft.vehicle.seats)) return w('Write the make, the model and the seats of your vehicle.')
     if (step === 'tariff' && !draft.tariff?.perKmCents) return w('Write your price per kilometre.')
-    if (step === 'offers' && services.length === 0) return w(module === 'stay' ? 'Add at least one room.' : module === 'rental' ? 'Add at least one car.' : 'Add at least one activity.')
+    if (step === 'offers' && services.length === 0) return w(module === 'stay' ? 'Add at least one room.' : module === 'rental' ? 'Add at least one car.' : kind === 'chef' ? 'Add at least one menu.' : 'Add at least one activity.')
     return null
   }
   const writeHouse = async () => {

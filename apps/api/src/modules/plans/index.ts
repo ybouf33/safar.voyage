@@ -25,6 +25,8 @@ import {
   updatePlan,
 } from './planner.js'
 import { answerOffer } from './changes.js'
+import { subscribe, subscribeSchema, unsubscribe, unsubscribeSchema } from './push.js'
+import { pushKeys } from '../../lib/web-push.js'
 import { notifyPlanConfirmed, notifyPlanCreated } from './notify.js'
 
 /**
@@ -97,6 +99,27 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
     if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
     await db.update(plans).set({ locale }).where(eq(plans.id, id))
+    return { ok: true }
+  })
+
+  // The key a browser needs before it can receive notifications from this server.
+  app.get('/push/key', async () => ({ key: (await pushKeys()).publicKey }))
+
+  app.post('/plans/:id/push', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const plan = await getPlanRow(id)
+    if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
+    if (await subscribe(plan, subscribeSchema.parse(request.body))) return { ok: true }
+    return reply.status(409).send({ error: 'Conflict', message: 'Too many devices already receive updates about this trip.' })
+  })
+
+  app.post('/plans/:id/push/off', async (request, reply) => {
+    const { id } = request.params as { id: string }
+    const plan = await getPlanRow(id)
+    if (!plan) return reply.status(404).send({ error: 'NotFound', message: 'Plan not found.' })
+    if (!(await mayChange(request, plan))) return reply.status(401).send(NO_TOKEN)
+    await unsubscribe(id, unsubscribeSchema.parse(request.body).endpoint)
     return { ok: true }
   })
 

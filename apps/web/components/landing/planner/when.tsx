@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Check, ChevronLeft, ChevronRight, PlaneLanding, PlaneTakeoff } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDaysIso, arrivalTimeOf } from '@safar/shared'
 import { INTL_TAG } from '../format'
 import { useLanguage } from '../language'
@@ -529,13 +529,9 @@ function ClockBoard({
 /** Where the drums of the flight home stand until he picks a time. */
 const LEAVE_REST = '12:00'
 
-/**
- * Both flight times on one card, a tab each, in the order he flies: the arrival
- * first, then the flight home, which stays off until he switches it on or picks a time.
- */
+/** One flight time on its own card: when he lands, or when he flies home. */
 export function FlightTimes({
   tab,
-  onTab,
   onClose,
   leave,
   onLeave,
@@ -547,9 +543,8 @@ export function FlightTimes({
   from,
   to,
 }: {
-  /** The tab in front; null while the card is closed. */
+  /** The time he sets; null while the card is closed. */
   tab: FlightTab | null
-  onTab: (tab: FlightTab) => void
   onClose: () => void
   /** Departure time, empty while unset. */
   leave: string
@@ -568,9 +563,7 @@ export function FlightTimes({
 }) {
   const st = useSt()
   const day = useDay()
-  const id = useId()
-  const tabs = useRef<HTMLDivElement>(null)
-  // The card keeps its tab while it slides away.
+  // The card keeps its time while it slides away.
   const [last, setLast] = useState<FlightTab>('clock')
   if (tab && tab !== last) setLast(tab)
   const now = tab ?? last
@@ -578,70 +571,29 @@ export function FlightTimes({
   const fullDay = (iso: string) => day(iso, { weekday: 'long', day: 'numeric', month: 'long' })
   // Landing today: what has gone by cannot be picked, in a preset or in a wheel.
   const least = from ? Math.min(LAST_MINUTE, earliestMinute(from)) : 0
-  const options = [
-    { key: 'clock' as const, label: st('Arrival time'), Icon: PlaneLanding, time: clockOn ? clock : '' },
-    { key: 'leave' as const, label: st('Departure time'), Icon: PlaneTakeoff, time: leave },
-  ]
   const label = arriving ? st('Arrival time') : st('Departure time')
 
   return (
     <Pop
       open={tab !== null}
       tall
-      title={st('Flight times')}
+      title={label}
       onClose={onClose}
       foot={
         <>
-          {arriving && clockOn && (
-            <button type="button" className="pl-clock-clear" onClick={() => onClock(null)}>
+          {(arriving ? clockOn : leave) && (
+            <button type="button" className="pl-clock-clear" onClick={() => (arriving ? onClock(null) : onLeave(''))}>
               {st('Clear')}
             </button>
           )}
-          <button type="button" className="pl-cta pl-clock-done" onClick={onClose}>
+          <button type="button" className="pl-cta pl-clock-done" disabled={!(arriving ? clockOn : leave)} onClick={onClose}>
             <span>{st('Done')}</span>
             <i aria-hidden="true"><Check size={18} /></i>
           </button>
         </>
       }
     >
-      <div
-        ref={tabs}
-        className="pl-seg pl-clock-tabs"
-        role="tablist"
-        aria-label={st('Flight times')}
-        style={{ '--n': 2, '--at': arriving ? 0 : 1 } as CSSProperties}
-        onKeyDown={(event) => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-          event.preventDefault()
-          const next: FlightTab = event.key === 'Home' ? 'clock' : event.key === 'End' ? 'leave' : arriving ? 'leave' : 'clock'
-          onTab(next)
-          tabs.current?.querySelector<HTMLElement>(`[data-tab='${next}']`)?.focus()
-        }}
-      >
-        <span className="pl-seg-lens" aria-hidden="true">
-          <i key={now} />
-        </span>
-        {options.map(({ key, label: text, Icon, time }) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            id={`${id}-${key}`}
-            data-tab={key}
-            aria-selected={key === now}
-            aria-controls={`${id}-panel`}
-            tabIndex={key === now ? 0 : -1}
-            onClick={() => onTab(key)}
-          >
-            <Icon size={18} aria-hidden="true" />
-            <span>
-              <small>{text}</small>
-              {time || key === 'clock' ? <b dir="ltr" data-unset={!time || undefined}>{time || '--:--'}</b> : <b data-unset>{st('Optional')}</b>}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div key={now} className="pl-clock" role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-${now}`}>
+      <div key={now} className="pl-clock">
         {arriving ? (
           <p className="pl-clock-row">
             <span>
@@ -653,13 +605,12 @@ export function FlightTimes({
             </span>
           </p>
         ) : (
-          <button type="button" className="pl-clock-row" role="switch" aria-checked={Boolean(leave)} aria-label={st('Departure time')} aria-describedby={`${id}-hint`} onClick={() => onLeave(leave ? '' : LEAVE_REST)}>
+          <p className="pl-clock-row">
             <span>
-              <b>{!leave ? st('Add departure time (optional)') : to ? fullDay(to) : st('Departure')}</b>
-              <small id={`${id}-hint`}>{st('Your flight home.')}</small>
+              <b>{to ? fullDay(to) : st('Departure')}</b>
+              <small>{st('Your flight home.')}</small>
             </span>
-            <i className="pl-clock-switch" aria-hidden="true" />
-          </button>
+          </p>
         )}
         {arriving ? (
           <ClockBoard label={label} value={clockOn ? clock : ''} rest={clock} least={least} latest={LAST_MINUTE} city={city} date={from} onChange={onClock} />
@@ -787,6 +738,10 @@ export function CalendarGrid({ value, nights, end, onPick, onQuick = onPick }: {
     window.requestAnimationFrame(() => grid.querySelector<HTMLElement>(`[data-day='${next}']`)?.focus())
   }
 
+  // The chosen days of this month, and how fast the band runs over each: the whole of it in about half a second.
+  const firstDay = value.startsWith(month) ? Number(value.slice(8)) - 1 : 0
+  const lastDay = rangeEnd?.startsWith(month) ? Number(rangeEnd.slice(8)) - 1 : days - 1
+  const step = Math.round(Math.min(45, 520 / Math.max(1, lastDay - firstDay + 1)))
   return (
     <>
       <div className="pl-cal-quick">
@@ -845,6 +800,8 @@ export function CalendarGrid({ value, nights, end, onPick, onQuick = onPick }: {
                 data-day={iso}
                 data-part={part}
                 data-single={(part === 'start' && !inRange) || undefined}
+                // The band runs from the first day shown to the last, one day after the other.
+                style={part ? ({ '--n': i - firstDay, '--step': `${step}ms` } as CSSProperties) : undefined}
                 data-band-start={(inRange && (part === 'start' || col === 0 || i === 0)) || undefined}
                 data-band-end={(inRange && (part === 'end' || col === 6 || i === days - 1)) || undefined}
                 data-weekend={col >= 5 || undefined}

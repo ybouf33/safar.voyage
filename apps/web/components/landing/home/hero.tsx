@@ -116,6 +116,8 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
   const [stage, setStage] = useState<number[]>([0])
   /** How many cards the line is travelling: ahead if positive, back if negative. */
   const [travel, setTravel] = useState(0)
+  /** The place whose name is on its way out, and which way the names roll: 1 up to the next, -1 back down. */
+  const [{ was, way }, setSwap] = useState<{ was: number | null; way: number }>({ was: null, way: 1 })
   const [paused, setPaused] = useState(false)
   const [away, setAway] = useState(false)
   const [loading, setLoading] = useState<number | null>(null)
@@ -216,9 +218,12 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
       setLoading(null)
       setTurn(target)
       setTravel(still ? 0 : target - from)
+      setSwap({ was: still ? null : from, way: target > from ? 1 : -1 })
       node.style.visibility = 'visible'
       const done = () => {
-        if (!cancelled) setStage([target])
+        if (cancelled) return
+        setStage([target])
+        setSwap((now) => ({ ...now, was: null }))
       }
       if (still) {
         node.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' }).finished.then(done, () => undefined)
@@ -323,6 +328,7 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
   const title = localized?.title || t.hero.title
   const subtitle = localized?.subtitle || t.hero.promise
   const current = at(turn)
+  const gone = was === null ? undefined : at(was)
   const first = turn + 1 - Math.max(0, travel)
   const cards = Array.from({ length: Math.max(0, count - 1 + Math.abs(travel)) }, (_, i) => first + i)
   const running = !paused && !away && !still && loading === null && stage.length === 1
@@ -369,24 +375,13 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
           {count > 1 && current ? (
             <div className="hh-places" role="group" aria-label={t.hero.destinationsLabel}>
               <p className="hh-place" aria-live={paused ? 'polite' : 'off'}>
-                <span key={turn} className="hh-name" style={{ '--em': nameWidth(current.name, rtl).toFixed(2) } as CSSProperties}>
-                  <span className="sr-only">{current.name}</span>
-                  <span aria-hidden="true" className="hh-letters">
-                    {(rtl ? [current.name] : [...current.name]).map((letter, i) => (
-                      <span key={i}>
-                        <i style={{ '--i': i } as CSSProperties}>{letter === ' ' ? '\u00a0' : letter}</i>
-                      </span>
-                    ))}
-                  </span>
+                <span className="hh-swap">
+                  {gone ? <PlaceName key={was!} name={gone.name} whole={rtl} way={way} leaving /> : null}
+                  <PlaceName key={turn} name={current.name} whole={rtl} way={way} />
                 </span>
-                <span key={`tag-${turn}`} className="hh-tag">
-                  {current.tagline}
-                  {current.open ? (
-                    <em>
-                      <i aria-hidden="true" />
-                      {copy.journey.live}
-                    </em>
-                  ) : null}
+                <span className="hh-swap">
+                  {gone ? <PlaceTag key={was!} place={gone} live={copy.journey.live} way={way} leaving /> : null}
+                  <PlaceTag key={turn} place={current} live={copy.journey.live} way={way} />
                 </span>
               </p>
               <div className="hh-road">
@@ -451,7 +446,10 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
                   <ArrowRight size={20} className="rtl:-scale-x-100" />
                 </i>
               </Link>
-              <a href="#how" className="hh-how">
+              <RoleLink role="traveller" className="hh-in">
+                {copy.hero.login}
+              </RoleLink>
+              <a href="#how" className="hh-how" title={copy.hero.how}>
                 <span>{copy.hero.how}</span>
                 <i aria-hidden="true">
                   <ArrowDown size={20} />
@@ -462,13 +460,44 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
               <span>{copy.hero.login}</span>
               <div>
                 <RoleLink role="traveller">{copy.hero.traveller}</RoleLink>
-                <RoleLink role="partner">{copy.hero.partner}</RoleLink>
+                <Link href="/partners">{copy.hero.partner}</Link>
               </div>
             </div>
           </div>
         </div>
       </div>
     </section>
+  )
+}
+
+/** A place's name, letter by letter. One name rolls out of the line while the next rolls in behind it. Arabic letters join, so there the word moves whole. */
+function PlaceName({ name, whole, way, leaving }: { name: string; whole: boolean; way: number; leaving?: boolean }) {
+  const letters = whole ? [name] : [...name]
+  return (
+    <span className="hh-name" data-leaving={leaving} aria-hidden={leaving} style={{ '--em': nameWidth(name, whole).toFixed(2), '--way': way } as CSSProperties}>
+      {leaving ? null : <span className="sr-only">{name}</span>}
+      <span aria-hidden="true" className="hh-letters">
+        {letters.map((letter, i) => (
+          <span key={i}>
+            <i style={{ '--i': way > 0 ? i : letters.length - 1 - i } as CSSProperties}>{letter === ' ' ? '\u00a0' : letter}</i>
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
+function PlaceTag({ place, live, way, leaving }: { place: Place; live: string; way: number; leaving?: boolean }) {
+  return (
+    <span className="hh-tag" data-leaving={leaving} aria-hidden={leaving} style={{ '--way': way } as CSSProperties}>
+      {place.tagline}
+      {place.open ? (
+        <em>
+          <i aria-hidden="true" />
+          {live}
+        </em>
+      ) : null}
+    </span>
   )
 }
 

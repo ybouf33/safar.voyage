@@ -13,7 +13,7 @@ const uuid = (bytes: Buffer) => bytes.toString('hex').replace(/^(.{8})(.{4})(.{4
 
 /**
  * The key in the link of a WhatsApp request. It answers for one partner on one trip and nothing else,
- * like the poll in the same chat, so he needs no password on his phone. Sealed, not stored.
+ * so he needs no password on his phone. Sealed, not stored.
  */
 export function answerToken(planId: string, partnerId: string, now = Date.now(), life = LIFE_MS): string {
   const body = Buffer.alloc(BODY)
@@ -31,9 +31,12 @@ export function readAnswerToken(token: string): { planId: string; partnerId: str
   return { planId: uuid(body.subarray(0, 16)), partnerId: uuid(body.subarray(16, 32)) }
 }
 
-/** The page where he confirms, declines or changes a request. `change` opens it on his changes. */
-export const answerLink = (planId: string, partnerId: string, locale: WaLocale, change = false) =>
-  publicLink(`/${locale}/answer/${answerToken(planId, partnerId)}${change ? '?do=change' : ''}`)
+/**
+ * The page where he answers a request. `confirm` and `decline` answer it as the page opens (the page
+ * sends the answer itself, so a link preview never does); `change` opens it on his changes.
+ */
+export const answerLink = (planId: string, partnerId: string, locale: WaLocale, what?: 'confirm' | 'decline' | 'change') =>
+  publicLink(`/${locale}/answer/${answerToken(planId, partnerId)}${what ? `?do=${what}` : ''}`)
 
 /** The link under a confirmation: the same page, opened on its cancellation. Over after a day. */
 export const cancelLink = (planId: string, partnerId: string, locale: WaLocale) =>
