@@ -8,7 +8,7 @@ export async function swaggerPlugin(app: FastifyInstance): Promise<void> {
       info: { title: 'Safar V1 API', version: '1.0.0' },
       components: {
         securitySchemes: {
-          sessionCookie: { type: 'apiKey', in: 'cookie', name: 'safar_session' },
+          sessionCookie: { type: 'apiKey', in: 'cookie', name: 'safar_session_traveller' },
         },
       },
     },

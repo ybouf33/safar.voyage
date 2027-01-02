@@ -8,6 +8,18 @@ import { env } from '../env.js'
 import { randomToken, sha256Hex } from '../lib/crypto.js'
 
 export const SESSION_COOKIE = 'safar_session'
+/**
+ * One cookie per role, so a traveller session and a partner session can live
+ * in the same browser at the same time without replacing each other.
+ * The old single cookie (SESSION_COOKIE) is still read once and migrated
+ * into the cookie of its role, then cleared.
+ */
+export const SESSION_COOKIES: Record<Role, string> = {
+  traveller: 'safar_session_traveller',
+  partner: 'safar_session_partner',
+  admin: 'safar_session_admin',
+}
+export const ALL_ROLES: readonly Role[] = ['traveller', 'partner', 'admin']
 export const CSRF_COOKIE = 'safar_csrf'
 export const CSRF_HEADER = 'x-csrf-token'
 
@@ -38,8 +50,8 @@ function secureCookies(): boolean {
   return env.NODE_ENV === 'production'
 }
 
-export function setSessionCookie(reply: FastifyReply, token: string): void {
-  reply.setCookie(SESSION_COOKIE, token, {
+export function setSessionCookie(reply: FastifyReply, token: string, role: Role): void {
+  reply.setCookie(SESSION_COOKIES[role], token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: secureCookies(),
@@ -48,7 +60,12 @@ export function setSessionCookie(reply: FastifyReply, token: string): void {
   })
 }
 
-export function clearSessionCookie(reply: FastifyReply): void {
+export function clearSessionCookie(reply: FastifyReply, role?: Role): void {
+  if (role) reply.clearCookie(SESSION_COOKIES[role], { path: '/' })
+  else for (const name of Object.values(SESSION_COOKIES)) reply.clearCookie(name, { path: '/' })
+}
+
+export function clearLegacySessionCookie(reply: FastifyReply): void {
   reply.clearCookie(SESSION_COOKIE, { path: '/' })
 }
 
@@ -142,13 +159,63 @@ export async function resolveSession(token: string | undefined): Promise<Session
   }
 }
 
-export function sessionTokenFrom(request: FastifyRequest): string | undefined {
+export function sessionTokenFrom(request: FastifyRequest, role?: Role): string | undefined {
+  if (role) return request.cookies?.[SESSION_COOKIES[role]]
   return request.cookies?.[SESSION_COOKIE]
 }
 
-/** Attaches the signed-in user to the request when a valid session cookie is present. */
-export async function authenticate(request: FastifyRequest): Promise<SessionUser | null> {
-  const user = await resolveSession(sessionTokenFrom(request))
+/** The role asked for with ?role= on routes open to every role, when it is a real one. */
+export function roleHint(request: FastifyRequest): Role | undefined {
+  const role = (request.query as { role?: string } | null)?.role
+  return role === 'traveller' || role === 'partner' || role === 'admin' ? role : undefined
+}
+
+/**
+ * Attaches the signed-in user to the request when a valid session cookie is present.
+ * Sessions are separate per role: only the cookies of the allowed roles are read
+ * (all three when no role is named), so being signed in as a traveller never
+ * answers for the partner side, and the other way round. A pre-split single
+ * cookie is honoured once, moved into its role's cookie, and cleared.
+ */
+export async function authenticate(
+  request: FastifyRequest,
+  reply?: FastifyReply,
+  roles?: readonly Role[],
+): Promise<SessionUser | null> {
+  const allowed: readonly Role[] = roles && roles.length > 0 ? roles : ALL_ROLES
+  let user: SessionUser | null = null
+  let token: string | undefined
+  let fromLegacy = false
+
+  for (const role of allowed) {
+    const candidate = request.cookies?.[SESSION_COOKIES[role]]
+    if (!candidate) continue
+    const resolved = await resolveSession(candidate)
+    if (resolved && resolved.role === role) {
+      user = resolved
+      token = candidate
+      break
+    }
+  }
+  if (!user) {
+    const legacy = request.cookies?.[SESSION_COOKIE]
+    if (legacy) {
+      const resolved = await resolveSession(legacy)
+      if (resolved && allowed.includes(resolved.role)) {
+        user = resolved
+        token = legacy
+        fromLegacy = true
+      }
+    }
+  }
+
   request.user = user
+  if (user && reply && token) {
+    // The cookie slides with the session: an active user stays signed in
+    // (30 days from last use, 90-day hard cap in resolveSession) until logout.
+    // A legacy cookie is migrated into its role's cookie here.
+    setSessionCookie(reply, token, user.role)
+    if (fromLegacy) clearLegacySessionCookie(reply)
+  }
   return user
 }

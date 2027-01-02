@@ -39,7 +39,7 @@ async function mayChange(request: FastifyRequest, plan: PlanRow): Promise<boolea
   if (holdsPlanToken(request, plan)) return true
   const query = (request.query as { token?: string } | null)?.token
   if (query && safeEqual(query, plan.publicToken)) return true
-  const user = await authenticate(request)
+  const user = await authenticate(request, undefined, ['admin', 'traveller'])
   if (!user) return false
   // A partner is not the team: he knows the id of every trip he is asked about.
   return user.role === 'admin' || plan.userId === user.id
@@ -52,7 +52,7 @@ export async function plansModule(app: FastifyInstance): Promise<void> {
     const input = createPlanSchema.parse(request.body)
     // Optional account: a signed-in traveller gets the plan saved to their history.
     // No account is needed for this route and the plan stays reachable by its id and status link.
-    const user = await authenticate(request)
+    const user = await authenticate(request, undefined, ['traveller'])
     const ownerId = user?.role === 'traveller' ? user.id : null
     const plan = await createPlan(input, ownerId)
     void notifyPlanCreated(plan.id, request.ip)

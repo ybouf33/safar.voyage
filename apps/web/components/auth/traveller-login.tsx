@@ -15,6 +15,7 @@ import { PhoneField } from '@/components/landing/phone-field'
 import { CodeStep, isIntlPhone, requestPhoneCode } from './phone-verify'
 import { useSi } from './sign-in-i18n'
 import { TravellerDoor } from './traveller-door'
+import { useAlreadySignedIn } from './already-signed-in'
 
 /** One field: its name above it, its sign inside it. */
 function Field({ id, label, Icon, note, end, children }: { id: string; label: string; Icon?: LucideIcon; note?: string; end?: ReactNode; children: ReactNode }) {
@@ -36,6 +37,7 @@ function Field({ id, label, Icon, note, end, children }: { id: string; label: st
 }
 
 export function TravellerLogin() {
+  useAlreadySignedIn('traveller')
   const si = useSi()
   const router = useRouter()
   const params = useSearchParams()

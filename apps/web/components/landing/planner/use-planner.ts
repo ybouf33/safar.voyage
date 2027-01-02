@@ -165,7 +165,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
   const [editContact, setEditContact] = useState(false)
   useEffect(() => {
     let gone = false
-    apiFetch<{ user: UserDto | null }>(apiPath('/auth/session'))
+    apiFetch<{ user: UserDto | null }>(apiPath('/auth/session?role=traveller'))
       .then(({ user: me }) => {
         if (gone) return
         if (me?.role !== 'traveller') return setAccount(null)
@@ -1040,7 +1040,7 @@ export function usePlanner({ destinations, prefill, interests: interestRows = []
       // First number given by a signed-in traveller: keep it for the next trip. It must not
       // hold him on this screen — the plan already exists, so it saves behind the redirect.
       if (account && phone && !isWhatsapp(account.phone)) {
-        void apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
+        void apiFetch(apiPath('/me/profile?role=traveller'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
       rememberTrip(created.plan.id, created.plan.publicToken)
       setOpening(true)

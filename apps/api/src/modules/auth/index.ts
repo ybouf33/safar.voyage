@@ -24,8 +24,12 @@ import { getDummyHash, hashPassword, verifyPassword } from '../../lib/password.j
 import { guard } from '../../plugins/auth-guard.js'
 import { allowPerHour, clearLoginFailures, loginLockedFor, LOGIN_LOCKOUT_MINUTES, recordLoginFailure } from '../../plugins/rate-limit.js'
 import {
+  ALL_ROLES,
+  clearLegacySessionCookie,
   clearSessionCookie,
   createSession,
+  resolveSession,
+  roleHint,
   purgeExpiredSessions,
   revokeAllSessions,
   revokeOtherSessions,
@@ -112,7 +116,7 @@ async function handleLogin(
 
   const ua = typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : undefined
   const token = await createSession(user.id, { ip, userAgent: ua })
-  setSessionCookie(reply as Parameters<typeof setSessionCookie>[0], token)
+  setSessionCookie(reply as Parameters<typeof setSessionCookie>[0], token, user.role)
   return reply.send(await userDto(user))
 }
 
@@ -253,7 +257,7 @@ async function handleRegister(request: FastifyRequest, reply: FastifyReply) {
 
   const ua = typeof request.headers['user-agent'] === 'string' ? request.headers['user-agent'] : undefined
   const token = await createSession(user.id, { ip: request.ip, userAgent: ua })
-  setSessionCookie(reply as Parameters<typeof setSessionCookie>[0], token)
+  setSessionCookie(reply as Parameters<typeof setSessionCookie>[0], token, user.role)
   return reply.status(201).send(await userDto(user))
 }
 
@@ -336,21 +340,38 @@ export async function authModule(app: FastifyInstance): Promise<void> {
   // Backwards-compatible generic login
   app.post('/auth/login', (request, reply) => handleLogin(request, reply))
 
+  // Signing out ends one role's session only: ?role=partner leaves a traveller
+  // session in the same browser untouched, and the other way round.
   app.post('/auth/logout', async (request, reply) => {
-    await revokeSessionByToken(sessionTokenFrom(request))
-    clearSessionCookie(reply)
+    const role = roleHint(request)
+    if (role) {
+      await revokeSessionByToken(sessionTokenFrom(request, role))
+      clearSessionCookie(reply, role)
+      // A pre-split cookie for this same role goes too; another role's stays.
+      const legacy = sessionTokenFrom(request)
+      if (legacy && (await resolveSession(legacy))?.role === role) {
+        await revokeSessionByToken(legacy)
+        clearLegacySessionCookie(reply)
+      }
+    } else {
+      for (const one of ALL_ROLES) await revokeSessionByToken(sessionTokenFrom(request, one))
+      await revokeSessionByToken(sessionTokenFrom(request))
+      clearSessionCookie(reply)
+      clearLegacySessionCookie(reply)
+    }
     return reply.send({ ok: true })
   })
 
   app.post('/auth/logout-all', { preHandler: guard('POST /v1/auth/logout-all') }, async (request, reply) => {
     await revokeAllSessions(request.user!.id)
-    clearSessionCookie(reply)
+    clearSessionCookie(reply, request.user!.role)
     return reply.send({ ok: true })
   })
 
   /** The same answer for a page open to everyone: nobody signed in is not an error there. */
-  app.get('/auth/session', async (request) => {
-    const user = await authenticate(request)
+  app.get('/auth/session', async (request, reply) => {
+    const hint = roleHint(request)
+    const user = await authenticate(request, reply, hint ? [hint] : undefined)
     return { user: user ? sessionUserDto(user) : null }
   })
 
@@ -404,7 +425,7 @@ export async function authModule(app: FastifyInstance): Promise<void> {
     // Changing the password signs out every session for this account.
     await revokeAllSessions(user.id)
     clearLoginFailures(request.ip, user.email)
-    clearSessionCookie(reply)
+    clearSessionCookie(reply, user.role)
     await tellPasswordChanged({ ...user, phone: await numberOf(user) }, input.locale ?? localeOf(user.prefs, user.role === 'partner' ? 'fr' : 'en'))
     return reply.send({ ok: true, role: user.role })
   })
@@ -486,7 +507,7 @@ export async function authModule(app: FastifyInstance): Promise<void> {
     if (!created) return reply.status(400).send(BAD_INVITE)
 
     const token = await createSession(created.id, { ip: request.ip, userAgent: request.headers['user-agent'] })
-    setSessionCookie(reply, token)
+    setSessionCookie(reply, token, created.role)
     return reply.status(201).send(await userDto(created))
   })
 }

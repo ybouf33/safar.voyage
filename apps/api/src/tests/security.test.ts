@@ -631,9 +631,10 @@ test('registration always creates a traveller and enforces the 10 character mini
   assert.ok(stored[0]!.passwordHash.startsWith('$argon2id$'))
   assert.equal(JSON.stringify(created.json()).includes('passwordHash'), false)
 
-  // The session cookie is httpOnly, sameSite=lax and named safar_session.
+  // The session cookie is httpOnly, sameSite=lax and named per role,
+  // so traveller and partner sessions can coexist in one browser.
   const setCookie = String(created.headers['set-cookie'])
-  assert.match(setCookie, /safar_session=/)
+  assert.match(setCookie, /safar_session_traveller=/)
   assert.match(setCookie, /HttpOnly/i)
   assert.match(setCookie, /SameSite=Lax/i)
 })

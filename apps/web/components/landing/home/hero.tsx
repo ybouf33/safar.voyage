@@ -447,7 +447,7 @@ export function Hero({ slides, heroCopy, cities }: { slides: HeroSlideDto[]; her
                 </i>
               </Link>
               <RoleLink role="traveller" className="hh-in">
-                {copy.hero.login}
+                {copy.hero.loginBtn}
               </RoleLink>
               <a href="#how" className="hh-how" title={copy.hero.how}>
                 <span>{copy.hero.how}</span>

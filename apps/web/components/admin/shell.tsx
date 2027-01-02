@@ -196,7 +196,7 @@ function Desk({ user, children }: { user: UserDto; children: ReactNode }) {
 
   async function leave() {
     // The visitor still leaves the panel when the request fails.
-    await apiFetch(apiPath('/auth/logout'), { method: 'POST' }).catch(() => undefined)
+    await apiFetch(apiPath('/auth/logout?role=admin'), { method: 'POST' }).catch(() => undefined)
     router.replace(loginFor('admin'))
     router.refresh()
   }
@@ -277,7 +277,7 @@ function Gate({ children }: { children: ReactNode }) {
     let gone = false
     setFailed(false)
     const login = () => router.replace(`${loginFor('admin')}?next=${encodeURIComponent(path || '/admin')}`)
-    apiFetch<UserDto>(apiPath('/auth/me'))
+    apiFetch<UserDto>(apiPath('/auth/me?role=admin'))
       .then(async (me) => {
         if (gone) return
         if (me.role !== 'admin') return login()

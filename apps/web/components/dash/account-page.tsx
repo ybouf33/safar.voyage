@@ -10,6 +10,12 @@ import { apiFetch, apiPath } from '@/lib/api'
 import { USER_CHANGED_EVENT } from '@/lib/prefs'
 import { loginFor } from './roles'
 
+/** Which panel's session this page speaks for: sessions are separate per role. */
+function panelRole(): string {
+  const path = window.location.pathname
+  return path.startsWith('/partner') ? 'partner' : path.startsWith('/admin') ? 'admin' : 'traveller'
+}
+
 /** Account settings, the same page in the traveller, partner and admin panels. */
 export function AccountPage() {
   const tx = useTx()
@@ -25,7 +31,7 @@ export function AccountPage() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    apiFetch<UserDto>(apiPath('/me/profile'))
+    apiFetch<UserDto>(apiPath(`/me/profile?role=${panelRole()}`))
       .then((me) => {
         setUser(me)
         setName(me.name)
@@ -50,7 +56,7 @@ export function AccountPage() {
   function saveProfile(event: FormEvent) {
     event.preventDefault()
     void run(async () => {
-      setUser(await apiFetch<UserDto>(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ name, phone }) }))
+      setUser(await apiFetch<UserDto>(apiPath(`/me/profile?role=${panelRole()}`), { method: 'PATCH', body: JSON.stringify({ name, phone }) }))
       window.dispatchEvent(new Event(USER_CHANGED_EVENT))
       setNotice(tx('Your details are saved.'))
     })
@@ -64,7 +70,7 @@ export function AccountPage() {
       return
     }
     void run(async () => {
-      await apiFetch(apiPath('/auth/password/change'), { method: 'POST', body: JSON.stringify({ currentPassword: current, newPassword: next }) })
+      await apiFetch(apiPath(`/auth/password/change?role=${panelRole()}`), { method: 'POST', body: JSON.stringify({ currentPassword: current, newPassword: next }) })
       setCurrent('')
       setNext('')
       setRepeat('')
@@ -118,7 +124,7 @@ export function AccountPage() {
                 className={`${BTN_OUTLINE} mt-4`}
                 onClick={() =>
                   void run(async () => {
-                    await apiFetch(apiPath('/auth/logout-all'), { method: 'POST' })
+                    await apiFetch(apiPath(`/auth/logout-all?role=${panelRole()}`), { method: 'POST' })
                     router.replace(loginFor(user.role))
                   })
                 }

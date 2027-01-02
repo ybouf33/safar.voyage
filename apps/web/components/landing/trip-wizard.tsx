@@ -423,7 +423,7 @@ export function TripWizard({
   }, [])
   useEffect(() => {
     let cancelled = false
-    apiFetch<UserDto>(apiPath('/auth/me'))
+    apiFetch<UserDto>(apiPath('/auth/me?role=traveller'))
       .then((me) => {
         if (cancelled || me.role !== 'traveller') return
         setAccount(me)
@@ -940,7 +940,7 @@ export function TripWizard({
       const created = await apiFetch<{ plan: { id: string; publicToken: string } }>(apiPath('/plans'), { method: 'POST', body: JSON.stringify(input) })
       // First number given by a signed-in traveller: keep it for the next trip.
       if (account && !isWhatsappNumber(account.phone)) {
-        await apiFetch(apiPath('/me/profile'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
+        await apiFetch(apiPath('/me/profile?role=traveller'), { method: 'PATCH', body: JSON.stringify({ phone }) }).catch(() => undefined)
       }
       rememberTrip(created.plan.id, created.plan.publicToken)
       router.push(embedded && account ? `/me/plans/${created.plan.id}` : `/plan/${created.plan.publicToken}`)

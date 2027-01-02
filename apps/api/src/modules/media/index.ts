@@ -4,7 +4,7 @@ import { mkdir, readdir, rmdir, stat, unlink, writeFile } from 'node:fs/promises
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { count, eq, or } from 'drizzle-orm'
-import type { FastifyInstance } from 'fastify'
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { mediaUploadSchema, partnerMediaSchema } from '@safar/shared'
 import { db } from '../../db/index.js'
 import { heroSlides, services, type PartnerRow } from '../../db/schema.js'
@@ -128,40 +128,51 @@ export async function sweepPartnerMedia(partner: PartnerRow): Promise<void> {
   }
 }
 
+// Public: serve a stored image. Flat files (`/media/hero/name.jpg`) and slide
+// folders (`/media/hero/<slug>-<id>/<slug>-card.jpg`) are both supported.
+async function serveMedia(request: FastifyRequest, reply: FastifyReply) {
+  const { folder } = request.params as { folder: string; '*': string }
+  if (!FOLDERS.includes(folder as MediaFolder)) {
+    return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
+  }
+  const segments = String((request.params as { '*': string })['*'] ?? '')
+    .split('/')
+    .filter(Boolean)
+  if (segments.length < 1 || segments.length > 2) {
+    return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
+  }
+  if (segments.some((segment) => !SAFE_NAME.test(segment) || segment.includes('..'))) {
+    return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
+  }
+  const file = segments[segments.length - 1]!
+  const mime = MIME_BY_EXT[path.extname(file).toLowerCase()]
+  if (!mime) return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
+
+  const root = path.join(MEDIA_ROOT, folder)
+  const full = path.join(root, ...segments)
+  if (!full.startsWith(root + path.sep) || !existsSync(full)) {
+    return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
+  }
+
+  // Uploaded file names include the slide id, so the content never changes under the same URL.
+  return reply
+    .type(mime)
+    .header('Cache-Control', 'public, max-age=31536000, immutable')
+    .header('X-Content-Type-Options', 'nosniff')
+    .send(createReadStream(full))
+}
+
+/**
+ * The same files at the API root, without the /v1 prefix: stored URLs are
+ * `/media/...`, and a front door that forwards /media straight to the API
+ * (the preview proxy does) must find them there, not only under /v1/media.
+ */
+export async function mediaFilesModule(app: FastifyInstance): Promise<void> {
+  app.get('/media/:folder/*', serveMedia)
+}
+
 export async function mediaModule(app: FastifyInstance): Promise<void> {
-  // Public: serve a stored image. Flat files (`/media/hero/name.jpg`) and slide
-  // folders (`/media/hero/<slug>-<id>/<slug>-card.jpg`) are both supported.
-  app.get('/media/:folder/*', async (request, reply) => {
-    const { folder } = request.params as { folder: string; '*': string }
-    if (!FOLDERS.includes(folder as MediaFolder)) {
-      return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
-    }
-    const segments = String((request.params as { '*': string })['*'] ?? '')
-      .split('/')
-      .filter(Boolean)
-    if (segments.length < 1 || segments.length > 2) {
-      return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
-    }
-    if (segments.some((segment) => !SAFE_NAME.test(segment) || segment.includes('..'))) {
-      return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
-    }
-    const file = segments[segments.length - 1]!
-    const mime = MIME_BY_EXT[path.extname(file).toLowerCase()]
-    if (!mime) return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
-
-    const root = path.join(MEDIA_ROOT, folder)
-    const full = path.join(root, ...segments)
-    if (!full.startsWith(root + path.sep) || !existsSync(full)) {
-      return reply.status(404).send({ error: 'NotFound', message: 'Image not found.' })
-    }
-
-    // Uploaded file names include the slide id, so the content never changes under the same URL.
-    return reply
-      .type(mime)
-      .header('Cache-Control', 'public, max-age=31536000, immutable')
-      .header('X-Content-Type-Options', 'nosniff')
-      .send(createReadStream(full))
-  })
+  app.get('/media/:folder/*', serveMedia)
 
   // Partner: one photo of his house, car or activity, compressed in his browser.
   app.post('/partner/media', { preHandler: guard('POST /v1/partner/media'), bodyLimit: UPLOAD_BODY_LIMIT }, async (request, reply) => {

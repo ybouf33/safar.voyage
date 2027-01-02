@@ -8,10 +8,12 @@ import type { UserDto } from '@safar/shared'
 import { safeNextFor } from '@/components/dash/roles'
 import { apiFetch, apiPath } from '@/lib/api'
 import { PartnerDoor } from './partner-door'
+import { useAlreadySignedIn } from './already-signed-in'
 import { useSi } from './sign-in-i18n'
 
 /** The partner's sign-in. His email is written on the pass as he types it. */
 export function PartnerLogin() {
+  useAlreadySignedIn('partner')
   const si = useSi()
   const router = useRouter()
   const params = useSearchParams()

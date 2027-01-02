@@ -13,6 +13,7 @@ import { safeNextFor } from '@/components/dash/roles'
 import { AdminThemeProvider, useAdminTheme } from '@/components/admin/theme'
 import { LanguageMenu, ThemeToggle } from '@/components/admin/topbar-tools'
 import { useTx } from '@/components/admin/wa-i18n'
+import { useAlreadySignedIn } from './already-signed-in'
 import '@/components/admin/admin.css'
 
 /** Admin sign-in: a centered popup card over an animated backdrop, in the admin panel's look. */
@@ -27,6 +28,7 @@ export function AdminLogin() {
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
 function LoginInner() {
+  useAlreadySignedIn('admin')
   const { dir } = useDash()
   const tx = useTx()
   const { theme } = useAdminTheme()

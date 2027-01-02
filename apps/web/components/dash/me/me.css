@@ -315,8 +315,12 @@
 /* ---------- Planner ---------- */
 .sd .pl[data-embedded] { inset-block: var(--top) 12px; inset-inline: var(--menu) 12px; z-index: 5; border-radius: 34px; transition: inset 0.6s var(--spring); }
 .sd-planner { position: fixed; inset: var(--top) 12px 12px; inset-inline-start: var(--menu); }
-.sd .pl[data-embedded] .pl-stage { --bars: 20px; }
-.sd .pl[data-embedded] :is(.pl-search-fab, .pl-search--float) { top: 12px; }
+/* Booking a trip (/me/new): the dashboard bars step aside and the planner's own
+   floating bar (logo, steps, language) sits over a full-height map, as on /start.
+   The logo is the way back to the dashboard. */
+.sd[data-full] :is(.sd-top, .sd-bar) { display: none; }
+.sd[data-full] .sd-body { margin-inline-start: 0; padding: 0; }
+.sd[data-full] .pl[data-embedded], .sd[data-full] .sd-planner { inset: 0; border-radius: 0; }
 :root:not([data-admin-theme='light']) .sd .pl[data-embedded] .pl-stage { --ink: #f0f2fa; --ink-2: #b9bfd8; --glass: rgb(16 22 46 / 0.8); --solid: #141b36; --deck: #1a2247; --rim: rgb(255 255 255 / 0.2); --card: rgb(255 255 255 / 0.08); --well: rgb(255 255 255 / 0.09); --hair: rgb(255 255 255 / 0.13); --pick: #f3f4fa; --pick-ink: #1e2139; --go: #f3f4fa; --go-ink: #1e2139; --note: #ffab7d; }
 :root:not([data-admin-theme='light']) .sd .pl[data-embedded] :is(.pl-panel, .pl-pop-card) { color-scheme: dark; }
 :root:not([data-admin-theme='light']) .sd .pl[data-embedded] .pl-problem { background: rgb(var(--r-bad-soft)); color: rgb(var(--r-bad)); }

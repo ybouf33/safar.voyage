@@ -196,18 +196,16 @@ function PlannerScreen({ photos }: { photos: HeroPhoto[] }) {
             {place && mapState === 'failed' && <PhotoScene photo={slide?.backdropUrl ?? place.image} focus={focus} name={placeName(place.name, locale)} clock={plan.draft.clock} arabic={locale === 'ar'} shown />}
           </div>
 
-          {!plan.embedded && (
-            <header className="pl-top" inert={layered} data-logo={scene === 'photo' ? 'dark' : mapTone}>
-              <Link href="/" className="pl-logo" aria-label={st('Back to the Safar home page')}>
-                <LogoMark label="" />
-                <Logo label="" />
-              </Link>
-              <div className="pl-rail-box" inert={layered}>
-                <Rail />
-              </div>
-              <LanguageDropdown tone="onGlass" className="pl-lang" />
-            </header>
-          )}
+          <header className="pl-top" inert={layered} data-logo={scene === 'photo' ? 'dark' : mapTone}>
+            <Link href={plan.embedded ? '/me' : '/'} className="pl-logo" aria-label={st(plan.embedded ? 'Back to Safar' : 'Back to the Safar home page')}>
+              <LogoMark label="" />
+              <Logo label="" />
+            </Link>
+            <div className="pl-rail-box" inert={layered}>
+              <Rail />
+            </div>
+            <LanguageDropdown tone="onGlass" className="pl-lang" />
+          </header>
 
           {/* The stay has its own field in the sheet: nothing floats over its map. */}
           {searching && searching !== 'stay' && mode === 'sheet' && <PlaceSearch key={searching} step={searching} floating />}
@@ -601,11 +599,9 @@ function Panel({
       <button type="button" className="pl-handle" ref={bar} aria-expanded={!low} aria-label={low ? st('Show the form') : st('Show more of the map')} {...drag.handle}>
         <span />
       </button>
-      {!plan.embedded && (
-        <Link href="/" className="pl-logo pl-logo--panel" aria-label={st('Back to the Safar home page')}>
-          <Logo label="" />
-        </Link>
-      )}
+      <Link href={plan.embedded ? '/me' : '/'} className="pl-logo pl-logo--panel" aria-label={st(plan.embedded ? 'Back to Safar' : 'Back to the Safar home page')}>
+        <Logo label="" />
+      </Link>
       <div ref={body} className="pl-scroll" style={mode === 'sheet' && (height !== null || low) ? { height: low ? peekShown : (height ?? undefined) } : undefined} inert={low} {...drag.body}>
         <div ref={headBox} className="pl-head-box">
           <div className="pl-head" key={`head-${viewKey}`} data-step={plan.step}>
@@ -639,7 +635,7 @@ function Panel({
 function Actions({ action, last }: { action: string; last: boolean }) {
   const plan = usePlan()
   const st = useSt()
-  const { index, embedded, total, showTotal } = plan
+  const { index, total, showTotal } = plan
   // Until his plan is drawn, a budget of his own is the only amount that is his: an estimate next to it would contradict it.
   const ownBudget = plan.draft.budgetMode === 'set' && !plan.preview && plan.budgetCents > 0
   const priced = showTotal
@@ -652,7 +648,7 @@ function Actions({ action, last }: { action: string; last: boolean }) {
           <ArrowLeft size={20} className="pl-flip" aria-hidden="true" />
         </button>
         <div className="pl-mid">
-          {(embedded || !priced) && <Dots />}
+          {!priced && <Dots />}
           {priced && (
             <p className="pl-sum">
               <small>{st(ownBudget ? 'Your budget' : 'Estimated total')}</small>

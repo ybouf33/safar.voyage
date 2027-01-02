@@ -55,7 +55,7 @@ const NARROW_KEY = 'safar-me-narrow'
 
 async function leave(router: ReturnType<typeof useRouter>) {
   // The visitor still leaves the panel when the request fails.
-  await apiFetch(apiPath('/auth/logout'), { method: 'POST' }).catch(() => undefined)
+  await apiFetch(apiPath('/auth/logout?role=traveller'), { method: 'POST' }).catch(() => undefined)
   router.replace(loginFor('traveller'))
   router.refresh()
 }
@@ -335,7 +335,7 @@ function Gate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let gone = false
     setFailed(false)
-    apiFetch<UserDto>(apiPath('/auth/me'))
+    apiFetch<UserDto>(apiPath('/auth/me?role=traveller'))
       .then(async (me) => {
         if (gone) return
         // Another role goes to its own dashboard, never to an error page.

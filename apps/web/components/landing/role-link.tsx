@@ -14,7 +14,7 @@ export function RoleLink({ role, className, children }: { role: Role; className?
     // Let "open in a new tab" clicks through to the plain link.
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
-    const me = await apiFetch<UserDto>(apiPath('/auth/me')).catch(() => null)
+    const me = await apiFetch<UserDto>(apiPath(`/auth/me?role=${role}`)).catch(() => null)
     router.push(me?.role === role ? homeFor(role) : loginFor(role))
   }
 

@@ -7,7 +7,7 @@ import { useLanguage } from '../language'
  */
 export type HomeCopy = {
   nav: { close: string; skip: string; pricing: string; faq: string }
-  hero: { start: string; how: string; next: string; prev: string; pause: string; play: string; soon: string; show: string; login: string; traveller: string; partner: string }
+  hero: { start: string; how: string; next: string; prev: string; pause: string; play: string; soon: string; show: string; login: string; loginBtn: string; traveller: string; partner: string }
   story: {
     steps: { title: string; body: string }[]
     phone: string
@@ -41,6 +41,7 @@ const en: HomeCopy = {
     soon: 'Soon',
     show: 'Show {city}',
     login: 'Log in',
+    loginBtn: 'Log in to your account',
     traveller: 'Traveller',
     partner: 'Partner',
   },
@@ -143,6 +144,7 @@ const fr: HomeCopy = {
     soon: 'Bientôt',
     show: 'Afficher {city}',
     login: 'Se connecter',
+    loginBtn: 'Se connecter',
     traveller: 'Voyageur',
     partner: 'Partenaire',
   },
@@ -245,6 +247,7 @@ const es: HomeCopy = {
     soon: 'Pronto',
     show: 'Ver {city}',
     login: 'Iniciar sesión',
+    loginBtn: 'Iniciar sesión',
     traveller: 'Viajero',
     partner: 'Socio',
   },
@@ -347,6 +350,7 @@ const ar: HomeCopy = {
     soon: 'قريباً',
     show: 'عرض {city}',
     login: 'تسجيل الدخول',
+    loginBtn: 'تسجيل الدخول',
     traveller: 'مسافر',
     partner: 'شريك',
   },

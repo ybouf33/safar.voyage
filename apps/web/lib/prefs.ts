@@ -9,6 +9,12 @@ const OWNER_KEY = 'safar-prefs-user'
 const LISTS: PrefKey[] = ['safar-admin-notif-dismissed', 'safar-wa-read']
 
 let loadedFor: string | null = null
+
+/** Preferences belong to one role's account; sessions are separate per role. */
+function panelRole(): string {
+  const path = window.location.pathname
+  return path.startsWith('/partner') ? 'partner' : path.startsWith('/admin') ? 'admin' : 'traveller'
+}
 let pending: Prefs = {}
 let timer: number | undefined
 
@@ -17,7 +23,7 @@ function flush() {
   if (Object.keys(pending).length === 0) return
   const body = JSON.stringify(pending)
   pending = {}
-  void apiFetch(apiPath('/me/preferences'), { method: 'PATCH', body }).catch(() => undefined)
+  void apiFetch(apiPath(`/me/preferences?role=${panelRole()}`), { method: 'PATCH', body }).catch(() => undefined)
 }
 
 export function savePref(key: PrefKey, value: string) {
@@ -53,7 +59,7 @@ function combine(key: PrefKey, local: string | null, remote: string | undefined)
 export async function loadPrefs(userId: string): Promise<void> {
   if (loadedFor === userId) return
   try {
-    const remote = await apiFetch<Prefs>(apiPath('/me/preferences'))
+    const remote = await apiFetch<Prefs>(apiPath(`/me/preferences?role=${panelRole()}`))
     const owner = window.localStorage.getItem(OWNER_KEY)
     const mine = owner === null || owner === userId
     loadedFor = userId
@@ -118,7 +124,7 @@ export function syncAccountPref(key: PrefKey, value: string) {
   } catch {
     return
   }
-  void apiFetch(apiPath('/me/preferences'), { method: 'PATCH', body: JSON.stringify({ [key]: value }) }).catch(() => undefined)
+  void apiFetch(apiPath(`/me/preferences?role=${panelRole()}`), { method: 'PATCH', body: JSON.stringify({ [key]: value }) }).catch(() => undefined)
 }
 
 /** Fired after the profile changes so the shells read the account again. */

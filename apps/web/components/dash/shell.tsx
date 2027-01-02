@@ -45,7 +45,7 @@ const NARROW_KEY = 'safar-pro-narrow'
 
 async function leave(router: ReturnType<typeof useRouter>) {
   // The visitor still leaves the panel when the request fails.
-  await apiFetch(apiPath('/auth/logout'), { method: 'POST' }).catch(() => undefined)
+  await apiFetch(apiPath('/auth/logout?role=partner'), { method: 'POST' }).catch(() => undefined)
   router.replace(loginFor('partner'))
   router.refresh()
 }
@@ -397,7 +397,7 @@ function Gate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let gone = false
     setFailed(false)
-    apiFetch<UserDto>(apiPath('/auth/me'))
+    apiFetch<UserDto>(apiPath('/auth/me?role=partner'))
       .then(async (me) => {
         if (gone) return
         // Signed in as someone else: this side asks for its own account.
