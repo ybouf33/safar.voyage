@@ -268,7 +268,7 @@
   .pt-trade { transform: translateY(24px); }
   .pt-stage[data-open] .pt-trade { transform: none; }
   .pt .pt-trade h2 { font-size: 27px; }
-  .pt-hint, [dir='rtl'] .pt-hint { top: 39.5%; bottom: auto; left: 50%; width: max-content; padding: 7px 13px; font-size: 13px; }
+  .pt-hint, [dir='rtl'] .pt-hint { top: 42%; bottom: auto; left: 50%; width: max-content; gap: 7px; padding: 6px 11px; font-size: 12px; }
   .pt-stage[data-open] .pt-hint { opacity: 0; }
   .pt-whole { top: auto; bottom: calc(100% + 14px); min-height: 44px; background: #fff; color: var(--ink); font-size: 14px; }
   .pt-whole:hover { background: #fff; }

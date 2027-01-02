@@ -825,6 +825,64 @@ button.pl-city-go { width: 100%; margin: 0; padding: 0; border: 0; font-family: 
 .pl-tickets .pl-ticket-opt[data-on] { background: var(--well); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--pick); }
 .pl-trains { display: grid; gap: 8px; }
 .pl-trains > .pl-hint { margin: 0 0 4px; }
+
+/* the train sheet over one journey: departures drawn as tickets */
+.pl-pop[data-stacked] { z-index: 70; }
+.pl-rail-list { display: grid; gap: 10px; }
+.pl-rail-list > .pl-hint { margin: 0; }
+.pl-rail { position: relative; display: flex; width: 100%; align-items: stretch; padding: 0; overflow: hidden; border-radius: 20px; background: var(--card); color: var(--ink); text-align: start; box-shadow: inset 0 0 0 1px var(--hair), 0 10px 24px -18px rgba(11, 16, 36, 0.55); transition: box-shadow 0.2s, scale 0.32s var(--press); animation: pl-pop-near 0.35s var(--spring); }
+.pl-rail:active { scale: 0.985; }
+.pl-rail[data-on] { box-shadow: inset 0 0 0 2px var(--pick), 0 14px 28px -18px rgba(11, 16, 36, 0.6); }
+.pl-rail-main { display: grid; flex: 1; min-width: 0; gap: 8px; padding: 12px 14px 13px; }
+.pl-rail-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pl-rail-top em { display: inline-flex; align-items: center; gap: 5px; color: var(--note); font-size: 11.5px; font-style: normal; font-weight: 750; letter-spacing: 0.02em; white-space: nowrap; }
+.pl-rail-top em:last-child { color: var(--ink-2); font-weight: 650; }
+.pl-rail-route { display: flex; align-items: flex-start; gap: 10px; }
+.pl-rail-stop { display: grid; flex: none; gap: 1px; max-width: 38%; }
+.pl-rail-stop b { font-size: 21px; font-weight: 780; letter-spacing: -0.01em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pl-rail-stop b sup { margin-inline-start: 2px; color: var(--note); font-size: 11px; font-weight: 750; }
+.pl-rail-stop small { overflow: hidden; color: var(--ink-2); font-size: 12px; font-weight: 600; line-height: 1.25; text-overflow: ellipsis; white-space: nowrap; }
+.pl-rail-stop-end { text-align: end; }
+.pl-rail-stop-end small { text-align: end; }
+.pl-rail-line { position: relative; display: flex; flex: 1; min-width: 44px; align-items: center; justify-content: space-between; margin-top: 11px; }
+.pl-rail-line::before { content: ''; position: absolute; inset-inline: 5px; top: 50%; border-top: 2px dashed color-mix(in srgb, var(--note) 55%, transparent); }
+.pl-rail-line i { position: relative; width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--card); box-shadow: inset 0 0 0 2.5px var(--note); }
+.pl-rail-line small { position: relative; padding: 1px 7px; border-radius: 999px; background: var(--well); color: var(--ink-2); font-size: 11px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.pl-rail-stub { position: relative; display: grid; flex: none; width: 92px; place-content: center; justify-items: center; gap: 1px; padding: 12px 8px; border-inline-start: 2px dashed var(--hair); background: color-mix(in srgb, var(--sun) 9%, var(--card)); text-align: center; }
+.pl-rail-stub::before, .pl-rail-stub::after { content: ''; position: absolute; inset-inline-start: -9px; width: 16px; height: 16px; border-radius: 50%; background: var(--solid, #fafbfd); box-shadow: inset 0 0 0 1px var(--hair); }
+.pl-rail-stub::before { top: -9px; }
+.pl-rail-stub::after { bottom: -9px; }
+.pl-rail-stub b { font-size: 16.5px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15; white-space: nowrap; }
+.pl-rail-stub small { color: var(--ink-2); font-size: 11px; font-weight: 600; }
+.pl-rail-check { display: grid; width: 24px; height: 24px; margin-top: 6px; place-items: center; border-radius: 50%; background: var(--pick); color: var(--pick-ink); animation: pl-pop-near 0.35s var(--spring); }
+@media (max-width: 359px) { .pl-rail-stub { width: 80px; } .pl-rail-stop b { font-size: 18px; } }
+/* while ONCF answers */
+.pl-rail-wait { display: grid; gap: 10px; padding-top: 6px; }
+.pl-rail-wait p { display: grid; gap: 2px; margin: 2px 0 4px; text-align: center; }
+.pl-rail-wait p b { font-size: 15.5px; font-weight: 700; }
+.pl-rail-wait p small { color: var(--ink-2); font-size: 13px; font-weight: 600; }
+.pl-rail-track { position: relative; height: 52px; overflow: hidden; }
+.pl-rail-track::before, .pl-rail-track::after { content: ''; position: absolute; inset-inline: 0; height: 3px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 55%, transparent); }
+.pl-rail-track::before { bottom: 13px; }
+.pl-rail-track::after { bottom: 4px; }
+.pl-rail-sleepers { position: absolute; inset-inline: -40px; bottom: 0; height: 20px; background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--ink) 34%, transparent) 0 5px, transparent 5px 26px); animation: pl-rail-sleepers 0.55s linear infinite; }
+@keyframes pl-rail-sleepers { to { transform: translateX(-26px); } }
+[dir='rtl'] .pl-rail-sleepers { animation-direction: reverse; }
+.pl-rail-runner { position: absolute; bottom: 14px; inset-inline-start: 50%; display: grid; width: 46px; height: 38px; margin-inline-start: -23px; place-items: center; border-radius: 13px 13px 9px 9px; background: var(--pick); color: var(--pick-ink); box-shadow: 0 12px 22px -12px rgba(11, 16, 36, 0.65); animation: pl-rail-bob 0.55s ease-in-out infinite alternate; }
+@keyframes pl-rail-bob { from { transform: translateY(0); } to { transform: translateY(-2.5px); } }
+.pl-rail-bone { display: block; height: 86px; border-radius: 20px; background: linear-gradient(100deg, var(--well) 40%, color-mix(in srgb, var(--well) 40%, #fff) 50%, var(--well) 60%); background-size: 220% 100%; animation: pl-rail-shine 1.25s linear infinite; }
+@keyframes pl-rail-shine { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+/* no train, or ONCF silent */
+.pl-rail-empty { display: grid; justify-items: center; gap: 10px; padding: 18px 6px 8px; text-align: center; }
+.pl-rail-empty-icon { display: grid; width: 58px; height: 58px; place-items: center; border-radius: 50%; background: var(--well); color: var(--ink-2); }
+.pl-rail-empty p { max-width: 300px; margin: 0; color: var(--ink-2); font-size: 14px; font-weight: 600; line-height: 1.45; }
+.pl-rail-retry { min-height: 46px; padding: 10px 22px; border-radius: 999px; background: var(--pick); color: var(--pick-ink); font-size: 14.5px; font-weight: 700; transition: scale 0.32s var(--press); }
+.pl-rail-retry:active { scale: 0.96; }
+.pl-rail-fallbacks { display: grid; width: 100%; gap: 8px; margin-top: 6px; }
+.pl-rail-fallbacks button { display: flex; min-height: 52px; align-items: center; gap: 11px; padding: 10px 16px; border-radius: 18px; background: var(--card); color: var(--ink); font-size: 14.5px; font-weight: 650; text-align: start; box-shadow: inset 0 0 0 1px var(--hair); transition: scale 0.32s var(--press); }
+.pl-rail-fallbacks button:active { scale: 0.985; }
+.pl-rail-fallbacks svg { flex: none; color: var(--note); }
+@media (prefers-reduced-motion: reduce) { .pl-rail-sleepers, .pl-rail-runner, .pl-rail-bone, .pl-rail, .pl-rail-check { animation: none; } }
 .pl-buy { display: inline-flex; min-height: 44px; width: fit-content; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .pl-ride-steps { display: flex; align-items: center; gap: 8px; }
 .pl-ride-steps small { font-size: 13px; color: var(--ink-2); white-space: nowrap; }

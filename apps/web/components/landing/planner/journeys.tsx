@@ -173,34 +173,172 @@ function useTrains(from: string, to: string, date: string | null, open: boolean)
 
 const SHOWN = 6
 
-/** The departures of the day: he taps the one he wants to take. */
-function Departures({ list, picked, onPick }: { list: TrainDeparture[]; picked?: TrainDeparture; onPick: (one: TrainDeparture) => void }) {
+/** One departure, drawn as the ticket he will hold: stub, perforation, price. */
+function RailTicket({ one, from, to, picked, onPick }: { one: TrainDeparture; from: string; to: string; picked: boolean; onPick: () => void }) {
   const st = useSt()
+  const { locale } = useLanguage()
   const { time } = useDrive()
   const { fare } = useJourney()
-  const same = (one: TrainDeparture) => picked?.departs === one.departs && picked.by === one.by
-  const [all, setAll] = useState(() => list.findIndex(same) >= SHOWN)
+  const Icon = one.by === 'coach' ? BusFront : TrainFront
+  const kind = st(one.by === 'coach' ? 'Supratours coach' : one.by === 'both' ? 'Train, then coach' : one.fast ? 'Al Boraq train' : 'Train')
+  const after = arrivesAfter(one)
   return (
-    <div className="pl-tickets" role="group" aria-label={st('Departures')}>
-      {(all ? list : list.slice(0, SHOWN)).map((one) => {
-        const Icon = one.by === 'coach' ? BusFront : TrainFront
-        return (
-          <Opt key={`${one.departs}${one.by}`} on={same(one)} className="pl-ticket-opt" onPick={() => onPick(one)}>
-            <Icon size={18} aria-hidden="true" />
-            <span>
-              <b>{ticketHours(one)}</b>
-              <small>{[st(one.by === 'coach' ? 'Supratours coach' : one.by === 'both' ? 'Train, then coach' : one.fast ? 'Al Boraq train' : 'Train'), time(one.minutes * 60), st(one.changes === 0 ? 'Direct' : one.changes === 1 ? '1 change' : '{n} changes', { n: one.changes })].join(' · ')}</small>
-            </span>
-            <em>{st('{price} per person', { price: fare(one.priceMad, one.priceMad) })}</em>
-          </Opt>
-        )
-      })}
-      {!all && list.length > SHOWN && (
-        <button type="button" className="pl-suggest-more" onClick={() => setAll(true)}>
-          {st('Show all {n} departures', { n: list.length })}
-        </button>
-      )}
+    <button type="button" className="pl-rail" data-on={picked || undefined} aria-pressed={picked} onClick={onPick}>
+      <span className="pl-rail-main">
+        <span className="pl-rail-top">
+          <em>
+            <Icon size={15} aria-hidden="true" />
+            {kind}
+          </em>
+          <em>{st(one.changes === 0 ? 'Direct' : one.changes === 1 ? '1 change' : '{n} changes', { n: one.changes })}</em>
+        </span>
+        <span className="pl-rail-route">
+          <span className="pl-rail-stop">
+            <b dir="ltr">{one.departs}</b>
+            <small>{placeName(from, locale)}</small>
+          </span>
+          <span className="pl-rail-line" aria-hidden="true">
+            <i />
+            <small>{time(one.minutes * 60)}</small>
+            <i />
+          </span>
+          <span className="pl-rail-stop pl-rail-stop-end">
+            <b dir="ltr">
+              {one.arrives}
+              {after > 0 && <sup>+{after}</sup>}
+            </b>
+            <small>{placeName(to, locale)}</small>
+          </span>
+        </span>
+      </span>
+      <span className="pl-rail-stub">
+        <b>{fare(one.priceMad, one.priceMad)}</b>
+        <small>{st('per person')}</small>
+        {picked && (
+          <i className="pl-rail-check" aria-hidden="true">
+            <Check size={14} />
+          </i>
+        )}
+      </span>
+    </button>
+  )
+}
+
+/** While ONCF answers: a train running its track, and the tickets taking shape under it. */
+function RailLoading({ from, to }: { from: string; to: string }) {
+  const st = useSt()
+  const { locale } = useLanguage()
+  return (
+    <div className="pl-rail-wait" role="status" aria-live="polite">
+      <div className="pl-rail-track" aria-hidden="true">
+        <span className="pl-rail-runner">
+          <TrainFront size={30} />
+        </span>
+        <span className="pl-rail-sleepers" />
+      </div>
+      <p>
+        <b>{st('Searching ONCF…')}</b>
+        <small>{st('{from} → {to}', { from: placeName(from, locale), to: placeName(to, locale) })}</small>
+      </p>
+      {[0, 1, 2].map((one) => (
+        <span key={one} className="pl-rail-bone" aria-hidden="true" />
+      ))}
     </div>
+  )
+}
+
+/** The second sheet: ONCF departures for this road, as tickets to choose from. */
+function TrainSheet({
+  open,
+  onClose,
+  journey,
+  date,
+  facts,
+  trains,
+  retry,
+  onPickTicket,
+  onDriver,
+  onPublic,
+}: {
+  open: boolean
+  onClose: () => void
+  journey: Journey
+  date: string
+  facts: string
+  trains: TrainSearchDto | null
+  retry: () => void
+  onPickTicket: (one: TrainDeparture) => void
+  onDriver: () => void
+  onPublic: () => void
+}) {
+  const st = useSt()
+  const departures = trains?.departures ?? []
+  const same = (one: TrainDeparture) => journey.ticket?.departs === one.departs && journey.ticket.by === one.by
+  const [all, setAll] = useState(false)
+  useEffect(() => {
+    if (open) setAll(departures.findIndex(same) >= SHOWN)
+    // Only when the sheet opens: the list itself must not fold back under his finger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const empty = trains && trains.status !== 'ok'
+  return (
+    <Pop
+      stacked
+      tall
+      open={open}
+      title={st('Choose your train')}
+      onClose={onClose}
+      foot={
+        journey.ticket ? (
+          <button type="button" className="pl-cta pl-clock-done" onClick={onClose}>
+            <span>{st('Done')}</span>
+            <i aria-hidden="true">
+              <Check size={18} />
+            </i>
+          </button>
+        ) : undefined
+      }
+    >
+      <p className="pl-hint pl-ride-facts">{facts}</p>
+      {!trains ? (
+        <RailLoading from={journey.from} to={journey.to} />
+      ) : empty ? (
+        <div className="pl-rail-empty">
+          <span className="pl-rail-empty-icon" aria-hidden="true">
+            <TrainFront size={26} />
+          </span>
+          <p>{trains.status === 'none' ? st('ONCF has no train or coach on this road that day') : st('ONCF is not answering right now. Tap to try again.')}</p>
+          {trains.status === 'unavailable' && (
+            <button type="button" className="pl-rail-retry" onClick={retry}>
+              {st('Try again')}
+            </button>
+          )}
+          <div className="pl-rail-fallbacks">
+            <button type="button" onClick={onDriver}>
+              <Car size={17} aria-hidden="true" />
+              {st('Take a private driver instead')}
+            </button>
+            <button type="button" onClick={onPublic}>
+              <BusFront size={17} aria-hidden="true" />
+              {st('Use public transport instead')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="pl-rail-list" role="group" aria-label={st('Departures')}>
+          {(all ? departures : departures.slice(0, SHOWN)).map((one) => (
+            <RailTicket key={`${one.departs}${one.by}`} one={one} from={journey.from} to={journey.to} picked={same(one)} onPick={() => onPickTicket(one)} />
+          ))}
+          {!all && departures.length > SHOWN && (
+            <button type="button" className="pl-suggest-more" onClick={() => setAll(true)}>
+              {st('Show all {n} departures', { n: departures.length })}
+            </button>
+          )}
+          {journey.ticket && <BuyTicket from={journey.from} to={journey.to} date={date} />}
+          <p className="pl-hint">{st('Times and prices from ONCF for one adult seat. You buy the ticket yourself; it is not in your total.')}</p>
+        </div>
+      )}
+    </Pop>
   )
 }
 
@@ -217,14 +355,13 @@ export function JourneySheet({ drivers }: { drivers: ReactNode }) {
   const open = plan.layer === 'ride' && plan.step === 'transport' && way !== undefined
   const date = plan.draft.startDate && way ? addDaysIso(plan.draft.startDate, way.day) : null
   const { trains, retry } = useTrains(way?.journey?.from ?? '', way?.journey?.to ?? '', date, open && Boolean(way?.journey))
-  /** The journey whose departures he looks at. */
-  const [looks, setLooks] = useState<string | null>(null)
+  /** The journey whose train sheet is open over this one. */
+  const [trainFor, setTrainFor] = useState<string | null>(null)
   if (!way) return null
   const { journey } = way
   const options: JourneyMode[] = journey ? journeyOptions(route, journey) : airportOptions(route, way.day)
   const published = journey ? faresBetween(journey.from, journey.to) : []
   const fares = published.filter((one) => one.mode !== 'train')
-  const knownTrain = published.find((one) => one.mode === 'train')
   const byTrain = Boolean(journey?.ticket) || way.mode === 'train'
   const departures = trains?.departures ?? []
   const cheapest = Math.min(...departures.map((one) => one.priceMad))
@@ -251,6 +388,7 @@ export function JourneySheet({ drivers }: { drivers: ReactNode }) {
     </Opt>
   )
   return (
+    <>
     <Pop
       mapThrough
       half
@@ -289,22 +427,11 @@ export function JourneySheet({ drivers }: { drivers: ReactNode }) {
             trainHint,
             byTrain,
             () => {
-              setLooks((now) => (now === way.id && !byTrain ? null : way.id))
-              if (trains?.status === 'unavailable') {
-                retry()
-                // The published fare still stands in while ONCF is silent.
-                if (knownTrain && !byTrain) pick('train')
-              }
+              if (trains?.status === 'unavailable') retry()
+              setTrainFor(way.id)
             },
-            !date || trains?.status === 'none',
+            !date,
           )}
-        {journey && date && departures.length > 0 && (byTrain || looks === way.id) && (
-          <div className="pl-trains">
-            <Departures key={`${way.id}${date}`} list={departures} picked={journey.ticket} onPick={(one) => plan.pickTicket(journey, one)} />
-            {journey.ticket && <BuyTicket from={journey.from} to={journey.to} date={date} />}
-            <p className="pl-hint">{st('Times and prices from ONCF for one adult seat. You buy the ticket yourself; it is not in your total.')}</p>
-          </div>
-        )}
         {big(
           'public',
           BY_PUBLIC,
@@ -350,6 +477,30 @@ export function JourneySheet({ drivers }: { drivers: ReactNode }) {
         </>
       )}
     </Pop>
+    {journey && date && (
+      <TrainSheet
+        open={open && trainFor === way.id}
+        onClose={() => setTrainFor(null)}
+        journey={journey}
+        date={date}
+        facts={texts[at]!.facts}
+        trains={trains}
+        retry={retry}
+        onPickTicket={(one) => {
+          plan.pickTicket(journey, one)
+          setTrainFor(null)
+        }}
+        onDriver={() => {
+          pick('driver')
+          setTrainFor(null)
+        }}
+        onPublic={() => {
+          pick(options.find((one) => one === 'bus' || one === 'taxi') ?? 'own')
+          setTrainFor(null)
+        }}
+      />
+    )}
+    </>
   )
 }
 
