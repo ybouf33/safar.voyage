@@ -5,6 +5,9 @@
 .pt h2 { font-size: clamp(32px, 4vw, 60px); line-height: 1.06; }
 .pt :is(.pt-quarter, .pt-bar, .pt-share, .pt-apply, .pt-foot) :focus-visible { outline-color: #9db1ff; }
 .pt .hm-form :focus-visible { outline-color: var(--sun); }
+/* Continue sits in the middle, only as wide as its words (arrow dot included). */
+.pt .pa > footer > div { justify-content: center; }
+.pt .pa-next { flex: none; width: fit-content; max-width: 100%; }
 @media (prefers-reduced-motion: no-preference) { html:has(.pt) { scroll-behavior: smooth; } }
 
 .pt-bar { position: fixed; inset-inline: 0; top: 12px; z-index: 60; display: flex; height: 62px; width: min(1180px, calc(100% - 24px)); align-items: center; justify-content: space-between; gap: 12px; margin-inline: auto; border-radius: 999px; background: rgba(11, 16, 36, 0.82); padding-inline: 20px 8px; color: #fff; box-shadow: inset 0 1px 0.5px rgba(255, 255, 255, 0.28), 0 18px 40px -24px rgba(5, 8, 22, 0.7); transition: width 0.8s var(--rise), top 0.8s var(--rise), padding 0.8s var(--rise), background-color 0.4s, box-shadow 0.4s; }
@@ -122,7 +125,8 @@
 .pt-panel li svg { height: 12px; width: 12px; }
 
 /* ---------- One request on a phone ---------- */
-.pt-flow { position: relative; z-index: 1; height: 420vh; margin-top: calc(-100vh - 40px); margin-top: calc(-100svh - 40px); border-radius: 40px 40px 0 0; background: #fff; box-shadow: 0 -24px 60px -12px rgba(5, 8, 22, 0.5); }
+/* Mockup section stays pinned; the next section slides over it (see .pt-tools). Extra 100vh is the cover travel, after the step animation completes. */
+.pt-flow { position: relative; z-index: 1; height: 600vh; margin-top: calc(-100vh - 40px); margin-top: calc(-100svh - 40px); border-radius: 40px 40px 0 0; background: #fff; box-shadow: 0 -24px 60px -12px rgba(5, 8, 22, 0.5); }
 .pt-flow-pin { position: sticky; top: 0; display: grid; height: 100vh; height: 100svh; align-items: center; overflow: clip; padding-top: 74px; }
 .pt-flow-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); align-items: center; gap: clamp(30px, 6vw, 100px); }
 .pt-flow ol { margin-top: 30px; }
@@ -162,7 +166,10 @@
 .pt-phone:is([data-at='1'], [data-at='2'], [data-at='3']) .pt-float[data-i='1'], .pt-phone:is([data-at='2'], [data-at='3']) .pt-float[data-i='2'], .pt-phone[data-at='3'] .pt-float[data-i='3'] { opacity: 1; transform: translate3d(-50%, 0, 74px); }
 
 /* ---------- Calendar and channels ---------- */
-.pt-tools { position: relative; z-index: 1; border-radius: 40px; background: var(--mist); padding: clamp(80px, 13vh, 150px) 0; }
+/* Taller than one screen: it scrolls normally until its foot reaches the bottom of the
+   screen, then stands still while the blue commission section slides over it.
+   --pin-h is its measured height (see usePinFoot in partners-landing.tsx). */
+.pt-tools { position: sticky; top: min(0px, calc(100vh - var(--pin-h, 100vh))); top: min(0px, calc(100svh - var(--pin-h, 100svh))); z-index: 2; margin-top: -100vh; margin-top: -100svh; border-radius: 40px 40px 0 0; background: var(--mist); box-shadow: 0 -24px 60px -12px rgba(5, 8, 22, 0.35); padding: clamp(80px, 13vh, 150px) 0; }
 .pt-tools-grid, .pt-share-grid { display: grid; gap: 30px clamp(40px, 6vw, 100px); align-items: center; }
 .pt-tools p, .pt-share-grid p { margin-top: 18px; max-width: 32em; }
 .pt-tools-grid p { color: var(--ink-2); }
@@ -189,7 +196,7 @@
 .pt-tools dd, .pt-share dd { margin: 6px 0 0; color: var(--ink-2); font-size: 16px; }
 
 /* ---------- Commission ---------- */
-.pt-share { position: relative; z-index: 2; margin-top: -40px; border-radius: 40px; background: var(--sun); padding: clamp(80px, 13vh, 150px) 0; color: #fff; }
+.pt-share { position: relative; z-index: 3; margin-top: -40px; border-radius: 40px; background: var(--sun); box-shadow: 0 -24px 60px -12px rgba(5, 8, 22, 0.35); padding: clamp(80px, 13vh, 150px) 0; color: #fff; }
 .pt-rate { border-inline-start: 0; color: #cfd9ff; font-size: 16px; }
 .pt-price { margin: 0; }
 .pt-bars { position: relative; height: 380px; perspective: 1900px; }
@@ -201,9 +208,13 @@
 .pt-price figcaption i { height: 15px; width: 15px; border-radius: 5px; background: #f4f6ff; }
 .pt-price figcaption [data-ours] i { background: #e56720; }
 .pt-share dt svg { color: #fff; }
+/* Icon on one side, its words beside it on one line, subtext aligned under the words. */
+:is(.pt-tools, .pt-share) dt { display: flex; align-items: center; gap: 12px; }
+:is(.pt-tools, .pt-share) dt svg { flex: none; }
+:is(.pt-tools, .pt-share) dd { margin-inline-start: 40px; }
 .pt-share dd { color: #dde4ff; }
 
-.pt-steps { padding-top: clamp(80px, 12vh, 140px); }
+.pt-steps { position: relative; z-index: 3; background: #fff; padding-top: clamp(80px, 12vh, 140px); }
 .pt-steps { padding-bottom: clamp(80px, 12vh, 140px); }
 .pt-steps ol { display: grid; gap: 26px 28px; margin-top: 40px; }
 .pt-steps li { display: grid; grid-template-columns: 48px 1fr; column-gap: 16px; }
@@ -211,7 +222,9 @@
 .pt-steps h3 { align-self: center; font-size: 21px; line-height: 1.25; }
 .pt-steps li p { grid-column: 2; margin-top: 4px; color: var(--ink-2); }
 
-.pt-faq { padding: 0 0 clamp(80px, 12vh, 140px); }
+/* Same layered boundary as tools -> share: read first, then pinned by its foot
+   (accordions included, height re-measured as they open) while apply slides over. */
+.pt-faq { position: sticky; top: min(0px, calc(100vh - var(--pin-h, 100vh))); top: min(0px, calc(100svh - var(--pin-h, 100svh))); z-index: 3; background: #fff; padding: 0 0 clamp(80px, 12vh, 140px); }
 .pt-faq .hm-wrap { display: grid; gap: 28px clamp(40px, 7vw, 110px); }
 .pt-faq details { border-bottom: 1px solid var(--line); }
 .pt-faq summary { display: flex; min-height: 68px; cursor: pointer; align-items: center; justify-content: space-between; gap: 18px; padding-block: 12px; font-size: 18px; font-weight: 600; line-height: 1.35; list-style: none; }
@@ -220,13 +233,13 @@
 .pt-faq details[open] summary svg { rotate: 45deg; }
 .pt-faq details p { max-width: 40em; padding-bottom: 22px; color: var(--ink-2); }
 
-.pt-apply { scroll-margin-top: 0; border-radius: 40px 40px 0 0; background: var(--navy); padding: clamp(72px, 11vh, 130px) 0; color: #fff; }
+.pt-apply { position: relative; z-index: 4; scroll-margin-top: 0; border-radius: 40px 40px 0 0; background: var(--navy); box-shadow: 0 -24px 60px -12px rgba(5, 8, 22, 0.35); padding: clamp(72px, 11vh, 130px) 0; color: #fff; }
 .pt-apply-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 34px clamp(40px, 7vw, 110px); }
 .pt-apply h2 + p { margin-top: 16px; max-width: 30em; }
 .pt-account { margin-top: 20px; }
 .pt-account a { display: inline-flex; min-height: 44px; align-items: center; font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 
-.pt-foot { background: var(--navy); padding: 26px 0 calc(34px + env(safe-area-inset-bottom)); color: #fff; }
+.pt-foot { position: relative; z-index: 4; background: var(--navy); padding: 26px 0 calc(34px + env(safe-area-inset-bottom)); color: #fff; }
 .pt-foot .hm-wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 32px; border-top: 1px solid rgba(255, 255, 255, 0.16); padding-top: 26px; }
 .pt-foot svg { height: 34px; width: auto; }
 .pt-foot a { display: inline-flex; min-height: 44px; align-items: center; font-size: 15.5px; font-weight: 500; }
@@ -261,9 +274,15 @@
   .pt-whole:hover { background: #fff; }
   .pt-spot button { height: 44px; width: 44px; left: -22px; }
   .pt-stage:not([data-open]) .pt-spot button { scale: 0.8; }
-  .pt-hero h1 + p { margin-top: 14px; font-size: 16px; }
-  .pt-acts { margin-top: 20px; }
-  .pt-tabs { margin-top: 14px; }
+  .pt .pt-hero h1 { font-size: clamp(27px, 7.6vw, 34px); line-height: 1.05; }
+  [dir='rtl'] .pt .pt-hero h1 { line-height: 1.25; }
+  .pt-hero h1 + p { margin-top: 10px; font-size: 14.5px; line-height: 1.45; }
+  .pt-acts { margin-top: 16px; flex-wrap: nowrap; gap: 8px; max-width: 560px; }
+  .pt-acts .hm-btn { flex: 1 1 0; min-width: 0; min-height: 50px; gap: 6px; padding-inline: 12px; font-size: clamp(12.5px, 3.4vw, 15px); white-space: nowrap; }
+  .pt-acts .hm-btn:has(.hm-btn-dot) { padding-inline: 10px 5px; }
+  .pt-acts .hm-btn-dot { height: 28px; width: 28px; flex: none; }
+  .pt-acts .hm-btn-dot svg { height: 15px; width: 15px; }
+  .pt-tabs { margin-top: 12px; }
   .pt-tabs { gap: 5px; }
   .pt-tabs button { min-width: 44px; height: 46px; padding-inline: 11px; font-size: 14.5px; }
   .pt-tabs button[aria-selected='false'] { flex: none; width: 44px; padding-inline: 0; }
@@ -272,15 +291,23 @@
   .pt-panel h3 { font-size: 19px; }
   .pt-panel ul { margin-top: 11px; gap: 7px; }
   .pt-panel li { font-size: 14.5px; line-height: 1.35; }
-  .pt-flow-pin { padding-top: 84px; align-items: start; }
+  .pt-flow-pin { padding-top: 70px; align-items: start; }
   .pt-flow-grid { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .pt .pt-flow h2 { font-size: 29px; }
-  .pt-flow ol { position: relative; height: 128px; margin-top: 12px; }
+  /* One line in every language: sized to the longest title (FR/EN), never truncated. */
+  .pt .pt-flow h2 { font-size: min(28px, 5.4vw); letter-spacing: -0.035em; line-height: 1.1; white-space: nowrap; }
+  [dir='rtl'] .pt .pt-flow h2 { letter-spacing: 0; line-height: 1.25; }
+  .pt-flow ol { position: relative; height: 92px; margin-top: 6px; }
+  .pt-flow li b { font-size: 19px; line-height: 1.2; }
+  .pt-flow li span { font-size: 14.5px; line-height: 1.45; }
+  .pt-flow li[data-on] span { margin-top: 4px; }
   .pt-flow li { position: absolute; inset: 0; border: 0; opacity: 0; pointer-events: none; transition: opacity 0.4s; }
   .pt-flow li[data-on] { opacity: 1; pointer-events: auto; }
-  .pt-flow li button { padding: 8px 0; }
-  .pt-phone-room { height: calc(100svh - 300px); align-items: start; }
-  .pt-phone { zoom: 0.78; }
+  .pt-flow li button { padding: 4px 0; }
+  .pt-phone-room { height: calc(100svh - 232px); align-items: start; }
+  /* A bit bigger and lower, whole phone incl. bottom inside the pinned screen. */
+  .pt-phone { zoom: 0.8; margin-top: 18px; }
+  @media (max-height: 760px) { .pt-phone { zoom: 0.7; margin-top: 14px; } }
+  @media (max-height: 680px) { .pt-phone { zoom: 0.6; margin-top: 10px; } }
   .pt-board { height: 340px; --fit: 0.62; }
   .pt-bars { height: 260px; --fit: 0.66; }
 }
@@ -288,8 +315,40 @@
   .pt-bar { padding-inline-start: 14px; gap: 6px; }
   .pt-logo svg { height: 27px; }
   .pt-login { padding-inline: 11px; font-size: 14.5px; }
-  .pt-acts .hm-btn { width: 100%; }
-  .pt-acts .hm-btn--white { justify-content: space-between; }
+}
+@media (max-width: 359px) {
+  .pt-acts .hm-btn-dot { display: none; }
+  .pt-acts .hm-btn:has(.hm-btn-dot) { padding-inline: 12px; }
+}
+/* The application card on a phone: everything scales with the screen, the whole
+   card fits its width, and every label stays fully visible. */
+@media (max-width: 639px) {
+  .pt .hm-form { border-radius: 24px; padding: 18px 14px 14px; }
+  .pt .pa > header p { font-size: 12.5px; }
+  .pt .pa-bar { margin-top: 8px; }
+  .pt .pa-bar i { height: 4px; }
+  .pt .pa > header :is(h1, h3) { margin-top: 12px; font-size: clamp(19px, 5.4vw, 23px); }
+  .pt .pa-step { min-height: 0; margin-top: 12px; gap: 12px 8px; }
+  .pt .pa-intro { font-size: 13.5px; line-height: 1.45; }
+  .pt .pa-step :is(label, .pa-label, legend) { margin-bottom: 5px; font-size: 13px; }
+  .pt .pa-step small { font-size: 12px; }
+  .pt .pa-input { height: 46px; border-radius: 14px; padding-inline: 13px; }
+  .pt textarea.pa-input { min-height: 64px; padding-block: 10px; }
+  .pt .pa-kinds { gap: 6px; }
+  .pt .pa-kinds label { min-height: clamp(62px, 18vw, 76px); gap: 5px; border-radius: 16px; padding: 8px 4px; font-size: clamp(12.5px, 3.6vw, 14px); line-height: 1.25; overflow-wrap: break-word; }
+  .pt .pa-kinds svg { height: 20px; width: 20px; }
+  .pt .pa-kinds.pa-kinds--named label.pa-kind { padding: 10px 6px; }
+  .pt .pa-chips { gap: 6px; }
+  .pt .pa-chips button { min-height: 40px; padding-inline: 12px; font-size: 13.5px; }
+  .pt .pa-lock { font-size: 12.5px; }
+  .pt .pa > footer { margin-top: 12px; }
+  .pt .pa-error { margin-bottom: 10px; border-radius: 14px; padding: 10px 12px; font-size: 13.5px; }
+  .pt .pa-next, .pt .pa-back { min-height: 50px; font-size: 15px; }
+  .pt .pa-next { padding-inline: 20px 6px; }
+  .pt .pa-next i { width: 36px; height: 36px; }
+  .pt .pa-sent-mark { width: 48px; height: 48px; border-radius: 16px; }
+  .pt .pa-sent :is(h1, h3) { font-size: clamp(21px, 6vw, 26px); }
+  .pt .pa-sent p { font-size: 14.5px; }
 }
 /* Less motion: nothing is pinned or flown over, the same things stand one under the other. */
 @media (prefers-reduced-motion: reduce) {
@@ -299,6 +358,10 @@
   .pt-bob { transform: translateZ(96px); }
   .pt-quarter, .pt-flow { height: auto; }
   .pt-flow { margin-top: -40px; }
+  .pt-tools { position: relative; top: auto; margin-top: 0; box-shadow: none; }
+  .pt-share { box-shadow: none; }
+  .pt-faq { position: relative; top: auto; }
+  .pt-apply { box-shadow: none; }
   .pt-tabs--hero { display: none; }
   .pt-stage { position: relative; height: auto; display: grid; gap: 48px; padding: 120px var(--edge) 70px; }
   .pt-flow-pin { position: relative; height: auto; padding-block: 90px; }

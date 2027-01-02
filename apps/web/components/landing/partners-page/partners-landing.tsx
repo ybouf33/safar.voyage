@@ -64,10 +64,32 @@ function useMoments(section: RefObject<HTMLElement | null>, pin: RefObject<HTMLE
   return { at, go, still }
 }
 
+/** A section taller than one screen, pinned by its foot: it is read in full first,
+ *  then stands still while the next section slides over it. The stylesheet needs
+ *  its height for the sticky offset, re-measured as content (accordions) changes. */
+function usePinFoot() {
+  const section = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const node = section.current
+    if (!node) return
+    const measure = () => node.style.setProperty('--pin-h', `${node.offsetHeight}px`)
+    measure()
+    const seen = new ResizeObserver(measure)
+    seen.observe(node)
+    window.addEventListener('resize', measure)
+    return () => {
+      seen.disconnect()
+      window.removeEventListener('resize', measure)
+    }
+  }, [])
+  return section
+}
+
 function Page() {
   const { locale, dir, t } = useLanguage()
   const c = PARTNERS_COPY[locale]
   const root = useRef<HTMLDivElement>(null)
+  const faq = usePinFoot()
   useReveal(root, locale)
   const [here, setHere] = useState<string | null>(null)
   /** The business the 3D model shows, counted from 1; 0 is the whole quarter. Only a click changes it, never the scroll. */
@@ -156,7 +178,7 @@ function Page() {
             </div>
           </section>
 
-          <section id="faq" className="pt-faq">
+          <section ref={faq} id="faq" className="pt-faq">
             <div className="hm-wrap">
               <h2 data-in>{c.faq.title}</h2>
               <div>
@@ -397,8 +419,9 @@ function Flow({ c }: { c: PartnersCopy }) {
 const SOLD: Record<number, 'a' | 'b' | 's'> = { 3: 'a', 4: 'a', 5: 'a', 9: 'b', 10: 'b', 15: 's', 16: 's', 17: 's', 22: 'a', 23: 'a', 25: 'b', 26: 'b' }
 
 function Tools({ c }: { c: PartnersCopy }) {
+  const section = usePinFoot()
   return (
-    <section className="pt-tools">
+    <section ref={section} className="pt-tools">
       <div className="hm-wrap">
         <div className="pt-tools-grid">
           <div data-in>
